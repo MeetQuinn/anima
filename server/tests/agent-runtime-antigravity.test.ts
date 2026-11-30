@@ -21,6 +21,7 @@ import {
   antigravityQuotaResetsAt,
   antigravityToolName,
   parseAcpSelectOptions,
+  readAntigravityMcpServers,
 } from '../providers/antigravity.js';
 import { antigravityInputTag } from '../providers/antigravity-input-tag.js';
 import { providerFailureReasonFromError } from '../providers/provider-failure.js';
@@ -1943,6 +1944,117 @@ test('antigravity-cli passes agy the context limit an agent sets for itself', as
       assert.equal((await runtime.run(await runtimeInput(runtime, ctx, await loadState()))).text, 'reply 1');
       const launch = JSON.parse(await readFile(launchPath, 'utf8')) as Record<string, unknown>;
       assert.equal(launch.autoCompact, '0.5M');
+    });
+  } finally {
+    await runtime?.close?.();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('antigravity-cli names the agent\'s MCP servers in its custom agent', () => {
+  const definition = antigravityAgentDefinition('You are Wren.', '/agents/wren', [
+    { args: [], command: '/bin/lcu', env: [], name: 'lcu' },
+    { args: [], command: '/bin/notes', env: [], name: 'team notes' },
+  ]);
+  assert.match(definition, /\ntools: \[[^\n]*\]\nmcpServers: \["lcu", "team notes"\]\n---\n/);
+});
+
+test('antigravity-cli reads the enabled stdio servers of the agent\'s .agents/mcp_config.json', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-agy-mcp-config-'));
+  try {
+    assert.deepEqual(await readAntigravityMcpServers(home), []);
+    await mkdir(join(home, '.agents'));
+    await writeFile(join(home, '.agents', 'mcp_config.json'), '');
+    assert.deepEqual(await readAntigravityMcpServers(home), []);
+    await writeFile(join(home, '.agents', 'mcp_config.json'), JSON.stringify({
+      mcpServers: {
+        lcu: {
+          args: ['/lcu/adapters/antigravity.mjs', 7],
+          command: '/lcu/node',
+          env: { LCU_MODE: 'chrome', PORT: 1 },
+          timeoutSeconds: 3600,
+          tools: { js: { eager: true } },
+        },
+        off: { command: '/bin/off', disabled: true },
+        remote: { serverUrl: 'https://example.com/mcp' },
+        bare: { command: '/bin/bare' },
+      },
+    }));
+    assert.deepEqual(await readAntigravityMcpServers(home), [
+      {
+        args: ['/lcu/adapters/antigravity.mjs'],
+        command: '/lcu/node',
+        env: [{ name: 'LCU_MODE', value: 'chrome' }],
+        name: 'lcu',
+      },
+      { args: [], command: '/bin/bare', env: [], name: 'bare' },
+    ]);
+    await writeFile(join(home, '.agents', 'mcp_config.json'), '{ not json');
+    await assert.rejects(readAntigravityMcpServers(home), SyntaxError);
+  } finally {
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+for (const resumed of [false, true]) {
+  test(`antigravity-cli passes the agent's MCP servers on ${resumed ? 'session/resume' : 'session/new'} and names them in its agent`, async () => {
+    const stateDir = await mkdtemp(join(tmpdir(), 'anima-agy-mcp-'));
+    let runtime: AgentRuntime | undefined;
+    try {
+      await withAnimaHome(stateDir, async () => {
+        const callsPath = join(stateDir, 'calls.jsonl');
+        await installFakeAgy(stateDir);
+        await mkdir(join(stateDir, '.agents'));
+        await writeFile(join(stateDir, '.agents', 'mcp_config.json'), JSON.stringify({
+          mcpServers: { lcu: { args: ['relay.mjs'], command: '/lcu/node', env: { A: 'b' } } },
+        }));
+        const ctx = await ingestAgyEvent(stateDir, 'Use the browser.', '1786000012.000201');
+        if (resumed) {
+          await runtimeSessionServiceForAgent('anima').persistProviderSession('antigravity-cli', {
+            id: 'agy-session-existing',
+            updatedAt: '2026-11-08T00:00:00.000Z',
+          });
+        }
+        runtime = createAgentRuntime({
+          env: agyEnv(stateDir, resumed ? { resume: 'ok' } : {}),
+          kind: 'antigravity-cli',
+        });
+        assert.equal((await runtime.run(await runtimeInput(runtime, ctx, await loadState()))).text, 'reply 1');
+
+        const server = { args: ['relay.mjs'], command: '/lcu/node', env: [{ name: 'A', value: 'b' }], name: 'lcu' };
+        const calls = await readJsonLines(callsPath);
+        const session = calls.find((call) => call.method === (resumed ? 'session/resume' : 'session/new'));
+        assert.deepEqual((session?.params as Record<string, unknown> | undefined)?.mcpServers, [server]);
+        const definition = await readFile(
+          join(stateDir, 'run', 'agents', 'anima', 'antigravity-cli-agent', '.agents', 'agents', 'anima-runtime.md'),
+          'utf8',
+        );
+        assert.match(definition, /\nmcpServers: \["lcu"\]\n---\n/);
+      });
+    } finally {
+      await runtime?.close?.();
+      await rm(stateDir, { force: true, recursive: true });
+    }
+  });
+}
+
+test('antigravity-cli runs without MCP servers and says why when the agent\'s mcp_config.json is unreadable', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-agy-mcp-bad-'));
+  let runtime: AgentRuntime | undefined;
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const callsPath = join(stateDir, 'calls.jsonl');
+      await installFakeAgy(stateDir);
+      await mkdir(join(stateDir, '.agents'));
+      await writeFile(join(stateDir, '.agents', 'mcp_config.json'), '{ not json');
+      const ctx = await ingestAgyEvent(stateDir, 'Still answer.', '1786000012.000301');
+      runtime = createAgentRuntime({ env: agyEnv(stateDir, {}), kind: 'antigravity-cli' });
+      assert.equal((await runtime.run(await runtimeInput(runtime, ctx, await loadState()))).text, 'reply 1');
+      const calls = await readJsonLines(callsPath);
+      const sessionNew = calls.find((call) => call.method === 'session/new');
+      assert.deepEqual((sessionNew?.params as Record<string, unknown> | undefined)?.mcpServers, []);
+      assert.ok(allActivities(await loadState()).some((activity) =>
+        activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'antigravity.mcp.unavailable'));
     });
   } finally {
     await runtime?.close?.();

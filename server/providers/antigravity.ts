@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { accessSync, closeSync, constants as fsConstants, fstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { mkdir, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,19 +101,67 @@ export function antigravityAcpLaunchArgs(providerArgs: readonly string[] = [], a
  * prompt and `tools` the whole tool set. Without the default prompt the model is
  * not told its working directory, so the definition says it.
  */
-export function antigravityAgentDefinition(systemPrompt: string, cwd: string): string {
+export function antigravityAgentDefinition(
+  systemPrompt: string,
+  cwd: string,
+  mcpServers: readonly AntigravityMcpServer[] = [],
+): string {
   return [
     '---',
     `name: ${ANTIGRAVITY_AGENT_NAME}`,
     'description: Anima agent runtime',
     'excludeDefaultComponents: true',
     `tools: [${ANTIGRAVITY_AGENT_TOOLS.join(', ')}]`,
+    ...(mcpServers.length ? [`mcpServers: [${mcpServers.map((server) => JSON.stringify(server.name)).join(', ')}]`] : []),
     '---',
     systemPrompt.trim(),
     '',
     `Your working directory is ${cwd}.`,
     '',
   ].join('\n');
+}
+
+/** An MCP server agy starts for the session, in ACP's stdio form. */
+export interface AntigravityMcpServer {
+  args: string[];
+  command: string;
+  env: { name: string; value: string }[];
+  name: string;
+}
+
+/**
+ * The agent's own MCP servers: the enabled stdio entries of agy's project file
+ * `<cwd>/.agents/mcp_config.json` (where `lcu setup --agent antigravity --scope
+ * project` registers LCU). Under `agy acp` a server from that file starts but its
+ * tools never reach the model, and a custom agent sees only the servers it names,
+ * so Anima passes these on session/new and session/resume and names them in its
+ * agent; agy then does not start the file's entry of the same name. ACP has no
+ * field for the file's per-server `timeoutSeconds` or `tools`, so agy's defaults
+ * apply to those. No file, or an empty one, means none.
+ */
+export async function readAntigravityMcpServers(cwd: string): Promise<AntigravityMcpServer[]> {
+  let text: string;
+  try {
+    text = await readFile(join(cwd, '.agents', 'mcp_config.json'), 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
+  }
+  if (!text.trim()) return [];
+  const config: unknown = JSON.parse(text);
+  const entries = isRecord(config) && isRecord(config.mcpServers) ? Object.entries(config.mcpServers) : [];
+  const servers: AntigravityMcpServer[] = [];
+  for (const [name, entry] of entries) {
+    if (!isRecord(entry) || entry.disabled === true) continue;
+    const command = stringField(entry, 'command');
+    if (!command) continue;
+    const args = Array.isArray(entry.args) ? entry.args.filter((arg): arg is string => typeof arg === 'string') : [];
+    const env = isRecord(entry.env)
+      ? Object.entries(entry.env).flatMap(([key, value]) => (typeof value === 'string' ? [{ name: key, value }] : []))
+      : [];
+    servers.push({ args, command, env, name });
+  }
+  return servers;
 }
 
 /**
@@ -167,6 +215,7 @@ async function prepareAntigravityAgent(
   input: AgentRuntimeInput,
   env: NodeJS.ProcessEnv,
   check: AntigravityAgentCheckOptions,
+  mcpServers: readonly AntigravityMcpServer[],
 ): Promise<{ dir: string; hookEvents: string; hookKey: string } | { problem: string } | undefined> {
   const systemPrompt = input.systemPrompt?.trim();
   if (!systemPrompt) return undefined;
@@ -175,7 +224,7 @@ async function prepareAntigravityAgent(
   try {
     await writeFileAtomic(
       join(dir, '.agents', 'agents', `${ANTIGRAVITY_AGENT_NAME}.md`),
-      antigravityAgentDefinition(systemPrompt, input.cwd),
+      antigravityAgentDefinition(systemPrompt, input.cwd, mcpServers),
     );
     await writeFileAtomic(
       join(dir, '.agents', 'hooks.json'),
@@ -471,7 +520,16 @@ export class AntigravityCliAgentRuntime extends ControllerAgentRuntime<Antigravi
         const env = antigravityLaunchEnvironment(input.env);
         const problem = antigravityCommandProblem(this.command, env);
         if (problem) throw new Error(problem);
-        const agent = await prepareAntigravityAgent(this.command, input, env, this.agentCheck);
+        const mcpServers = await readAntigravityMcpServers(input.cwd).catch(async (error: unknown) => {
+          await input.effects.recordEvent({
+            eventType: 'antigravity.mcp.unavailable',
+            problem: truncateForActivity(errorMessage(error)),
+            runtimeKind: ANTIGRAVITY_RUNTIME_KIND,
+            transport: 'acp',
+          });
+          return [];
+        });
+        const agent = await prepareAntigravityAgent(this.command, input, env, this.agentCheck, mcpServers);
         if (agent && 'problem' in agent) {
           await input.effects.recordEvent({
             eventType: 'antigravity.agent.unavailable',
@@ -496,6 +554,7 @@ export class AntigravityCliAgentRuntime extends ControllerAgentRuntime<Antigravi
           },
           (child) => new AntigravityAcpController(child, {
             ...(hooks ? { hookEvents: hooks.events, hookKey: hooks.key } : {}),
+            mcpServers,
             usesCustomAgent: agentDir !== undefined,
             wakeTiming: this.wakeTiming,
           }),
@@ -730,6 +789,8 @@ class AntigravityAcpController {
   private supportsSystemPromptAppend = false;
   /** Whether this process runs Anima's custom agent, whose body is the system prompt. */
   private readonly usesCustomAgent: boolean;
+  /** The agent's own MCP servers, passed on session/new and session/resume. */
+  private readonly mcpServers: readonly AntigravityMcpServer[];
   /** Whether this session already carries Anima's system prompt. */
   private sessionHasSystemPrompt = false;
   readonly completion: Promise<{ stdout: string; stderr: string }>;
@@ -737,9 +798,16 @@ class AntigravityAcpController {
 
   constructor(
     private readonly child: RunningChildProcess,
-    options: { hookEvents?: string; hookKey?: string; usesCustomAgent?: boolean; wakeTiming?: AntigravityWakeTiming } = {},
+    options: {
+      hookEvents?: string;
+      hookKey?: string;
+      mcpServers?: readonly AntigravityMcpServer[];
+      usesCustomAgent?: boolean;
+      wakeTiming?: AntigravityWakeTiming;
+    } = {},
   ) {
     this.usesCustomAgent = options.usesCustomAgent ?? false;
+    this.mcpServers = options.mcpServers ?? [];
     if (options.hookEvents) this.hookEvents = new AntigravityHookEvents(options.hookEvents);
     if (options.hookKey) this.hookKey = options.hookKey;
     this.wakeTiming = {
@@ -998,7 +1066,7 @@ class AntigravityAcpController {
       try {
         const result = await this.rpc.request('session/resume', {
           cwd: input.cwd,
-          mcpServers: [],
+          mcpServers: this.mcpServers,
           sessionId: requestedSessionId,
         });
         this.sessionId = extractSessionId(result) ?? requestedSessionId;
@@ -1037,7 +1105,7 @@ class AntigravityAcpController {
     const appendSystemPrompt = Boolean(systemPrompt && !this.usesCustomAgent && this.supportsSystemPromptAppend);
     const result = await this.rpc.request('session/new', {
       cwd: input.cwd,
-      mcpServers: [],
+      mcpServers: this.mcpServers,
       ...(appendSystemPrompt
         ? { _meta: { antigravity: { systemPrompt: { append: systemPrompt } } } }
         : {}),
