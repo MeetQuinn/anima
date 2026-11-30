@@ -770,6 +770,15 @@ Current process model:
   Questions and reminders go through Anima, so Antigravity's question and schedule tools are left
   out, and so are swarm and workflow. Without the default prompt the model is not told its working
   directory, so the agent file states it.
+- An agent's own MCP servers go in `<agent home>/.agents/mcp_config.json`, `agy`'s project file
+  (`lcu setup --agent antigravity --scope project --project <agent home>` registers LCU there, and its
+  turn hooks in `.agents/hooks.json` beside it). Under `agy acp` a server from that file starts, but
+  its tools never reach the model, and a custom agent sees only the MCP servers it names. So at
+  launch Anima reads the file's enabled stdio servers, passes them on `session/new` and
+  `session/resume`, and names them in the agent file (`mcpServers: [...]`); `agy` then does not
+  start the file's entry of the same name. ACP carries only the command, arguments and environment,
+  so a server's `timeoutSeconds` and per-tool settings in the file do not apply. An unreadable file
+  is recorded as `antigravity.mcp.unavailable` and the agent runs without its servers.
 - Antigravity subagents always run in the background, and `run_command` can send a command there.
   Their results arrive in a turn `agy` starts on its own after the prompt has ended, with no
   prompt and no end marker. To see where such a turn ends, the same directory holds
