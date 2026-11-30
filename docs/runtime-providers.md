@@ -773,10 +773,11 @@ Current process model:
 - An agent's own MCP servers go in `<agent home>/.agents/mcp_config.json`, `agy`'s project file
   (`lcu setup --agent antigravity --scope project --project <agent home>` registers LCU there, and its
   turn hooks in `.agents/hooks.json` beside it). Under `agy acp` a server from that file starts, but
-  its tools never reach the model, and a custom agent sees only the MCP servers it names. So at
-  launch Anima reads the file's enabled stdio servers, passes them on `session/new` and
-  `session/resume`, and names them in the agent file (`mcpServers: [...]`); `agy` then does not
-  start the file's entry of the same name. ACP carries only the command, arguments and environment,
+  its tools never reach the model. So at launch Anima reads the file's enabled stdio servers and
+  passes them on `session/new` and `session/resume`; their tools reach the custom agent as they are,
+  and `agy` then does not start the file's entry of the same name. The agent file does not name
+  them: an agent with an `mcpServers` line is left out of `agy agents`, and the session would run
+  without it. ACP carries only the command, arguments and environment,
   so a server's `timeoutSeconds` and per-tool settings in the file do not apply. An unreadable file
   is recorded as `antigravity.mcp.unavailable` and the agent runs without its servers.
 - Antigravity subagents always run in the background, and `run_command` can send a command there.
