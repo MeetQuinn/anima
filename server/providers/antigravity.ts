@@ -99,20 +99,18 @@ export function antigravityAcpLaunchArgs(providerArgs: readonly string[] = [], a
  * and a dozen tools Anima does not use. A custom agent with
  * `excludeDefaultComponents: true` replaces it: the body becomes the whole system
  * prompt and `tools` the whole tool set. Without the default prompt the model is
- * not told its working directory, so the definition says it.
+ * not told its working directory, so the definition says it. The agent's MCP
+ * servers come over ACP and reach the agent as they are; naming one in an
+ * `mcpServers` line makes `agy agents` leave the agent out, and the session would
+ * then run without it.
  */
-export function antigravityAgentDefinition(
-  systemPrompt: string,
-  cwd: string,
-  mcpServers: readonly AntigravityMcpServer[] = [],
-): string {
+export function antigravityAgentDefinition(systemPrompt: string, cwd: string): string {
   return [
     '---',
     `name: ${ANTIGRAVITY_AGENT_NAME}`,
     'description: Anima agent runtime',
     'excludeDefaultComponents: true',
     `tools: [${ANTIGRAVITY_AGENT_TOOLS.join(', ')}]`,
-    ...(mcpServers.length ? [`mcpServers: [${mcpServers.map((server) => JSON.stringify(server.name)).join(', ')}]`] : []),
     '---',
     systemPrompt.trim(),
     '',
@@ -215,7 +213,6 @@ async function prepareAntigravityAgent(
   input: AgentRuntimeInput,
   env: NodeJS.ProcessEnv,
   check: AntigravityAgentCheckOptions,
-  mcpServers: readonly AntigravityMcpServer[],
 ): Promise<{ dir: string; hookEvents: string; hookKey: string } | { problem: string } | undefined> {
   const systemPrompt = input.systemPrompt?.trim();
   if (!systemPrompt) return undefined;
@@ -224,7 +221,7 @@ async function prepareAntigravityAgent(
   try {
     await writeFileAtomic(
       join(dir, '.agents', 'agents', `${ANTIGRAVITY_AGENT_NAME}.md`),
-      antigravityAgentDefinition(systemPrompt, input.cwd, mcpServers),
+      antigravityAgentDefinition(systemPrompt, input.cwd),
     );
     await writeFileAtomic(
       join(dir, '.agents', 'hooks.json'),
@@ -529,7 +526,7 @@ export class AntigravityCliAgentRuntime extends ControllerAgentRuntime<Antigravi
           });
           return [];
         });
-        const agent = await prepareAntigravityAgent(this.command, input, env, this.agentCheck, mcpServers);
+        const agent = await prepareAntigravityAgent(this.command, input, env, this.agentCheck);
         if (agent && 'problem' in agent) {
           await input.effects.recordEvent({
             eventType: 'antigravity.agent.unavailable',
