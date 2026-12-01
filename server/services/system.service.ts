@@ -805,21 +805,51 @@ async function openCodeModelCatalog(command: string): Promise<ProviderModelCatal
  * `initialize` request. That request is all the probe sends, and stdin then closes, so
  * no prompt runs and no session is kept. Hooks and MCP servers are off for the probe;
  * it runs on the runtime PATH from a fixed empty directory.
+ *
+ * The list names the model the process runs on (the settings' one), but a Fable only
+ * as a server-sent option, which can be an older Fable. So a second probe runs on
+ * `fable`, and only the `fable` its list names is added: on `fable` the list loses the
+ * settings' model, and it names no `fable` where the settings' `availableModels` leave
+ * Fable out (Claude Code then runs on another model, or lists none).
  */
 async function claudeModelCatalog(command: string): Promise<ProviderModelCatalog> {
-  return modelListProbe(
-    'claude',
-    command,
-    [
-      '-p',
-      '--input-format', 'stream-json',
-      '--output-format', 'stream-json',
-      '--verbose',
-      '--settings', JSON.stringify({ disableAllHooks: true }),
-      '--strict-mcp-config',
-    ],
-    { cwd: join(resolveAnimaHome(), 'cache', 'claude-model-probe'), env: runtimeProbeEnv() },
-  );
+  const args = [
+    '-p',
+    '--input-format', 'stream-json',
+    '--output-format', 'stream-json',
+    '--verbose',
+    '--settings', JSON.stringify({ disableAllHooks: true }),
+    '--strict-mcp-config',
+  ];
+  const options = { cwd: join(resolveAnimaHome(), 'cache', 'claude-model-probe'), env: runtimeProbeEnv() };
+  const [catalog, onFable] = await Promise.all([
+    modelListProbe('claude', command, args, options),
+    // A failed probe, such as one whose list has no model left, adds no `fable`.
+    modelListProbe('claude', command, [...args, '--model', 'fable'], options).catch(() => undefined),
+  ]);
+  return withClaudeFable(catalog, onFable);
+}
+
+/**
+ * The Claude Code list with the `fable` a probe on `fable` names, in that probe's
+ * order: before the first model after it that the list has.
+ */
+function withClaudeFable(
+  catalog: ProviderModelCatalog,
+  onFable: ProviderModelCatalog | undefined,
+): ProviderModelCatalog {
+  const at = onFable?.models.indexOf('fable') ?? -1;
+  if (!onFable || at < 0 || catalog.models.includes('fable')) return catalog;
+  const next = onFable.models.slice(at + 1).find((model) => catalog.models.includes(model));
+  const models = [...catalog.models];
+  models.splice(next === undefined ? models.length : models.indexOf(next), 0, 'fable');
+  const label = onFable.modelLabels?.['fable'];
+  return {
+    ...catalog,
+    ...(label ? { modelLabels: { ...catalog.modelLabels, fable: label } } : {}),
+    modelReasoningEfforts: { ...catalog.modelReasoningEfforts, fable: onFable.modelReasoningEfforts?.['fable'] ?? [] },
+    models,
+  };
 }
 
 /**

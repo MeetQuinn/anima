@@ -79,6 +79,43 @@ describe('live model labels', () => {
     expect(entry.modelLabels?.opus).toBe('Opus');
     expect(providerValueLabel('claude-fable-5-1[1m]', entry)).toBe('Fable');
   });
+
+  // Claude Code names both `fable` and an older `claude-fable-5-1[1m]` "Fable".
+  it('names each id with the version it resolves to, and offers only what the live list has', () => {
+    const claudeEntry = (status: Partial<ProviderAvailability>) =>
+      providerCatalogForAvailability(providerCatalog(), [{ kind: 'claude-code', present: true, ...status }]).find(
+        (candidate) => candidate.kind === 'claude-code',
+      )!;
+    const entry = claudeEntry({
+      modelLabels: {
+        'claude-fable-5-1[1m]': 'Fable 5.1 · 1M',
+        fable: 'Fable 5.2',
+        haiku: 'Haiku (fast)',
+        opus: 'Opus 5.5',
+        sonnet: 'Sonnet 5 beta',
+      },
+      models: ['opus', 'claude-fable-5-1[1m]', 'fable', 'sonnet', 'haiku'],
+    });
+    expect(entry.models).toEqual(['opus', 'claude-fable-5-1[1m]', 'fable', 'sonnet', 'haiku']);
+    expect(providerValueLabel('fable', entry)).toBe('Fable 5.2');
+    expect(providerValueLabel('claude-fable-5-1[1m]', entry)).toBe('Fable 5.1 · 1M');
+    expect(providerValueLabel('opus', entry)).toBe('Opus 5.5');
+    // Only a version (and 1M) replaces a built-in name.
+    expect(providerValueLabel('sonnet', entry)).toBe('Sonnet');
+    expect(providerValueLabel('haiku', entry)).toBe('Haiku');
+
+    // Settings' `availableModels` that leave `fable` out: `--model fable` would run Opus.
+    expect(claudeEntry({ modelLabels: { opus: 'Opus 5.5' }, models: ['opus'] }).models).toEqual(['opus']);
+    // Settings' `availableModels` that allow only their own model: the menu is that model.
+    const custom = claudeEntry({ defaultModel: 'enterprise-claude', models: ['enterprise-claude'] });
+    expect([custom.models, custom.defaultModel]).toEqual([['enterprise-claude'], 'enterprise-claude']);
+    // A built-in name for a 1M-context id takes the version and `1M` too.
+    const [withLongContext] = providerCatalogForAvailability(
+      [{ ...entry, modelLabels: { 'opus[1m]': 'Opus' }, models: ['opus[1m]'] }],
+      [{ kind: 'claude-code', modelLabels: { 'opus[1m]': 'Opus 5.5 · 1M' }, models: ['opus[1m]'], present: true }],
+    );
+    expect(withLongContext!.modelLabels?.['opus[1m]']).toBe('Opus 5.5 · 1M');
+  });
 });
 
 describe('preferredEffort', () => {

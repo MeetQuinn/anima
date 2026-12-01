@@ -33,6 +33,27 @@ import {
   type ClaudeSubagentResult,
 } from './claude-subagent-transcript.js';
 
+interface ClaudeUsageState {
+  captureId: string;
+  resultSequence: number;
+  /** The model that answered the session's own loop in the turn so far (see mainLoopModel). */
+  turnModel?: string;
+  /**
+   * The model the process runs on, as its `init` names it: with the variant
+   * (`claude-opus-4-6[1m]`) that the API's model id in an answer lacks. The process
+   * outlives a run's mapper, so a later run sees no `init`.
+   */
+  initModel?: string;
+}
+
+/** What tells a result's `modelUsage` entries apart (see claudeModelStats). */
+interface ClaudeTurnModels {
+  /** The model the process runs on, as named to or by Claude Code (`opus[1m]`). */
+  processModel?: string;
+  /** The model that answered the turn's own loop: an API model id, no variant. */
+  turnModel?: string;
+}
+
 export function createClaudeJsonlActivityMapper(
   effects: AgentRuntimeEffects,
   runtimeKind: string,
@@ -80,7 +101,7 @@ function createJsonlActivityMapper(
   let buffer = '';
   let reasoningExposed = false;
   let flushed = false;
-  const usageState = { captureId: randomUUID(), resultSequence: 0 };
+  const usageState: ClaudeUsageState = { captureId: randomUUID(), resultSequence: 0 };
   const recordUnavailable = async (): Promise<void> => {
     usageState.resultSequence += 1;
     await effects.recordUsage(providerUsageFromStats(
@@ -139,7 +160,7 @@ async function recordJsonlLine(
   runtimeKind: string,
   line: string,
   state: ClaudeJsonlMapperState,
-  usageState: { captureId: string; resultSequence: number },
+  usageState: ClaudeUsageState,
   usageContext: { accountId?: string; model?: string },
 ): Promise<boolean> {
   const trimmed = line.trim();
@@ -157,7 +178,17 @@ async function recordJsonlLine(
   const compactEvent = compactForActivity(parsed);
   const eventType = eventTypeFromJson(parsed);
   const subagentLinkage = await subagentActivityLinkageFromClaudeJson(parsed, state);
-  const runtimeEvents = runtimeEventsFromClaudeJson(parsed, runtimeKind);
+  const turnModel = mainLoopModel(parsed);
+  if (turnModel) usageState.turnModel = turnModel;
+  const initModel = isRecord(parsed) && parsed['type'] === 'system' && parsed['subtype'] === 'init'
+    ? stringField(parsed, 'model')
+    : undefined;
+  if (initModel) usageState.initModel = initModel;
+  const runtimeEvents = runtimeEventsFromClaudeJson(parsed, runtimeKind, {
+    // Else the model Anima runs the process on (its `--model`).
+    processModel: usageState.initModel ?? usageContext.model,
+    turnModel: usageState.turnModel,
+  });
   for (const event of runtimeEvents) {
     await effects.recordEvent(event);
     if (event['eventType'] === 'claude.thinking.delta') {
@@ -172,6 +203,7 @@ async function recordJsonlLine(
     }
   }
   if (isRecord(parsed) && stringField(parsed, 'type') === 'result') {
+    usageState.turnModel = undefined;
     usageState.resultSequence += 1;
     const stats = runtimeEvents.find((event) => event['eventType'] === 'claude.session.stats');
     const sessionId = stringField(parsed, 'session_id') ?? 'session';
@@ -320,7 +352,11 @@ function claudeSessionMetaFromJson(value: unknown): ProviderSessionRecord | unde
   };
 }
 
-function runtimeEventsFromClaudeJson(value: unknown, runtimeKind: string): Record<string, unknown>[] {
+function runtimeEventsFromClaudeJson(
+  value: unknown,
+  runtimeKind: string,
+  models: ClaudeTurnModels,
+): Record<string, unknown>[] {
   if (!isRecord(value)) return [];
   const type = stringField(value, 'type');
   const subtype = stringField(value, 'subtype');
@@ -361,7 +397,7 @@ function runtimeEventsFromClaudeJson(value: unknown, runtimeKind: string): Recor
     return stats ? [stats] : [];
   }
   if (type === 'result') {
-    const stats = claudeSessionStatsFromResult(value, runtimeKind);
+    const stats = claudeSessionStatsFromResult(value, runtimeKind, models);
     return stats ? [stats] : [];
   }
   return [];
@@ -548,14 +584,19 @@ function claudeContextStatsFromAssistant(value: Record<string, unknown>, runtime
   };
 }
 
-function claudeSessionStatsFromResult(value: Record<string, unknown>, runtimeKind: string): Record<string, unknown> | undefined {
+function claudeSessionStatsFromResult(
+  value: Record<string, unknown>,
+  runtimeKind: string,
+  models: ClaudeTurnModels,
+): Record<string, unknown> | undefined {
   const usage = isRecord(value['usage']) ? value['usage'] : undefined;
   const stats: Record<string, unknown> = {
     eventType: 'claude.session.stats',
     runtimeKind,
   };
-  const modelStats = claudeModelStats(value);
-  const model = stringField(value, 'model') ?? (modelStats ? stringField(modelStats, 'model') : undefined);
+  const modelStats = claudeModelStats(value, models);
+  // The `modelUsage` key keeps the variant (`[1m]`) the API's model id lacks.
+  const model = stringField(value, 'model') ?? (modelStats ? stringField(modelStats, 'model') : undefined) ?? models.turnModel;
   if (model) stats['model'] = model;
   copyNumber(usage, stats, 'input_tokens', 'inputTokens');
   copyNumber(usage, stats, 'cache_read_input_tokens', 'cacheReadInputTokens');
@@ -581,12 +622,46 @@ function claudeSessionStatsFromResult(value: Record<string, unknown>, runtimeKin
   return Object.keys(stats).length > 2 ? stats : undefined;
 }
 
-function claudeModelStats(value: Record<string, unknown>): Record<string, unknown> | undefined {
+/**
+ * The `modelUsage` entry for the turn's model. `modelUsage` covers the whole
+ * session, a resumed one included, and also lists models subagents used, so its
+ * first entry can be a model the agent ran on before (Opus, for an agent now on
+ * Fable). Its keys carry the variant (`claude-opus-4-6[1m]`) the API's model id in
+ * an answer lacks, and a session resumed on another variant of the same model has
+ * both keys: the variant of the model the process runs on decides. With no answer
+ * from the turn's own loop, the entry for the process's model, else the only entry,
+ * is used.
+ */
+function claudeModelStats(
+  value: Record<string, unknown>,
+  { processModel, turnModel }: ClaudeTurnModels,
+): Record<string, unknown> | undefined {
   const modelUsage = value['modelUsage'];
   if (!isRecord(modelUsage)) return undefined;
-  const [model, stats] = Object.entries(modelUsage)[0] ?? [];
-  if (!model || !isRecord(stats)) return undefined;
-  return { ...stats, model };
+  const entries = Object.entries(modelUsage).filter((entry): entry is [string, Record<string, unknown>] => isRecord(entry[1]));
+  const keyed = (key: string) => entries.find(([model]) => model === key);
+  const match = turnModel
+    ? keyed(`${turnModel}${modelVariant(processModel)}`)
+      ?? keyed(turnModel)
+      ?? entries.find(([model]) => model.slice(0, model.length - modelVariant(model).length) === turnModel)
+    : (processModel ? keyed(processModel) : undefined) ?? (entries.length === 1 ? entries[0] : undefined);
+  return match ? { ...match[1], model: match[0] } : undefined;
+}
+
+/** A model id's variant suffix (`[1m]`), or ''. */
+function modelVariant(model: string | undefined): string {
+  return model ? /\[[^\]]*\]$/.exec(model)?.[0] ?? '' : '';
+}
+
+/**
+ * The model that answered a line of the session's own loop: an assistant message
+ * outside any subagent. Claude Code marks messages it made up itself (an API
+ * error, an interrupted turn) with the model `<synthetic>`.
+ */
+function mainLoopModel(value: unknown): string | undefined {
+  if (!isRecord(value) || value['type'] !== 'assistant' || !isClaudeRootLine(value)) return undefined;
+  const model = isRecord(value['message']) ? stringField(value['message'], 'model') : undefined;
+  return model && !model.startsWith('<') ? model : undefined;
 }
 
 function copyStringArraySummary(source: Record<string, unknown>, target: Record<string, unknown>, from: string, to: string): void {

@@ -43,7 +43,10 @@ export const ProviderAvailability = z.object({
   defaultModel: z.string().optional(),
   kind: z.enum(['claude-code', 'codex-cli', 'kimi-cli', 'grok-cli', 'opencode-cli', 'pi', 'antigravity-cli']),
   modelCheckError: z.string().optional(),
-  /** The CLI's own display names; a built-in label wins over these. */
+  /**
+   * The CLI's own display names. A built-in label wins over these, but for the same
+   * name with a version (see providerCatalogForAvailability).
+   */
   modelLabels: z.record(z.string(), z.string()).optional(),
   /**
    * Per-model reasoning effort menus. Missing or empty array means

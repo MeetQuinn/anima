@@ -8,8 +8,7 @@ export function providerCatalogForAvailability(
 ): ProviderCatalogEntry[] {
   return providers.map((provider) => {
     const status = providerStatus(provider, availability ?? null);
-    // The CLI's own names fill in ids the built-in catalog has no label for.
-    const modelLabels = status?.modelLabels ? { ...status.modelLabels, ...provider.modelLabels } : provider.modelLabels;
+    const modelLabels = status?.modelLabels ? mergedModelLabels(provider.modelLabels, status.modelLabels) : provider.modelLabels;
     if (provider.liveModels) {
       // The live list when the server read one, else the built-in list.
       const models = status?.models;
@@ -27,6 +26,28 @@ export function providerCatalogForAvailability(
       models: status?.models ?? [],
     };
   });
+}
+
+/**
+ * The CLI's own names fill in ids the built-in catalog has no label for. A built-in
+ * name stays, unless the CLI's name is that name with the version the id resolves
+ * to ("Fable" → "Fable 5.2", "Fable 5.1 · 1M"): an alias then shows which model it is.
+ */
+function mergedModelLabels(
+  builtIn: Record<string, string> | undefined,
+  live: Record<string, string>,
+): Record<string, string> {
+  const labels = { ...live, ...builtIn };
+  for (const [model, label] of Object.entries(builtIn ?? {})) {
+    const liveLabel = Object.hasOwn(live, model) ? live[model] : undefined;
+    if (liveLabel && versionedLabel(label, liveLabel)) labels[model] = liveLabel;
+  }
+  return labels;
+}
+
+function versionedLabel(name: string, label: string): boolean {
+  if (!label.startsWith(`${name} `)) return false;
+  return /^\d{1,2}(\.\d{1,2})?( · 1M)?$/.test(label.slice(name.length + 1));
 }
 
 /** Effort menu for the selected model: live where the server read one, else the catalog's. */

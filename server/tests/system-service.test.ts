@@ -718,7 +718,11 @@ test('parseClaudeInitializeOutput reads the initialize answer\'s models, and not
           models: [
             { displayName: 'Default (recommended)', supportedEffortLevels: ['low'], supportsEffort: true, value: 'default' },
             { displayName: 'Opus', resolvedModel: 'claude-opus-5-5', supportedEffortLevels: ['low', 'high', 'high', 3], supportsEffort: true, value: 'opus' },
-            { displayName: 'Fable', supportedEffortLevels: ['max'], supportsEffort: true, value: 'claude-fable-5-1[1m]' },
+            { displayName: 'Fable', resolvedModel: 'claude-fable-5-1', supportedEffortLevels: ['max'], supportsEffort: true, value: 'claude-fable-5-1[1m]' },
+            { displayName: 'Fable', resolvedModel: 'claude-fable-5-2', value: 'fable' },
+            { displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5-20260101', value: 'sonnet' },
+            { displayName: 'Sonnet 1M', resolvedModel: 'claude-sonnet-5', value: 'sonnet[1m]' },
+            { displayName: 'Custom', resolvedModel: 'custom-model-5-1', value: 'custom[1m]' },
             { displayName: 'haiku', supportedEffortLevels: ['low'], supportsEffort: false, value: 'haiku' },
             { displayName: 'Opus', value: 'opus' },
             { value: 7 },
@@ -732,9 +736,17 @@ test('parseClaudeInitializeOutput reads the initialize answer\'s models, and not
   const catalog = parseClaudeInitializeOutput(lines.join('\n'));
   assert.deepEqual(catalog, {
     defaultModel: 'opus',
-    modelLabels: { 'claude-fable-5-1[1m]': 'Fable', opus: 'Opus' },
-    modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['max'], haiku: [], opus: ['low', 'high'] },
-    models: ['opus', 'claude-fable-5-1[1m]', 'haiku'],
+    // A name gets the version its id resolves to, and `1M` for a 1M-context id.
+    modelLabels: {
+      'claude-fable-5-1[1m]': 'Fable 5.1 · 1M',
+      'custom[1m]': 'Custom · 1M',
+      fable: 'Fable 5.2',
+      opus: 'Opus 5.5',
+      sonnet: 'Sonnet 5',
+      'sonnet[1m]': 'Sonnet 1M',
+    },
+    modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['max'], 'custom[1m]': [], fable: [], haiku: [], opus: ['low', 'high'], sonnet: [], 'sonnet[1m]': [] },
+    models: ['opus', 'claude-fable-5-1[1m]', 'fable', 'sonnet', 'sonnet[1m]', 'custom[1m]', 'haiku'],
   });
   assert.equal(JSON.stringify(catalog).includes('marker'), false);
   const error = JSON.stringify({ response: { error: 'marker', request_id: 'anima-model-list', subtype: 'error' }, type: 'control_response' });
@@ -1088,7 +1100,9 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
       "    models: [",
       "      { value: 'default', displayName: 'Default (recommended)', supportsEffort: true, supportedEffortLevels: ['low', 'high'] },",
       "      { value: 'opus', displayName: 'Opus', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },",
-      "      { value: 'claude-fable-5-1[1m]', displayName: 'Fable', supportsEffort: true, supportedEffortLevels: ['high', 'max'] },",
+      "      { value: 'claude-fable-5-1[1m]', displayName: 'Fable', resolvedModel: 'claude-fable-5-1', supportsEffort: true, supportedEffortLevels: ['high', 'max'] },",
+      // Like Claude Code, the list names the model the process runs on.
+      "      ...(process.argv[process.argv.indexOf('--model') + 1] === 'fable' ? [{ value: 'fable', displayName: 'Fable', resolvedModel: 'claude-fable-5-2', supportsEffort: true, supportedEffortLevels: ['high'] }] : []),",
       "      { value: 'haiku', displayName: 'Haiku 5.5', supportsEffort: false, supportedEffortLevels: ['low'] },",
       "    ],",
       "  } } });",
@@ -1124,9 +1138,9 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
       checkedAt: '2026-11-25T00:00:00.000Z',
       defaultModel: 'opus',
       kind: 'claude-code',
-      modelLabels: { 'claude-fable-5-1[1m]': 'Fable', haiku: 'Haiku 5.5', opus: 'Opus' },
-      modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['high', 'max'], haiku: [], opus: ['low', 'medium', 'high', 'xhigh', 'max'] },
-      models: ['opus', 'claude-fable-5-1[1m]', 'haiku'],
+      modelLabels: { 'claude-fable-5-1[1m]': 'Fable 5.1 · 1M', fable: 'Fable 5.2', haiku: 'Haiku 5.5', opus: 'Opus' },
+      modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['high', 'max'], fable: ['high'], haiku: [], opus: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      models: ['opus', 'claude-fable-5-1[1m]', 'fable', 'haiku'],
       present: true,
     });
     assert.equal(JSON.stringify(providers).includes('marker@example.invalid'), false);
@@ -1155,13 +1169,13 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
     });
 
     const calls = (await readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
-    assert.deepEqual(calls.sort((a, b) => String(a['name']).localeCompare(String(b['name']))), [
-      {
-        argv: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'],
-        autoupdate: null,
-        cwd: await realpath(join(home, 'cache', 'claude-model-probe')),
-        name: 'claude',
-      },
+    const callKey = (call: Record<string, unknown>) => `${String(call['name'])} ${JSON.stringify(call['argv'])}`;
+    const claudeArgs = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'];
+    const claudeCwd = await realpath(join(home, 'cache', 'claude-model-probe'));
+    assert.deepEqual(calls.sort((a, b) => (callKey(a) < callKey(b) ? -1 : callKey(a) > callKey(b) ? 1 : 0)), [
+      // The list as the settings have it, and the list on `fable` for its `fable`.
+      { argv: [...claudeArgs, '--model', 'fable'], autoupdate: null, cwd: claudeCwd, name: 'claude' },
+      { argv: claudeArgs, autoupdate: null, cwd: claudeCwd, name: 'claude' },
       { argv: ['provider', 'list', '--json'], autoupdate: null, cwd: await realpath(join(home, 'cache', 'kimi-model-probe')), name: 'kimi' },
       { argv: ['models', '--verbose', '--pure'], autoupdate: '1', cwd: await realpath(join(home, 'cache', 'opencode-model-probe')), name: 'opencode' },
     ]);
@@ -1171,6 +1185,76 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
   } finally {
     if (previousPath === undefined) delete process.env.PATH;
     else process.env.PATH = previousPath;
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+// Claude Code's list names the model the process runs on (`--model`, else the
+// settings' one), and only what the settings' `availableModels` allow; asked for a
+// model they leave out, it runs on another model or lists none.
+test("the Claude Code list keeps the settings' models and adds only a Fable they allow", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-claude-models-'));
+  const previous = { available: process.env.FAKE_CLAUDE_AVAILABLE, model: process.env.FAKE_CLAUDE_MODEL, path: process.env.PATH };
+  try {
+    const bin = join(dir, 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'claude'), [
+      `#!${process.execPath}`,
+      "const available = process.env.FAKE_CLAUDE_AVAILABLE ? JSON.parse(process.env.FAKE_CLAUDE_AVAILABLE) : undefined;",
+      "const allowed = (model) => !available || available.includes(model);",
+      "const at = process.argv.indexOf('--model');",
+      "const runsOn = at >= 0 ? process.argv[at + 1] : process.env.FAKE_CLAUDE_MODEL;",
+      "const builtIn = [{ value: 'opus', displayName: 'Opus' }, { value: 'haiku', displayName: 'Haiku' }];",
+      "const own = runsOn === 'fable' ? { value: 'fable', displayName: 'Fable', resolvedModel: 'claude-fable-5-2', supportsEffort: true, supportedEffortLevels: ['high'] } : { value: runsOn };",
+      "const models = [{ value: 'default' }, ...builtIn, own].filter((entry, index) => index === 0 || allowed(entry.value));",
+      "let input = '';",
+      "process.stdin.on('data', (chunk) => { input += chunk; });",
+      "process.stdin.on('end', () => {",
+      "  process.stdout.write(JSON.stringify({ type: 'control_response', response: { request_id: JSON.parse(input).request_id, subtype: 'success', response: { models } } }) + '\\n');",
+      "});",
+    ].join('\n'), 'utf8');
+    await chmod(join(bin, 'claude'), 0o755);
+    process.env.PATH = `${bin}:/usr/bin:/bin`;
+    const home = join(dir, 'home');
+    const claude = async (available?: string[], model = 'enterprise-claude') => {
+      process.env.FAKE_CLAUDE_MODEL = model;
+      if (available) process.env.FAKE_CLAUDE_AVAILABLE = JSON.stringify(available);
+      else delete process.env.FAKE_CLAUDE_AVAILABLE;
+      const { providers } = await withAnimaHome(home, () => new SystemService({
+        commandPresent: async (command) => command === 'claude',
+        now: () => new Date('2026-12-02T00:00:00.000Z'),
+      }).providerAvailability());
+      const { checkedAt: _checkedAt, kind: _kind, present: _present, ...catalog } = providers.find((provider) => provider.kind === 'claude-code')!;
+      return catalog;
+    };
+
+    assert.deepEqual(await claude(), {
+      defaultModel: 'opus',
+      modelLabels: { fable: 'Fable 5.2', haiku: 'Haiku', opus: 'Opus' },
+      modelReasoningEfforts: { 'enterprise-claude': [], fable: ['high'], haiku: [], opus: [] },
+      models: ['opus', 'haiku', 'enterprise-claude', 'fable'],
+    });
+    // On `fable` this list is only `default`.
+    assert.deepEqual(await claude(['enterprise-claude']), {
+      defaultModel: 'enterprise-claude',
+      modelReasoningEfforts: { 'enterprise-claude': [] },
+      models: ['enterprise-claude'],
+    });
+    assert.deepEqual(await claude(['opus', 'enterprise-claude']), {
+      defaultModel: 'opus',
+      modelLabels: { opus: 'Opus' },
+      modelReasoningEfforts: { 'enterprise-claude': [], opus: [] },
+      models: ['opus', 'enterprise-claude'],
+    });
+    // Settings that run on `fable` list it once.
+    assert.deepEqual((await claude(undefined, 'fable')).models, ['opus', 'haiku', 'fable']);
+  } finally {
+    if (previous.path === undefined) delete process.env.PATH;
+    else process.env.PATH = previous.path;
+    if (previous.available === undefined) delete process.env.FAKE_CLAUDE_AVAILABLE;
+    else process.env.FAKE_CLAUDE_AVAILABLE = previous.available;
+    if (previous.model === undefined) delete process.env.FAKE_CLAUDE_MODEL;
+    else process.env.FAKE_CLAUDE_MODEL = previous.model;
     await rm(dir, { force: true, recursive: true });
   }
 });
