@@ -1101,6 +1101,8 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
       "      { value: 'default', displayName: 'Default (recommended)', supportsEffort: true, supportedEffortLevels: ['low', 'high'] },",
       "      { value: 'opus', displayName: 'Opus', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },",
       "      { value: 'claude-fable-5-1[1m]', displayName: 'Fable', resolvedModel: 'claude-fable-5-1', supportsEffort: true, supportedEffortLevels: ['high', 'max'] },",
+      // Like Claude Code, the list names the model the process runs on.
+      "      ...(process.argv[process.argv.indexOf('--model') + 1] === 'fable' ? [{ value: 'fable', displayName: 'Fable', resolvedModel: 'claude-fable-5-2', supportsEffort: true, supportedEffortLevels: ['high'] }] : []),",
       "      { value: 'haiku', displayName: 'Haiku 5.5', supportsEffort: false, supportedEffortLevels: ['low'] },",
       "    ],",
       "  } } });",
@@ -1136,9 +1138,9 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
       checkedAt: '2026-11-25T00:00:00.000Z',
       defaultModel: 'opus',
       kind: 'claude-code',
-      modelLabels: { 'claude-fable-5-1[1m]': 'Fable 5.1 · 1M', haiku: 'Haiku 5.5', opus: 'Opus' },
-      modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['high', 'max'], haiku: [], opus: ['low', 'medium', 'high', 'xhigh', 'max'] },
-      models: ['opus', 'claude-fable-5-1[1m]', 'haiku'],
+      modelLabels: { 'claude-fable-5-1[1m]': 'Fable 5.1 · 1M', fable: 'Fable 5.2', haiku: 'Haiku 5.5', opus: 'Opus' },
+      modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['high', 'max'], fable: ['high'], haiku: [], opus: ['low', 'medium', 'high', 'xhigh', 'max'] },
+      models: ['opus', 'claude-fable-5-1[1m]', 'fable', 'haiku'],
       present: true,
     });
     assert.equal(JSON.stringify(providers).includes('marker@example.invalid'), false);
@@ -1169,7 +1171,7 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
     const calls = (await readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
     assert.deepEqual(calls.sort((a, b) => String(a['name']).localeCompare(String(b['name']))), [
       {
-        argv: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'],
+        argv: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--model', 'fable'],
         autoupdate: null,
         cwd: await realpath(join(home, 'cache', 'claude-model-probe')),
         name: 'claude',

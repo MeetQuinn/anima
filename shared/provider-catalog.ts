@@ -8,13 +8,6 @@ export interface ProviderCatalogEntry {
    * catalog lists it. An unlisted id gets `reasoningEfforts` as its effort menu.
    */
   acceptsUnlistedModels?: boolean;
-  /**
-   * Aliases the CLI resolves itself, each to the newest model of a family. A
-   * `liveModels` menu keeps them when the live list leaves one out: Claude Code
-   * lists a Fable only when a server-sent option or the settings name one, and that
-   * can be an older Fable than `fable` resolves to.
-   */
-  aliasModels?: string[];
   defaultModel: string;
   /**
    * The menu exists only live: the provider stays unavailable until the server
@@ -125,7 +118,6 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     // The `initialize` model list is the live menu; full model ids it does not list
     // still save (`--model` takes them).
     acceptsUnlistedModels: true,
-    aliasModels: ['fable'],
     liveModels: true,
     modelReasoningEfforts: {
       opus: CLAUDE_REASONING_EFFORTS,
@@ -314,9 +306,6 @@ export function providerCatalog(): ProviderCatalogEntry[] {
     };
     if (entry.marketingModelAliases) {
       copy.marketingModelAliases = [...entry.marketingModelAliases];
-    }
-    if (entry.aliasModels) {
-      copy.aliasModels = [...entry.aliasModels];
     }
     if (entry.modelLabels) {
       copy.modelLabels = { ...entry.modelLabels };

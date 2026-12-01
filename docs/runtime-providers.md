@@ -344,12 +344,18 @@ Model menu:
 - The dashboard's Claude Code model and effort menus come from Claude Code's answer to a stream-json
   `initialize` request: `claude -p --input-format stream-json --output-format stream-json
 --verbose`, with hooks off (`--settings '{"disableAllHooks":true}'`) and no MCP servers
-  (`--strict-mcp-config`), run for each availability check from
+  (`--strict-mcp-config`), on `--model fable`, run for each availability check from
   `$ANIMA_HOME/cache/claude-model-probe` on the runtime `PATH`. The probe sends that one request and
   closes stdin, so no prompt runs. Only `models` is read from the answer, which also names the
   signed-in account: each `value` is a model id `--model` takes, its `displayName` the menu label,
   and its `supportedEffortLevels` the effort menu when `supportsEffort` is true. The `default` entry
-  is left out. The command runs in the same separate probe process as the Kimi and OpenCode lists,
+  is left out. A label without a version gets the one its `resolvedModel` names, and `· 1M` for a
+  `[1m]` id: Claude Code names both `fable` and an older `claude-fable-5-1[1m]` "Fable", which the
+  menu shows as "Fable 5.2" and "Fable 5.1 · 1M".
+- The list names the model the process runs on, in place of the one in the settings, so running the
+  probe on `fable` lists `fable` wherever the settings' `availableModels` allow it. Where they do
+  not, Claude Code lists no `fable` and would run another model for `--model fable`, so the menu
+  does not offer it. The command runs in the same separate probe process as the Kimi and OpenCode lists,
   so only ids, labels and effort menus reach the server.
 - The catalog entry is `liveModels`, as for Codex, and accepts unlisted models: when the read fails,
   the built-in list is used, and any full model id saves, such as `claude-fable-5-1[1m]`, which the
@@ -357,7 +363,8 @@ Model menu:
   `max`. `haiku` has an effort menu, since Haiku 5.5 takes effort; a CLI whose `haiku` is an older
   model says so in its live list, which then shows none.
 - A provider's own built-in model label wins over its CLI's, and its CLI's over another provider's
-  built-in label, so Kimi's name for an alias `opus` is not Claude's Opus. A CLI label is one line
+  built-in label, so Kimi's name for an alias `opus` is not Claude's Opus. A CLI label that is the
+  built-in name plus a version (and `· 1M`), such as "Opus 5.5" for `opus`, replaces it. A CLI label is one line
   of at most 80 characters (whitespace runs become one space), and one that only repeats the id is
   dropped. When two models in one menu show the same name (OpenCode models of two providers, say),
   each shows its id after the name, and if that text is still another model's, the id alone; no two

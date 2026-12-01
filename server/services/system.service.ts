@@ -804,7 +804,10 @@ async function openCodeModelCatalog(command: string): Promise<ProviderModelCatal
  * Claude Code's live model list: the models in its answer to a stream-json
  * `initialize` request. That request is all the probe sends, and stdin then closes, so
  * no prompt runs and no session is kept. Hooks and MCP servers are off for the probe;
- * it runs on the runtime PATH from a fixed empty directory.
+ * it runs on the runtime PATH from a fixed empty directory. It runs on `fable`: the list
+ * names the model the process runs on (in place of the settings' one), so it has
+ * `fable` wherever the settings' `availableModels` allow it. Otherwise it names a
+ * Fable only for a server-sent option, which can be an older Fable.
  */
 async function claudeModelCatalog(command: string): Promise<ProviderModelCatalog> {
   return modelListProbe(
@@ -817,6 +820,7 @@ async function claudeModelCatalog(command: string): Promise<ProviderModelCatalog
       '--verbose',
       '--settings', JSON.stringify({ disableAllHooks: true }),
       '--strict-mcp-config',
+      '--model', 'fable',
     ],
     { cwd: join(resolveAnimaHome(), 'cache', 'claude-model-probe'), env: runtimeProbeEnv() },
   );

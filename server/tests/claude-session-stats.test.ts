@@ -14,7 +14,7 @@ async function isolated(body: () => Promise<void>): Promise<void> {
   finally { await rm(home, { recursive: true, force: true }); }
 }
 
-function mapper() {
+function mapper(model = 'fable') {
   const stats: Record<string, unknown>[] = [];
   const usage: ProviderUsageInput[] = [];
   const m = createClaudeJsonlActivityMapper({
@@ -26,7 +26,7 @@ function mapper() {
     async recordRuntime() {},
     async recordToolFailed() {},
     async recordToolStarted() {},
-  }, 'claude-code', { model: 'fable' });
+  }, 'claude-code', { model });
   const send = (...events: unknown[]) => m.accept(events.map((event) => JSON.stringify(event) + '\n').join(''));
   return { send, stats, usage };
 }
@@ -82,4 +82,52 @@ test('a turn with no answer from its own loop takes no model from a session that
   await send(assistant('claude-fable-5-3'), result(sessionUsage));
   assert.equal(stats[3]?.['model'], 'claude-fable-5-3');
   assert.equal(stats[3]?.['contextWindow'], undefined);
+}));
+
+// A session that ran on `claude-opus-4-6` and is resumed on `claude-opus-4-6[1m]`:
+// answers name `claude-opus-4-6` either way, and `modelUsage` has both entries.
+test("the variant the process's init names picks between a model's entries", async () => isolated(async () => {
+  const resumed = {
+    'claude-opus-4-6': { contextWindow: 200_000, costUSD: 0.5 },
+    'claude-opus-4-6[1m]': { contextWindow: 1_000_000, costUSD: 0.25 },
+  };
+  const init = (model: string) => ({ type: 'system', subtype: 'init', session_id: 's', model });
+
+  const longContext = mapper();
+  // Only `init` names the process's model.
+  const otherSystemLine = { type: 'system', subtype: 'status', session_id: 's', model: 'claude-opus-4-6' };
+  await longContext.send(init('claude-opus-4-6[1m]'), otherSystemLine, assistant('claude-opus-4-6'), result(resumed));
+  // A turn with no answer of its own takes the init model's entry.
+  await longContext.send(result(resumed));
+  assert.deepEqual(longContext.stats.map((stats) => [stats['model'], stats['contextWindow'], stats['modelCostUsd']]), [
+    ['claude-opus-4-6[1m]', 1_000_000, 0.25],
+    ['claude-opus-4-6[1m]', 1_000_000, 0.25],
+  ]);
+  assert.equal(longContext.usage[0]?.model, 'claude-opus-4-6[1m]');
+
+  const plain = mapper();
+  await plain.send(init('claude-opus-4-6'), assistant('claude-opus-4-6'), result(resumed));
+  assert.deepEqual([plain.stats[0]?.['model'], plain.stats[0]?.['contextWindow']], ['claude-opus-4-6', 200_000]);
+
+  // A later run on the same process sees no `init`: the model Anima runs it on decides.
+  const laterRun = mapper('claude-opus-4-6[1m]');
+  await laterRun.send(assistant('claude-opus-4-6'), result(resumed));
+  await laterRun.send(result(resumed));
+  assert.deepEqual(laterRun.stats.map((stats) => [stats['model'], stats['contextWindow']]), [
+    ['claude-opus-4-6[1m]', 1_000_000],
+    ['claude-opus-4-6[1m]', 1_000_000],
+  ]);
+  // The process's own `init` wins over what Anima asked for.
+  const toldOtherwise = mapper('claude-opus-4-6[1m]');
+  await toldOtherwise.send(init('claude-opus-4-6'), assistant('claude-opus-4-6'), result(resumed));
+  assert.equal(toldOtherwise.stats[0]?.['contextWindow'], 200_000);
+
+  // An alias names the variant too; a model the init does not name keeps its own entry.
+  const alias = mapper();
+  await alias.send(init('opus[1m]'), assistant('claude-opus-4-6'), result(resumed));
+  await alias.send(assistant('claude-fable-5-2'), result({ ...resumed, 'claude-fable-5-2': { contextWindow: 400_000 } }));
+  assert.deepEqual(alias.stats.map((stats) => [stats['model'], stats['contextWindow']]), [
+    ['claude-opus-4-6[1m]', 1_000_000],
+    ['claude-fable-5-2', 400_000],
+  ]);
 }));

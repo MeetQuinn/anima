@@ -10,11 +10,9 @@ export function providerCatalogForAvailability(
     const status = providerStatus(provider, availability ?? null);
     const modelLabels = status?.modelLabels ? mergedModelLabels(provider.modelLabels, status.modelLabels) : provider.modelLabels;
     if (provider.liveModels) {
-      // The live list when the server read one, else the built-in list. Aliases the
-      // CLI resolves itself stay offered when the live list leaves one out.
-      const live = status?.models;
-      if (!live?.length) return provider;
-      const models = [...live, ...(provider.aliasModels ?? []).filter((alias) => !live.includes(alias))];
+      // The live list when the server read one, else the built-in list.
+      const models = status?.models;
+      if (!models?.length) return provider;
       const defaultModel = models.includes(provider.defaultModel)
         ? provider.defaultModel
         : status?.defaultModel && models.includes(status.defaultModel) ? status.defaultModel : models[0]!;

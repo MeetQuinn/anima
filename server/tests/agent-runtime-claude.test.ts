@@ -159,7 +159,7 @@ test('claude-code runtime streams activity, persists Claude session metadata, an
         `if (argv[argv.indexOf("--disallowedTools") + 1] !== ${JSON.stringify(CLAUDE_DISALLOWED_TOOLS.join(','))}) process.exit(62);`,
         'if (argv[argv.indexOf("--output-format") + 1] !== "stream-json") process.exit(43);',
         'if (argv[argv.indexOf("--permission-mode") + 1] !== "bypassPermissions") process.exit(44);',
-        'if (argv[argv.indexOf("--model") + 1] !== "opus") process.exit(56);',
+        'if (argv[argv.indexOf("--model") + 1] !== "opus[1m]") process.exit(56);',
         'if (argv[argv.indexOf("--effort") + 1] !== "max") process.exit(57);',
         'if (process.env.CLAUDE_CODE_AUTO_COMPACT_WINDOW !== "272000") process.exit(59);',
         'if (process.env.MCP_TOOL_TIMEOUT !== "600000") process.exit(66);',
@@ -169,7 +169,7 @@ test('claude-code runtime streams activity, persists Claude session metadata, an
         `if (!readFileSync('CLAUDE.md', 'utf8').includes(${JSON.stringify(claudeMdSentinel)})) process.exit(65);`,
         'if (!systemPrompt.includes("You are Anima, general-purpose Anima agent.")) process.exit(53);',
         'if (!systemPrompt.includes("anima message send <target flags>")) process.exit(54);',
-        'console.log(JSON.stringify({ type: "system", subtype: "init", session_id: "claude-session-1", cwd: process.env.CLAUDE_SUBAGENT_CWD, claude_code_version: "test", model: "opus", permissionMode: "bypassPermissions", tools: ["Read", "Bash"], mcp_servers: ["filesystem"], agents: ["Explore"], skills: ["frontend"], plugins: ["Browser"], memory_paths: ["/tmp/MEMORY.md"] }));',
+        'console.log(JSON.stringify({ type: "system", subtype: "init", session_id: "claude-session-1", cwd: process.env.CLAUDE_SUBAGENT_CWD, claude_code_version: "test", model: "claude-opus-test[1m]", permissionMode: "bypassPermissions", tools: ["Read", "Bash"], mcp_servers: ["filesystem"], agents: ["Explore"], skills: ["frontend"], plugins: ["Browser"], memory_paths: ["/tmp/MEMORY.md"] }));',
         'const rl = readline.createInterface({ input: process.stdin });',
         'let count = 0;',
         "rl.on('line', (line) => {",
@@ -184,8 +184,10 @@ test('claude-code runtime streams activity, persists Claude session metadata, an
         '  if (prompt.includes("Reply command")) process.exit(52);',
         '  if (count === 2) {',
         '    if (prompt.includes("Recovery context:")) process.exit(49);',
-        '    console.log(JSON.stringify({ type: "assistant", message: { usage: { input_tokens: 30, cache_read_input_tokens: 300, cache_creation_input_tokens: 7 }, content: [{ type: "text", text: "checking resumed Claude context" }] }, session_id: "claude-session-1" }));',
-        '    console.log(JSON.stringify({ type: "result", subtype: "success", result: "second run", session_id: "claude-session-1", duration_ms: 1200, duration_api_ms: 900, ttft_ms: 42, num_turns: 1, usage: { cache_read_input_tokens: 1234, output_tokens: 12, server_tool_use: { web_search_requests: 1, web_fetch_requests: 2 } }, modelUsage: { "claude-opus-test": { contextWindow: 200000, maxOutputTokens: 32000, costUSD: 0.05 } }, permission_denials: [{ tool_name: "Bash" }], terminal_reason: "completed", fast_mode_state: "disabled" }));',
+        '    console.log(JSON.stringify({ type: "assistant", parent_tool_use_id: null, message: { model: "claude-opus-test", usage: { input_tokens: 30, cache_read_input_tokens: 300, cache_creation_input_tokens: 7 }, content: [{ type: "text", text: "checking resumed Claude context" }] }, session_id: "claude-session-1" }));',
+        // The session ran on the 200K model before; this process runs its 1M variant,
+        // which only the first run's mapper heard from `init`.
+        '    console.log(JSON.stringify({ type: "result", subtype: "success", result: "second run", session_id: "claude-session-1", duration_ms: 1200, duration_api_ms: 900, ttft_ms: 42, num_turns: 1, usage: { cache_read_input_tokens: 1234, output_tokens: 12, server_tool_use: { web_search_requests: 1, web_fetch_requests: 2 } }, modelUsage: { "claude-opus-test": { contextWindow: 200000, maxOutputTokens: 32000, costUSD: 0.05 }, "claude-opus-test[1m]": { contextWindow: 1000000, maxOutputTokens: 64000, costUSD: 0.02 } }, permission_denials: [{ tool_name: "Bash" }], terminal_reason: "completed", fast_mode_state: "disabled" }));',
         '    return;',
         '  }',
         '  if (resumeIndex !== -1) process.exit(48);',
@@ -259,7 +261,7 @@ test('claude-code runtime streams activity, persists Claude session metadata, an
         }),
       },
       kind: 'claude-code',
-      model: 'opus',
+      model: 'opus[1m]',
       reasoningEffort: 'max',
     });
 
@@ -394,14 +396,20 @@ test('claude-code runtime streams activity, persists Claude session metadata, an
     }
     assert.equal(rateLimit?.payload?.['rateLimitType'], 'seven_day');
     assert.equal(rateLimit?.payload?.['utilization'], 0.26);
-    assert.equal(stats?.payload?.['model'], 'claude-opus-test');
-    assert.equal(stats?.payload?.['contextWindow'], 200000);
+    assert.equal(stats?.payload?.['model'], 'claude-opus-test[1m]');
+    assert.equal(stats?.payload?.['contextWindow'], 1000000);
+    const persisted = JSON.parse(await readFile(join(stateDir, 'agents/anima/sessions.json'), 'utf8')) as {
+      current?: { id?: string };
+      latestProviderStats?: { contextWindow?: number };
+    };
+    assert.equal(persisted.current?.id, 'claude-session-1');
+    assert.equal(persisted.latestProviderStats?.contextWindow, 1000000);
     assert.equal(stats?.payload?.['durationMs'], 1200);
     assert.equal(stats?.payload?.['durationApiMs'], 900);
     assert.equal(stats?.payload?.['numTurns'], 1);
     assert.equal(stats?.payload?.['webSearchRequests'], 1);
     assert.equal(stats?.payload?.['webFetchRequests'], 2);
-    assert.equal(stats?.payload?.['maxOutputTokens'], 32000);
+    assert.equal(stats?.payload?.['maxOutputTokens'], 64000);
     assert.equal(stats?.payload?.['permissionDenialCount'], 1);
     const usage = await agentTokenUsageServiceForAgent('anima').summary({
       agentName: 'Anima',
