@@ -1,9 +1,9 @@
 import { formatTokens, formatUptime, shortIso } from '@/lib/format';
 import type { AgentSessionSummary, ProviderSessionStatsSummary } from '@shared/snapshot';
 
-// Context occupancy gauge — % to compact (claude), % to a new session (agy, where
-// Anima starts one at the limit because agy's ACP server doesn't compact there) or
-// % full (codex).
+// Context occupancy gauge — % to compact (claude), % to a new session (agy with a
+// limit set, where Anima starts one because agy's ACP server doesn't compact there)
+// or % full (codex, and agy compacting at its own point).
 export function ContextOccupancy({ stats }: { stats?: ProviderSessionStatsSummary }) {
   if (!stats || stats.currentContextTokens === undefined) {
     // Only show a hint when stats exist but context is pending (e.g. between

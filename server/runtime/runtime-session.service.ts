@@ -12,7 +12,7 @@ import {
   type Session,
 } from '../storage/schema/session.store.js';
 import { activitiesTaggedToItem } from './item-activities.js';
-import { antigravityContextLimitFor } from '../providers/antigravity-launch.js';
+import { antigravityContextLimitFor, antigravityGaugeLimitFor } from '../providers/antigravity-launch.js';
 import { claudeAutoCompactWindowFor } from '../providers/claude-launch.js';
 import { codexAutoCompactTokenLimitFor } from '../providers/codex.js';
 import type { ProviderSessionRecord } from '../providers/contract.js';
@@ -405,8 +405,8 @@ function providerSessionStatsSummary(
 }
 
 /**
- * Where the gauge's limit is: the point a provider compacts at, or for `agy` the
- * point Anima starts a new session at (see providerContextLimitFor).
+ * Where the gauge's limit is: the point a provider compacts at, or for `agy` with a
+ * limit set, the point Anima starts a new session at (see antigravityGaugeLimitFor).
  */
 function providerAutoCompactWindowFor(
   runtimeKind: string,
@@ -414,7 +414,7 @@ function providerAutoCompactWindowFor(
   contextWindow: number | undefined,
 ): number | undefined {
   if (runtimeKind === 'codex-cli') return codexAutoCompactTokenLimitFor(runtimeEnv);
-  if (runtimeKind === 'antigravity-cli') return providerContextLimitFor(runtimeKind, runtimeEnv, contextWindow);
+  if (runtimeKind === 'antigravity-cli') return antigravityGaugeLimitFor(runtimeKind, runtimeEnv, contextWindow);
   return claudeAutoCompactWindowFor(runtimeKind, runtimeEnv);
 }
 

@@ -65,6 +65,18 @@ describe('ContextOccupancy', () => {
     expect(screen.getByText(/120K \/ 240K · model window 1M/)).toBeTruthy();
   });
 
+  it('measures an agy agent that sets no limit against the model window, since agy compacts on its own', () => {
+    render(
+      <ContextOccupancy
+        stats={stats({ currentContextTokens: 500_000, contextWindow: 1_000_000, runtimeKind: 'antigravity-cli' })}
+      />,
+    );
+    expect(screen.getByText('50%')).toBeTruthy();
+    expect(screen.getByText('full')).toBeTruthy();
+    expect(screen.queryByText('to new session')).toBeNull();
+    expect(screen.getByText(/500K \/ 1M model window/)).toBeTruthy();
+  });
+
   it('keeps to-compact when compact threshold equals the model window', () => {
     render(
       <ContextOccupancy
