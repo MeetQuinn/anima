@@ -37,6 +37,7 @@ const groups = {
     'background-interrupted.test.js',
     'channel-match.test.js',
     'claude-background-evidence.test.js',
+    'claude-session-stats.test.js',
     'claude-subagent-transcript.test.js',
     'claude-task-names.test.js',
     'codex-session-file.test.js',

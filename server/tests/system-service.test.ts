@@ -718,7 +718,11 @@ test('parseClaudeInitializeOutput reads the initialize answer\'s models, and not
           models: [
             { displayName: 'Default (recommended)', supportedEffortLevels: ['low'], supportsEffort: true, value: 'default' },
             { displayName: 'Opus', resolvedModel: 'claude-opus-5-5', supportedEffortLevels: ['low', 'high', 'high', 3], supportsEffort: true, value: 'opus' },
-            { displayName: 'Fable', supportedEffortLevels: ['max'], supportsEffort: true, value: 'claude-fable-5-1[1m]' },
+            { displayName: 'Fable', resolvedModel: 'claude-fable-5-1', supportedEffortLevels: ['max'], supportsEffort: true, value: 'claude-fable-5-1[1m]' },
+            { displayName: 'Fable', resolvedModel: 'claude-fable-5-2', value: 'fable' },
+            { displayName: 'Sonnet', resolvedModel: 'claude-sonnet-5-20260101', value: 'sonnet' },
+            { displayName: 'Sonnet 1M', resolvedModel: 'claude-sonnet-5', value: 'sonnet[1m]' },
+            { displayName: 'Custom', resolvedModel: 'custom-model-5-1', value: 'custom[1m]' },
             { displayName: 'haiku', supportedEffortLevels: ['low'], supportsEffort: false, value: 'haiku' },
             { displayName: 'Opus', value: 'opus' },
             { value: 7 },
@@ -732,9 +736,17 @@ test('parseClaudeInitializeOutput reads the initialize answer\'s models, and not
   const catalog = parseClaudeInitializeOutput(lines.join('\n'));
   assert.deepEqual(catalog, {
     defaultModel: 'opus',
-    modelLabels: { 'claude-fable-5-1[1m]': 'Fable', opus: 'Opus' },
-    modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['max'], haiku: [], opus: ['low', 'high'] },
-    models: ['opus', 'claude-fable-5-1[1m]', 'haiku'],
+    // A name gets the version its id resolves to, and `1M` for a 1M-context id.
+    modelLabels: {
+      'claude-fable-5-1[1m]': 'Fable 5.1 · 1M',
+      'custom[1m]': 'Custom · 1M',
+      fable: 'Fable 5.2',
+      opus: 'Opus 5.5',
+      sonnet: 'Sonnet 5',
+      'sonnet[1m]': 'Sonnet 1M',
+    },
+    modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['max'], 'custom[1m]': [], fable: [], haiku: [], opus: ['low', 'high'], sonnet: [], 'sonnet[1m]': [] },
+    models: ['opus', 'claude-fable-5-1[1m]', 'fable', 'sonnet', 'sonnet[1m]', 'custom[1m]', 'haiku'],
   });
   assert.equal(JSON.stringify(catalog).includes('marker'), false);
   const error = JSON.stringify({ response: { error: 'marker', request_id: 'anima-model-list', subtype: 'error' }, type: 'control_response' });
@@ -1088,7 +1100,7 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
       "    models: [",
       "      { value: 'default', displayName: 'Default (recommended)', supportsEffort: true, supportedEffortLevels: ['low', 'high'] },",
       "      { value: 'opus', displayName: 'Opus', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },",
-      "      { value: 'claude-fable-5-1[1m]', displayName: 'Fable', supportsEffort: true, supportedEffortLevels: ['high', 'max'] },",
+      "      { value: 'claude-fable-5-1[1m]', displayName: 'Fable', resolvedModel: 'claude-fable-5-1', supportsEffort: true, supportedEffortLevels: ['high', 'max'] },",
       "      { value: 'haiku', displayName: 'Haiku 5.5', supportsEffort: false, supportedEffortLevels: ['low'] },",
       "    ],",
       "  } } });",
@@ -1124,7 +1136,7 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
       checkedAt: '2026-11-25T00:00:00.000Z',
       defaultModel: 'opus',
       kind: 'claude-code',
-      modelLabels: { 'claude-fable-5-1[1m]': 'Fable', haiku: 'Haiku 5.5', opus: 'Opus' },
+      modelLabels: { 'claude-fable-5-1[1m]': 'Fable 5.1 · 1M', haiku: 'Haiku 5.5', opus: 'Opus' },
       modelReasoningEfforts: { 'claude-fable-5-1[1m]': ['high', 'max'], haiku: [], opus: ['low', 'medium', 'high', 'xhigh', 'max'] },
       models: ['opus', 'claude-fable-5-1[1m]', 'haiku'],
       present: true,

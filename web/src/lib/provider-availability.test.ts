@@ -74,10 +74,56 @@ describe('live model labels', () => {
     const entry = providerCatalogForAvailability(providerCatalog(), availability).find(
       (candidate) => candidate.kind === 'claude-code',
     )!;
-    expect(entry.models).toEqual(['opus', 'claude-fable-5-1[1m]']);
+    expect(entry.models).toEqual(['opus', 'claude-fable-5-1[1m]', 'fable']);
     expect(entry.modelLabels?.['claude-fable-5-1[1m]']).toBe('Fable');
     expect(entry.modelLabels?.opus).toBe('Opus');
-    expect(providerValueLabel('claude-fable-5-1[1m]', entry)).toBe('Fable');
+    // Two ids named alike in the menu are told apart.
+    expect(providerValueLabel('claude-fable-5-1[1m]', entry)).toBe('Fable (claude-fable-5-1[1m])');
+    expect(providerValueLabel('fable', entry)).toBe('Fable (fable)');
+  });
+
+  // Claude Code lists Fable only as an id a server-sent option or the settings name,
+  // which can be an older Fable than the `fable` alias.
+  it('keeps offering an alias the live list leaves out, once, and names each id with its version', () => {
+    const claudeEntry = (status: Partial<ProviderAvailability>) =>
+      providerCatalogForAvailability(providerCatalog(), [{ kind: 'claude-code', present: true, ...status }]).find(
+        (candidate) => candidate.kind === 'claude-code',
+      )!;
+    const entry = claudeEntry({
+      modelLabels: {
+        'claude-fable-5-1[1m]': 'Fable 5.1 · 1M',
+        fable: 'Fable 5.2',
+        haiku: 'Haiku (fast)',
+        opus: 'Opus 5.5',
+        sonnet: 'Sonnet 5 beta',
+      },
+      models: ['opus', 'claude-fable-5-1[1m]', 'fable', 'sonnet', 'haiku'],
+    });
+    expect(entry.models).toEqual(['opus', 'claude-fable-5-1[1m]', 'fable', 'sonnet', 'haiku']);
+    expect(providerValueLabel('fable', entry)).toBe('Fable 5.2');
+    expect(providerValueLabel('claude-fable-5-1[1m]', entry)).toBe('Fable 5.1 · 1M');
+    expect(providerValueLabel('opus', entry)).toBe('Opus 5.5');
+    // Only a version (and 1M) replaces a built-in name.
+    expect(providerValueLabel('sonnet', entry)).toBe('Sonnet');
+    expect(providerValueLabel('haiku', entry)).toBe('Haiku');
+
+    const withoutAlias = claudeEntry({ models: ['opus', 'claude-fable-5-1[1m]'] });
+    expect(withoutAlias.models).toEqual(['opus', 'claude-fable-5-1[1m]', 'fable']);
+    expect(providerValueLabel('fable', withoutAlias)).toBe('Fable');
+    const liveEfforts: ProviderAvailability[] = [
+      { kind: 'claude-code', modelReasoningEfforts: { opus: ['low'] }, models: ['opus'], present: true },
+    ];
+    expect(effortOptionsForSelectedModel(withoutAlias, 'fable', liveEfforts)).toEqual(
+      providerCatalog().find((candidate) => candidate.kind === 'claude-code')!.modelReasoningEfforts?.fable,
+    );
+    // No live list: the built-in one, which has the alias already.
+    expect(claudeEntry({}).models).toEqual(providerCatalog().find((candidate) => candidate.kind === 'claude-code')!.models);
+    // A built-in name for a 1M-context id takes the version and `1M` too.
+    const [withLongContext] = providerCatalogForAvailability(
+      [{ ...entry, modelLabels: { 'opus[1m]': 'Opus' }, models: ['opus[1m]'] }],
+      [{ kind: 'claude-code', modelLabels: { 'opus[1m]': 'Opus 5.5 · 1M' }, models: ['opus[1m]'], present: true }],
+    );
+    expect(withLongContext!.modelLabels?.['opus[1m]']).toBe('Opus 5.5 · 1M');
   });
 });
 

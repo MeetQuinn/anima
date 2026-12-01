@@ -181,12 +181,28 @@ export function parseClaudeInitializeOutput(output: string): ProviderModelCatalo
     if (!model || model === 'default' || seen.has(model)) continue;
     seen.add(model);
     models.push(model);
-    const label = liveModelLabel(entry['displayName'], model);
+    const label = claudeModelLabel(entry, model);
     if (label) labels.push([model, label]);
     menus.push([model, entry['supportsEffort'] === true ? effortMenu(entry['supportedEffortLevels']) : []]);
   }
   if (models.length === 0) throw new Error('Claude Code did not report any models');
   return liveCatalog(models, labels, menus);
+}
+
+/**
+ * Claude Code's name for a model, with the version it resolves to when the name
+ * has none, and `1M` for a 1M-context id: Claude Code names `claude-fable-5-1[1m]`
+ * just "Fable", which reads like the `fable` alias (the newest Fable). What it adds
+ * comes from the entry's own `resolvedModel` and `value`, in fewer bytes than the
+ * entry's keys alone took, so the reply stays within its bound (see modelListReply).
+ */
+function claudeModelLabel(entry: Record<string, unknown>, model: string): string | undefined {
+  const label = liveModelLabel(entry['displayName'], model);
+  if (!label) return undefined;
+  const resolved = typeof entry['resolvedModel'] === 'string' ? entry['resolvedModel'].trim() : '';
+  const version = /^claude-[a-z]+-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(resolved);
+  const named = version && !/\d/.test(label) ? `${label} ${version[2] ? `${version[1]}.${version[2]}` : version[1]}` : label;
+  return /\[1m\]$/i.test(model) && !/\b1M\b/i.test(named) ? `${named} · 1M` : named;
 }
 
 /** A CLI's display name for a model, when there is one worth showing: one short line. */
