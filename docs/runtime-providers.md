@@ -344,7 +344,7 @@ Model menu:
 - The dashboard's Claude Code model and effort menus come from Claude Code's answer to a stream-json
   `initialize` request: `claude -p --input-format stream-json --output-format stream-json
 --verbose`, with hooks off (`--settings '{"disableAllHooks":true}'`) and no MCP servers
-  (`--strict-mcp-config`), on `--model fable`, run for each availability check from
+  (`--strict-mcp-config`), run for each availability check from
   `$ANIMA_HOME/cache/claude-model-probe` on the runtime `PATH`. The probe sends that one request and
   closes stdin, so no prompt runs. Only `models` is read from the answer, which also names the
   signed-in account: each `value` is a model id `--model` takes, its `displayName` the menu label,
@@ -352,11 +352,13 @@ Model menu:
   is left out. A label without a version gets the one its `resolvedModel` names, and `· 1M` for a
   `[1m]` id: Claude Code names both `fable` and an older `claude-fable-5-1[1m]` "Fable", which the
   menu shows as "Fable 5.2" and "Fable 5.1 · 1M".
-- The list names the model the process runs on, in place of the one in the settings, so running the
-  probe on `fable` lists `fable` wherever the settings' `availableModels` allow it. Where they do
-  not, Claude Code lists no `fable` and would run another model for `--model fable`, so the menu
-  does not offer it. The command runs in the same separate probe process as the Kimi and OpenCode lists,
-  so only ids, labels and effort menus reach the server.
+- The list names the model the process runs on, the one in the settings, but a Fable only as an
+  option the server sends, which can be an older one. So a second probe, the same command on
+  `--model fable`, runs alongside, and only its `fable` entry is added. On `fable` the list loses
+  the settings' model, and it lists no `fable` where the settings' `availableModels` leave Fable
+  out: Claude Code then runs another model for `--model fable`, or lists no model at all, so the
+  menu does not offer it. Both run in the same separate probe process as the Kimi and OpenCode
+  lists, so only ids, labels and effort menus reach the server.
 - The catalog entry is `liveModels`, as for Codex, and accepts unlisted models: when the read fails,
   the built-in list is used, and any full model id saves, such as `claude-fable-5-1[1m]`, which the
   live list offers and the built-in list lacks. A model the built-in list lacks takes `low` through

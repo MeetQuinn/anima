@@ -1169,13 +1169,13 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
     });
 
     const calls = (await readFile(log, 'utf8')).trim().split('\n').map((line) => JSON.parse(line) as Record<string, unknown>);
-    assert.deepEqual(calls.sort((a, b) => String(a['name']).localeCompare(String(b['name']))), [
-      {
-        argv: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config', '--model', 'fable'],
-        autoupdate: null,
-        cwd: await realpath(join(home, 'cache', 'claude-model-probe')),
-        name: 'claude',
-      },
+    const callKey = (call: Record<string, unknown>) => `${String(call['name'])} ${JSON.stringify(call['argv'])}`;
+    const claudeArgs = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"disableAllHooks":true}', '--strict-mcp-config'];
+    const claudeCwd = await realpath(join(home, 'cache', 'claude-model-probe'));
+    assert.deepEqual(calls.sort((a, b) => (callKey(a) < callKey(b) ? -1 : callKey(a) > callKey(b) ? 1 : 0)), [
+      // The list as the settings have it, and the list on `fable` for its `fable`.
+      { argv: [...claudeArgs, '--model', 'fable'], autoupdate: null, cwd: claudeCwd, name: 'claude' },
+      { argv: claudeArgs, autoupdate: null, cwd: claudeCwd, name: 'claude' },
       { argv: ['provider', 'list', '--json'], autoupdate: null, cwd: await realpath(join(home, 'cache', 'kimi-model-probe')), name: 'kimi' },
       { argv: ['models', '--verbose', '--pure'], autoupdate: '1', cwd: await realpath(join(home, 'cache', 'opencode-model-probe')), name: 'opencode' },
     ]);
@@ -1185,6 +1185,76 @@ test('provider availability reads the Claude Code, OpenCode and Kimi model lists
   } finally {
     if (previousPath === undefined) delete process.env.PATH;
     else process.env.PATH = previousPath;
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+// Claude Code's list names the model the process runs on (`--model`, else the
+// settings' one), and only what the settings' `availableModels` allow; asked for a
+// model they leave out, it runs on another model or lists none.
+test("the Claude Code list keeps the settings' models and adds only a Fable they allow", async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-claude-models-'));
+  const previous = { available: process.env.FAKE_CLAUDE_AVAILABLE, model: process.env.FAKE_CLAUDE_MODEL, path: process.env.PATH };
+  try {
+    const bin = join(dir, 'bin');
+    await mkdir(bin, { recursive: true });
+    await writeFile(join(bin, 'claude'), [
+      `#!${process.execPath}`,
+      "const available = process.env.FAKE_CLAUDE_AVAILABLE ? JSON.parse(process.env.FAKE_CLAUDE_AVAILABLE) : undefined;",
+      "const allowed = (model) => !available || available.includes(model);",
+      "const at = process.argv.indexOf('--model');",
+      "const runsOn = at >= 0 ? process.argv[at + 1] : process.env.FAKE_CLAUDE_MODEL;",
+      "const builtIn = [{ value: 'opus', displayName: 'Opus' }, { value: 'haiku', displayName: 'Haiku' }];",
+      "const own = runsOn === 'fable' ? { value: 'fable', displayName: 'Fable', resolvedModel: 'claude-fable-5-2', supportsEffort: true, supportedEffortLevels: ['high'] } : { value: runsOn };",
+      "const models = [{ value: 'default' }, ...builtIn, own].filter((entry, index) => index === 0 || allowed(entry.value));",
+      "let input = '';",
+      "process.stdin.on('data', (chunk) => { input += chunk; });",
+      "process.stdin.on('end', () => {",
+      "  process.stdout.write(JSON.stringify({ type: 'control_response', response: { request_id: JSON.parse(input).request_id, subtype: 'success', response: { models } } }) + '\\n');",
+      "});",
+    ].join('\n'), 'utf8');
+    await chmod(join(bin, 'claude'), 0o755);
+    process.env.PATH = `${bin}:/usr/bin:/bin`;
+    const home = join(dir, 'home');
+    const claude = async (available?: string[], model = 'enterprise-claude') => {
+      process.env.FAKE_CLAUDE_MODEL = model;
+      if (available) process.env.FAKE_CLAUDE_AVAILABLE = JSON.stringify(available);
+      else delete process.env.FAKE_CLAUDE_AVAILABLE;
+      const { providers } = await withAnimaHome(home, () => new SystemService({
+        commandPresent: async (command) => command === 'claude',
+        now: () => new Date('2026-12-02T00:00:00.000Z'),
+      }).providerAvailability());
+      const { checkedAt: _checkedAt, kind: _kind, present: _present, ...catalog } = providers.find((provider) => provider.kind === 'claude-code')!;
+      return catalog;
+    };
+
+    assert.deepEqual(await claude(), {
+      defaultModel: 'opus',
+      modelLabels: { fable: 'Fable 5.2', haiku: 'Haiku', opus: 'Opus' },
+      modelReasoningEfforts: { 'enterprise-claude': [], fable: ['high'], haiku: [], opus: [] },
+      models: ['opus', 'haiku', 'enterprise-claude', 'fable'],
+    });
+    // On `fable` this list is only `default`.
+    assert.deepEqual(await claude(['enterprise-claude']), {
+      defaultModel: 'enterprise-claude',
+      modelReasoningEfforts: { 'enterprise-claude': [] },
+      models: ['enterprise-claude'],
+    });
+    assert.deepEqual(await claude(['opus', 'enterprise-claude']), {
+      defaultModel: 'opus',
+      modelLabels: { opus: 'Opus' },
+      modelReasoningEfforts: { 'enterprise-claude': [], opus: [] },
+      models: ['opus', 'enterprise-claude'],
+    });
+    // Settings that run on `fable` list it once.
+    assert.deepEqual((await claude(undefined, 'fable')).models, ['opus', 'haiku', 'fable']);
+  } finally {
+    if (previous.path === undefined) delete process.env.PATH;
+    else process.env.PATH = previous.path;
+    if (previous.available === undefined) delete process.env.FAKE_CLAUDE_AVAILABLE;
+    else process.env.FAKE_CLAUDE_AVAILABLE = previous.available;
+    if (previous.model === undefined) delete process.env.FAKE_CLAUDE_MODEL;
+    else process.env.FAKE_CLAUDE_MODEL = previous.model;
     await rm(dir, { force: true, recursive: true });
   }
 });

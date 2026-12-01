@@ -117,6 +117,13 @@ test("the variant the process's init names picks between a model's entries", asy
     ['claude-opus-4-6[1m]', 1_000_000],
     ['claude-opus-4-6[1m]', 1_000_000],
   ]);
+  // With no entry for the process's variant, the plain id wins over another variant.
+  const otherVariant = mapper('claude-opus-4-6[1m]');
+  await otherVariant.send(assistant('claude-opus-4-6'), result({
+    'claude-opus-4-6[2m]': { contextWindow: 2_000_000 },
+    'claude-opus-4-6': { contextWindow: 200_000 },
+  }));
+  assert.equal(otherVariant.stats[0]?.['contextWindow'], 200_000);
   // The process's own `init` wins over what Anima asked for.
   const toldOtherwise = mapper('claude-opus-4-6[1m]');
   await toldOtherwise.send(init('claude-opus-4-6'), assistant('claude-opus-4-6'), result(resumed));

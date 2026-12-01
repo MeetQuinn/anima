@@ -106,6 +106,9 @@ describe('live model labels', () => {
 
     // Settings' `availableModels` that leave `fable` out: `--model fable` would run Opus.
     expect(claudeEntry({ modelLabels: { opus: 'Opus 5.5' }, models: ['opus'] }).models).toEqual(['opus']);
+    // Settings' `availableModels` that allow only their own model: the menu is that model.
+    const custom = claudeEntry({ defaultModel: 'enterprise-claude', models: ['enterprise-claude'] });
+    expect([custom.models, custom.defaultModel]).toEqual([['enterprise-claude'], 'enterprise-claude']);
     // A built-in name for a 1M-context id takes the version and `1M` too.
     const [withLongContext] = providerCatalogForAvailability(
       [{ ...entry, modelLabels: { 'opus[1m]': 'Opus' }, models: ['opus[1m]'] }],
