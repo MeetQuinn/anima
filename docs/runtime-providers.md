@@ -740,26 +740,27 @@ Current process model:
 - Anima starts one persistent `agy acp --dangerously-skip-permissions` process and speaks ACP over
   stdio. Operator **Arguments** go after `acp`. Anima refuses the Antigravity desktop app's `agy`
   editor launcher, which would open an editor window instead of an ACP server.
-- `agy acp` does not compact a conversation at a set point: 1.5.18 ignores
-  `AGY_CLI_AUTO_COMPACT_OVERRIDE` in ACP, and only its TUI reads it. Left alone, a Gemini
-  conversation grows toward the model's 1M-token window, with every model call carrying all of it.
-  Anima keeps it to 240K instead. When an item is about to start and the session's last turn left
-  240K tokens of context or more, Anima archives the session and the item starts a new one, without
-  a summary; the agent carries on from its memory files and inbox. 240K is about where Claude Code
-  compacts under Anima's default 272K window, so agents on either CLI carry about the same context.
-  A session `agy` is still working in, in the background, is kept until a later item, and so is
-  one where `agy` takes up work of its own while Anima archives it. Work `agy` starts on its own
-  after that, such as a subagent's report, finishes on its item before the next item moves to a
-  new session; the same holds after an operator reset. A loop `agy` starts on its own counts as
+- `agy acp` compacts a conversation on its own at about half the model's window, keeping a summary:
+  a Gemini conversation went from 518K tokens of context to 20K and carried on. It does not take a
+  set point: 1.5.18 ignores `AGY_CLI_AUTO_COMPACT_OVERRIDE` in ACP, and only its TUI reads it. So
+  Anima sets none by default and leaves compaction to `agy`. As a fallback, when an item is about to
+  start and the session's last turn left 700K tokens of context or more (`agy` did not compact),
+  Anima archives the session and the item starts a new one, without a summary; the agent carries
+  on from its memory files and inbox. A session `agy` is still working in, in the background, is
+  kept until a later item, and so is one where `agy` takes up work of its own while Anima archives
+  it. Work `agy` starts on its own after that, such as a subagent's report, finishes on its item
+  before the next item moves to a new session; the same holds after an operator reset. A loop `agy` starts on its own counts as
   work from its first model call, before it says anything. Usage `agy` reports for a session
   Anima has left stays on its item, out of the new session's gauge and limit. An item a worker
   had already started, one resumed after a restart or taken over from a worker that exited,
   stays in its session. An agent can set its own limit as
   `AGY_CLI_AUTO_COMPACT_OVERRIDE` in its Launch env: a token count, a `K` or `M` shorthand, or a
-  percentage of the model's window. `0` sets no limit; the profile form does not save an empty
+  percentage of the model's window. Anima then starts a new session at that limit instead of the
+  fallback. `0` sets no limit, so no new session either; the profile form does not save an empty
   value. Anima passes the value to `agy` too, so an `agy` that honors it in ACP compacts before
   Anima would start over. A model whose window is under the limit (GPT-OSS 120B has 131K) never
-  reaches it. The profile's context gauge measures against the limit and reads "to new session".
+  reaches it. With a limit set, the profile's context gauge measures against it and reads "to new
+  session"; without one, it measures against the model's window.
 - The Anima runtime profile replaces Antigravity's own system prompt. Before it starts the
   process, Anima writes the profile as a custom agent, `.agents/agents/anima-runtime.md` under
   `~/.anima/run/agents/<id>/antigravity-cli-agent/`, with `excludeDefaultComponents: true` and a

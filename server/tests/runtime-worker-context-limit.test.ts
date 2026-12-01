@@ -103,18 +103,25 @@ function rotations(activities: Activity[]): Activity[] {
   return activities.filter((activity) => activity.type === 'anima.session.rotate');
 }
 
+// With no limit set, agy compacts at about half its window on its own; the 700K
+// fallback catches a conversation it did not compact, and the gauge measures
+// against the model's window.
 for (const scenario of [
-  { name: 'at the default 240K', limitEnv: '240000', used: 240_000, limit: 240_000 },
-  { name: 'past a K shorthand the agent sets', limitEnv: '100K', used: 433_052, limit: 100_000 },
-  { name: 'past a percentage of the model window', limitEnv: '25%', used: 300_000, limit: 262_144 },
+  { name: 'at the fallback when the agent sets no limit', limitEnv: undefined, used: 700_000, limit: 700_000, gauge: undefined },
+  { name: 'at a 240K limit the agent sets', limitEnv: '240000', used: 240_000, limit: 240_000, gauge: 240_000 },
+  { name: 'past a K shorthand the agent sets', limitEnv: '100K', used: 433_052, limit: 100_000, gauge: 100_000 },
+  { name: 'past a percentage of the model window', limitEnv: '25%', used: 300_000, limit: 262_144, gauge: 262_144 },
 ]) {
   test(`runtime worker starts a new agy session for the next item once the last turn's context is ${scenario.name}`, async () => {
-    const runtime = new SessionRecordingRuntime('antigravity-cli', { AGY_CLI_AUTO_COMPACT_OVERRIDE: scenario.limitEnv });
+    const runtime = new SessionRecordingRuntime(
+      'antigravity-cli',
+      scenario.limitEnv === undefined ? {} : { AGY_CLI_AUTO_COMPACT_OVERRIDE: scenario.limitEnv },
+    );
     await withWorker(runtime, async (worker, stateDir) => {
       const decision = await enqueue(stateDir);
       await lastTurnLeft(runtime, scenario.used);
       const before = await runtimeSessionServiceForAgent('scout').upsertPrimarySession();
-      assert.equal(before.latestProviderStats?.autoCompactWindow, scenario.limit, 'the gauge measures against the limit');
+      assert.equal(before.latestProviderStats?.autoCompactWindow, scenario.gauge, 'the gauge measures against the limit set');
 
       assert.equal(await worker.drainOnce(), 1);
       assert.deepEqual(runtime.sessions, [undefined], 'the item runs on a new session');
@@ -150,13 +157,17 @@ for (const scenario of [
 }
 
 for (const scenario of [
+  { name: 'below the fallback when the agent sets no limit', kind: 'antigravity-cli', limitEnv: undefined, used: 699_999 },
   { name: 'below the limit', kind: 'antigravity-cli', limitEnv: '240000', used: 239_999 },
   { name: 'when the agent sets 0 (no limit)', kind: 'antigravity-cli', limitEnv: '0', used: 900_000 },
   { name: 'when the agent sets an unreadable limit', kind: 'antigravity-cli', limitEnv: 'lots', used: 900_000 },
   { name: 'for a provider that compacts by itself', kind: 'claude-code', limitEnv: '240000', used: 900_000 },
 ]) {
   test(`runtime worker keeps the session ${scenario.name}`, async () => {
-    const runtime = new SessionRecordingRuntime(scenario.kind, { AGY_CLI_AUTO_COMPACT_OVERRIDE: scenario.limitEnv });
+    const runtime = new SessionRecordingRuntime(
+      scenario.kind,
+      scenario.limitEnv === undefined ? {} : { AGY_CLI_AUTO_COMPACT_OVERRIDE: scenario.limitEnv },
+    );
     await withWorker(runtime, async (worker, stateDir) => {
       await enqueue(stateDir);
       await lastTurnLeft(runtime, scenario.used);

@@ -17,7 +17,7 @@ import {
   claudeProviderEnv,
 } from '../providers/claude-launch.js';
 import {
-  ANTIGRAVITY_DEFAULT_CONTEXT_LIMIT_TOKENS,
+  ANTIGRAVITY_FALLBACK_CONTEXT_LIMIT_TOKENS,
   antigravityContextLimitFor,
   antigravityProviderEnv,
 } from '../providers/antigravity-launch.js';
@@ -158,10 +158,12 @@ test('claude fast mode is an explicit per-agent launch opt-in', () => {
   ]);
 });
 
-test('antigravity provider env sets Anima\'s context limit unless the agent sets its own', () => {
-  assert.deepEqual(antigravityProviderEnv({ kind: 'antigravity-cli' }), {
-    AGY_CLI_AUTO_COMPACT_OVERRIDE: String(ANTIGRAVITY_DEFAULT_CONTEXT_LIMIT_TOKENS),
-  });
+test('antigravity provider env passes a context limit only when the agent sets one', () => {
+  assert.deepEqual(antigravityProviderEnv({ kind: 'antigravity-cli' }), {});
+  assert.deepEqual(
+    antigravityProviderEnv({ env: { AGY_CLI_AUTO_COMPACT_OVERRIDE: '240K' }, kind: 'antigravity-cli' }),
+    { AGY_CLI_AUTO_COMPACT_OVERRIDE: '240K' },
+  );
   assert.deepEqual(
     antigravityProviderEnv({ env: { AGY_CLI_AUTO_COMPACT_OVERRIDE: '', EXTRA: 'kept' }, kind: 'antigravity-cli' }),
     { AGY_CLI_AUTO_COMPACT_OVERRIDE: '', EXTRA: 'kept' },
@@ -171,9 +173,9 @@ test('antigravity provider env sets Anima\'s context limit unless the agent sets
 test('antigravity context limit reads the counts, shorthands and percentages agy takes', () => {
   const at = (value: string | undefined) =>
     antigravityContextLimitFor('antigravity-cli', value === undefined ? {} : { AGY_CLI_AUTO_COMPACT_OVERRIDE: value });
-  assert.equal(ANTIGRAVITY_DEFAULT_CONTEXT_LIMIT_TOKENS, 240_000);
-  assert.equal(at(undefined), 240_000);
-  assert.equal(antigravityContextLimitFor('antigravity-cli', undefined), 240_000);
+  assert.equal(ANTIGRAVITY_FALLBACK_CONTEXT_LIMIT_TOKENS, 700_000);
+  assert.equal(at(undefined), 700_000);
+  assert.equal(antigravityContextLimitFor('antigravity-cli', undefined), 700_000);
   assert.equal(at('150000'), 150_000);
   assert.equal(at(' 240K '), 240_000);
   assert.equal(at('240k'), 240_000);

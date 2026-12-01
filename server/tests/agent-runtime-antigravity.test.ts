@@ -1709,7 +1709,7 @@ test('antigravity-cli runs the system prompt as a custom agent, selects model an
         'anima-runtime',
       ]);
       assert.equal(launch.home, process.env.HOME);
-      assert.equal(launch.autoCompact, '240000');
+      assert.equal(launch.autoCompact, undefined, 'agy compacts at its own point');
       assert.deepEqual(JSON.parse(await readFile(agentsPath, 'utf8')), {
         argv: ['--add-dir', agentDir, 'agents'],
         cwd: await realpath(stateDir),
@@ -1755,7 +1755,7 @@ test('antigravity-cli runs the system prompt as a custom agent, selects model an
       assert.equal(state.sessions.anima?.current?.id, 'agy-session-new');
       assert.equal(state.sessions.anima?.latestProviderStats?.currentContextTokens, 4096);
       assert.equal(state.sessions.anima?.latestProviderStats?.contextWindow, 1_048_576);
-      assert.equal(state.sessions.anima?.latestProviderStats?.autoCompactWindow, 240_000);
+      assert.equal(state.sessions.anima?.latestProviderStats?.autoCompactWindow, undefined, 'the gauge measures against the window');
       const activities = allActivities(state);
       const shell = activities.find((activity) =>
         activity.type === 'tool.call.started' && activity.payload?.['providerToolId'] === 'agy-tool-1');
@@ -3004,10 +3004,10 @@ test('antigravity-cli keeps a full session, its child and a report agy starts wh
       const triggerPath = join(stateDir, 'wake-trigger');
       await ensureTestAgentConfig({ agentId: 'anima', stateDir });
       await installFakeAgy(stateDir);
-      // The default limit is 240K; every turn leaves 260K.
+      // The fallback limit is 700K (agy did not compact); every turn leaves 720K.
       const runtime = new AntigravityCliAgentRuntime(
         {
-          env: agyEnv(stateDir, { contextUsed: 260_000, reportsWhenIdle: true, uniqueSessions: true }, { WAKE_TRIGGER_PATH: triggerPath }),
+          env: agyEnv(stateDir, { contextUsed: 720_000, reportsWhenIdle: true, uniqueSessions: true }, { WAKE_TRIGGER_PATH: triggerPath }),
           kind: 'antigravity-cli',
         },
         'agy',
