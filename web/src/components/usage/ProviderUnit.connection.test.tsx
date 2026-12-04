@@ -127,4 +127,23 @@ describe('Provider connection display', () => {
     expect(screen.getByText('Not configured')).toBeTruthy();
     expect(screen.getByText('Legacy missing token')).toBeTruthy();
   });
+  it('renders backticked CLI commands in usage errors as inline code without literal backticks', () => {
+    const { container } = show(
+      usage({
+        connection: undefined,
+        error: {
+          type: 'not_configured',
+          message:
+            'This Antigravity CLI does not accept `--settings`, which the quota check needs; update it with `agy update`.',
+        },
+      }),
+    );
+    const codes = Array.from(container.querySelectorAll('code')).map((el) => el.textContent);
+    expect(codes).toContain('--settings');
+    expect(codes).toContain('agy update');
+    expect(container.textContent).not.toContain('`');
+    expect(container.textContent).toContain(
+      'This Antigravity CLI does not accept --settings, which the quota check needs; update it with agy update.',
+    );
+  });
 });
