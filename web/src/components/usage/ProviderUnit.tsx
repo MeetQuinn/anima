@@ -6,6 +6,7 @@ import type { ProviderContextLimitRow } from '@shared/provider-context-limits';
 import type { ProviderLoginMode, ProviderLoginRow } from '@shared/provider-login';
 import type { ProviderRuntimeCommandRow } from '@shared/provider-runtime-commands';
 import type { ProviderUsageRow } from '@shared/provider-usage';
+import { renderInlineCode } from '@/lib/inline-code';
 import { BrandIcon } from './BrandIcon';
 import { ProviderSignIn } from './ProviderSignIn';
 import { WindowRow } from './WindowRow';
@@ -419,7 +420,7 @@ function UsageCard({ now, usage }: { now: Date; usage: ProviderUsageRow }) {
                   ? 'Unreachable'
                   : 'Unavailable'}
           </span>
-          {errorMessage && <p className="font-sans text-[11px] leading-relaxed text-text-muted">{errorMessage}</p>}
+          {errorMessage && <p className="font-sans text-[11px] leading-relaxed text-text-muted">{renderInlineCode(errorMessage)}</p>}
         </div>
       )}
     </div>
