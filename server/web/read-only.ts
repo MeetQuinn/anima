@@ -105,6 +105,12 @@ export const GOVERNED_ROUTES: readonly GovernedRoute[] = [
       "Runs the machine user's provider CLI login, which writes a new OAuth credential to the provider's own store outside ANIMA_HOME (for example ~/.codex/auth.json). That credential is shared by every provider process this machine user owns, across Anima homes.",
   },
   {
+    id: 'POST /api/provider-login/:provider/code',
+    method: 'POST',
+    evidence:
+      "Types the sign-in page's one-time code into a running machine-user provider login, which is the step that makes that login write its credential outside ANIMA_HOME; governed with the route that starts the login so an isolated runtime cannot complete a sign-in it could not have started.",
+  },
+  {
     id: 'DELETE /api/provider-login/:provider',
     method: 'DELETE',
     evidence:

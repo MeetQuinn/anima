@@ -59,11 +59,13 @@ function show(row: ProviderUsageRow) {
       login={{
         provider: 'claude-code',
         command: 'claude',
+        modes: [{ args: ['auth', 'login'], mode: 'paste' }],
         state: 'signed_out',
         operation: { status: 'idle' },
       }}
       onLoginStart={() => {}}
       onLoginCancel={() => {}}
+      onLoginCode={() => {}}
     />,
   );
 }
@@ -79,6 +81,7 @@ describe('Provider connection display', () => {
     expect(
       screen.queryByText(/OAuth token not found|Sign in on this machine|0%|Connected/),
     ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in' })).toBeNull();
     expect(providerCollapsedSummary([usage()])).toBe('API key · Configured');
   });
   it('keeps subscription quota, account and failure state separate from credential configuration', () => {

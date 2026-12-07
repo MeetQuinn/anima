@@ -6,8 +6,9 @@ import { copyTextToClipboard } from '@/lib/clipboard';
 
 // Sign-in block for one provider. Anima only relays what the provider CLI
 // prints: a link (browser flow, completes on this machine) or a link plus a
-// one-time code (device flow, completes on any device). The credential itself
-// never passes through the dashboard.
+// one-time code (device flow, completes on any device). A paste flow goes the
+// other way too: the sign-in page shows a code and the panel hands it to the
+// CLI. The credential itself never passes through the dashboard.
 export function ProviderSignIn({
   busy = false,
   error,
@@ -15,6 +16,7 @@ export function ProviderSignIn({
   login,
   onCancel,
   onStart,
+  onSubmitCode,
 }: {
   busy?: boolean;
   error?: string;
@@ -22,8 +24,25 @@ export function ProviderSignIn({
   login: ProviderLoginRow;
   onCancel: () => void;
   onStart: (mode: ProviderLoginMode) => void;
+  onSubmitCode: (code: string) => void;
 }) {
   const operation = login.operation;
+  // What a mode runs, as one line for a tooltip or the note under the block.
+  const commandFor = (mode: ProviderLoginMode): string | undefined => {
+    const option = login.modes.find((candidate) => candidate.mode === mode);
+    return option ? [login.command, ...option.args].join(' ') : undefined;
+  };
+  const browserCommand = commandFor('browser');
+  const deviceCommand = commandFor('device');
+  const pasteCommand = commandFor('paste');
+  // The command named under the block: the one running, else the provider's first mode.
+  const loginCommand =
+    (operation.status === 'running' && operation.mode ? commandFor(operation.mode) : undefined) ??
+    browserCommand ??
+    deviceCommand ??
+    pasteCommand ??
+    `${login.command} login`;
+  const [pasted, setPasted] = useState('');
   const [codeCopy, setCodeCopy] = useState<{ code: string; status: 'copied' | 'failed' }>();
   const copyStatus = codeCopy?.code === operation.code ? codeCopy?.status : undefined;
 
@@ -64,7 +83,9 @@ export function ProviderSignIn({
           <p className="font-sans text-[11px] leading-relaxed text-text-muted">
             {operation.mode === 'device'
               ? `Open the link on any device, enter the code, and sign in to ${label}.`
-              : 'Finish signing in on this machine’s browser. This updates automatically when you’re done.'}
+              : operation.mode === 'paste'
+                ? `Open the link on any device and sign in to ${label}. The page then shows a code: paste it here.`
+                : 'Finish signing in on this machine’s browser. This updates automatically when you’re done.'}
           </p>
           {operation.url ? (
             <a
@@ -101,6 +122,34 @@ export function ProviderSignIn({
           {copyStatus === 'failed' && (
             <p role="alert" className="font-sans text-[11px] text-health-error">Could not copy. Select and copy the code manually.</p>
           )}
+          {operation.mode === 'paste' && operation.url && !operation.codeSubmittedAt && (
+            <form
+              className="flex flex-wrap items-center gap-2"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const code = pasted.trim();
+                if (code) onSubmitCode(code);
+              }}
+            >
+              <input
+                aria-label={`${label} sign-in code`}
+                autoCapitalize="off"
+                autoComplete="off"
+                className="min-h-[44px] md:min-h-[36px] min-w-0 flex-1 rounded-sm border border-border-soft bg-surface px-3 font-mono text-[12px] text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-wait disabled:opacity-60"
+                disabled={busy}
+                onChange={(event) => setPasted(event.currentTarget.value)}
+                placeholder="Code from the sign-in page"
+                spellCheck={false}
+                value={pasted}
+              />
+              <button type="submit" className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40" disabled={busy || !pasted.trim()}>
+                Submit code
+              </button>
+            </form>
+          )}
+          {operation.mode === 'paste' && operation.codeSubmittedAt && (
+            <p className="font-sans text-[11px] text-text-muted">{`Code sent. Waiting for ${label} to finish…`}</p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             {expires ? (
               <span className="font-sans text-[10px] text-text-subtle">
@@ -121,24 +170,42 @@ export function ProviderSignIn({
         </div>
       ) : !controlsVisible ? null : (
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={busy}
-            onClick={() => onStart('browser')}
-            title={`Runs ${login.command} login and opens the sign-in page in a browser on this machine`}
-          >
-            Sign in on this machine
-          </button>
-          <button
-            type="button"
-            className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-            disabled={busy}
-            onClick={() => onStart('device')}
-            title={`Runs ${login.command} login --device-auth to sign in on any device with a one-time code`}
-          >
-            Sign in with a code
-          </button>
+          {browserCommand && (
+            <button
+              type="button"
+              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={busy}
+              onClick={() => onStart('browser')}
+              title={`Runs ${browserCommand} and opens the sign-in page in a browser on this machine`}
+            >
+              Sign in on this machine
+            </button>
+          )}
+          {deviceCommand && (
+            <button
+              type="button"
+              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={busy}
+              onClick={() => onStart('device')}
+              title={`Runs ${deviceCommand} to sign in on any device with a one-time code`}
+            >
+              Sign in with a code
+            </button>
+          )}
+          {pasteCommand && (
+            <button
+              type="button"
+              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
+              disabled={busy}
+              onClick={() => {
+                setPasted('');
+                onStart('paste');
+              }}
+              title={`Runs ${pasteCommand} and shows its sign-in link; you paste back the code the page gives you`}
+            >
+              Sign in
+            </button>
+          )}
         </div>
       )}
 
@@ -151,7 +218,7 @@ export function ProviderSignIn({
       {error && <p className="font-sans text-[10px] leading-relaxed text-health-error">{error}</p>}
       {(running || controlsVisible) && (
         <p className="font-sans text-[10px] leading-relaxed text-text-subtle">
-          Runs <code className="font-mono">{login.command} login</code> on this machine. {label} stores your
+          Runs <code className="font-mono">{loginCommand}</code> on this machine. {label} stores your
           credentials, and all agents using {label} share them.
         </p>
       )}

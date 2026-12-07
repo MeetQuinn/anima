@@ -71,8 +71,10 @@ remain operator-owned and must preserve the provider protocol that Anima expects
 Sign in through the provider's own CLI. Do not paste provider login tokens into an Anima agent, Slack, Feishu, or an agent env entry.
 
 The **Providers** panel can run that CLI sign-in for you. Each supported provider row has a
-**Sign-in** block that shows whether the CLI reports a signed-in account and offers two ways to sign
-in:
+**Sign-in** block that shows whether the CLI reports a signed-in account and offers the ways that
+provider's CLI can sign in.
+
+Codex has two:
 
 - **Sign in on this machine** runs `<runtime command> login`. The CLI opens its sign-in page on the
   machine that runs Anima and finishes through its local callback, so use it when you are at that
@@ -81,19 +83,29 @@ in:
   the one-time code the CLI prints; open the link on any device, enter the code, and sign in there,
   including any two-factor step. Anima notices when the CLI exits.
 
+Claude Code has one:
+
+- **Sign in** runs `<runtime command> auth login`. The panel shows the link the CLI prints. Open it
+  on any device and sign in; the page then shows a code. Paste that code into the panel and choose
+  **Submit code**, and the panel hands it to the waiting CLI. If you are at the machine that runs
+  Anima, the CLI also opens the page there, and finishing in that browser needs no code.
+
 The sign-in uses the runtime command configured for the provider (see
 [Customize the runtime launch](#customize-the-runtime-launch)). A wrapper such as a multi-account
 router therefore receives the login instead of the bare CLI, and the credential lands where that
-wrapper expects it. Anima never sees the credential: it only relays the link and code, reports how
-the CLI exited, and reruns `login status` afterwards. One sign-in runs at a time per machine; cancel
-it from the panel if you started the wrong mode. Currently supported: Codex.
+wrapper expects it. Anima never sees the credential: it relays the link and code, reports how the
+CLI exited, and reruns the CLI's own status command afterwards. The code pasted for Claude Code is a
+one-time code that only the waiting CLI can redeem; Anima passes it on and keeps no copy. One sign-in
+runs at a time per machine; cancel it from the panel if you started the wrong one. Currently
+supported: Codex and Claude Code.
 
 All Anima agents launched under the same host user can reach the same provider credential store unless the provider itself is configured differently. Choosing a different provider for an agent does not create a separate machine account boundary.
 
 The **Providers** panel shows the account label or identifier when the provider exposes one safely. It never stores or displays access tokens. An unavailable usage check can still show the last account Anima identified from local credentials.
 
-Claude accounts are managed outside Anima (native Claude Code login or your own switcher).
-Anima does not add, switch, or pin Claude accounts in the dashboard. The **Providers**
+Claude Code has one login per host user: the **Sign-in** block above runs the native
+`claude auth login`, the same login you get from the CLI itself. Anima does not add, switch, or pin
+Claude accounts in the dashboard; to use several, manage them outside Anima (your own switcher). The **Providers**
 connection card distinguishes subscription login from API key or gateway configuration. Subscription connections can show quota; API connections
 leave usage and billing with the API provider. Agents share that host credential;
 there is no per-agent credential isolation in Anima.

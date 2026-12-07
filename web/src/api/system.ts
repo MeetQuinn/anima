@@ -119,6 +119,14 @@ export async function startProviderLogin(
   return apiRequest(`/api/provider-login/${encodeURIComponent(provider)}`, jsonInit('POST', { mode }));
 }
 
+/** Hands the code from the provider's sign-in page to the login waiting for it. */
+export async function submitProviderLoginCode(
+  provider: ProviderUsageKind,
+  code: string,
+): Promise<ProviderLoginStatusResponse> {
+  return apiRequest(`/api/provider-login/${encodeURIComponent(provider)}/code`, jsonInit('POST', { code }));
+}
+
 export async function cancelProviderLogin(provider: ProviderUsageKind): Promise<ProviderLoginStatusResponse> {
   return apiRequest(`/api/provider-login/${encodeURIComponent(provider)}`, { method: 'DELETE' });
 }

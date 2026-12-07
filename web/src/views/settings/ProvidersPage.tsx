@@ -12,6 +12,7 @@ import {
   saveProviderContextLimit,
   saveProviderRuntimeCommand,
   startProviderLogin,
+  submitProviderLoginCode,
 } from '@/api/system';
 import { queryKeys } from '@/lib/query-keys';
 import { cancelThenSetQueryData } from '@/lib/query-write';
@@ -158,7 +159,7 @@ export default function ProvidersPage() {
 
   async function runProviderLogin(
     provider: ProviderUsageKind,
-    action: 'cancel' | ProviderLoginMode,
+    action: 'cancel' | ProviderLoginMode | { code: string },
   ): Promise<void> {
     setLoginBusyProvider(provider);
     setLoginFailure(undefined);
@@ -166,7 +167,9 @@ export default function ProvidersPage() {
       const next =
         action === 'cancel'
           ? await cancelProviderLogin(provider)
-          : await startProviderLogin(provider, action);
+          : typeof action === 'object'
+            ? await submitProviderLoginCode(provider, action.code)
+            : await startProviderLogin(provider, action);
       await cancelThenSetQueryData(queryClient, queryKeys.providerLogin(), next);
     } catch (error) {
       setLoginFailure({
@@ -175,7 +178,9 @@ export default function ProvidersPage() {
             ? error.message
             : action === 'cancel'
               ? 'Could not cancel sign-in'
-              : 'Could not start sign-in',
+              : typeof action === 'object'
+                ? 'Could not send the code'
+                : 'Could not start sign-in',
         provider,
       });
     } finally {
@@ -328,6 +333,9 @@ export default function ProvidersPage() {
                         }}
                         onLoginCancel={() => {
                           void runProviderLogin(row.provider, 'cancel');
+                        }}
+                        onLoginCode={(code) => {
+                          void runProviderLogin(row.provider, { code });
                         }}
                       />
                     </div>

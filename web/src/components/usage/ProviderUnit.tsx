@@ -41,6 +41,7 @@ export function ProviderUnit({
   loginError,
   onLoginStart,
   onLoginCancel,
+  onLoginCode,
 }: {
   expanded: boolean;
   globallyLocked?: boolean;
@@ -63,6 +64,7 @@ export function ProviderUnit({
   loginError?: string;
   onLoginStart?: (mode: ProviderLoginMode) => void;
   onLoginCancel?: () => void;
+  onLoginCode?: (code: string) => void;
 }) {
   const [commandCopy, setCommandCopy] = useState<{ command: string; status: 'copied' | 'failed' }>();
   const copyStatus = commandCopy?.command === management.manualCommand ? commandCopy?.status : undefined;
@@ -227,7 +229,7 @@ export function ProviderUnit({
             </div>
           )}
 
-          {login && login.state !== 'unsupported' && usage?.connection?.method !== 'api-key' && usage?.connection?.method !== 'cloud' && onLoginStart && onLoginCancel && (
+          {login && login.state !== 'unsupported' && usage?.connection?.method !== 'api-key' && usage?.connection?.method !== 'cloud' && onLoginStart && onLoginCancel && onLoginCode && (
             <ProviderSignIn
               busy={loginBusy}
               error={loginError}
@@ -235,6 +237,7 @@ export function ProviderUnit({
               login={login}
               onCancel={onLoginCancel}
               onStart={onLoginStart}
+              onSubmitCode={onLoginCode}
             />
           )}
 

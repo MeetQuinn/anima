@@ -400,9 +400,11 @@ completion recording even after the native provider has progressed.
 
 ### Claude credentials
 
-Claude accounts are managed outside Anima (native Claude Code login or your own switcher).
 Anima uses the host user's native `~/.claude` credential store for runtime and usage reads.
+The **Providers** panel can run the native `claude auth login` for that one store (see
+`shared/provider-login.ts`); the CLI writes the credential, Anima does not.
 It does not maintain an in-product account registry, add/switch UI, or per-agent credential isolation.
+Several Claude accounts are managed outside Anima (your own switcher).
 
 Command shape:
 
