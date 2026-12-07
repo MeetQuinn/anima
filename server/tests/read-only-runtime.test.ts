@@ -304,6 +304,7 @@ test('#524 the governed table matches on method and the matched route pattern', 
   assert.ok(governedRouteFor('PUT', '/api/provider-runtime-commands'));
   assert.ok(governedRouteFor('PUT', '/api/provider-context-limits'));
   assert.ok(governedRouteFor('POST', '/api/provider-login/:provider'));
+  assert.ok(governedRouteFor('POST', '/api/provider-login/:provider/code'));
   assert.ok(governedRouteFor('DELETE', '/api/provider-login/:provider'));
   // Host-path writers, proven in Milo's inventory and re-derived from the property.
   assert.ok(governedRouteFor('POST', '/api/filesystem/mkdir'));
@@ -359,6 +360,7 @@ test('#524 read-only ON: encoded and query-string forms of a governed path are r
     ['PUT', '/%61pi/provider-runtime-commands'],
     ['PUT', '/api/provider-runtime-%63ommands'],
     ['POST', '/api/provider-login/%63odex-cli'],
+    ['POST', '/api/provider-login/claude-code/%63ode'],
     ['POST', '/api/services/restart?now=1'],
     ['POST', '/%61pi/provider-cli-status/claude-code/apply'],
   ];

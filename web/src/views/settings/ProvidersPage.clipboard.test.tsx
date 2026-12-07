@@ -64,6 +64,7 @@ vi.mock('@/api/system', () => ({
   saveProviderContextLimit: vi.fn(),
   saveProviderRuntimeCommand: vi.fn(),
   startProviderLogin: vi.fn(),
+  submitProviderLoginCode: vi.fn(),
 }));
 
 function mountPage() {
@@ -208,6 +209,7 @@ describe('ProvidersPage clipboard actions', () => {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
     const login: ProviderLoginRow = {
       command: 'claude', provider: 'claude-code', state: 'signed_out',
+      modes: [{ args: ['login'], mode: 'browser' as const }, { args: ['login', '--device-auth'], mode: 'device' as const }],
       operation: { status: 'running', mode: 'device', code: 'SYNTH-OLD', startedAt: '2026-10-08T04:00:00Z' },
     };
     api.login.mockResolvedValue({ providers: [login] });
@@ -229,6 +231,7 @@ describe('ProvidersPage clipboard actions', () => {
     it(`copies a device code on HTTP with ${succeeds ? 'success' : 'failure'} feedback`, async () => {
       const login: ProviderLoginRow = {
         command: 'claude',
+        modes: [{ args: ['login'], mode: 'browser' as const }, { args: ['login', '--device-auth'], mode: 'device' as const }],
         provider: 'claude-code',
         state: 'signed_out',
         operation: {

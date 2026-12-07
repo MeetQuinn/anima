@@ -16,7 +16,7 @@ export function agentHealthReasonText(reason: AgentHealthReason | undefined): st
     case 'provider_child_exited':
       return "This agent's provider stopped unexpectedly. Restart the agent.";
     case 'provider_auth_failed':
-      return "This agent can't authenticate with its provider. Sign in again or update its credentials on this machine (Codex can sign in from Settings → Providers).";
+      return "This agent can't authenticate with its provider. Sign in again or update its credentials on this machine (Codex and Claude Code can sign in from Settings → Providers).";
     case 'provider_quota_exhausted':
       return "This agent's provider quota is used up, so it couldn't finish its last turn. Check your plan or credits with the provider.";
     case 'provider_error':

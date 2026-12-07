@@ -15,7 +15,7 @@ import { ProviderUsageKind } from '../../shared/provider-usage.js';
 import { SidebarOrder, WorkspacePlatform } from '../../shared/server-settings.js';
 import { ProviderContextLimitRequest } from '../../shared/provider-context-limits.js';
 import { ProviderRuntimeCommandRequest } from '../../shared/provider-runtime-commands.js';
-import { ProviderLoginStartRequest } from '../../shared/provider-login.js';
+import { ProviderLoginCodeRequest, ProviderLoginStartRequest } from '../../shared/provider-login.js';
 import { defaultProviderLoginService } from '../providers/login.service.js';
 import { defaultProviderContextLimitService } from '../provider-context/provider-context-limit.service.js';
 import { defaultProviderRuntimeCommandService } from '../providers/runtime-command.service.js';
@@ -117,6 +117,16 @@ export function registerSystemRoutes(fastify: FastifyInstance): void {
     const parsed = ProviderLoginStartRequest.safeParse(request.body);
     if (!parsed.success) return reply.status(400).send({ error: 'Invalid provider login payload' });
     return defaultProviderLoginService.start(provider.data, parsed.data.mode);
+  });
+
+  // The body is a one-time code from the provider's sign-in page. It is passed
+  // to the waiting CLI and must not be logged or echoed in an error.
+  fastify.post('/api/provider-login/:provider/code', async (request, reply) => {
+    const provider = ProviderUsageKind.safeParse((request.params as { provider?: unknown }).provider);
+    if (!provider.success) return reply.status(400).send({ error: 'Invalid provider login provider' });
+    const parsed = ProviderLoginCodeRequest.safeParse(request.body);
+    if (!parsed.success) return reply.status(400).send({ error: 'Invalid provider login code' });
+    return defaultProviderLoginService.submitCode(provider.data, parsed.data.code);
   });
 
   fastify.delete('/api/provider-login/:provider', async (request, reply) => {

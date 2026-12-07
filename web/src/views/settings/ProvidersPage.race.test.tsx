@@ -27,6 +27,7 @@ vi.mock('@/api/system', () => ({
   saveProviderContextLimit: vi.fn(),
   saveProviderRuntimeCommand: vi.fn(),
   startProviderLogin: loginApi.start,
+  submitProviderLoginCode: vi.fn(),
 }));
 
 function deferred<T>() {
@@ -62,6 +63,7 @@ function login(status: 'idle' | 'running'): ProviderLoginStatusResponse {
       {
         checkedAt: '2026-07-13T04:00:00.000Z',
         command: 'mkimi',
+        modes: [{ args: ['login'], mode: 'browser' as const }, { args: ['login', '--device-auth'], mode: 'device' as const }],
         operation: status === 'running'
           ? {
             code: 'ABCD-EFGH1',

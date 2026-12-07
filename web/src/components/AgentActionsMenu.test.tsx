@@ -132,9 +132,10 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
     }
   });
 
-  it('routes Check runtime settings to the agent profile for Claude Code auth failure', () => {
+  // Kimi Code has no dashboard sign-in, so its auth failure points at the agent's own runtime settings.
+  it('routes Check runtime settings to the agent profile for Kimi Code auth failure', () => {
     directory.agents = [
-      { id: 'agent-1', name: 'Nora', provider: { kind: 'claude-code', model: 'opus' } },
+      { id: 'agent-1', name: 'Nora', provider: { kind: 'kimi-cli', model: 'kimi-for-coding' } },
     ];
     directory.statuses = [
       {

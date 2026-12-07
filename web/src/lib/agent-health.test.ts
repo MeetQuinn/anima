@@ -5,7 +5,7 @@ import { agentHealthProviderAction, agentHealthReasonText } from './agent-health
 describe('agent-health copy and actions', () => {
   it('words provider auth, quota, and rate-limit errors accurately', () => {
     expect(agentHealthReasonText('provider_auth_failed')).toBe(
-      "This agent can't authenticate with its provider. Sign in again or update its credentials on this machine (Codex can sign in from Settings → Providers).",
+      "This agent can't authenticate with its provider. Sign in again or update its credentials on this machine (Codex and Claude Code can sign in from Settings → Providers).",
     );
     expect(agentHealthReasonText('provider_quota_exhausted')).toBe(
       "This agent's provider quota is used up, so it couldn't finish its last turn. Check your plan or credits with the provider.",
@@ -27,6 +27,11 @@ describe('agent-health copy and actions', () => {
       label: 'Open Providers',
     });
     expect(agentHealthProviderAction(health, 'claude-code')).toEqual({
+      description: "Provider sign-in or credentials aren't working.",
+      kind: 'providers',
+      label: 'Open Providers',
+    });
+    expect(agentHealthProviderAction(health, 'kimi-cli')).toEqual({
       description: "Provider sign-in or credentials aren't working.",
       kind: 'profile',
       label: 'Check runtime settings',

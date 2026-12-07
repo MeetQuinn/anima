@@ -2,10 +2,12 @@ import { homedir } from 'node:os';
 
 import { PROVIDER_CATALOG } from '../../shared/provider-catalog.js';
 import {
+  providerLoginModes,
   providerLoginSpec,
   type ProviderLoginMode,
   type ProviderLoginOperation,
   type ProviderLoginRow,
+  type ProviderLoginSpec,
   type ProviderLoginStatusResponse,
 } from '../../shared/provider-login.js';
 import {
@@ -24,6 +26,8 @@ const STATUS_TIMEOUT_MS = 10_000;
 const STATUS_CACHE_MS = 15_000;
 // Grace past the provider's own expiry so the CLI can report the expiry itself.
 const EXPIRY_GRACE_MS = 30_000;
+// Enough of the transcript's end to hold the CLI's last line, with or without a line break.
+const TRANSCRIPT_TAIL_CHARS = 8 * 1024;
 const IDLE: ProviderLoginOperation = { status: 'idle' };
 interface ProviderLoginSettings {
   getProviderRuntimeCommands(): Promise<ProviderRuntimeCommandsConfig>;
@@ -45,6 +49,8 @@ interface LoginStatusCheck {
 interface ActiveLogin {
   cancel: () => void;
   provider: ProviderUsageKind;
+  /** Present while a paste sign-in's child is waiting on stdin. */
+  submitCode?: (code: string) => void;
 }
 
 export class ProviderLoginError extends Error {
@@ -100,6 +106,48 @@ function lastMeaningfulLine(text: string | undefined): string | undefined {
   return last ? redactHome(last).slice(0, 300) : undefined;
 }
 
+/**
+ * The line a failed sign-in is reported with: the last thing the CLI said that
+ * is not the sign-in link. A CLI that waits for a pasted code answers on the
+ * same line as its prompt, so the prompt is taken off the front.
+ */
+function failureLine(transcript: string, pastePrompt: string | undefined): string | undefined {
+  const lines = stripAnsi(transcript)
+    .split(/\r?\n/)
+    .filter((line) => !/https?:\/\//.test(line))
+    .map((line) => {
+      const text = line.trim();
+      return pastePrompt && text.startsWith(pastePrompt) ? text.slice(pastePrompt.length).trim() : text;
+    })
+    .filter((line) => line.length > 0);
+  const last = lines.at(-1);
+  return last ? redactHome(last).slice(0, 300) : undefined;
+}
+
+/**
+ * The status line shown for a provider. Most CLIs say it in their last line.
+ * One that prints a JSON object is read by field instead, so the line is the
+ * sign-in method and not whichever account detail the object happens to end on.
+ */
+function statusDetail(
+  spec: ProviderLoginSpec,
+  stdout: string | undefined,
+  stderr: string | undefined,
+): string | undefined {
+  if (spec.statusJsonField && stdout) {
+    try {
+      const parsed: unknown = JSON.parse(stdout);
+      if (parsed && typeof parsed === 'object') {
+        const value = (parsed as Record<string, unknown>)[spec.statusJsonField];
+        return typeof value === 'string' && value.trim() ? redactHome(value.trim()).slice(0, 300) : undefined;
+      }
+    } catch {
+      // Not the JSON this CLI normally prints (an error, an older version): report its last line.
+    }
+  }
+  return lastMeaningfulLine(stdout) ?? lastMeaningfulLine(stderr);
+}
+
 export class ProviderLoginService {
   private readonly env: NodeJS.ProcessEnv;
   private readonly runCommand: ProviderCliCommandRunner;
@@ -129,6 +177,8 @@ export class ProviderLoginService {
   async start(provider: ProviderUsageKind, mode: ProviderLoginMode): Promise<ProviderLoginStatusResponse> {
     const spec = providerLoginSpec(provider);
     if (!spec) throw new ProviderLoginError(404, `Dashboard sign-in is not available for ${provider}`);
+    const args = spec.args[mode];
+    if (!args) throw new ProviderLoginError(404, `${provider} has no ${mode} sign-in`);
     if (this.active) {
       throw new ProviderLoginError(
         409,
@@ -157,9 +207,11 @@ export class ProviderLoginService {
     const expiresAt = new Date(Date.parse(startedAt) + spec.expiresAfterMinutes * 60_000).toISOString();
     const lineBuffer = new LineBuffer();
     const lines: string[] = [];
+    let transcriptTail = '';
     let running: ProviderLoginOperation = { expiresAt, mode, startedAt, status: 'running' };
     this.operations.set(provider, running);
     const absorb = async (chunk: string): Promise<void> => {
+      transcriptTail = (transcriptTail + chunk).slice(-TRANSCRIPT_TAIL_CHARS);
       lines.push(...lineBuffer.accept(chunk));
       if (this.operations.get(provider)?.status !== 'running') return;
       running = { ...running, ...parseProviderLoginOutput(lines) };
@@ -168,13 +220,14 @@ export class ProviderLoginService {
     let cancelled = false;
     let expired = false;
     const child: RunningChildProcess = this.spawn({
-      args: mode === 'device' ? spec.deviceArgs : spec.browserArgs,
+      args,
       command: executable.path,
       env: this.env,
       label: `${provider} login`,
       onStderrChunk: absorb,
       onStdoutChunk: absorb,
-      stdin: 'ignore',
+      // Only a paste sign-in reads from the dashboard; the other modes never get an open stdin.
+      stdin: mode === 'paste' ? 'pipe' : 'ignore',
     });
     const timer = setTimeout(() => {
       expired = true;
@@ -184,6 +237,13 @@ export class ProviderLoginService {
       cancelled = true;
       child.kill('SIGTERM');
     };
+    if (mode === 'paste') {
+      reservation.submitCode = (code) => {
+        child.writeStdin(`${code}\n`);
+        running = { ...running, codeSubmittedAt: new Date().toISOString() };
+        this.operations.set(provider, running);
+      };
+    }
     const finish = (patch: Partial<ProviderLoginOperation> & Pick<ProviderLoginOperation, 'status'>): void => {
       clearTimeout(timer);
       this.active = undefined;
@@ -198,11 +258,28 @@ export class ProviderLoginService {
           return finish({ error: 'The sign-in link expired before it was completed', status: 'failed' });
         }
         const detail =
-          lastMeaningfulLine(lines.filter((line) => !/https?:\/\//.test(line)).join('\n')) ??
+          failureLine(transcriptTail, spec.pastePrompt) ??
           (error instanceof Error ? redactHome(error.message) : 'Sign-in did not complete');
         finish({ error: detail, status: 'failed' });
       },
     );
+    return this.status();
+  }
+
+  /**
+   * Hands the code from the sign-in page to the CLI that is waiting for it.
+   * The code goes to the child's stdin and nowhere else: it is not stored on
+   * the operation, logged, or echoed back.
+   */
+  async submitCode(provider: ProviderUsageKind, code: string): Promise<ProviderLoginStatusResponse> {
+    const submit = this.active?.provider === provider ? this.active.submitCode : undefined;
+    if (!submit) throw new ProviderLoginError(409, `No ${provider} sign-in is waiting for a code`);
+    try {
+      submit(code);
+    } catch {
+      // The child closed its input between the check above and the write; its exit reports why.
+      throw new ProviderLoginError(409, `The ${provider} sign-in is no longer waiting for a code`);
+    }
     return this.status();
   }
 
@@ -222,12 +299,13 @@ export class ProviderLoginService {
     const command = effectiveProviderRuntimeCommand(provider, commands);
     const operation = this.operations.get(provider) ?? IDLE;
     const spec = providerLoginSpec(provider);
-    if (!spec) return { command, operation, provider, state: 'unsupported' };
-    const check = await this.check(provider, command, spec.statusArgs, force);
+    if (!spec) return { command, modes: [], operation, provider, state: 'unsupported' };
+    const check = await this.check(provider, command, spec, force);
     return {
       checkedAt: check.checkedAt,
       command,
       ...(check.detail ? { detail: check.detail } : {}),
+      modes: providerLoginModes(spec),
       operation,
       provider,
       state: check.state,
@@ -237,7 +315,7 @@ export class ProviderLoginService {
   private async check(
     provider: ProviderUsageKind,
     command: string,
-    args: string[],
+    spec: ProviderLoginSpec,
     force: boolean,
   ): Promise<LoginStatusCheck> {
     const cached = this.statusCache.get(provider);
@@ -249,17 +327,16 @@ export class ProviderLoginService {
       result = { checkedAt, detail: `Runtime command was not found: ${redactHome(command)}`, state: 'unknown' };
     } else {
       try {
-        const { stdout, stderr } = await this.runCommand(executable.path, args, {
+        const { stdout, stderr } = await this.runCommand(executable.path, spec.statusArgs, {
           env: this.env,
           timeout: STATUS_TIMEOUT_MS,
         });
-        const detail = lastMeaningfulLine(stdout) ?? lastMeaningfulLine(stderr);
+        const detail = statusDetail(spec, stdout, stderr);
         result = { checkedAt, ...(detail ? { detail } : {}), state: 'signed_in' };
       } catch (error: unknown) {
         const failure = error as { code?: unknown; killed?: boolean; stderr?: string; stdout?: string };
         const detail =
-          lastMeaningfulLine(failure.stdout) ??
-          lastMeaningfulLine(failure.stderr) ??
+          statusDetail(spec, failure.stdout, failure.stderr) ??
           (error instanceof Error ? redactHome(error.message) : undefined);
         // Login status commands exit non-zero when signed out. A spawn failure
         // or timeout carries no numeric exit code and is reported as unknown.

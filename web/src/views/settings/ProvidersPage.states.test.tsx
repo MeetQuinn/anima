@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProviderLoginRow } from '@shared/provider-login';
@@ -14,12 +14,14 @@ const runtimeCommandApi = vi.hoisted(() => ({
 }));
 const loginApi = vi.hoisted(() => ({
   cancel: vi.fn(),
+  code: vi.fn(),
   fetch: vi.fn(async () => ({
     providers: [
-      { command: 'claude', operation: { status: 'idle' as const }, provider: 'claude-code' as const, state: 'unsupported' as const },
+      { command: 'claude', modes: [], operation: { status: 'idle' as const }, provider: 'claude-code' as const, state: 'unsupported' as const },
       {
         checkedAt: '2026-07-13T04:00:00.000Z',
         command: 'mkimi',
+        modes: [{ args: ['login'], mode: 'browser' as const }, { args: ['login', '--device-auth'], mode: 'device' as const }],
         detail: 'Not logged in',
         operation: { status: 'idle' as const },
         provider: 'kimi-cli' as const,
@@ -140,6 +142,7 @@ vi.mock('@/api/system', () => ({
   saveProviderContextLimit: contextApi.save,
   saveProviderRuntimeCommand: runtimeCommandApi.save,
   startProviderLogin: loginApi.start,
+  submitProviderLoginCode: loginApi.code,
 }));
 
 function renderPanel() {
@@ -216,6 +219,7 @@ describe('ProvidersPage version slot', () => {
         {
           checkedAt: '2026-07-13T04:00:00.000Z',
           command: 'mkimi',
+          modes: [{ args: ['login'], mode: 'browser' as const }, { args: ['login', '--device-auth'], mode: 'device' as const }],
           operation: {
             code: 'ABCD-EFGH1',
             expiresAt: '2026-07-13T04:15:00.000Z',
@@ -241,12 +245,71 @@ describe('ProvidersPage version slot', () => {
     expect(await screen.findByText('Could not cancel sign-in')).toBeTruthy();
   });
 
+  it('signs Claude Code in with its link and the code pasted back from the sign-in page', async () => {
+    const claude = (operation: ProviderLoginRow['operation']) => ({
+      providers: [
+        {
+          checkedAt: '2026-07-13T04:00:00.000Z',
+          command: 'claude',
+          modes: [{ args: ['auth', 'login'], mode: 'paste' as const }],
+          operation,
+          provider: 'claude-code' as const,
+          state: 'signed_out' as const,
+        },
+      ],
+    });
+    const running = {
+      expiresAt: '2026-07-13T04:15:00.000Z',
+      mode: 'paste' as const,
+      startedAt: '2026-07-13T04:00:00.000Z',
+      status: 'running' as const,
+      url: 'https://example.test/oauth/authorize?code=true',
+    };
+    // The shared fetch mock is typed by its default rows, which have no supported Claude Code row.
+    loginApi.fetch.mockResolvedValueOnce(
+      claude({ status: 'idle' }) as unknown as Awaited<ReturnType<typeof loginApi.fetch>>,
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: /Claude Code/i }));
+    const block = within(await screen.findByTestId('provider-sign-in-claude-code'));
+    // One sign-in, named after what it runs; the Codex-shaped pair is not offered.
+    const signIn = block.getByRole('button', { name: 'Sign in' });
+    expect(signIn.getAttribute('title')).toBe(
+      'Runs claude auth login and shows its sign-in link; you paste back the code the page gives you',
+    );
+    expect(block.queryByRole('button', { name: 'Sign in on this machine' })).toBeNull();
+    expect(block.queryByRole('button', { name: 'Sign in with a code' })).toBeNull();
+    expect(block.getByText('claude auth login')).toBeTruthy();
+
+    loginApi.start.mockResolvedValueOnce(claude(running));
+    fireEvent.click(signIn);
+    await waitFor(() => expect(loginApi.start).toHaveBeenCalledWith('claude-code', 'paste'));
+    expect((await block.findByRole('link', { name: /example\.test\/oauth/ })).getAttribute('href')).toBe(running.url);
+    const input = block.getByLabelText('Claude Code sign-in code') as HTMLInputElement;
+    const submit = block.getByRole('button', { name: 'Submit code' }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+
+    // A send that fails keeps what was typed, so it can be sent again.
+    fireEvent.change(input, { target: { value: '  page-code#state ' } });
+    loginApi.code.mockRejectedValueOnce('network');
+    fireEvent.click(submit);
+    expect(await block.findByText('Could not send the code')).toBeTruthy();
+    expect(input.value).toBe('  page-code#state ');
+
+    loginApi.code.mockResolvedValueOnce(claude({ ...running, codeSubmittedAt: '2026-07-13T04:01:00.000Z' }));
+    fireEvent.click(submit);
+    await waitFor(() => expect(loginApi.code).toHaveBeenLastCalledWith('claude-code', 'page-code#state'));
+    expect(await block.findByText('Code sent. Waiting for Claude Code to finish…')).toBeTruthy();
+    expect(block.queryByLabelText('Claude Code sign-in code')).toBeNull();
+  });
+
   it('hides the sign-in controls entirely when the provider is already signed in', async () => {
     loginApi.fetch.mockResolvedValueOnce({
       providers: [
         {
           checkedAt: '2026-07-13T04:00:00.000Z',
           command: 'mkimi',
+          modes: [{ args: ['login'], mode: 'browser' as const }, { args: ['login', '--device-auth'], mode: 'device' as const }],
           detail: 'Logged in using ChatGPT',
           operation: { status: 'idle' as const },
           provider: 'kimi-cli' as const,
