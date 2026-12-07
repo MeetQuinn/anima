@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ProviderLoginRow } from '@shared/provider-login';
 
+import { refreshProviderUsage } from '@/api/system';
+
 import ProvidersPage from './ProvidersPage';
 
 const contextApi = vi.hoisted(() => ({
@@ -301,6 +303,51 @@ describe('ProvidersPage version slot', () => {
     await waitFor(() => expect(loginApi.code).toHaveBeenLastCalledWith('claude-code', 'page-code#state'));
     expect(await block.findByText('Code sent. Waiting for Claude Code to finish…')).toBeTruthy();
     expect(block.queryByLabelText('Claude Code sign-in code')).toBeNull();
+  });
+
+  it('re-reads usage once when a sign-in it was following ends signed in', async () => {
+    const kimi = (operation: ProviderLoginRow['operation'], state: ProviderLoginRow['state']) => ({
+      providers: [
+        {
+          checkedAt: '2026-07-13T04:00:00.000Z',
+          command: 'mkimi',
+          modes: [{ args: ['login', '--device-auth'], mode: 'device' as const }],
+          operation,
+          provider: 'kimi-cli' as const,
+          state,
+        },
+      ],
+    });
+    const running = {
+      code: 'ABCD-EFGH1',
+      expiresAt: '2026-07-13T04:15:00.000Z',
+      mode: 'device' as const,
+      startedAt: '2026-07-13T04:00:00.000Z',
+      status: 'running' as const,
+      url: 'https://example.test/device',
+    };
+    type Rows = Awaited<ReturnType<typeof loginApi.fetch>>;
+    const refresh = vi.mocked(refreshProviderUsage);
+    refresh.mockClear();
+    // A sign-in that had already finished before the page opened is old news.
+    loginApi.fetch.mockResolvedValueOnce(
+      kimi({ completedAt: '2026-07-13T03:00:00.000Z', mode: 'device', startedAt: '2026-07-13T02:59:00.000Z', status: 'succeeded' }, 'signed_out') as unknown as Rows,
+    );
+    renderPanel();
+    fireEvent.click(await screen.findByRole('button', { name: /Kimi Code/i }));
+    const signIn = await screen.findByRole('button', { name: 'Sign in with a code' });
+    expect(refresh).not.toHaveBeenCalled();
+
+    loginApi.start.mockResolvedValueOnce(kimi(running, 'signed_out'));
+    // The page polls while the sign-in runs; the next read says it finished.
+    loginApi.fetch.mockResolvedValueOnce(
+      kimi({ completedAt: '2026-07-13T04:02:00.000Z', mode: 'device', startedAt: running.startedAt, status: 'succeeded' }, 'signed_in') as unknown as Rows,
+    );
+    fireEvent.click(signIn);
+    expect(await screen.findByLabelText('Kimi Code one-time code')).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(await screen.findByText('Signed in', undefined, { timeout: 5_000 })).toBeTruthy();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
 
   it('hides the sign-in controls entirely when the provider is already signed in', async () => {

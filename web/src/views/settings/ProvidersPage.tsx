@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import {
@@ -84,6 +84,26 @@ export default function ProvidersPage() {
     queryFn: fetchProviderContextLimits,
     staleTime: 30_000,
   });
+
+  // A finished sign-in changes what the usage card can read (credential, plan,
+  // quota), so re-read usage once when a sign-in this page was following ends
+  // signed in. Without this the card keeps its pre-sign-in "no credential" row
+  // until the operator presses refresh.
+  const followedLogins = useRef(new Set<ProviderUsageKind>());
+  useEffect(() => {
+    let signedIn = false;
+    for (const row of loginData?.providers ?? []) {
+      if (row.operation.status === 'running') followedLogins.current.add(row.provider);
+      else if (followedLogins.current.delete(row.provider)) {
+        signedIn ||= row.operation.status === 'succeeded' || row.state === 'signed_in';
+      }
+    }
+    if (!signedIn) return;
+    void refreshProviderUsage().then(
+      (usage) => queryClient.setQueryData(queryKeys.providerUsage(), usage),
+      () => undefined, // the refresh button still works; the sign-in itself succeeded
+    );
+  }, [loginData, queryClient]);
 
   // Ticks every minute — keeps reset countdowns and "updated X ago" current.
   const now = useNow();
