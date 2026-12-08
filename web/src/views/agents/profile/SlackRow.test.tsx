@@ -135,8 +135,12 @@ it('stays open while the new token saves, so a failed save is still shown', asyn
 
   fail(new Error('invalid_auth'));
   expect(await within(screen.getByRole('dialog')).findByText('invalid_auth')).toBeTruthy();
-  fireEvent.keyDown(window, { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
+  // The dialog swaps in its no-longer-busy Escape listener in an effect, a
+  // moment after the error text is on screen, so press until it closes.
+  await waitFor(() => {
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 });
 
 it('expands the manifest YAML above the error when copying automatically fails', async () => {
