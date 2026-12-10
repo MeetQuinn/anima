@@ -237,7 +237,10 @@ After a command execution item or turn completes, Anima calls Codex's
 `thread/backgroundTerminals/list` for the current thread. The list is paginated; while it remains
 non-empty, Anima polls it every two seconds. A live main turn with terminals reports
 `working` plus the terminal count; terminals left after the main turn report `background` plus the
-count. Listing does not count as meaningful provider activity, and pending list refreshes or live
+count. Each listed terminal also becomes a `providerWork.backgroundTasks` entry (up to 32) of
+type `shell`: its process id, its command as one line of at most 200 characters, the command
+item id as the launching tool call, and the time and Anima item at which Anima first listed it;
+Codex reports no start time. Listing does not count as meaningful provider activity, and pending list refreshes or live
 terminals keep the controller non-quiescent so idle cleanup and configuration reload cannot tear
 them down. Older Codex versions that do not implement the method continue without background-
 terminal reporting instead of failing the turn.
@@ -331,6 +334,17 @@ Terminal notifications are visible even before the first live list arrives.
 Until then, list fields and `snapshotReceivedAt` are absent. An observed empty
 list contains empty ID arrays and its actual receipt time. This distinction
 survives health persistence; no list time is inferred from a terminal notification.
+
+For the dashboard, `providerWork.backgroundTasks` lists up to 32 running non-ambient tasks and
+active hooks, then up to 8 tasks whose terminal notification arrived while they were still
+listed; `backgroundTasksTruncated` marks a longer running list. Each entry keeps the task id,
+a type (`subagent`, `shell`, `mcp`, `workflow`, `hook` or `other`, from `task_type`), the
+description as one line of at most 200 characters, the subagent type, the start time
+(`start_time` when Claude Code sends it, otherwise when Anima first received the task), the
+end time and status, the launching `tool_use_id` from `task_started`, and the Anima item whose
+output carried `task_started` (or, without one, the first list). Prompts, summaries, results and
+output paths are not kept. The ended entries clear when the live list becomes empty. Copy
+diagnostics leaves `backgroundTasks` out.
 
 The displayed count includes non-ambient tasks and active hooks. A terminal
 notification does not subtract from the live list: the two streams can arrive in

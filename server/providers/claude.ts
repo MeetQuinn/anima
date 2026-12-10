@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ClaudeBackgroundEvidence } from './claude-background-evidence.js';
+import { ClaudeBackgroundTasks } from './claude-background-tasks.js';
 import { observeInputTrace } from './input-trace.js';
 import { isRecord, stringField } from '../json.js';
 import { classifyProviderFailureReason, ProviderTurnFailedError } from './provider-failure.js';
@@ -245,6 +246,7 @@ class ClaudeStreamJsonController {
   private readonly activeToolUseIds = new Set<string>();
   private readonly activeHookIds = new Set<string>();
   private readonly backgroundEvidence = new ClaudeBackgroundEvidence();
+  private readonly backgroundTasks = new ClaudeBackgroundTasks();
   private autoRewakePending = false;
   private autoRewakePendingReset?: NodeJS.Timeout;
   private backgroundObserver?: {
@@ -349,6 +351,7 @@ class ClaudeStreamJsonController {
   workSnapshot(): ProviderWorkSnapshot | undefined {
     const backgroundTaskCount = this.visibleBackgroundTaskCount + this.activeHookIds.size;
     const evidence = this.backgroundEvidence.snapshot();
+    const tasks = this.backgroundTasks.snapshot();
     const hookIds = [...this.activeHookIds].filter((id) => /^[a-zA-Z0-9_.-]{1,128}$/.test(id)).slice(0, 32);
     const hooks = this.activeHookIds.size > 0 ? {
       backgroundHookIds: hookIds,
@@ -359,11 +362,12 @@ class ClaudeStreamJsonController {
         ...(backgroundTaskCount > 0 ? { backgroundTaskCount } : {}),
         ...(evidence ? { backgroundEvidence: evidence } : {}),
         ...hooks,
+        ...tasks,
         state: 'working',
       };
     }
     if (backgroundTaskCount > 0) {
-      return { backgroundTaskCount, ...(evidence ? { backgroundEvidence: evidence } : {}), ...hooks, state: 'background' };
+      return { backgroundTaskCount, ...(evidence ? { backgroundEvidence: evidence } : {}), ...hooks, ...tasks, state: 'background' };
     }
     return undefined;
   }
@@ -462,6 +466,7 @@ class ClaudeStreamJsonController {
         this.observeNativeLifecycle(value);
       }
       const sink = this.outputSink(value);
+      if (value) this.backgroundTasks.record(value, sink?.input.itemId);
       sink?.input.onActivity?.();
       await sink?.jsonlMapper.accept(`${line}\n`);
       if (value) await this.acceptStdoutValue(value, this.providerTurnOwner);

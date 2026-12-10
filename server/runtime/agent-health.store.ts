@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { SLACK_CONNECTION_REASONS } from '../../shared/snapshot.js';
 import { resolveAnimaHome } from '../anima-home.js';
+import { ENDED_BACKGROUND_TASK_LIMIT, RUNNING_BACKGROUND_TASK_LIMIT } from '../providers/background-tasks.js';
 import { JsonStore } from '../storage/json-store.js';
 import { ensureDirectoryUnderRoot } from '../storage/write-root.js';
 import type {
@@ -76,6 +77,18 @@ const ProviderWorkSnapshotSchema: z.ZodType<ProviderWorkSnapshot> = z.object({
       receivedAt: z.string().datetime(),
     })).max(16),
   }).optional(),
+  backgroundTasks: z.array(z.object({
+    id: z.string().min(1).max(128),
+    kind: z.enum(['hook', 'mcp', 'other', 'shell', 'subagent', 'workflow']),
+    description: z.string().max(200),
+    agentType: z.string().max(64).optional(),
+    startedAt: z.string().datetime().optional(),
+    endedAt: z.string().datetime().optional(),
+    itemId: z.string().min(1).optional(),
+    toolCallId: z.string().min(1).max(128).optional(),
+    status: z.enum(['completed', 'failed', 'running', 'stopped']),
+  })).max(RUNNING_BACKGROUND_TASK_LIMIT + ENDED_BACKGROUND_TASK_LIMIT).optional(),
+  backgroundTasksTruncated: z.boolean().optional(),
   state: z.enum(['background', 'working']),
 });
 

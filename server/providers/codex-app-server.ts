@@ -18,7 +18,8 @@ import {
 import { codexSessionsRoot, findCodexSessionFile, scanCodexSessionFile } from './codex-session-file.js';
 import type { AgentRuntimeInput } from './contract.js';
 import { truncateForActivity } from '../activities/format.js';
-import type { ProviderChildHealthSnapshot, ProviderWorkSnapshot } from '../../shared/snapshot.js';
+import type { ProviderBackgroundTask, ProviderChildHealthSnapshot, ProviderWorkSnapshot } from '../../shared/snapshot.js';
+import { backgroundTaskText, backgroundToolCallId, boundedBackgroundTasks } from './background-tasks.js';
 import { LineBuffer } from './line-buffer.js';
 import { QuiescentWaiterSet } from './quiescent-waiters.js';
 import type { ProviderSessionCorruptionReason } from './session-corruption.js';
@@ -69,6 +70,7 @@ interface PendingCodexSubagentSpawn {
 export class CodexAppServerController {
   private activeInput?: AgentRuntimeInput;
   private backgroundTerminalCount = 0;
+  private backgroundTerminals: ProviderBackgroundTask[] = [];
   private backgroundTerminalListSupported = true;
   private backgroundTerminalPoll?: NodeJS.Timeout;
   private backgroundTerminalRefresh?: Promise<void>;
@@ -240,6 +242,7 @@ export class CodexAppServerController {
     if (this.backgroundTerminalCount === 0) return undefined;
     return {
       backgroundTaskCount: this.backgroundTerminalCount,
+      ...boundedBackgroundTasks(this.backgroundTerminals),
       state: this.currentTurn ? 'working' : 'background',
     };
   }
@@ -454,13 +457,15 @@ export class CodexAppServerController {
       return;
     }
     const refresh = this.listBackgroundTerminals()
-      .then((count) => {
+      .then(({ count, terminals }) => {
         this.backgroundTerminalCount = count;
+        this.backgroundTerminals = terminals;
       })
       .catch((error: unknown) => {
         if (!codexBackgroundTerminalListUnsupported(error)) return;
         this.backgroundTerminalListSupported = false;
         this.backgroundTerminalCount = 0;
+        this.backgroundTerminals = [];
       })
       .finally(() => {
         if (this.backgroundTerminalRefresh === refresh) {
@@ -481,7 +486,11 @@ export class CodexAppServerController {
     this.backgroundTerminalRefresh = refresh;
   }
 
-  private async listBackgroundTerminals(): Promise<number> {
+  private async listBackgroundTerminals(): Promise<{ count: number; terminals: ProviderBackgroundTask[] }> {
+    const previous = new Map(this.backgroundTerminals.map((terminal) => [terminal.id, terminal]));
+    const observedAt = new Date().toISOString();
+    const itemId = (this.currentTurn?.input ?? this.activeInput)?.itemId;
+    const terminals: ProviderBackgroundTask[] = [];
     let count = 0;
     let cursor: string | undefined;
     do {
@@ -495,9 +504,28 @@ export class CodexAppServerController {
         throw new Error('Codex background terminal list response is missing data');
       }
       count += data.length;
+      for (const entry of data) {
+        const terminal = asRecord(entry);
+        const id = backgroundToolCallId(terminal?.['processId']);
+        if (!id) continue;
+        const known = previous.get(id);
+        // Codex reports no start time or owning turn: keep what Anima saw first.
+        const task: ProviderBackgroundTask = {
+          description: backgroundTaskText(stringField(terminal, 'command') ?? '', 200),
+          id,
+          kind: 'shell',
+          startedAt: known?.startedAt ?? observedAt,
+          status: 'running',
+        };
+        const owner = known ? known.itemId : itemId;
+        const toolCallId = backgroundToolCallId(terminal?.['itemId']);
+        if (owner) task.itemId = owner;
+        if (toolCallId) task.toolCallId = toolCallId;
+        terminals.push(task);
+      }
       cursor = stringField(result, 'nextCursor');
     } while (cursor);
-    return count;
+    return { count, terminals };
   }
 
   private scheduleBackgroundTerminalPoll(): void {
@@ -514,6 +542,7 @@ export class CodexAppServerController {
     if (this.backgroundTerminalPoll) clearTimeout(this.backgroundTerminalPoll);
     this.backgroundTerminalPoll = undefined;
     this.backgroundTerminalCount = 0;
+    this.backgroundTerminals = [];
     this.backgroundTerminalRefreshQueued = false;
   }
 
