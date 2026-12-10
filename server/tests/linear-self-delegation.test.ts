@@ -68,6 +68,7 @@ test('self-delegation is closed once by its acknowledgement, without a wake', as
   assert.equal(closed.acknowledgement, 'accepted'); assert.equal(closed.state, 'answered');
   await assert.rejects(service.respond(fake.origin.id, 'response', 'Finished the self-delegated work', 'existing-turn'),
     /This session came from your own delegation and is closed\. Report on the issue instead: reply --to issue:/);
+  await assert.rejects(service.respond(fake.origin.id, 'thought', 'Still working', 'existing-turn'), /came from your own delegation/);
   assert.equal(fake.posts.length, 1);
 }));
 
@@ -178,7 +179,7 @@ test('self-delegated work remains replyable from an existing agent turn and Stop
   await service.respond(fake.origin.id, 'thought', 'Working already', 'existing-turn');
   const restarted = new LinearSessionService(identity);
   await restarted.receive(prompted(fake.origin.id, true), install);
-  await assert.rejects(restarted.respond(fake.origin.id, 'response', 'Too late', 'existing-turn'), /No accepted input/);
+  await assert.rejects(restarted.respond(fake.origin.id, 'response', 'Too late', 'existing-turn'), /was stopped/);
   assert.equal((await new WakeQueueService('scout').list()).length, 0);
   assert.deepEqual(Object.values((await store.read()).receipts).map((r) => r.state).sort(), ['confirmed', 'stopped']);
   assert.match(fake.posts.at(-1)!.content.body, /Stopped accepting replies/);

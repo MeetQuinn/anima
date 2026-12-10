@@ -58,6 +58,40 @@ function withoutExpiredReceipts(receipts: Record<string, LinearReceipt>, operati
   return { receipts: kept, operations: Object.fromEntries(Object.entries(operations).filter(([, op]) => sessions.has(op.sessionId))) };
 }
 
+type SessionStanding = { state: 'unseen' } | { state: 'open' | 'asked' | 'closed' | 'self-delegated' | 'stopped'; latest: string };
+
+/**
+ * Where a session stands for a post that answers none of the caller's requests. Linear shows
+ * the latest activity as the session's state, so the latest request or Stop decides it:
+ * open while a request waits for the agent, asked while the agent's question waits for the person.
+ */
+function sessionStanding(file: { receipts: Record<string, LinearReceipt>; operations: Record<string, LinearOperation> }, sessionId: string): SessionStanding {
+  const session = Object.entries(file.receipts).filter(([, r]) => r.sessionId === sessionId && r.kind !== 'comment')
+    .sort(([, a], [, b]) => a.receivedAt.localeCompare(b.receivedAt));
+  const last = session.at(-1);
+  // A request that never reached a run of the agent's gives it no part in the session.
+  if (!last || !session.some(([, r]) => r.kind === 'request' && r.runItemId)) return { state: 'unseen' };
+  const [latest, r] = last;
+  if (isStopped(r)) return { state: 'stopped', latest };
+  if (isOpenRequest(r)) return { state: 'open', latest };
+  if (r.selfDelegated) return { state: 'self-delegated', latest };
+  const closedBy = Object.values(file.operations).find((op) => op.sessionId === sessionId && op.kind === 'activity'
+    && op.state === 'accepted' && op.activityKind !== 'thought' && op.itemIds.includes(latest));
+  return { state: closedBy?.activityKind === 'elicitation' ? 'asked' : 'closed', latest };
+}
+
+function refusal(standing: SessionStanding, issueKey: string): string {
+  const onIssue = `reply --to issue:${issueKey}`;
+  switch (standing.state) {
+    case 'unseen': return 'No request in this Linear session has reached you. Reply where your delivery\'s reply_to points, such as its comment thread.';
+    case 'stopped': return `This Linear session was stopped and takes no further posts. Check earlier effects before continuing; report on the issue if needed: ${onIssue}.`;
+    case 'self-delegated': return `This session came from your own delegation and is closed. Report on the issue instead: ${onIssue}.`;
+    case 'closed': return `This Linear session is closed: its requests were already answered or ended with an error. Report anything further on the issue: ${onIssue}.`;
+    case 'asked': return `Your question in this Linear session is still waiting for the person's answer, so there is no request to close. Post progress with --kind thought or ask again with --kind elicitation; send the result after they reply, or report it on the issue: ${onIssue}.`;
+    case 'open': return 'The open request in this Linear session belongs to another run or has not reached you yet, so this run cannot close it. Post progress with --kind thought; the run that handles the request sends the final reply.';
+  }
+}
+
 export class LinearSessionService {
   // Worker hooks are best effort. Keep the actual accepted owner until its journal
   // write succeeds, even when the queue has already removed the settled input.
@@ -431,16 +465,22 @@ export class LinearSessionService {
     const itemIds: string[] = [];
     for (const [id, receipt] of candidates) if (await owns(receipt)) itemIds.push(id);
     itemIds.sort();
+    let key = contentHash(hash, JSON.stringify(itemIds));
     if (!itemIds.length) {
+      const standing = sessionStanding(file, sessionId);
+      // Progress and questions close no request, so they need no owner, only a session that is still
+      // the agent's to work in. A response or error closes a request and stays with the run that has one.
+      const progress = !terminal && (kind === 'thought' || kind === 'elicitation') && (standing.state === 'open' || standing.state === 'asked')
+        ? standing.latest : undefined;
+      // A retry of an accepted post: for progress, the same words after the same latest request;
+      // otherwise a reply from this run that has since closed its requests.
       const accepted = Object.values(file.operations).find((op) => op.sessionId === sessionId && op.kind === 'activity'
-        && op.state === 'accepted' && op.contentHash === hash && op.ownerRunId === runItemId);
+        && op.state === 'accepted' && op.contentHash === hash && (progress ? op.itemIds.includes(progress) : op.ownerRunId === runItemId));
       if (accepted) return { ...issue, activityId: accepted.id, bookkeeping: 'recorded' };
-      if (Object.values(file.receipts).some((r) => r.sessionId === sessionId && r.selfDelegated && r.state === 'answered')) {
-        throw new Error(`This session came from your own delegation and is closed. Report on the issue instead: reply --to issue:${issue.issueKey ?? '<issue>'}.`);
-      }
-      throw new Error('No accepted input owned by this run for this Linear session.');
+      if (!progress) throw new Error(refusal(standing, issue.issueKey ?? '<issue>'));
+      // Keyed on the latest request: a new prompt from the person lets the same words be posted again.
+      key = contentHash(hash, JSON.stringify([sessionId, progress]));
     }
-    const key = contentHash(hash, JSON.stringify(itemIds));
     const previous = file.operations[key];
     if (previous?.state === 'accepted') return { ...issue, activityId: previous.id, bookkeeping: 'recorded' };
     const operation: LinearOperation = { id: randomUUID(), sessionId, kind: 'activity', state: 'sending', itemIds, contentHash: hash, activityKind: kind };
