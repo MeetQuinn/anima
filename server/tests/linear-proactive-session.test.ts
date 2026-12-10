@@ -103,6 +103,17 @@ test('a lost session creation is not repeated; its own open remote session can b
   assert.equal(fake.posts.length, 2);
 }));
 
+test('an own session keeps taking progress after the agent asks a question there', async () => withTempAnimaHome(async (home) => {
+  const fake = new Sessions(), f = await seedLinear(home, fake);
+  const session = await f.service.start('issue', 'SYN-1', randomUUID(), 'owner');
+  await f.service.respond(session.id, 'thought', 'Started', 'owner');
+  await f.service.respond(session.id, 'elicitation', 'Should I also fix the old endpoint?', 'owner');
+  await f.service.respond(session.id, 'thought', 'Continuing with the new endpoint', 'owner');
+  await f.service.respond(session.id, 'thought', 'Tests pass', 'later-turn');
+  await assert.rejects(f.service.respond(session.id, 'response', 'Finished', 'later-turn'), /still waiting for the person's answer/);
+  assert.deepEqual(fake.posts.map((p) => p.content.type), ['thought', 'elicitation', 'thought', 'thought']);
+}));
+
 test('remote ownership, human requests and terminal sessions cannot be bypassed by proactive adoption', async () => withTempAnimaHome(async (home) => {
   const fake = new Sessions(), f = await seedLinear(home, fake);
   for (const change of [{ appUser: { id: randomUUID() } }, { creator: { id: randomUUID() } }, { status: 'complete' }, { status: 'error' }, { status: 'awaitingInput' }, { status: 'stopping' }]) {
