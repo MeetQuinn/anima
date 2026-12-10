@@ -99,6 +99,21 @@ Open **Activity** for the authoritative status line, background-work count, queu
 reason, and current run. A main turn with provider-native background work reads
 **Working · Background (N)**; background work that outlives the main turn reads **Background (N)**.
 
+### Inspect background work
+
+When the provider reports its background tasks (Claude Code subagents, shell commands, MCP calls,
+workflows and hooks, and Codex background terminals), the background label is a button. It opens
+a list of the running tasks, followed by tasks that ended while other work was still running. Each
+row shows the task type, its description, the subagent type, its status, when it started and how
+long it has run. Open a row for the conversation that started it, the task id, and its recent steps.
+
+The list is read-only. A subagent's steps are the activity rows Anima already recorded for it, and
+other tasks show the tool call that started them. Steps appear only when that activity is loaded
+in the view. The list never stops a task or reads its output. Start times come from the provider
+when it sends one; otherwise, as for Codex terminals, they are when Anima first saw the task. The
+list shows at most 32 running tasks; the count covers all of them. Other providers report only the
+count.
+
 ## Inspect work in Activity
 
 Activity combines the messages that woke an agent with the work that followed. Expand a step group

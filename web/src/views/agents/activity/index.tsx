@@ -1,6 +1,6 @@
 import { agentConnectionDisplay } from '@/lib/platform-connection';
 import { slackConnectionDisplay } from '@/lib/slack-connection';
-import { Fragment, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -49,6 +49,7 @@ import { DayLabelPill, SystemEventRow } from '@/components/TimelineRows';
 import { MessageGroupRow } from '../conversation/SlackTimeline';
 import { LinearActivityGroup } from './LinearActivityGroup';
 import { StepRow, WorkingIndicator } from './AuditRows';
+import { BackgroundTasksPanel, type BackgroundTaskSources } from './BackgroundTasks';
 import { useActivityCoverageAutoFetch } from './useActivityCoverageAutoFetch';
 import { useActivityFeeds } from './useActivityFeeds';
 import { useFeishuOnboardingBanners } from './useFeishuOnboardingBanners';
@@ -286,6 +287,7 @@ export function ActivityStatusSummary({
   onRetryDeferred,
   retryingDeferredId,
   connectionRevalidatingAt,
+  backgroundTaskSources,
 }: {
   status: AgentStatusSummary | undefined;
   latestActivity: ActivityRecord | undefined;
@@ -293,7 +295,10 @@ export function ActivityStatusSummary({
   onRetryDeferred?: (itemId: string) => void;
   retryingDeferredId?: string | null;
   connectionRevalidatingAt?: number;
+  backgroundTaskSources?: BackgroundTaskSources;
 }) {
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const tasksPanelId = useId();
   if (!status) return null;
   const connection = agentConnectionDisplay(status, now.getTime(), connectionRevalidatingAt);
   const work = agentWorkState(status);
@@ -348,14 +353,35 @@ export function ActivityStatusSummary({
       : undefined;
   const latest =
     latestActivity && isNarrativeStep(latestActivity) ? activityRow(latestActivity) : undefined;
+  const providerWork = health?.runtime?.providerWork;
+  const backgroundTasks = providerWork?.backgroundTasks ?? [];
+  const stateDot = <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: dot }} />;
 
   return (
     <div className="shrink-0 border-b border-border-soft bg-surface-raised/30 px-4 py-2 md:px-10">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="chrome flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
-          <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: dot }} />
-          {state}
-        </span>
+        {backgroundTasks.length > 0 ? (
+          <button
+            type="button"
+            aria-expanded={tasksOpen}
+            aria-controls={tasksOpen ? tasksPanelId : undefined}
+            title={tasksOpen ? 'Hide background work' : 'Show background work'}
+            onClick={() => setTasksOpen((open) => !open)}
+            className="chrome -mx-1 flex items-center gap-1.5 rounded-sm px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          >
+            {stateDot}
+            {state}
+            <ChevronDown
+              aria-hidden
+              className={['h-3 w-3 transition-transform', tasksOpen ? 'rotate-180' : ''].join(' ')}
+            />
+          </button>
+        ) : (
+          <span className="chrome flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+            {stateDot}
+            {state}
+          </span>
+        )}
         {reason && (
           <span
             className={[
@@ -405,6 +431,16 @@ export function ActivityStatusSummary({
           </span>
         )}
       </div>
+      {tasksOpen && backgroundTasks.length > 0 && (
+        <BackgroundTasksPanel
+          id={tasksPanelId}
+          now={now}
+          sources={backgroundTaskSources}
+          taskCount={providerWork?.backgroundTaskCount}
+          tasks={backgroundTasks}
+          truncated={providerWork?.backgroundTasksTruncated === true}
+        />
+      )}
       {connection && connection.severity !== 'normal' && (
         <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-[11px]">
           <span className="font-medium" style={{ color: connection.severity === 'error' ? 'var(--color-health-error)' : 'var(--color-health-warn-ink)' }}>
@@ -568,8 +604,12 @@ export default function Activity() {
   const contentRef = useRef<HTMLDivElement>(null);
   const [retryingDeferredId, setRetryingDeferredId] = useState<string | null>(null);
 
-  const { activityQuery, messageQuery, liveError, activitiesData, conversationItems, stepItems } =
+  const { activityQuery, messageQuery, liveError, activitiesData, messagesData, conversationItems, stepItems } =
     useActivityFeeds(agentId);
+  const backgroundTaskSources = useMemo(
+    () => ({ activities: activitiesData?.events ?? [], messages: messagesData?.entries ?? [] }),
+    [activitiesData, messagesData],
+  );
 
   async function handleRetryDeferred(itemId: string) {
     if (!agentId || retryingDeferredId) return;
@@ -878,6 +918,7 @@ export default function Activity() {
         latestActivity={latestCurrentItemActivity}
         now={now}
         onRetryDeferred={handleRetryDeferred}
+        backgroundTaskSources={backgroundTaskSources}
         retryingDeferredId={retryingDeferredId}
       />
 

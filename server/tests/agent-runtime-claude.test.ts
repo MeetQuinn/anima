@@ -449,7 +449,8 @@ test('claude-code keeps the provider child until background work finishes plus t
         "send({ type: 'system', subtype: 'init', session_id: 'claude-background-session', cwd: process.cwd(), claude_code_version: 'test' });",
         "const rl = readline.createInterface({ input: process.stdin });",
         "rl.once('line', () => {",
-        "  send({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'background-agent-1', task_type: 'local_agent', description: 'Background agent' }], session_id: 'claude-background-session' });",
+        "  send({ type: 'system', subtype: 'task_started', task_id: 'background-agent-1', tool_use_id: 'toolu_background', task_type: 'local_agent', description: 'Background agent', prompt: 'PRIVATE_PROMPT', session_id: 'claude-background-session' });",
+        "  send({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'background-agent-1', task_type: 'local_agent', subagent_type: 'general-purpose', description: 'Background agent' }], session_id: 'claude-background-session' });",
         "  send({ type: 'result', subtype: 'success', result: 'main turn done', session_id: 'claude-background-session' });",
         "  const release = setInterval(() => {",
         "    if (!existsSync(process.env.RELEASE_PATH)) return;",
@@ -479,13 +480,23 @@ test('claude-code keeps the provider child until background work finishes plus t
       providerChildIdleTimeoutMs: 50,
     });
 
-    assert.equal(
-      (await runtime.run(await runtimeInput(runtime, ctx, await loadState()))).text,
-      'main turn done',
-    );
+    const input = await runtimeInput(runtime, ctx, await loadState());
+    assert.equal((await runtime.run(input)).text, 'main turn done');
     assert.equal(runtime.health?.().providerWork?.backgroundTaskCount, 1);
     assert.equal(runtime.health?.().providerWork?.state, 'background');
     assert.deepEqual(runtime.health?.().providerWork?.backgroundEvidence?.listedTaskIds, ['background-agent-1']);
+    const [task] = runtime.health?.().providerWork?.backgroundTasks ?? [];
+    assert.deepEqual({ ...task, startedAt: undefined }, {
+      agentType: 'general-purpose',
+      description: 'Background agent',
+      id: 'background-agent-1',
+      itemId: input.itemId,
+      kind: 'subagent',
+      startedAt: undefined,
+      status: 'running',
+      toolCallId: 'toolu_background',
+    });
+    assert.doesNotMatch(JSON.stringify(runtime.health?.().providerWork), /PRIVATE_/);
     const backgroundStartedAt = runtime.health?.().child?.lastStdoutAt;
     await sleep(100);
     assert.ok(runtime.health?.().child?.alive);
