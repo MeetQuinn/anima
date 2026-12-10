@@ -6,12 +6,12 @@ import { DEFAULT_LINEAR_LISTENER, LINEAR_OAUTH_SCOPES, LinearCallbackUrl, Linear
 import { defaultAgentRegistryService } from '../agents/agent.service.js';
 import { AgentStore } from '../storage/schema/agent.store.js';
 import { serverConfigStore } from '../storage/schema/server.store.js';
-import { LinearStore, type LinearInstallation } from '../storage/schema/linear.store.js';
+import { LinearStore, type LinearInstallation, type LinearReceipt } from '../storage/schema/linear.store.js';
 import { LinearDiagnosticsStore } from '../storage/schema/linear-diagnostics.store.js';
 import { LinearListenerStore } from '../storage/schema/linear-listener.store.js';
 import { processAlive } from '../runtime/item-state.js';
 import { LinearApiError, LinearClient } from './client.js';
-import { isActiveRequest } from './receipt-state.js';
+import { isActiveRequest, isStopped } from './receipt-state.js';
 
 // Linear can mark a session stale after 30 minutes without activity; use the same quiet period.
 const UNANSWERED_AFTER_MS = 30 * 60_000;
@@ -127,6 +127,28 @@ export class LinearIdentityService {
       }
     }
     return result;
+  }
+
+  /**
+   * What local receipts say about each session: a request is still queued or in a run (the
+   * runtime keeps Linear's status fresh while it is), or a Stop reached its latest request.
+   * A later prompt reopens a stopped session. Finished receipts are pruned after 30 days,
+   * so a missing session means nothing.
+   */
+  async sessionReceiptSignals(): Promise<Map<string, 'stopped' | 'working'>> {
+    const latest = new Map<string, LinearReceipt>();
+    const working = new Set<string>();
+    for (const r of Object.values((await this.store.read()).receipts)) {
+      if (isActiveRequest(r)) working.add(r.sessionId);
+      const previous = latest.get(r.sessionId);
+      if (!previous || r.receivedAt >= previous.receivedAt) latest.set(r.sessionId, r);
+    }
+    const signals = new Map<string, 'stopped' | 'working'>();
+    for (const [sessionId, r] of latest) {
+      if (working.has(sessionId)) signals.set(sessionId, 'working');
+      else if (isStopped(r)) signals.set(sessionId, 'stopped');
+    }
+    return signals;
   }
 
   async begin(input: LinearInstallRequest, binding: string, returnUrl?: string): Promise<{ authorizationUrl: string }> {

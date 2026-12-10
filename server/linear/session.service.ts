@@ -13,6 +13,7 @@ import { awaitsAcknowledgement, claimable, closeReceipt, endRun, isActiveRequest
 import { LinearApiError } from './client.js';
 import type { LinearWebhook } from './webhook.js';
 import { linearCommentText, linearIssueKey } from './delivery-text.js';
+import { recordRuntimePost } from './runtime-posts.js';
 
 const Created = z.object({ agentActivityCreate: z.object({ success: z.literal(true), agentActivity: z.object({ id: z.string() }) }) });
 const ReadActivity = z.object({ agentActivity: z.object({ id: z.string(), agentSession: z.object({ id: z.string() }) }) });
@@ -447,7 +448,7 @@ export class LinearSessionService {
     if (runItemId) operation.ownerRunId = runItemId;
     if (terminal) operation.terminal = terminal;
     await this.saveOperation(install.id, key, operation);
-    try { await this.createActivity(install.id, sessionId, operation.id, kind, body, false); }
+    try { await this.createActivity(install.id, sessionId, operation.id, kind, body, false, !terminal); }
     catch (error) { await this.recordWriteFailure(install.id, key, operation, error); throw error; }
     try { await this.acceptOperation(install.id, key, operation); return { ...issue, activityId: operation.id, bookkeeping: 'recorded' }; }
     catch { return { ...issue, activityId: operation.id, bookkeeping: 'degraded' }; }
@@ -608,10 +609,12 @@ export class LinearSessionService {
     if (found.agentActivity.id !== id || found.agentActivity.agentSession.id !== sessionId) throw new Error('Linear activity session mismatch.');
   }
 
-  private async createActivity(installId: string, sessionId: string, id: string, kind: string, body: string, ephemeral: boolean): Promise<void> {
+  /** `agentReply`: the agent's own reply, which its CLI command records. Everything else is the runtime's post. */
+  private async createActivity(installId: string, sessionId: string, id: string, kind: string, body: string, ephemeral: boolean, agentReply = false): Promise<void> {
     const created = await this.identity.graphql(installId, 'mutation($input:AgentActivityCreateInput!){agentActivityCreate(input:$input){success agentActivity{id}}}',
       { input: { id, agentSessionId: sessionId, content: { type: kind, body }, ephemeral } }, Created);
     if (created.agentActivityCreate.agentActivity.id !== id) throw new Error('Linear returned a different activity id; inspect the session.');
+    if (!agentReply) await recordRuntimePost(this.agentId, this.identity.store, { sessionId, activityId: id, kind, body, ephemeral });
   }
 
   /**

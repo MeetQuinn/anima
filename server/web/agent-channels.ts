@@ -16,10 +16,14 @@ import {
   SLACK_USER_ID,
   type AvatarEnrichmentDeps,
 } from './message-profiles.js';
+import { LinearIdentityService } from '../linear/identity.service.js';
 import type {
   AgentChannelListResponse,
   AgentChannelSummary,
   AgentMessageRecord,
+  LinearSessionState,
+  LinearSessionSummary,
+  SlackChannelSummary,
 } from '../../shared/messages.js';
 
 export const CHANNEL_LIST_MESSAGE_WINDOW = 3_000;
@@ -34,6 +38,76 @@ const defaultChannelNameDeps: ChannelNameEnrichmentDeps = {
     return memberChannelsResultForAgent(agent);
   },
 };
+
+// Linear marks a session stale after 30 minutes without activity.
+const LINEAR_STALE_AFTER_MS = 30 * 60_000;
+
+// Session messages: the request that opened it, later prompts, and the agent's
+// activities. Issue comments and notifications are not part of a session.
+const LINEAR_SESSION_KINDS = new Set<AgentMessageRecord['linearKind']>([
+  'delegation', 'mention', 'prompt', 'session', 'session-started', 'thought', 'elicitation', 'response', 'error',
+]);
+
+function linearSessionId(message: AgentMessageRecord): string | undefined {
+  if (message.platform !== 'linear' || !LINEAR_SESSION_KINDS.has(message.linearKind)) return undefined;
+  return message.threadTs?.trim() || undefined;
+}
+
+// Linear sets a session's state from its latest activity, whoever posted it: a
+// question awaits input, a result completes it, an error (including the
+// runtime's failure notice) fails it, anything else keeps it active until it
+// goes quiet. Local receipts know about queued or running work and about Stop.
+function linearSessionState(
+  last: AgentMessageRecord,
+  signal: 'stopped' | 'working' | undefined,
+  now: number,
+): LinearSessionState {
+  if (signal === 'working') return 'active';
+  if (signal === 'stopped') return 'stopped';
+  if (last.direction === 'out') {
+    if (last.linearKind === 'elicitation') return 'awaitingInput';
+    if (last.linearKind === 'response') return 'complete';
+    if (last.linearKind === 'error') return 'error';
+  }
+  return now - Date.parse(last.timestamp) > LINEAR_STALE_AFTER_MS ? 'stale' : 'active';
+}
+
+const LINEAR_ORIGINS: Partial<Record<NonNullable<AgentMessageRecord['linearKind']>, LinearSessionSummary['origin']>> = {
+  delegation: 'delegation', mention: 'mention', 'session-started': 'agent',
+};
+
+// Messages arrive newest first, so the first one seen per session is its latest
+// and the last one seen is the oldest in the window.
+function composeLinearSessions(
+  messages: AgentMessageRecord[],
+  signals: Map<string, 'stopped' | 'working'>,
+  now: number,
+): LinearSessionSummary[] {
+  const sessions = new Map<string, { summary: LinearSessionSummary; last: AgentMessageRecord }>();
+  for (const message of messages) {
+    const id = linearSessionId(message);
+    if (!id) continue;
+    let entry = sessions.get(id);
+    if (!entry) {
+      entry = {
+        summary: { id, platform: 'linear', kind: 'linear_session', state: 'active', lastActivityAt: message.timestamp },
+        last: message,
+      };
+      sessions.set(id, entry);
+    }
+    const { summary } = entry;
+    if (message.direction === 'out' && !message.postedBy && !summary.lastPostedAt) summary.lastPostedAt = message.timestamp;
+    if (!summary.issueKey && message.issueKey) summary.issueKey = message.issueKey;
+    if (!summary.issueTitle && message.issueTitle) summary.issueTitle = message.issueTitle;
+    if (!summary.url && message.permalink) summary.url = message.permalink;
+    const origin = message.linearKind ? LINEAR_ORIGINS[message.linearKind] : undefined;
+    if (origin) summary.origin = origin;
+  }
+  return [...sessions.values()].map(({ summary, last }) => {
+    summary.state = linearSessionState(last, signals.get(summary.id), now);
+    return summary;
+  });
+}
 
 // Slack channel IDs are prefixed by kind: D = 1:1 DM, everything else (C public,
 // G private/mpim) is a channel. Lets a DM that was muted as a subscription still
@@ -95,13 +169,16 @@ function displayNameForMessage(message: AgentMessageRecord, kind: 'channel' | 'd
 // Pure composition: recent local message-history conversations plus active
 // channel subscriptions. Subscriptions overlay muted/following status and
 // activity timestamps, and channel subscriptions create rows for subscribed but
-// quiet channels.
+// quiet channels. Linear sessions come from the same history, with local
+// receipt signals for their state.
 export function composeChannelList(input: {
   memberChannels?: MemberChannel[];
   subscriptions: SubscriptionRecord[];
   messages: AgentMessageRecord[];
+  linearSignals?: Map<string, 'stopped' | 'working'>;
+  now?: number;
 }): AgentChannelListResponse {
-  const byId = new Map<string, AgentChannelSummary>();
+  const byId = new Map<string, SlackChannelSummary>();
 
   for (const message of input.messages) {
     if (!isSlackSurfaceMessage(message)) continue;
@@ -143,7 +220,7 @@ export function composeChannelList(input: {
       channel.lastPostedAt = laterOf(channel.lastPostedAt, subscription.lastPostedAt);
       continue;
     }
-    const subscribedChannel: AgentChannelSummary = {
+    const subscribedChannel: SlackChannelSummary = {
       id: channelId,
       platform: 'slack',
       kind: kindForChannelId(channelId),
@@ -164,10 +241,12 @@ export function composeChannelList(input: {
     if (channel?.kind === 'channel' && name) channel.name = name;
   }
 
-  const channels = [...byId.values()].sort((a, b) => {
+  const linearSessions = composeLinearSessions(input.messages, input.linearSignals ?? new Map(), input.now ?? Date.now());
+  const label = (row: AgentChannelSummary) => (row.platform === 'linear' ? row.issueKey : row.name) ?? row.id;
+  const channels = [...byId.values(), ...linearSessions].sort((a, b) => {
     const byActivity = (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '');
     if (byActivity !== 0) return byActivity;
-    return (a.name ?? a.id).localeCompare(b.name ?? b.id);
+    return label(a).localeCompare(label(b));
   });
   return { channels };
 }
@@ -193,7 +272,8 @@ function dmCounterpartsByChannel(messages: AgentMessageRecord[]): Map<string, st
   return byChannel;
 }
 
-// IO wrapper: fetch bounded local message history + subscription overlay, then
+// IO wrapper: fetch bounded local message history + subscription overlay (and
+// Linear receipt signals when the history has Linear rows), then
 // enrich only those rows. One cache-backed member-channel collection supplies
 // current names without adding membership-only rows or issuing per-row lookups.
 // DM avatars remain scoped to one resolver call per unique counterpart. Either
@@ -210,18 +290,23 @@ export async function buildAgentChannelList(
   ]);
 
   const dmCounterparts = dmCounterpartsByChannel(messages);
-  const [avatarByUser, memberChannelsResult] = await Promise.all([
+  const [avatarByUser, memberChannelsResult, linearSignals] = await Promise.all([
     resolveAvatarsForUsers(agentId, dmCounterparts.values(), deps),
     channelNameDeps.listMemberChannelsResult(agentId).catch(() => ({
       channels: [],
       degraded: true,
     })),
+    // Receipts only refine the state; without them it comes from history alone.
+    messages.some((message) => message.platform === 'linear')
+      ? new LinearIdentityService(agentId).sessionReceiptSignals().catch(() => new Map<string, 'stopped' | 'working'>())
+      : new Map<string, 'stopped' | 'working'>(),
   ]);
 
   const list = composeChannelList({
     memberChannels: memberChannelsResult.channels,
     subscriptions,
     messages,
+    linearSignals,
   });
   if (memberChannelsResult.degraded) list.slackMembershipDegraded = true;
   if (avatarByUser.size > 0) {
