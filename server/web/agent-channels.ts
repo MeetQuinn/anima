@@ -53,10 +53,10 @@ function linearSessionId(message: AgentMessageRecord): string | undefined {
   return message.threadTs?.trim() || undefined;
 }
 
-// Linear sets a session's state from its latest activity: a question awaits
-// input, a result completes it, an error fails it, anything else keeps it
-// active until it goes quiet. Local receipts know about queued or running work,
-// whose status the runtime keeps fresh, and about Stop.
+// Linear sets a session's state from its latest activity, whoever posted it: a
+// question awaits input, a result completes it, an error (including the
+// runtime's failure notice) fails it, anything else keeps it active until it
+// goes quiet. Local receipts know about queued or running work and about Stop.
 function linearSessionState(
   last: AgentMessageRecord,
   signal: 'stopped' | 'working' | undefined,
@@ -96,7 +96,7 @@ function composeLinearSessions(
       sessions.set(id, entry);
     }
     const { summary } = entry;
-    if (message.direction === 'out' && !summary.lastPostedAt) summary.lastPostedAt = message.timestamp;
+    if (message.direction === 'out' && !message.postedBy && !summary.lastPostedAt) summary.lastPostedAt = message.timestamp;
     if (!summary.issueKey && message.issueKey) summary.issueKey = message.issueKey;
     if (!summary.issueTitle && message.issueTitle) summary.issueTitle = message.issueTitle;
     if (!summary.url && message.permalink) summary.url = message.permalink;

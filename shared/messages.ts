@@ -82,6 +82,9 @@ export interface AgentMessageRecord {
   optionLabel?: string;
   permalink?: string;
   platform?: string;
+  // An outbound post the Anima runtime made itself (a Linear acknowledgement,
+  // status or notice), not the agent's own message.
+  postedBy?: 'runtime';
   previews?: AgentMessagePreview[];
   question?: string;
   reaction?: AgentMessageReaction;
@@ -138,9 +141,10 @@ export interface SlackChannelSummary {
   avatarUrl?: string;
 }
 
-// Derived from Anima's local record, not read from Linear: the agent's last
-// recorded activity type sets it the way Linear does, local receipts add queued
-// or running work and Stop, and 30 quiet minutes read as stale.
+// Derived from Anima's local record, not read from Linear: the last recorded
+// session activity (the agent's or the runtime's) sets it the way Linear does,
+// local receipts add queued or running work and Stop, and 30 quiet minutes read
+// as stale.
 export type LinearSessionState = 'active' | 'awaitingInput' | 'complete' | 'error' | 'stale' | 'stopped';
 
 // One Linear agent session. `id` is the session id; its messages carry it as

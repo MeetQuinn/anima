@@ -32,6 +32,7 @@ sources. There is no third list: edit a table, or the test reds.
 | `server/runtime/send-hold.ts`                   | send-hold HELD local completed                           |
 | `server/messages/contact-policy.service.ts`     | do-not-contact send refusal                              |
 | `server/linear/contact-policy.ts`               | Linear do-not-contact refusal                            |
+| `server/linear/runtime-posts.ts`                | Linear session activities the runtime posted itself      |
 | `server/slack-interactions/shortcut.service.ts` | Slack shortcut invocations                               |
 | `server/tools/linear-api.ts`                    | Linear API request metadata and bounded result summaries |
 | `server/tools/tool-context.ts`                  | tool steps                                               |
@@ -98,7 +99,10 @@ Linear API requests use compact action rows in the timeline, including reads and
 Their issue heading and result come from recorded metadata, with **Details** for the operation
 and outcome. Only an explicit successful mutation result confirms a change; a completed request
 alone remains unconfirmed. Session message labels preserve the recorded progress, question,
-response or error kind, and older messages keep generic labels.
+response or error kind, and older messages keep generic labels. Session activities the runtime
+posted itself (acknowledgements, status updates, Stop and failure notices) are
+`external.effect.completed:linear.activity.create` rows with `postedBy: runtime`; they appear under
+**Anima**, never as the agent.
 
 The former "Show all steps" and "Failed only" controls were retired with the single-timeline
 rework: Conversation steps now fold behind a per-message `▸ N steps` disclosure, and failure rows

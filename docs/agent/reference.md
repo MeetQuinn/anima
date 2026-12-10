@@ -141,7 +141,8 @@ its trigger is wrong: get woken by the event itself (an @mention from the owner)
 `anima history` is one timeline of what you received and sent, marked `IN`/`OUT`, newest last.
 Read it after a restart or compaction (after `MEMORY.md`), and whenever you are unsure whether you
 already replied. `anima inbox` and `anima outbox` are the received-only and sent-only views; all
-three take the same filters.
+three take the same filters. Rows marked `Anima runtime posted:` are Linear session activities the
+runtime posted itself (acknowledgements, status updates, Stop and failure notices), not your replies.
 
 It reads your local ledger; it does not fetch Slack messages you never received, which
 `anima message read` does. To page back, pass `next_cursor` to `--before`. Pages follow the order

@@ -17,6 +17,8 @@ import {
   inboundAuthorName,
   inboundSlackUserId,
   isMessageItem,
+  isRuntimePost,
+  RUNTIME_AUTHOR,
   type Author,
 } from '@/lib/message-model';
 import { EmptyMessage } from '@/components/EmptyMessage';
@@ -158,6 +160,7 @@ function ChannelRow({
 // ---------------------------------------------------------------------------
 
 function authorFor(item: ActivityFeedItem, channel: AgentChannelSummary, agent: Author): Author {
+  if (isRuntimePost(item)) return RUNTIME_AUTHOR;
   if (item.kind !== 'message-in') return agent;
   const name = inboundAuthorName(item.message);
   // In a DM the counterpart is fixed — reuse the row's resolved name + avatar so

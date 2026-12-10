@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -284,6 +284,7 @@ describe('Linear sessions', () => {
         linear({ messageId: 'out-2', direction: 'out', linearKind: 'elicitation', source: { id: 'out-2', kind: 'activity' }, text: 'Which line do you mean?', timestamp: '2026-12-09T17:46:30.000Z' }),
         linear({ messageId: 'in-2', linearKind: 'prompt', actor: 'Andrew Sprouse', text: 'give me the link', timestamp: '2026-12-09T17:46:25.000Z' }),
         linear({ messageId: 'out-1', direction: 'out', linearKind: 'thought', source: { id: 'out-1', kind: 'activity' }, text: 'Reading the manifest.', timestamp: '2026-12-09T17:45:00.000Z' }),
+        linear({ messageId: 'ack-1', direction: 'out', linearKind: 'thought', postedBy: 'runtime', source: { id: 'ack-1', kind: 'activity' }, text: 'Received by Anima.', timestamp: '2026-12-09T17:44:02.000Z' }),
         linear({ messageId: 'in-1', linearKind: 'delegation', actor: 'Andrew Sprouse', text: 'Please blank it.', timestamp: '2026-12-09T17:44:00.000Z' }),
       ],
       nextCursor: null,
@@ -297,6 +298,11 @@ describe('Linear sessions', () => {
     expect(screen.getByText('asked a question')).toBeTruthy();
     expect(screen.getByText('shared a progress update')).toBeTruthy();
     expect(screen.getByText('followed up')).toBeTruthy();
+    // The runtime's acknowledgement bylines as Anima, not as the agent.
+    const ack = screen.getByText('Received by Anima.').closest('section')!;
+    expect(within(ack).getByText('Anima', { exact: true })).toBeTruthy();
+    expect(within(ack).getByText('posted a status')).toBeTruthy();
+    expect(ack.textContent).not.toContain('scout');
 
     const link = screen.getByRole('link', { name: 'Open QUI-985 in Linear' });
     expect(link.getAttribute('href')).toBe('https://linear.app/quinn/issue/QUI-985');
