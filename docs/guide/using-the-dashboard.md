@@ -134,9 +134,21 @@ control.
 
 ## Review conversations in Channels
 
-**Channels** lists conversations Anima has indexed for the selected agent. Open a channel or DM to
-read recent messages, muted state, and thread context without changing the active Slack or Feishu
-conversation.
+**Channels** lists conversations Anima has indexed for the selected agent, most recent first. Open a
+channel or DM to read recent messages, muted state, and thread context without changing the active
+Slack or Feishu conversation.
+
+With [Linear connected](./connect-linear.md), each Linear agent session in the agent's recent history
+is listed too: delegated, mentioned or started by the agent. A row shows the issue key, title and session
+state. Open it to read the session: the delegation or mention that opened it, people's prompts, and the
+agent's progress updates, questions, results and errors, with a link to the issue in Linear.
+
+The state comes from Anima's own record, the way Linear derives it: a question means **Awaiting input**,
+a result **Complete**, an error **Error**. Queued or running work and recent progress are **Active**,
+a session a Stop reached is **Stopped**, and one with no recorded activity for 30 minutes is **Stale**. The view shows
+what passed through Anima: the agent's replies and the prompts Linear delivered. The runtime's
+**Received by Anima** acknowledgements, status updates and notices, and activity posted outside Anima,
+appear only in Linear, so Linear's own state can differ.
 
 The chat platform remains the authority for membership, retention, delivery, and the full message
 history. Use the platform itself when you need to verify those facts.

@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { AgentChannelListResponse, AgentChannelSummary } from '@shared/messages';
+import type { AgentChannelListResponse, AgentChannelSummary, AgentMessageRecord } from '@shared/messages';
 import { fetchAgentChannels, fetchAgentMessages } from '@/api/agents';
 import Channels from './index';
 
@@ -76,11 +76,11 @@ describe('Slack membership degradation', () => {
     expect(await screen.findByText(
       'Couldn’t refresh Slack channels. This list may be incomplete.',
     )).toBeTruthy();
-    expect(screen.queryByText('No Slack conversations yet.')).toBeNull();
+    expect(screen.queryByText('No conversations yet.')).toBeNull();
 
     cleanup();
     renderChannels({ channels: [] });
-    expect(await screen.findByText('No Slack conversations yet.')).toBeTruthy();
+    expect(await screen.findByText('No conversations yet.')).toBeTruthy();
   });
 
   it('leaves healthy rows unchanged and omits the degradation notice', async () => {
@@ -144,7 +144,7 @@ describe('detail pane never instructs an action with no object', () => {
 
   it('stays silent on a healthy empty list, degraded empty list, and load failure', async () => {
     const { container: healthy } = renderChannels({ channels: [] });
-    expect(await screen.findByText('No Slack conversations yet.')).toBeTruthy();
+    expect(await screen.findByText('No conversations yet.')).toBeTruthy();
     expect(detailText(healthy)).not.toMatch(INSTRUCTS_PICKING_A_ROW);
 
     cleanup();
@@ -210,13 +210,13 @@ describe('detail pane never instructs an action with no object', () => {
   it('decides on the rows, not on the viewport', async () => {
     setViewportMatches(false);
     const { container: narrow } = renderChannels({ channels: [] });
-    expect(await screen.findByText('No Slack conversations yet.')).toBeTruthy();
+    expect(await screen.findByText('No conversations yet.')).toBeTruthy();
     const narrowText = detailText(narrow);
 
     cleanup();
     setViewportMatches(true);
     const { container: wide } = renderChannels({ channels: [] });
-    expect(await screen.findByText('No Slack conversations yet.')).toBeTruthy();
+    expect(await screen.findByText('No conversations yet.')).toBeTruthy();
 
     expect(detailText(wide)).toBe(narrowText);
     expect(narrowText.trim()).toBe('');
@@ -234,5 +234,76 @@ describe('detail pane never instructs an action with no object', () => {
     expect(await screen.findByText('prod')).toBeTruthy();
     await screen.findByRole('button', { name: /back/i });
     expect(detailText(container)).not.toMatch(/Select a conversation\./);
+  });
+});
+
+describe('Linear sessions', () => {
+  const SESSION = '26b223d3-0000-4000-8000-000000000002';
+  const LINEAR_ROWS: AgentChannelSummary[] = [{
+    id: SESSION,
+    platform: 'linear',
+    kind: 'linear_session',
+    issueKey: 'QUI-985',
+    issueTitle: 'Blank the delegation instruction',
+    url: 'https://linear.app/quinn/issue/QUI-985',
+    origin: 'delegation',
+    state: 'awaitingInput',
+    lastActivityAt: '2026-12-09T17:46:30.000Z',
+  }, ...ROWS];
+
+  function linear(over: Partial<AgentMessageRecord> & Pick<AgentMessageRecord, 'messageId' | 'timestamp' | 'text'>): AgentMessageRecord {
+    return {
+      direction: 'in',
+      kind: 'message',
+      platform: 'linear',
+      channelId: 'issue-uuid',
+      channelKind: 'linear_issue',
+      threadTs: SESSION,
+      issueKey: 'QUI-985',
+      issueTitle: 'Blank the delegation instruction',
+      permalink: 'https://linear.app/quinn/issue/QUI-985',
+      source: { id: over.messageId, kind: 'inbox' },
+      ...over,
+    };
+  }
+
+  it('lists a session alongside Slack rows with its issue and state', async () => {
+    renderChannels({ channels: LINEAR_ROWS });
+
+    expect(await screen.findByText('QUI-985')).toBeTruthy();
+    expect(screen.getByText('Blank the delegation instruction', { exact: false })).toBeTruthy();
+    expect(screen.getByText('Awaiting input')).toBeTruthy();
+    expect(screen.getByText('prod')).toBeTruthy();
+    expect(screen.getByText('Conversations')).toBeTruthy();
+  });
+
+  it('opens the session conversation scoped to its thread, with prompts and agent activities', async () => {
+    mockedFetchAgentChannels.mockResolvedValue({ channels: LINEAR_ROWS });
+    mockedFetchAgentMessages.mockResolvedValue({
+      entries: [
+        linear({ messageId: 'out-2', direction: 'out', linearKind: 'elicitation', source: { id: 'out-2', kind: 'activity' }, text: 'Which line do you mean?', timestamp: '2026-12-09T17:46:30.000Z' }),
+        linear({ messageId: 'in-2', linearKind: 'prompt', actor: 'Andrew Sprouse', text: 'give me the link', timestamp: '2026-12-09T17:46:25.000Z' }),
+        linear({ messageId: 'out-1', direction: 'out', linearKind: 'thought', source: { id: 'out-1', kind: 'activity' }, text: 'Reading the manifest.', timestamp: '2026-12-09T17:45:00.000Z' }),
+        linear({ messageId: 'in-1', linearKind: 'delegation', actor: 'Andrew Sprouse', text: 'Please blank it.', timestamp: '2026-12-09T17:44:00.000Z' }),
+      ],
+      nextCursor: null,
+    });
+    renderAt(`/agents/scout/channels?c=${SESSION}`);
+
+    expect(await screen.findByText('Which line do you mean?')).toBeTruthy();
+    expect(screen.getByText('give me the link')).toBeTruthy();
+    expect(screen.getByText('Reading the manifest.')).toBeTruthy();
+    expect(screen.getByText('Please blank it.')).toBeTruthy();
+    expect(screen.getByText('asked a question')).toBeTruthy();
+    expect(screen.getByText('shared a progress update')).toBeTruthy();
+    expect(screen.getByText('followed up')).toBeTruthy();
+
+    const link = screen.getByRole('link', { name: 'Open QUI-985 in Linear' });
+    expect(link.getAttribute('href')).toBe('https://linear.app/quinn/issue/QUI-985');
+    expect(screen.getByText(/Delegated/)).toBeTruthy();
+
+    const reads = mockedFetchAgentMessages.mock.calls.map(([, input]) => input ?? {});
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every((input) => input.thread === SESSION && input.channel === undefined)).toBe(true);
   });
 });

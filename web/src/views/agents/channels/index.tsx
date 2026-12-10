@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { BellOff, ChevronLeft, Loader2 } from 'lucide-react';
+import { BellOff, ChevronLeft, ExternalLink, Loader2 } from 'lucide-react';
 import { fetchAgentChannels, fetchAgentMessages } from '@/api/agents';
 import { buildMessageFeed, type ActivityFeedItem } from '@/lib/activity-feed';
 import { mergeLatestMessagePage } from '@/lib/activity-live-merge';
@@ -22,12 +22,29 @@ import {
 import { EmptyMessage } from '@/components/EmptyMessage';
 import { DayDivider } from '@/components/TimelineRows';
 import { MessageGroupRow } from '../conversation/SlackTimeline';
+import { LinearActivityGroup } from '../activity/LinearActivityGroup';
 import { useStickToBottom } from '../activity/useStickToBottom';
-import type { AgentChannelSummary, AgentMessageHistoryPage, AgentMessageRecord } from '@shared/messages';
+import type {
+  AgentChannelSummary,
+  AgentMessageHistoryPage,
+  AgentMessageRecord,
+  LinearSessionState,
+  LinearSessionSummary,
+  SlackChannelSummary,
+} from '@shared/messages';
 
 // Channel/DM title: a channel shows its `#` flush against the name (one token);
-// a DM shows the bare handle (its avatar carries the "person" signal).
+// a DM shows the bare handle (its avatar carries the "person" signal). A Linear
+// session shows its issue key, then the issue title.
 function ChannelTitle({ channel }: { channel: AgentChannelSummary }) {
+  if (channel.platform === 'linear') {
+    return (
+      <>
+        <span className="font-mono text-[12px] text-text-muted">{channel.issueKey ?? 'Linear'}</span>{' '}
+        {channel.issueTitle ?? 'Linear session'}
+      </>
+    );
+  }
   const name = channel.name ?? channel.id;
   if (channel.kind === 'dm') return <>{name}</>;
   return (
@@ -38,8 +55,30 @@ function ChannelTitle({ channel }: { channel: AgentChannelSummary }) {
   );
 }
 
+// Derived from Anima's own record (see LinearSessionState), so the labels follow
+// Linear's names without claiming to be Linear's live value.
+const LINEAR_STATES: Record<LinearSessionState, { label: string; color: string }> = {
+  active: { label: 'Active', color: 'text-health-ok' },
+  awaitingInput: { label: 'Awaiting input', color: 'text-health-warn-ink' },
+  complete: { label: 'Complete', color: 'text-text-subtle' },
+  error: { label: 'Error', color: 'text-health-error' },
+  stale: { label: 'Stale', color: 'text-text-subtle' },
+  stopped: { label: 'Stopped', color: 'text-text-subtle' },
+};
+
+const LINEAR_ORIGINS: Record<NonNullable<LinearSessionSummary['origin']>, string> = {
+  delegation: 'Delegated',
+  mention: 'Mentioned',
+  agent: 'Started by the agent',
+};
+
+function LinearState({ session }: { session: LinearSessionSummary }) {
+  const { label, color } = LINEAR_STATES[session.state];
+  return <span className={color}>{label}</span>;
+}
+
 // DM counterpart avatar, with an initial-letter fallback when Slack has no image.
-function DmAvatar({ channel, size = 'sm' }: { channel: AgentChannelSummary; size?: 'sm' | 'md' }) {
+function DmAvatar({ channel, size = 'sm' }: { channel: SlackChannelSummary; size?: 'sm' | 'md' }) {
   const dim = size === 'md' ? 'h-6 w-6' : 'h-5 w-5';
   const initial = (channel.name ?? channel.id).trim().slice(0, 1).toUpperCase() || '?';
   if (channel.avatarUrl) {
@@ -93,13 +132,17 @@ function ChannelRow({
         <span className="block truncate font-sans text-[13px] leading-tight text-text">
           <ChannelTitle channel={channel} />
         </span>
-        {channel.lastActivityAt && (
+        {channel.platform === 'linear' ? (
+          <span className="block font-sans text-[10px] leading-tight text-text-subtle">
+            <LinearState session={channel} /> · {formatRelativeShort(channel.lastActivityAt, now)}
+          </span>
+        ) : channel.lastActivityAt && (
           <span className="block font-sans text-[10px] leading-tight text-text-subtle">
             {formatRelativeShort(channel.lastActivityAt, now)}
           </span>
         )}
       </span>
-      {channel.status === 'muted' && (
+      {channel.platform === 'slack' && channel.status === 'muted' && (
         <BellOff className="h-3 w-3 shrink-0 text-text-subtle" aria-label="Muted" />
       )}
     </button>
@@ -140,6 +183,38 @@ function authorFor(item: ActivityFeedItem, channel: AgentChannelSummary, agent: 
     initial: initialOf(name),
     isAgent: false,
   };
+}
+
+// Linear session header: issue key, the title linking to the issue in Linear,
+// then how the session began and its state.
+function LinearSessionHeader({ session }: { session: LinearSessionSummary }) {
+  const title = session.issueTitle ?? 'Linear session';
+  return (
+    <>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 font-sans text-[13px] font-medium text-text">
+        <span className="shrink-0 font-mono text-[12px] text-text-muted">{session.issueKey ?? 'Linear'}</span>
+        {session.url ? (
+          <a
+            href={session.url}
+            target="_blank"
+            rel="noreferrer"
+            aria-label={`Open ${session.issueKey ?? 'the issue'} in Linear`}
+            className="inline-flex min-w-0 items-baseline gap-1.5 underline-offset-2 hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+          >
+            <span className="truncate">{title}</span>
+            <ExternalLink className="h-3 w-3 shrink-0 self-center text-text-subtle" aria-hidden />
+          </a>
+        ) : (
+          <span className="truncate">{title}</span>
+        )}
+      </span>
+      <span className="chrome shrink-0 text-[10px] uppercase tracking-[0.1em] text-text-subtle">
+        {/* Narrow screens keep the state and give the title the room. */}
+        {session.origin && <span className="hidden md:inline">{LINEAR_ORIGINS[session.origin]} · </span>}
+        <LinearState session={session} />
+      </span>
+    </>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -186,12 +261,15 @@ function ConversationPane({
   // infinite refetch re-fetches every loaded page, so a poll (or a focus, or a
   // remount) after a few Load older clicks cost one 200-row request per page.
   // The live probe below reads only the newest rows instead.
+  // A Linear session's messages share its id as their thread; they live on the
+  // issue's channel, which other sessions and comments share.
+  const scope = channel.platform === 'linear' ? { thread: channel.id } : { channel: channel.id };
   const messagesKey = queryKeys.agentChannelMessages(agentId, channel.id);
   const messageQuery = useInfiniteQuery({
     queryKey: messagesKey,
     staleTime: Infinity,
     queryFn: ({ pageParam }) =>
-      fetchAgentMessages(agentId, { before: pageParam, channel: channel.id, limit: 200 }),
+      fetchAgentMessages(agentId, { before: pageParam, ...scope, limit: 200 }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   });
@@ -207,7 +285,7 @@ function ConversationPane({
     enabled: !messageQuery.isPending,
     refetchInterval: refetchIntervals.agentActivities,
     queryFn: async () => {
-      const latest = await fetchAgentMessages(agentId, { channel: channel.id, limit: LIVE_PAGE_LIMIT });
+      const latest = await fetchAgentMessages(agentId, { ...scope, limit: LIVE_PAGE_LIMIT });
       const state = queryClient.getQueryState(messagesKey);
       // A history fetch in flight builds its result from the pages it started
       // with, so a merge now would vanish when it lands; the next poll merges.
@@ -239,11 +317,13 @@ function ConversationPane({
   // Thread legibility: a parent lookup (for a reply's "↳ re:" back-reference)
   // and a reply count per thread-starter (the quiet "N replies" scent), derived
   // from the loaded records. See channel-threads.ts for the exactness rationale.
-  const threadContext = buildChannelThreadContext(entries, {
-    agentName: agentAuthor.name,
-    channelKind: channel.kind,
-    ...(channel.name ? { channelName: channel.name } : {}),
-  });
+  const threadContext = channel.platform === 'slack'
+    ? buildChannelThreadContext(entries, {
+      agentName: agentAuthor.name,
+      channelKind: channel.kind,
+      ...(channel.name ? { channelName: channel.name } : {}),
+    })
+    : undefined;
 
   const byDayMap = new Map<string, ActivityFeedItem[]>();
   for (const item of items) {
@@ -289,10 +369,14 @@ function ConversationPane({
           <ChevronLeft className="h-5 w-5" aria-hidden />
         </button>
         {channel.kind === 'dm' && <DmAvatar channel={channel} size="md" />}
-        <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text">
-          <ChannelTitle channel={channel} />
-        </span>
-        {channel.status === 'muted' && (
+        {channel.platform === 'linear' ? (
+          <LinearSessionHeader session={channel} />
+        ) : (
+          <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text">
+            <ChannelTitle channel={channel} />
+          </span>
+        )}
+        {channel.platform === 'slack' && channel.status === 'muted' && (
           <span className="chrome inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-text-subtle">
             <BellOff className="h-3 w-3" aria-hidden /> Muted
           </span>
@@ -328,16 +412,29 @@ function ConversationPane({
             byDay.map(([day, dayItems]) => (
               <div key={day}>
                 <DayDivider iso={dayItems[0]!.timestamp} />
-                {groupByAuthor(dayItems, (item) => authorFor(item, channel, agentAuthor)).map(
-                  (group, gi) => (
-                    <MessageGroupRow
+                {channel.platform === 'linear'
+                  ? groupByAuthor(
+                    dayItems,
+                    (item) => authorFor(item, channel, agentAuthor),
+                    (item) => ({ key: channel.id, ...('surface' in item ? { chip: item.surface } : {}) }),
+                  ).map((group, gi) => (
+                    <LinearActivityGroup
                       key={`${day}::${gi}`}
                       group={group}
                       agentId={agentId}
-                      threadContext={threadContext}
+                      agentName={agentAuthor.name}
                     />
-                  ),
-                )}
+                  ))
+                  : groupByAuthor(dayItems, (item) => authorFor(item, channel, agentAuthor)).map(
+                    (group, gi) => (
+                      <MessageGroupRow
+                        key={`${day}::${gi}`}
+                        group={group}
+                        agentId={agentId}
+                        threadContext={threadContext}
+                      />
+                    ),
+                  )}
               </div>
             ))
           )}
@@ -426,7 +523,7 @@ export default function Channels() {
             two panes stay height-aligned on both surfaces. */}
         <div className="flex h-12 shrink-0 items-center border-b border-border-soft px-4 md:h-11">
           <span className="chrome text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
-            Channels &amp; DMs
+            Conversations
           </span>
         </div>
         {data?.slackMembershipDegraded ? (
@@ -442,7 +539,7 @@ export default function Channels() {
           </div>
         ) : channels.length === 0 && !data?.slackMembershipDegraded ? (
           <p className="px-4 py-6 font-serif italic text-[13px] text-text-subtle">
-            No Slack conversations yet.
+            No conversations yet.
           </p>
         ) : (
           channels.map((channel) => (
