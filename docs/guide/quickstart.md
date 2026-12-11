@@ -15,7 +15,7 @@ You need:
 - **One supported provider CLI, installed and signed in.** Use Claude Code, Codex, Kimi Code, Grok Build, OpenCode, pi, or Antigravity CLI. [Set up a provider](./providers.md) before starting Anima.
 - **A Slack workspace or Feishu tenant.** You must be allowed to add an app. A test environment is enough for evaluation.
 
-Anima uses the provider's existing local login. Do not paste a Claude, Codex, Kimi, Grok Build, OpenCode, pi, or Antigravity login credential into Anima or team chat.
+Anima uses the provider's existing local login. Do not paste a Claude, Codex, Kimi, Grok Build, OpenCode, pi, or Antigravity login credential into Anima or team chat. The one-time code a Claude sign-in page shows is different: the **Providers** panel asks for it to finish a sign-in it started, and Claude Code stores the login itself.
 
 ## 1. Install and start Anima
 
