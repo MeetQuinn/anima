@@ -12,17 +12,19 @@ import type { AgentRuntime, AgentRuntimeInput } from '../providers/contract.js';
 import {
   AntigravityCliAgentRuntime,
   type AntigravityWakeTiming,
+  antigravityQuotaNotice,
+  antigravityQuotaResetsAt,
+  antigravityToolName,
+  parseAcpSelectOptions,
+} from '../providers/antigravity.js';
+import {
   antigravityAcpLaunchArgs,
   antigravityAgentDefinition,
   antigravityCommandProblem,
   antigravityHooksDefinition,
   antigravityLaunchEnvironment,
-  antigravityQuotaNotice,
-  antigravityQuotaResetsAt,
-  antigravityToolName,
-  parseAcpSelectOptions,
   readAntigravityMcpServers,
-} from '../providers/antigravity.js';
+} from '../providers/antigravity-launch.js';
 import { antigravityInputTag } from '../providers/antigravity-input-tag.js';
 import { providerFailureReasonFromError } from '../providers/provider-failure.js';
 import { classifyProviderRetry, providerRateLimitResumeAt } from '../providers/provider-retry.js';
