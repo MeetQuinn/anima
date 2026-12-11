@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 
 import { resolveAnimaHome } from '../anima-home.js';
 import { ignoreChildStdinErrors } from '../providers/child-process.js';
-import { antigravityCommandProblem } from '../providers/antigravity.js';
+import { antigravityCommandProblem } from '../providers/antigravity-launch.js';
 import { openCodeLaunchEnvironment } from '../providers/opencode.js';
 import { launchCandidatesFingerprint, runtimeLaunchPath } from '../runtime/launch-path.js';
 import { raceWithTimeout } from '../race-timeout.js';

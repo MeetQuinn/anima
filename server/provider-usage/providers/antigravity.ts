@@ -7,7 +7,7 @@ import {
   antigravityCommandProblem,
   runAntigravityCommand,
   type AntigravityAgentCheckOptions,
-} from '../../providers/antigravity.js';
+} from '../../providers/antigravity-launch.js';
 import { runtimeLaunchPath } from '../../runtime/launch-path.js';
 import { available, unavailable, usageError } from '../result.js';
 import { numberValue, record, resetAtFromValue, stringValue, windowFromUsedPercent } from './common.js';

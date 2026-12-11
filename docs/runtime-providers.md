@@ -741,7 +741,8 @@ with `pi` → `/login`, `~/.pi/agent/auth.json`, or a provider API key in the se
 
 ## Antigravity Adapter
 
-Implementation: `server/providers/antigravity.ts`.
+Implementation: `server/providers/antigravity.ts` (the ACP session), with launch arguments, the custom
+agent, hooks and environment in `server/providers/antigravity-launch.ts`.
 
 Antigravity CLI (`agy`) is Google's agent CLI. Anima uses its official ACP server, the same entry
 point editors use.
