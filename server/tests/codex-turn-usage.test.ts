@@ -85,7 +85,7 @@ test('an update without a running total is not metered', () => {
 test('the update Codex replays on resume only says where the total stands', () => {
   const meter = new CodexTurnUsageMeter();
   // Resume: the earlier run's last request, replayed before the new turn starts.
-  meter.accept('thread', update([100, 0, 10], [100, 0, 10]), true);
+  meter.accept('thread', update([100, 0, 10], [100, 0, 10]), 'restored');
   meter.accept('thread', update([300, 100, 30], [200, 100, 20]));
   assert.deepEqual(meter.take(), {
     cacheCreationInputTokens: 0,
@@ -108,8 +108,44 @@ test('a restored update for a thread already counted does not move the starting 
   meter.accept('thread', update([100, 0, 10], [100, 0, 10]));
   meter.take();
   // Between runs, such as a compaction: still owed to the next run.
-  meter.accept('thread', update([150, 0, 15], [50, 0, 5]), true);
+  meter.accept('thread', update([150, 0, 15], [50, 0, 5]), 'restored');
   assert.equal(meter.take()?.['totalTokens'], 55);
+});
+
+test('a replayed old total that lands after a newer one does not replace it', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('thread', update([300, 100, 30], [200, 100, 20]));
+  meter.accept('thread', update([100, 0, 10], [100, 0, 10]), 'restored');
+  assert.equal(meter.take()?.['totalTokens'], 220);
+});
+
+test('an update that arrives before the run knows its turn is held until the turn is named', () => {
+  const meter = new CodexTurnUsageMeter();
+  // The replay of the earlier turn and this turn's first request, both before turn/start answers.
+  assert.equal(meter.accept('thread', update([100, 0, 10], [100, 0, 10]), 'unknown', 'turn-earlier'), true);
+  assert.equal(meter.accept('thread', update([300, 100, 30], [200, 100, 20]), 'unknown', 'turn-new'), true);
+  assert.equal(meter.take(), undefined);
+  meter.settle('turn-new');
+  assert.equal(meter.take()?.['totalTokens'], 220);
+  // Settled once: nothing is left to count again.
+  meter.settle('turn-new');
+  assert.equal(meter.take(), undefined);
+});
+
+test('a held update that names another turn is only a starting point', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('thread', update([100, 0, 10], [100, 0, 10]), 'unknown', 'turn-earlier');
+  meter.settle('turn-new');
+  assert.equal(meter.take()?.['totalTokens'], 0);
+  meter.accept('thread', update([300, 100, 30], [200, 100, 20]));
+  assert.equal(meter.take()?.['totalTokens'], 220);
+});
+
+test('an unknown update without a running total is not held', () => {
+  const meter = new CodexTurnUsageMeter();
+  assert.equal(meter.accept('thread', { last: { inputTokens: 5, outputTokens: 1 } }, 'unknown', 'turn-new'), false);
+  meter.settle('turn-new');
+  assert.equal(meter.take(), undefined);
 });
 
 test('cache writes are kept apart from plain input', () => {

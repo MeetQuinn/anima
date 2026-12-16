@@ -21,25 +21,49 @@ const NO_TOKENS: CodexTokenCounts = { cacheWriteInput: 0, cachedInput: 0, input:
  * thread and those of its subagents. `last` alone is one request, not the run.
  *
  * When Codex resumes a thread it replays the thread's last update before the next
- * turn starts. The caller marks that one `restored`: its `last` was an earlier
- * run's request, so it only says where the total stands.
+ * turn starts, under the earlier turn's id. That one is `restored`: its `last` was
+ * an earlier run's request, so it only says where the total stands. An update that
+ * arrives before the caller knows the run's turn id is `unknown`; it is held until
+ * `settle` names the turn.
  */
+export type CodexUsageOrigin = 'restored' | 'run' | 'unknown';
+
 export class CodexTurnUsageMeter {
   private readonly counted = new Map<string, CodexTokenCounts>();
+  private readonly held: Array<{ threadId: string; tokenUsage: Record<string, unknown> | undefined; turnId: string }> = [];
   private readonly latest = new Map<string, CodexTokenCounts>();
 
   /** False when the update has no running total to measure from. */
-  accept(threadId: string, tokenUsage: Record<string, unknown> | undefined, restored = false): boolean {
+  accept(
+    threadId: string,
+    tokenUsage: Record<string, unknown> | undefined,
+    origin: CodexUsageOrigin = 'run',
+    turnId?: string,
+  ): boolean {
     const total = tokenCounts(asRecord(tokenUsage?.['total']));
     if (!total) return false;
+    if (origin === 'unknown' && turnId) {
+      this.held.push({ threadId, tokenUsage, turnId });
+      return true;
+    }
     if (!this.counted.has(threadId)) {
       // First sight of a thread: its earlier requests belong to earlier runs.
       // Unless restored, the request this update reports is this run's.
-      const last = restored ? NO_TOKENS : tokenCounts(asRecord(tokenUsage?.['last'])) ?? NO_TOKENS;
+      const last = origin === 'restored' ? NO_TOKENS : tokenCounts(asRecord(tokenUsage?.['last'])) ?? NO_TOKENS;
       this.counted.set(threadId, minus(total, last));
+    } else if (origin === 'restored' && total.total < (this.latest.get(threadId) ?? this.counted.get(threadId) ?? total).total) {
+      // A replayed old total must not replace a newer one.
+      return true;
     }
     this.latest.set(threadId, total);
     return true;
+  }
+
+  /** Classifies the held updates: the ones naming `runTurnId` are this run's, the rest are restored. */
+  settle(runTurnId: string): void {
+    for (const update of this.held.splice(0)) {
+      this.accept(update.threadId, update.tokenUsage, update.turnId === runTurnId ? 'run' : 'restored');
+    }
   }
 
   /** Ledger stats for the tokens used since the last call; undefined when Codex reported none. */
