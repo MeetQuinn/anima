@@ -404,7 +404,15 @@ export function codexContextStatsFromTokenUsage(
   return Object.keys(stats).length > 2 ? stats : undefined;
 }
 
-export function codexSessionStatsFromTurn(turn: Record<string, unknown> | undefined, runtimeKind: string): Record<string, unknown> | undefined {
+/**
+ * `runUsage` is what the run used across its requests (see CodexTurnUsageMeter). It
+ * replaces any counts on the turn itself, which Codex no longer sends.
+ */
+export function codexSessionStatsFromTurn(
+  turn: Record<string, unknown> | undefined,
+  runtimeKind: string,
+  runUsage?: Record<string, number>,
+): Record<string, unknown> | undefined {
   if (!turn) return undefined;
   const usage = asRecord(turn['usage']);
   const stats: Record<string, unknown> = {
@@ -420,6 +428,7 @@ export function codexSessionStatsFromTurn(turn: Record<string, unknown> | undefi
   copyNumberAliases([usage, turn], stats, ['totalTokens', 'total_tokens'], 'totalTokens');
   copyNumberAliases([usage, turn], stats, ['contextWindow', 'context_window'], 'contextWindow');
   copyNumberAliases([turn], stats, ['durationMs', 'duration_ms'], 'durationMs');
+  if (runUsage) Object.assign(stats, runUsage);
   const error = codexTurnError(turn);
   if (error) stats['error'] = error;
   return Object.keys(stats).length > 2 ? stats : undefined;

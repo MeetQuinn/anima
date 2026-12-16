@@ -25,6 +25,7 @@ import { QuiescentWaiterSet } from './quiescent-waiters.js';
 import type { ProviderSessionCorruptionReason } from './session-corruption.js';
 import { providerUsageFromStats } from './provider-usage.js';
 import { ProviderTurnFailedError } from './provider-failure.js';
+import { CodexTurnUsageMeter, type CodexUsageOrigin } from './codex-turn-usage.js';
 
 // Anima reads only a resumed thread's id and metadata. Without excludeTurns,
 // Codex answers thread/resume with the thread's whole turn history, every
@@ -83,7 +84,9 @@ export class CodexAppServerController {
   private readonly completedTurns = new Map<string, ProviderTurnFailedError | undefined>();
   private readonly linkedTextByItem = new Map<string, LinkedAgentText>();
   private readonly textByTurn = new Map<string, string>();
+  // The last request's usage, kept only for a Codex that reports no running total.
   private readonly usageByTurn = new Map<string, Record<string, unknown>>();
+  private readonly turnUsage = new CodexTurnUsageMeter();
   private readonly activeProviderToolIds = new Set<string>();
   private readonly pendingSubagentSpawns = new Map<string, PendingCodexSubagentSpawn>();
   private readonly recordedSubagentChildren = new Set<string>();
@@ -92,6 +95,7 @@ export class CodexAppServerController {
   private readonly recordedWebSearchDetails = new Set<string>();
   private readonly quiescentWaiters = new QuiescentWaiterSet();
   private currentTurn?: ActiveCodexTurn;
+  private resumingThreadId?: string;
   private sessionCorruptionReported = false;
   private stderrTail = '';
   private sessionFilePath?: string;
@@ -167,6 +171,8 @@ export class CodexAppServerController {
   }
 
   async resumeThread(threadId: string, params: Record<string, unknown>): Promise<CodexThread> {
+    // Codex can write the resumed thread's usage replay together with this response.
+    this.resumingThreadId = threadId;
     const result = await this.request('thread/resume', { ...params, threadId, ...RESUME_WITHOUT_HISTORY });
     return threadFromResponse(result);
   }
@@ -188,6 +194,7 @@ export class CodexAppServerController {
       const result = await this.request('turn/start', params);
       turnId = turnIdFromResponse(result);
       turn.turnId = turnId;
+      this.turnUsage.settle(turnId);
       turn.ready.resolve(turnId);
       if (!this.completedTurns.has(turnId)) {
         await turn.completed.promise;
@@ -200,10 +207,9 @@ export class CodexAppServerController {
     } catch (error) {
       turn.ready.reject(error);
       if (turnId && !this.completedTurns.has(turnId)) {
-        const cached = this.usageByTurn.get(turnId);
         await input.effects.recordUsage(providerUsageFromStats(
           `${this.threadId || 'thread'}:${turnId}`,
-          cached,
+          this.turnUsage.take() ?? this.usageByTurn.get(turnId),
           { ...(this.configuredModel ? { model: this.configuredModel } : {}) },
         ));
         this.usageByTurn.delete(turnId);
@@ -398,12 +404,22 @@ export class CodexAppServerController {
       return;
     }
     if (message.method === 'thread/tokenUsage/updated') {
+      const tokenUsage = recordParam(message.params, 'tokenUsage');
+      const usageThreadId = stringParam(message.params, 'threadId') ?? (this.threadId || this.resumingThreadId || '');
+      // Counted even between runs, so the next run's record includes it.
+      const usageTurnId = stringParam(message.params, 'turnId');
+      const metered = this.turnUsage.accept(
+        usageThreadId,
+        tokenUsage,
+        this.usageOrigin(usageThreadId, usageTurnId),
+        usageTurnId,
+      );
       const input = this.currentTurn?.input ?? this.activeInput;
       if (!input) return;
-      const stats = codexContextStatsFromTokenUsage(recordParam(message.params, 'tokenUsage'), this.runtimeKind);
+      const stats = codexContextStatsFromTokenUsage(tokenUsage, this.runtimeKind);
       if (stats) {
         const turnId = stringParam(message.params, 'turnId') ?? this.currentTurn?.turnId;
-        if (turnId) this.usageByTurn.set(turnId, stats);
+        if (turnId && !metered) this.usageByTurn.set(turnId, stats);
         await input.effects.recordEvent(stats);
       }
       return;
@@ -412,16 +428,23 @@ export class CodexAppServerController {
       const turn = recordParam(message.params, 'turn');
       const turnId = stringParam(turn, 'id');
       if (!turnId) return;
-      const stats = codexSessionStatsFromTurn(turn, this.runtimeKind);
+      // Another thread's turn ending is not the end of this run: its tokens stay
+      // in the meter until the agent's own turn completes.
+      const threadId = stringParam(message.params, 'threadId');
+      const ownThread = !threadId || !this.threadId || threadId === this.threadId;
+      // The turn can end before turn/start has answered with its id.
+      if (ownThread && this.currentTurn && !this.currentTurn.turnId) this.turnUsage.settle(turnId);
+      const usage = ownThread ? this.turnUsage.take() : undefined;
+      const stats = codexSessionStatsFromTurn(turn, this.runtimeKind, usage);
       const input = this.currentTurn?.input ?? this.activeInput;
       if (input) await this.flushLinkedAgentText(input);
       if (input) void this.recordSessionFileDetails(input, turnId).catch(() => undefined);
       if (stats && input) await input.effects.recordEvent(stats);
-      if (input) {
-        const cached = this.usageByTurn.get(turnId);
+      if (input && ownThread) {
+        const lastRequest = usage ? undefined : this.usageByTurn.get(turnId);
         await input.effects.recordUsage(providerUsageFromStats(
           `${this.threadId || 'thread'}:${turnId}`,
-          { ...(cached ?? {}), ...(stats ?? {}) },
+          { ...(lastRequest ?? {}), ...(stats ?? {}) },
           { ...(this.configuredModel ? { model: this.configuredModel } : {}) },
         ));
       }
@@ -436,6 +459,20 @@ export class CodexAppServerController {
       this.completedTurns.set(turnId, failure);
       if (this.currentTurn?.turnId === turnId) this.currentTurn.completed.resolve();
     }
+  }
+
+  /**
+   * On resume Codex replays the resumed thread's last usage update, under the
+   * earlier turn's id, after the resume response. Only that thread is replayed.
+   * Codex starts a turn before it answers turn/start, so the turn's first update
+   * can arrive while this run's turn id is still unknown.
+   */
+  private usageOrigin(threadId: string, turnId: string | undefined): CodexUsageOrigin {
+    if (threadId !== (this.threadId || this.resumingThreadId)) return 'run';
+    const turn = this.currentTurn;
+    if (!turn) return 'restored';
+    if (!turn.turnId) return turnId ? 'unknown' : 'run';
+    return turnId === undefined || turnId === turn.turnId ? 'run' : 'restored';
   }
 
   private resolveQuiescentWaitersIfReady(): void {
