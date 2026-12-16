@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { waitFor, withTimeout } from './helpers/harness.js';
@@ -26,6 +26,8 @@ import { activitiesForInboxItemWindow } from '../runtime/item-activities.js';
 import { AgentService, defaultAgentRegistryService } from '../agents/agent.service.js';
 import { enqueueInbox, ensureTestAgentConfig, queueFor, silentLogger } from './helpers/runtime-worker.js';
 import { AgentRuntimeWorker } from '../runtime/runtime-worker.js';
+import { JsonlAppendLog } from '../storage/jsonl-log.js';
+import type { Activity } from '../../shared/activity.js';
 import type { AgentConfig } from '../../shared/agent-config.js';
 import type { ProviderWorkSnapshot } from '../../shared/snapshot.js';
 import { withAnimaHome } from './anima-home.js';
@@ -1238,7 +1240,7 @@ async function deliverToOversizeCodexSession(
   scenario: 'accepted-then-refused' | 'refused' | 'refused-once' | 'tool-then-hang' | 'tool-then-refused',
   items = 1,
   /** With `tool-then-hang`: how the run that hangs after its tool ends, before another worker takes the item. */
-  cutShort?: 'worker-died' | 'worker-restarted',
+  cutShort?: 'worker-died' | 'worker-died-as-log-rotates' | 'worker-restarted',
 ): Promise<{
   archived: Array<string | undefined>;
   current: string | undefined;
@@ -1249,6 +1251,7 @@ async function deliverToOversizeCodexSession(
 }> {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-codex-oversize-'));
   let worker: AgentRuntimeWorker | undefined;
+  let logRotation: ReturnType<typeof rotateActivityLogInsideNextNewestFirstRead> | undefined;
   try {
     return await withAnimaHome(stateDir, async () => {
       const fakeCodex = join(stateDir, 'codex');
@@ -1358,16 +1361,23 @@ async function deliverToOversizeCodexSession(
           await worker.close({ abortReason: 'restart_drain', forceAfterMs: 1_000 });
           await withTimeout(interrupted, 10_000);
           assert.equal((await queueFor('anima').find(decision.ctx.item.id))?.handling.resumeReason, 'runtime_restart');
-          if (cutShort === 'worker-died') {
+          if (cutShort !== 'worker-restarted') {
             await writeFile(queueFile, running);
             const left = await queueFor('anima').find(decision.ctx.item.id);
             assert.equal(left?.handling.status, 'running');
             assert.equal(left?.handling.resumeReason, undefined);
           }
+          if (cutShort === 'worker-died-as-log-rotates') logRotation = rotateActivityLogInsideNextNewestFirstRead();
           worker = startWorker('codex-oversize-worker-next');
         }
         assert.equal(await withTimeout(worker.drainOnce(), 10_000), 1);
         assert.equal(await queueFor('anima').find(decision.ctx.item.id), undefined);
+        if (logRotation) {
+          // The log rotated once the takeover run had started and was looking for the earlier one:
+          // both starts went into an archive that read had not listed.
+          assert.equal((await readdir(join(stateDir, 'agents', 'anima', 'activity.archive'))).length, 1);
+          assert.equal(logRotation.rotatedStarts(), 2);
+        }
       }
 
       // A fresh session must be given the item itself, not only a note about what happened.
@@ -1386,9 +1396,44 @@ async function deliverToOversizeCodexSession(
       };
     });
   } finally {
+    logRotation?.restore();
     await worker?.close();
     await rm(stateDir, { force: true, recursive: true });
   }
+}
+
+/**
+ * Rotates an activity log inside the next newest-first read of it: after the read has listed the
+ * archives and before it reads the live file, so every row written so far is in an archive that
+ * listing does not have.
+ */
+function rotateActivityLogInsideNextNewestFirstRead(): { restore: () => void; rotatedStarts: () => number } {
+  type Log = JsonlAppendLog<Activity>;
+  const hooked = JsonlAppendLog.prototype as unknown as {
+    archiveDir(this: Log): string;
+    archivePaths(this: Log): Promise<string[]>;
+    readNewestUntil(this: Log, shouldStop: (record: Activity) => boolean): Promise<Activity[]>;
+  };
+  const { archivePaths, readNewestUntil } = hooked;
+  const reads = new WeakSet<Log>();
+  let rotatedStarts: number | undefined;
+  hooked.readNewestUntil = function (shouldStop) {
+    if (this.path.endsWith('activity.jsonl')) reads.add(this);
+    return readNewestUntil.call(this, shouldStop);
+  };
+  hooked.archivePaths = async function () {
+    const listed = await archivePaths.call(this);
+    if (rotatedStarts === undefined && reads.has(this)) {
+      rotatedStarts = (await readFile(this.path, 'utf8')).split('\n').filter((row) => row.includes('"runtime.started"')).length;
+      const rotator = new JsonlAppendLog<Activity>(this.path, { archiveDir: hooked.archiveDir.call(this), maxBytes: 1 });
+      await (rotator as unknown as { rotateIfNeeded(): Promise<void> }).rotateIfNeeded();
+    }
+    return listed;
+  };
+  return {
+    restore: () => Object.assign(hooked, { archivePaths, readNewestUntil }),
+    rotatedStarts: () => rotatedStarts ?? 0,
+  };
 }
 
 test('codex-cli worker moves a session whose request is refused twice as too large to a fresh one', async () => {
@@ -1434,8 +1479,9 @@ test('codex-cli worker does not run a tool again when the refusal comes after th
 
 test('codex-cli worker does not run a tool again when another worker takes over the item it was cut short on', async () => {
   // The first worker ran the tool and stopped mid-turn. The next one is refused before it runs anything,
-  // but the item already acted, so it does not go to a fresh session.
-  for (const cutShort of ['worker-restarted', 'worker-died'] as const) {
+  // but the item already acted, so it does not go to a fresh session. That holds when the activity log
+  // rotates while the next worker is looking for the earlier run.
+  for (const cutShort of ['worker-restarted', 'worker-died', 'worker-died-as-log-rotates'] as const) {
     const result = await deliverToOversizeCodexSession('tool-then-hang', 1, cutShort);
     assert.deepEqual(
       { archived: result.archived, current: result.current, failed: result.failed, rotations: result.rotations, toolRuns: result.toolRuns },
