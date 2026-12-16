@@ -64,6 +64,7 @@ export class MessageStore {
     since?: string;
     threadTs?: string;
     matchesKeywords: KeywordMatcher;
+    excludeRuntimePosts?: boolean;
   }): Promise<AgentMessageHistoryPage> {
     const { anchor, filters } = resolveHistoryQuery({
       agentId: this.agentId, kind: 'messages', before: input.before, cursor: input.cursor,
@@ -72,7 +73,7 @@ export class MessageStore {
     });
     const { rows, hasMore } = await this.log().readPage({
       limit: input.limit, anchor, idOf: (entry) => entry.messageId,
-      matches: messageMatcher(filters, input.matchesKeywords),
+      matches: messageMatcher(filters, input.matchesKeywords, input.excludeRuntimePosts),
     });
     const last = rows.at(-1);
     const head = rows[0];
@@ -96,6 +97,7 @@ export class MessageStore {
     since?: string;
     threadTs?: string;
     matchesKeywords: KeywordMatcher;
+    excludeRuntimePosts?: boolean;
   }): Promise<AgentMessageAfterPage> {
     const { anchor, filters } = resolveHistoryAfter({
       agentId: this.agentId, kind: 'messages', after: input.after, before: input.before, cursor: input.cursor,
@@ -104,7 +106,7 @@ export class MessageStore {
     });
     const { rows, hasMore } = await this.log().readPage({
       direction: 'newer', limit: input.limit, anchor, idOf: (entry) => entry.messageId,
-      matches: messageMatcher(filters, input.matchesKeywords),
+      matches: messageMatcher(filters, input.matchesKeywords, input.excludeRuntimePosts),
     });
     const last = rows.at(-1);
     return {
@@ -147,8 +149,13 @@ export class MessageStore {
   }
 }
 
-function messageMatcher(filters: HistoryFilters, matchesKeywords: KeywordMatcher): (entry: AgentMessageRecord) => boolean {
+// `excludeRuntimePosts` is the reader's view, not a cursor filter: the agent's own history commands
+// always set it, so their cursors stay consistent without carrying it.
+function messageMatcher(
+  filters: HistoryFilters, matchesKeywords: KeywordMatcher, excludeRuntimePosts = false,
+): (entry: AgentMessageRecord) => boolean {
   return (entry) =>
+    (!excludeRuntimePosts || entry.postedBy !== 'runtime') &&
     (!filters.direction || entry.direction === filters.direction) &&
     (!filters.beforeTime || entry.timestamp < filters.beforeTime) &&
     (!filters.since || entry.timestamp >= filters.since) &&

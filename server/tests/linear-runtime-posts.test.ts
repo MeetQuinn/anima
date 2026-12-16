@@ -107,3 +107,30 @@ test('the comment-thread and self-delegation acknowledgements are recorded with 
   assert.deepEqual(self.map((row) => row.linearKind), ['response']);
   assert.match(self[0]!.text, /This agent delegated the issue to itself, so this session ends here/);
 }));
+
+test('a history read for the agent leaves the runtime\'s posts out', async () => withTempAnimaHome(async (home) => {
+  const { service, store } = await seedLinear(home);
+  await service.receive(created(), install);
+  await service.tick();
+  const item = await firstItem();
+  await ageAll(store); await service.tick();
+  await service.markStarted(item, item.id);
+  await ageAll(store); await service.tick();
+  assert.equal(runtimeRows(await sessionRows()).length, 3, 'The session view still has them');
+
+  const messages = messageServiceForAgent('scout');
+  const all = await messages.list({ limit: 100 });
+  const own = await messages.list({ limit: 100, excludeRuntimePosts: true });
+  assert.equal(own.entries.length, all.entries.length - 3);
+  assert.ok(own.entries.every((row) => row.postedBy !== 'runtime'));
+  assert.deepEqual((await messages.list({ limit: 100, direction: 'out', excludeRuntimePosts: true })).entries, []);
+  const queued = (await messages.search({ keywords: ['queued'], limit: 100 })).entries;
+  assert.ok(queued.length > 0 && queued.every((row) => row.postedBy === 'runtime'));
+  assert.deepEqual((await messages.search({ keywords: ['queued'], limit: 100, excludeRuntimePosts: true })).entries, []);
+
+  // A page of one skips the runtime's rows instead of returning a short or empty page.
+  const first = await messages.list({ limit: 1, excludeRuntimePosts: true });
+  assert.equal(first.entries.length, 1);
+  assert.equal(first.entries[0]!.direction, 'in');
+  assert.equal(first.nextCursor, null);
+}));
