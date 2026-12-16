@@ -26,10 +26,10 @@ describe('Codex live model list', () => {
       codex({
         checkedAt: '2026-11-24T13:00:00.000Z',
         defaultModel: 'gpt-6.2-sol',
-        models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-7-astra'],
+        models: ['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-7-astra'],
       }),
     );
-    expect(entry.models).toEqual(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-7-astra']);
+    expect(entry.models).toEqual(['gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-7-astra']);
     expect(entry.defaultModel).toBe(builtIn.defaultModel);
   });
 

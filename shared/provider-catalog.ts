@@ -64,6 +64,7 @@ export const DEFAULT_REASONING_EFFORT = 'xhigh';
 const CLAUDE_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const CLAUDE_4_6_REASONING_EFFORTS = ['low', 'medium', 'high', 'max'];
 const CODEX_REASONING_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'];
+const CODEX_PERSISTENT_REASONING_EFFORTS = [...CODEX_REASONING_EFFORTS, 'persistent'];
 /**
  * Effort tokens a Grok model may support. This is the write-time vocabulary only:
  * whether a *specific* model actually supports an effort is decided at runtime by
@@ -139,6 +140,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
     command: 'codex',
     installHint: 'Install Codex CLI so `codex --version` works.',
     models: [
+      'gpt-6.3-astra',
       'gpt-6.2-astra',
       'gpt-6.2-sol',
       'gpt-6.1-terra',
@@ -152,6 +154,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
       'gpt-5.5',
     ],
     modelLabels: {
+      'gpt-6.3-astra': 'GPT-6.3 Astra',
       'gpt-6.2-astra': 'GPT-6.2 Astra',
       'gpt-6.2-sol': 'GPT-6.2 Sol',
       'gpt-6.1-terra': 'GPT-6.1 Terra',
@@ -164,11 +167,12 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
       'gpt-5.6-luna': 'GPT-5.6 Luna',
       'gpt-5.5': 'GPT-5.5',
     },
-    defaultModel: 'gpt-6.2-astra',
+    defaultModel: 'gpt-6.3-astra',
     acceptsUnlistedModels: true,
     // `codex app-server` `model/list` is the live menu; the list above is the fallback.
     liveModels: true,
     modelReasoningEfforts: {
+      'gpt-6.3-astra': CODEX_PERSISTENT_REASONING_EFFORTS,
       'gpt-6.2-astra': CODEX_REASONING_EFFORTS,
       'gpt-6.2-sol': CODEX_REASONING_EFFORTS,
       'gpt-6.1-terra': CODEX_REASONING_EFFORTS,
@@ -182,7 +186,7 @@ export const PROVIDER_CATALOG: ProviderCatalogEntry[] = [
       'gpt-5.5': ['low', 'medium', 'high', 'xhigh'],
     },
     // Effort menu for a model id the catalog doesn't list yet (acceptsUnlistedModels).
-    reasoningEfforts: CODEX_REASONING_EFFORTS,
+    reasoningEfforts: CODEX_PERSISTENT_REASONING_EFFORTS,
   },
   {
     kind: 'kimi-cli',
