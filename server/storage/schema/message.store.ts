@@ -40,6 +40,16 @@ export class MessageStore {
     return (await this.log().readTail(1))[0];
   }
 
+  /**
+   * The newest record the agent received or sent, skipping the runtime's own Linear posts.
+   * It costs the same tail read unless the last record is one of those posts.
+   */
+  async readNewestOwn(): Promise<AgentMessageRecord | undefined> {
+    const newest = await this.readNewest();
+    if (newest?.postedBy !== 'runtime') return newest;
+    return (await this.log().readNewestMatching(1, (entry) => entry.postedBy !== 'runtime'))[0];
+  }
+
   async hasMessageId(messageId: string): Promise<boolean> {
     return (await this.log().readNewestMatching(1, (entry) => entry.messageId === messageId)).length > 0;
   }
