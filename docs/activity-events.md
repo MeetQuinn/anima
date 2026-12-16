@@ -102,7 +102,8 @@ alone remains unconfirmed. Session message labels preserve the recorded progress
 response or error kind, and older messages keep generic labels. Session activities the runtime
 posted itself (acknowledgements, status updates, Stop and failure notices) are
 `external.effect.completed:linear.activity.create` rows with `postedBy: runtime`; they appear under
-**Anima**, never as the agent.
+**Anima**, never as the agent. The agent's own `anima history`, `anima inbox`, `anima outbox` and
+`anima message search` leave these rows out.
 
 The former "Show all steps" and "Failed only" controls were retired with the single-timeline
 rework: Conversation steps now fold behind a per-message `▸ N steps` disclosure, and failure rows

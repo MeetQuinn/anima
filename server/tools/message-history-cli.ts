@@ -76,6 +76,7 @@ async function runMessageTimeline(opts: MessageHistoryInput): Promise<void> {
     threadTs: opts.threadTs,
     ...normalizeTimeWindow(opts),
     limit: opts.limit ?? 20,
+    excludeRuntimePosts: true,
   });
   if (page.entries.length === 0) {
     console.log('History is empty.');
@@ -100,6 +101,7 @@ async function runMessageHistory(direction: AgentMessageDirection, opts: Message
     direction,
     ...normalizeTimeWindow(opts),
     limit: opts.limit ?? 20,
+    excludeRuntimePosts: true,
   });
   const title = direction === 'in' ? 'Inbox' : 'Outbox';
   if (page.entries.length === 0) {
@@ -123,6 +125,7 @@ export async function runMessageSearch(opts: MessageSearchCliInput): Promise<voi
     keywords,
     ...normalizeTimeWindow(opts),
     limit: opts.limit ?? 20,
+    excludeRuntimePosts: true,
   });
   if (page.entries.length === 0) {
     console.log('Message search found no matches in this agent-visible history.');
@@ -182,7 +185,6 @@ function entryEnvelope(entry: AgentMessageRecord, opts: { direction: boolean }):
 }
 
 function entryLead(entry: AgentMessageRecord): string {
-  if (entry.postedBy === 'runtime') return 'Anima runtime posted:';
   return entry.direction === 'in' ? `${entry.actor ?? 'Unknown'}:` : `${outboxVerb(entry)}:`;
 }
 

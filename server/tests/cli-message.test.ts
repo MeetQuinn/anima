@@ -679,6 +679,48 @@ test('history orders the selected page by event time when arrivals are late', as
   }
 });
 
+test('history, inbox, outbox and search leave out posts the runtime made itself', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-cli-history-runtime-posts-'));
+  try {
+    await withAnimaHome(stateDir, async () => {
+      await writeSlackConfig(stateDir);
+      const linear = { platform: 'linear', channelId: 'issue-uuid', threadTs: 'session-1', issueKey: 'SYN-7' };
+      await new MessageStore('scout').appendManyIfAbsent([
+        { ...linear, direction: 'in', kind: 'message', linearKind: 'delegation', messageId: 'rt-1', source: { id: 'rt-1', kind: 'inbox' },
+          text: 'status delegated request', timestamp: '2026-05-11T00:01:00.000Z' },
+        { ...linear, direction: 'out', kind: 'message', linearKind: 'thought', postedBy: 'runtime', messageId: 'rt-2', source: { id: 'rt-2', kind: 'activity' },
+          text: 'status from the runtime', timestamp: '2026-05-11T00:02:00.000Z' },
+        { ...linear, direction: 'out', kind: 'message', linearKind: 'response', messageId: 'rt-3', source: { id: 'rt-3', kind: 'activity' },
+          text: 'status from the agent', timestamp: '2026-05-11T00:03:00.000Z' },
+        { ...linear, direction: 'out', kind: 'message', linearKind: 'thought', postedBy: 'runtime', messageId: 'rt-4', source: { id: 'rt-4', kind: 'activity' },
+          text: 'status from the runtime again', timestamp: '2026-05-11T00:04:00.000Z' },
+      ]);
+    });
+    const env = { ...process.env, ANIMA_AGENT_ID: 'scout', ANIMA_HOME: stateDir };
+    for (const command of [['history'], ['outbox'], ['message', 'search', 'status']]) {
+      const result = await runNode([cliPath, ...command], { env });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /status from the agent/);
+      assert.doesNotMatch(result.stdout, /from the runtime/);
+    }
+    const inbox = await runNode([cliPath, 'inbox'], { env });
+    assert.equal(inbox.status, 0, inbox.stderr);
+    assert.match(inbox.stdout, /status delegated request/);
+    // A page boundary skips the runtime's rows: one entry per page, two pages, nothing lost.
+    const first = await runNode([cliPath, 'history', '--limit', '1'], { env });
+    assert.equal(first.status, 0, first.stderr);
+    assert.match(first.stdout, /status from the agent/);
+    const cursor = /next_cursor=([^\]\s]+)/.exec(first.stdout)?.[1];
+    assert.ok(cursor, first.stdout);
+    const second = await runNode([cliPath, 'history', '--limit', '1', '--before', cursor], { env });
+    assert.equal(second.status, 0, second.stderr);
+    assert.match(second.stdout, /status delegated request/);
+    assert.match(second.stdout, /has_more=false/);
+  } finally {
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
 test('message search help states agent-visible history boundary', async () => {
   const help = await runNode([cliPath, 'message', 'search', '--help']);
   assert.equal(help.status, 0, help.stderr || help.stdout);

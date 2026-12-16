@@ -18,6 +18,8 @@ export interface MessageListInput {
   limit?: number;
   since?: string;
   threadTs?: string;
+  /** Leave out the runtime's own Linear session posts. The agent's history commands set this. */
+  excludeRuntimePosts?: boolean;
 }
 
 export interface MessageAfterInput extends MessageListInput {
@@ -32,6 +34,7 @@ export interface MessageSearchInput {
   limit?: number;
   since?: string;
   threadTs?: string;
+  excludeRuntimePosts?: boolean;
 }
 
 export class MessageService {
