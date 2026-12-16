@@ -233,6 +233,49 @@ test('rotation inside an incremental read retries the scan and equals a cold par
   });
 });
 
+test('a newest-first read that a rotation lands inside starts over and misses nothing', async () => {
+  await withTempAnimaHome(async (dir) => {
+    const path = join(dir, 'log.jsonl');
+    const log = new JsonlAppendLog<Rec>(path, liveOnly(dir));
+    const rotator = new JsonlAppendLog<Rec>(path, { archiveDir: join(dir, 'archive'), maxBytes: 1 });
+    await writeFile(path, ['A', 'B'].map((id) => line(rec(id))).join(''));
+    const hooked = log as unknown as { archivePaths: () => Promise<string[]> };
+    const original = hooked.archivePaths.bind(log);
+    let listings = 0;
+    hooked.archivePaths = async () => {
+      const listed = await original();
+      // After the first listing, C's append renames the file holding A and B into an archive.
+      if ((listings += 1) === 1) await rotator.append(rec('C'));
+      return listed;
+    };
+    const seen: string[] = [];
+    const read = await log.readNewestUntil((record) => { seen.push(record.id); return false; });
+    assert.deepEqual(read.map(recId), ['C', 'B', 'A']);
+    assert.deepEqual(seen, ['C', 'C', 'B', 'A'], 'the first pass saw only the new live file');
+    assert.equal(listings, 4, 'one retry');
+    assert.deepEqual((await log.readNewestUntil((record) => record.id === 'A')).map(recId), ['C', 'B']);
+  });
+});
+
+test('a newest-first read fails when every attempt has a rotation land inside it', async () => {
+  await withTempAnimaHome(async (dir) => {
+    const path = join(dir, 'log.jsonl');
+    const log = new JsonlAppendLog<Rec>(path, liveOnly(dir));
+    const rotator = new JsonlAppendLog<Rec>(path, { archiveDir: join(dir, 'archive'), maxBytes: 1 });
+    await writeFile(path, line(rec('A')));
+    const hooked = log as unknown as { archivePaths: () => Promise<string[]> };
+    const original = hooked.archivePaths.bind(log);
+    let listings = 0;
+    hooked.archivePaths = async () => {
+      const listed = await original();
+      if ((listings += 1) % 2 === 1) await rotator.append(rec(`R${listings}`));
+      return listed;
+    };
+    await assert.rejects(log.readNewestUntil(() => false), /history_unstable/);
+    assert.equal(listings, 6, 'three attempts');
+  });
+});
+
 test('a duplicate id written across the cached boundary keeps both append positions', async () => {
   await withTempAnimaHome(async (dir) => {
     const path = join(dir, 'log.jsonl');

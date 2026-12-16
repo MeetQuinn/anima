@@ -388,10 +388,26 @@ export class JsonlAppendLog<T> {
     }
   }
 
+  /**
+   * Records newest first, up to the first one `shouldStop` accepts. A rotation
+   * during the read moves the live file into an archive the read did not list,
+   * so a read the archives changed under starts over; `shouldStop` then sees
+   * the records again.
+   */
   async readNewestUntil(shouldStop: (record: T) => boolean): Promise<T[]> {
-    const segments = this.rotationEnabled()
-      ? await this.segmentPaths()
-      : (await statOrNull(this.path)) ? [this.path] : [];
+    if (!this.rotationEnabled()) {
+      return this.scanNewestUntil((await statOrNull(this.path)) ? [this.path] : [], shouldStop);
+    }
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const archives = await this.archivePaths();
+      const segments = (await statOrNull(this.path)) ? [...archives, this.path] : archives;
+      const out = await this.scanNewestUntil(segments, shouldStop);
+      if ((await this.archivePaths()).join('\n') === archives.join('\n')) return out;
+    }
+    throw new HistoryReadError('history_unstable', 503, 'History rotated during the read; retry it.');
+  }
+
+  private async scanNewestUntil(segments: string[], shouldStop: (record: T) => boolean): Promise<T[]> {
     const out: T[] = [];
     for (const path of segments.reverse()) {
       const records = await this.readAllFromPath(path);

@@ -1,3 +1,4 @@
+import type { ProviderSessionCorruptionReason } from '../providers/session-corruption.js';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -541,6 +542,7 @@ export function buildProviderTransientRetryDeliveryPrompt(input: {
 
 export function buildProviderSessionRecoveryDeliveryPrompt(input: {
   itemId?: string;
+  reason?: ProviderSessionCorruptionReason;
   time: string;
 }): string {
   return [
@@ -551,7 +553,7 @@ export function buildProviderSessionRecoveryDeliveryPrompt(input: {
       { key: 'time', value: envelopeTime(input.time) },
     ]),
     '',
-    providerSessionRecoveryNote(),
+    providerSessionRecoveryNote(input.reason),
   ].join('\n');
 }
 

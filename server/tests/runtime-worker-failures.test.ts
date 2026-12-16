@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 import { withAnimaHome } from './anima-home.js';
 import { makeSlackEvent } from './helpers/slack.js';
-import { waitFor } from './helpers/harness.js';
+import { sleep, waitFor } from './helpers/harness.js';
 import { allActivities, loadState } from './helpers/state.js';
 import { AgentRuntimeWorker, MAX_RATE_LIMIT_DEFERRALS } from '../runtime/runtime-worker.js';
 import type { RuntimeItemFailure } from '../runtime/failure-notice.js';
@@ -18,7 +18,13 @@ import { AgentHealthService } from '../runtime/agent-health.service.js';
 import { AgentHealthStore } from '../runtime/agent-health.store.js';
 import { activitiesForInboxItemWindow } from '../runtime/item-activities.js';
 import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
-import { ProviderSessionCorruptionError } from '../providers/session-corruption.js';
+import {
+  ProviderSessionCorruptionError,
+  type ProviderSessionCorruptionReason,
+} from '../providers/session-corruption.js';
+import { ProviderTurnFailedError } from '../providers/provider-failure.js';
+import { recordRuntimeActivity } from '../runtime/activity.js';
+import { runProviderWithCrashRetries } from '../runtime/provider-runner.js';
 import type {
   AgentRuntime,
   AgentRuntimeFollowupInput,
@@ -141,19 +147,22 @@ class CorruptSessionThenSuccessRuntime implements AgentRuntime {
   readonly calls: AgentRuntimeInput[] = [];
   closeCalls = 0;
 
-  constructor(private readonly corruptionsBeforeSuccess: number) {}
+  constructor(
+    private readonly corruptionsBeforeSuccess: number,
+    private readonly reason: ProviderSessionCorruptionReason = 'missing_tool_output',
+  ) {}
 
   async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
     this.calls.push(input);
     if (this.calls.length <= this.corruptionsBeforeSuccess) {
       throw new ProviderSessionCorruptionError(
         'codex-thread-corrupt',
-        'missing_tool_output',
+        this.reason,
         new Error('Custom tool call output is missing for call id: call_corrupt'),
       );
     }
     await input.effects.persistProviderSession({
-      id: 'codex-thread-fresh',
+      id: input.providerSession?.id ?? 'codex-thread-fresh',
       updatedAt: '2026-07-11T19:30:00.000Z',
     });
     return { text: 'recovered on a fresh session' };
@@ -167,6 +176,26 @@ class CorruptSessionThenSuccessRuntime implements AgentRuntime {
     this.closeCalls += 1;
   }
 }
+
+/** Fails each run with the next scripted error, then succeeds on whatever session it was given. */
+class FailuresThenSuccessRuntime extends CorruptSessionThenSuccessRuntime {
+  constructor(private readonly failures: unknown[]) {
+    super(0);
+  }
+
+  override async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
+    const failure = this.failures[this.calls.length];
+    if (failure === undefined) return super.run(input);
+    this.calls.push(input);
+    throw failure;
+  }
+}
+
+const tooLargeRefusal = () => new ProviderSessionCorruptionError(
+  'codex-thread-corrupt',
+  'request_too_large',
+  new ProviderTurnFailedError('unexpected status 413 Payload Too Large: Request body too large'),
+);
 
 class CorruptAfterFollowupRuntime implements AgentRuntime {
   readonly kind = 'codex-cli';
@@ -896,6 +925,7 @@ test('runtime worker archives a confirmed corrupt session and retries the same i
       assert.equal(runtime.calls[0]?.providerSession?.id, 'codex-thread-corrupt');
       assert.equal(runtime.calls[1]?.providerSession, undefined);
       assert.match(runtime.calls[1]?.prompt ?? '', /Provider session recovery:/);
+      assert.match(runtime.calls[1]?.prompt ?? '', /previous provider session was corrupted/);
       assert.match(runtime.calls[1]?.prompt ?? '', /Do not repeat completed external side effects/);
 
       const session = await runtimeSessionServiceForAgent('scout').upsertPrimarySession();
@@ -912,6 +942,175 @@ test('runtime worker archives a confirmed corrupt session and retries the same i
     });
   } finally {
     await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+/** One item on a stored session, through a worker whose runtime fails with `failures` before it succeeds. */
+async function deliverAfterFailures(
+  failures: unknown[],
+  items = 1,
+  /** Runs once the first item is queued, before a worker takes it. */
+  beforeFirstRun?: (itemId: string) => Promise<void>,
+): Promise<{
+  activities: Awaited<ReturnType<typeof allActivities>>;
+  archived: Array<string | undefined>;
+  calls: AgentRuntimeInput[];
+  current: string | undefined;
+}> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-session-too-large-test-'));
+  const runtime = new FailuresThenSuccessRuntime(failures);
+  const coordinator = { agentId: 'scout', stateDir };
+  let worker: AgentRuntimeWorker | undefined;
+  try {
+    return await withAnimaHome(stateDir, async () => {
+      worker = new AgentRuntimeWorker({
+        agentId: 'scout',
+        agentRuntime: runtime,
+        queue: queueFor('scout'),
+        pollIntervalMs: 10_000,
+        providerRetry: { transientBackoffMs: [1, 1, 1] },
+        stateDir,
+        workerId: 'test-worker',
+      }, silentLogger);
+      for (let index = 1; index <= items; index += 1) {
+        const decision = await enqueueInbox(
+          makeSlackEvent({
+            channelId: 'D-user',
+            eventId: `evt-session-too-large-${index}`,
+            teamId: 'T-demo',
+            text: 'recover this item',
+            ts: `1770000011.00000${index}`,
+            userId: 'U1',
+          }),
+          coordinator,
+        );
+        if (index === 1) {
+          await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
+            id: 'codex-thread-corrupt',
+            updatedAt: '2026-07-11T19:20:00.000Z',
+          });
+          await beforeFirstRun?.(decision.ctx.item.id);
+        }
+        assert.equal(await worker.drainOnce(), 1);
+        assert.equal(await queueFor('scout').find(decision.ctx.item.id), undefined);
+      }
+      const session = await runtimeSessionServiceForAgent('scout').upsertPrimarySession();
+      return {
+        activities: allActivities(await loadState()),
+        archived: (session.archived ?? []).map((entry) => entry.id),
+        calls: runtime.calls,
+        current: session.current?.id,
+      };
+    });
+  } finally {
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+test('runtime worker asks again on the same session before it gives up one refused as too large', async () => {
+  const { activities, archived, calls, current } = await deliverAfterFailures([tooLargeRefusal(), tooLargeRefusal()]);
+  assert.equal(calls.length, 3);
+  // The second ask is on the stored session, as a provider error retry.
+  assert.equal(calls[1]?.providerSession?.id, 'codex-thread-corrupt');
+  assert.match(calls[1]?.prompt ?? '', /Provider error retry:/);
+  assert.match(calls[1]?.prompt ?? '', /retry=1\/1/);
+  assert.match(calls[1]?.prompt ?? '', /Previous error: unexpected status 413 Payload Too Large/);
+  const retries = activities.filter((activity) => activity.payload?.['eventType'] === 'provider.transient.retry');
+  assert.deepEqual(retries.map((activity) => [activity.payload?.['attempt'], activity.payload?.['maxRetries']]), [[1, 1]]);
+
+  // Refused again: the item moves to a fresh session and is told why.
+  assert.equal(calls[2]?.providerSession, undefined);
+  const prompt = calls[2]?.prompt ?? '';
+  assert.match(prompt, /grew past the size the provider accepts in one request/);
+  assert.doesNotMatch(prompt, /was corrupted/);
+  assert.match(prompt, /Do not repeat completed external side effects/);
+  assert.equal(current, 'codex-thread-fresh');
+  assert.deepEqual(archived, ['codex-thread-corrupt']);
+  const rotations = activities.filter((activity) => activity.type === 'anima.session.rotate');
+  assert.equal(rotations.length, 1);
+  assert.equal(rotations[0]?.payload?.['automatic'], true);
+  assert.equal(rotations[0]?.payload?.['reason'], 'request_too_large');
+  assert.equal(rotations[0]?.payload?.['note'], 'Automatic recovery after request too large');
+});
+
+test('runtime worker keeps a session whose request is refused as too large once and then accepted', async () => {
+  const { activities, archived, calls, current } = await deliverAfterFailures([tooLargeRefusal()], 2);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1]?.providerSession?.id, 'codex-thread-corrupt');
+  // The next item still resumes the same session.
+  assert.equal(calls[2]?.providerSession?.id, 'codex-thread-corrupt');
+  assert.equal(current, 'codex-thread-corrupt');
+  assert.deepEqual(archived, []);
+  assert.equal(activities.some((activity) => activity.type === 'anima.session.rotate'), false);
+  assert.equal(activities.some((activity) => activity.type === 'runtime.failed'), false);
+});
+
+test('runtime worker does not move an item to a fresh session when an earlier attempt failed another way', async () => {
+  // The first attempt may have run tools before it broke; a fresh session would run them again.
+  for (const earlier of [
+    new Error('stream disconnected before completion'),
+    new Error('Codex app-server runtime exited before completing the turn'),
+  ]) {
+    const { activities, archived, calls, current } = await deliverAfterFailures([earlier, tooLargeRefusal()]);
+    assert.equal(calls.length, 2, earlier.message);
+    assert.equal(current, 'codex-thread-corrupt', earlier.message);
+    assert.deepEqual(archived, [], earlier.message);
+    assert.equal(activities.some((activity) => activity.type === 'anima.session.rotate'), false, earlier.message);
+    const failed = activities.filter((activity) => activity.type === 'runtime.failed');
+    assert.equal(failed.length, 1, earlier.message);
+    assert.match(String(failed[0]?.payload?.['error']), /^unexpected status 413 Payload Too Large/, earlier.message);
+  }
+});
+
+test('runtime worker does not move an item to a fresh session when an earlier run of it was cut short', async () => {
+  const earlierRuns: Array<[string, (itemId: string) => Promise<void>]> = [
+    // A worker that died mid-turn leaves only the turn it had recorded.
+    ['worker died', async (itemId) => {
+      await recordRuntimeActivity({ agentId: 'scout', itemId }, 'codex-cli', 'runtime.started');
+      await sleep(5);
+    }],
+    // A restart marks the item it requeues.
+    ['worker restarted', (itemId) => queueFor('scout').requeue(itemId, { resumeReason: 'runtime_restart' })],
+  ];
+  for (const [name, earlierRun] of earlierRuns) {
+    const { activities, archived, calls, current } = await deliverAfterFailures([tooLargeRefusal()], 1, earlierRun);
+    assert.equal(calls.length, 1, name);
+    assert.equal(current, 'codex-thread-corrupt', name);
+    assert.deepEqual(archived, [], name);
+    assert.equal(activities.some((activity) => activity.type === 'anima.session.rotate'), false, name);
+    assert.equal(activities.filter((activity) => activity.type === 'runtime.failed').length, 1, name);
+  }
+});
+
+test('a too-large refusal is a plain failure when the item\'s earlier runs cannot be read', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-runner-too-large-test-'));
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const runtime = new FailuresThenSuccessRuntime([tooLargeRefusal()]);
+      let recoveries = 0;
+      await assert.rejects(
+        runProviderWithCrashRetries({
+          agentId: 'scout',
+          agentRuntime: runtime,
+          buildInput: async () => ({}) as AgentRuntimeInput,
+          itemRanBefore: async () => {
+            throw new Error('activity log unreadable');
+          },
+          recoverCorruptSession: async () => {
+            recoveries += 1;
+            return true;
+          },
+          retry: { transientBackoffMs: [1, 1, 1] },
+          signal: new AbortController().signal,
+        }),
+        /^ProviderTurnFailedError: unexpected status 413 Payload Too Large/,
+      );
+      assert.equal(runtime.calls.length, 1);
+      assert.equal(recoveries, 0);
+    });
+  } finally {
     await rm(stateDir, { force: true, recursive: true });
   }
 });

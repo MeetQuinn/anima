@@ -468,6 +468,7 @@ export class AgentRuntimeWorker {
           runtimeFailureRecorded = true;
           recordedFailure = failure;
         },
+        itemRanBefore: () => this.itemRanBefore(runContext, handle),
         recoverCorruptSession: (error) => this.recoverCorruptProviderSession(
           runContext,
           handle,
@@ -662,6 +663,18 @@ export class AgentRuntimeWorker {
         `Runtime worker could not start a new provider session for item ${context.item.id}: ${errorMessage(error)}`,
       );
     }
+  }
+
+  /**
+   * Whether this item started a provider turn before the run now handling it. A
+   * restart, a stall and a deferral mark the item they requeue; a worker that died
+   * mid-turn leaves no mark, only the turn it had recorded.
+   */
+  private async itemRanBefore(context: RuntimeItemContext, handle: ActiveRunHandle): Promise<boolean> {
+    if (context.item.handling.resumeReason) return true;
+    const earlier = await activitiesTaggedToItem(this.options.agentId, context.item);
+    return earlier.some((activity) =>
+      activity.type === 'runtime.started' && Date.parse(activity.createdAt) < handle.startedAt);
   }
 
   private async recoverCorruptProviderSession(

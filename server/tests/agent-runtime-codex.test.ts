@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { waitFor, withTimeout } from './helpers/harness.js';
@@ -24,7 +24,10 @@ import { ingestEvent } from './helpers/inbox.js';
 import { allActivities, loadState } from './helpers/state.js';
 import { activitiesForInboxItemWindow } from '../runtime/item-activities.js';
 import { AgentService, defaultAgentRegistryService } from '../agents/agent.service.js';
-import { ensureTestAgentConfig } from './helpers/runtime-worker.js';
+import { enqueueInbox, ensureTestAgentConfig, queueFor, silentLogger } from './helpers/runtime-worker.js';
+import { AgentRuntimeWorker } from '../runtime/runtime-worker.js';
+import { JsonlAppendLog } from '../storage/jsonl-log.js';
+import type { Activity } from '../../shared/activity.js';
 import type { AgentConfig } from '../../shared/agent-config.js';
 import type { ProviderWorkSnapshot } from '../../shared/snapshot.js';
 import { withAnimaHome } from './anima-home.js';
@@ -1103,6 +1106,401 @@ test('codex-cli charges a request whose usage arrives before turn/start answers'
 test('codex-cli charges subagent usage that arrives before the next turn starts', async () => {
   // Only the resumed thread is replayed: a subagent's 110 is real use, added to this run's 220.
   assert.deepEqual(await ledgerAfterCodexRun('child-between-runs'), { ledgerTotal: 330, statsTotal: 330 });
+});
+
+async function runCodexTurnThatFails(input: {
+  errorMessage: string;
+  /** Notifications the turn sends before it fails, as `[method, item]`. */
+  before?: Array<[string, Record<string, unknown>]>;
+  resumed: boolean;
+}): Promise<unknown> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
+  let runtime: AgentRuntime | undefined;
+  try {
+    return await withAnimaHome(stateDir, async () => {
+      const fakeCodex = join(stateDir, 'codex');
+      await writeFile(
+        fakeCodex,
+        [
+          '#!/usr/bin/env node',
+          "import readline from 'node:readline';",
+          "const rl = readline.createInterface({ input: process.stdin });",
+          "const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');",
+          "rl.on('line', (line) => {",
+          "  const msg = JSON.parse(line);",
+          "  if (msg.method === 'initialize') {",
+          "    send({ id: msg.id, result: { userAgent: 'fake-codex' } });",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/resume' || msg.method === 'thread/start') {",
+          "    send({ id: msg.id, result: { thread: { id: 'codex-thread-large', cwd: process.cwd(), cliVersion: 'test' } } });",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'turn/start') {",
+          "    send({ id: msg.id, result: { turn: { id: 'turn-large', status: 'inProgress', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: null, durationMs: null } } });",
+          "    for (const [method, item] of JSON.parse(process.env.TURN_BEFORE)) send({ method, params: { threadId: 'codex-thread-large', turnId: 'turn-large', item } });",
+          "    send({ method: 'turn/completed', params: { threadId: 'codex-thread-large', turn: { id: 'turn-large', status: 'failed', items: [], itemsView: 'full', error: { message: process.env.TURN_ERROR }, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
+          "  }",
+          "});",
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await chmod(fakeCodex, 0o755);
+
+      const ctx = await ingestEvent(
+        makeSlackEvent({
+          channelId: 'D-codex-large',
+          teamId: 'T-demo',
+          text: 'continue the long session',
+          userId: 'U1',
+        }),
+        { agentId: 'anima', stateDir },
+      );
+      if (input.resumed) {
+        await runtimeSessionServiceForAgent('anima').persistProviderSession('codex-cli', {
+          id: 'codex-thread-large',
+          updatedAt: '2026-07-11T19:22:00.000Z',
+        });
+      }
+      runtime = createAgentRuntime({
+        env: runtimeTestEnv(stateDir, { TURN_BEFORE: JSON.stringify(input.before ?? []), TURN_ERROR: input.errorMessage }),
+        kind: 'codex-cli',
+      });
+      return await withTimeout(runtime.run(await runtimeInput(runtime, ctx, await loadState())), 5_000)
+        .then(() => undefined, (error: unknown) => error);
+    });
+  } finally {
+    await runtime?.close?.();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+const REQUEST_TOO_LARGE =
+  'unexpected status 413 Payload Too Large: Request body too large, limit is 32MB, url: https://proxy.example/v1/responses, request id: req-1';
+
+test('codex-cli reports a resumed session whose request the endpoint refuses as too large', async () => {
+  const error = await runCodexTurnThatFails({
+    // What a turn shows before its first request is answered: the delivered message, nothing run.
+    before: [
+      ['item/started', { id: 'user-1', type: 'userMessage' }],
+      ['item/completed', { id: 'user-1', type: 'userMessage' }],
+      ['rawResponseItem/completed', { role: 'user', type: 'message' }],
+    ],
+    errorMessage: REQUEST_TOO_LARGE,
+    resumed: true,
+  });
+  assert.ok(isProviderSessionCorruptionError(error));
+  assert.equal(error.providerSessionId, 'codex-thread-large');
+  assert.equal(error.reason, 'request_too_large');
+});
+
+test('codex-cli does not offer a fresh session once the refused turn has run a tool', async () => {
+  // A fresh session would not know the tool already ran and would run it again.
+  for (const before of [
+    [['item/started', { command: 'touch marker', id: 'cmd-1', type: 'commandExecution' }]],
+    [['item/completed', { command: 'touch marker', exitCode: 0, id: 'cmd-1', type: 'commandExecution' }]],
+    [['rawResponseItem/completed', { arguments: '{}', call_id: 'call-1', name: 'exec_command', type: 'function_call' }]],
+    // An item this adapter does not know is not assumed harmless.
+    [['item/started', { id: 'new-1', type: 'somethingNew' }]],
+  ] satisfies Array<Array<[string, Record<string, unknown>]>>) {
+    const error = await runCodexTurnThatFails({ before, errorMessage: REQUEST_TOO_LARGE, resumed: true });
+    assert.ok(error instanceof Error, JSON.stringify(before));
+    assert.equal(isProviderSessionCorruptionError(error), false, JSON.stringify(before));
+    assert.match(error.message, /413 Payload Too Large/);
+  }
+});
+
+test('codex-cli leaves other failed turns, and a fresh session that is too large, to the ordinary failure path', async () => {
+  // A fresh session has no stored history to archive.
+  const fresh = await runCodexTurnThatFails({ errorMessage: REQUEST_TOO_LARGE, resumed: false });
+  assert.ok(fresh instanceof Error);
+  assert.equal(isProviderSessionCorruptionError(fresh), false);
+  assert.match(fresh.message, /413 Payload Too Large/);
+
+  // Only the endpoint's own 413 counts: not another status, and not a 413 quoted inside one.
+  for (const errorMessage of [
+    'unexpected status 400 Bad Request: tool output said unexpected status 413 Payload Too Large',
+    'unexpected status 500 Internal Server Error: upstream failed',
+    'unexpected status 4130 Unknown: not the size limit',
+  ]) {
+    const other = await runCodexTurnThatFails({ errorMessage, resumed: true });
+    assert.ok(other instanceof Error, errorMessage);
+    assert.equal(isProviderSessionCorruptionError(other), false, errorMessage);
+  }
+});
+
+/**
+ * Delivers items to a real worker and Codex adapter over a fake CLI whose endpoint
+ * refuses requests as too large. The fake's "tool" appends a line to a file, so
+ * the line count is how many times the work was really done.
+ */
+async function deliverToOversizeCodexSession(
+  scenario: 'accepted-then-refused' | 'refused' | 'refused-once' | 'tool-then-hang' | 'tool-then-refused',
+  items = 1,
+  /** With `tool-then-hang`: how the run that hangs after its tool ends, before another worker takes the item. */
+  cutShort?: 'worker-died' | 'worker-died-as-log-rotates' | 'worker-restarted',
+): Promise<{
+  archived: Array<string | undefined>;
+  current: string | undefined;
+  failed: number;
+  resumes: number;
+  rotations: unknown[];
+  toolRuns: number;
+}> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-codex-oversize-'));
+  let worker: AgentRuntimeWorker | undefined;
+  let logRotation: ReturnType<typeof rotateActivityLogInsideNextNewestFirstRead> | undefined;
+  try {
+    return await withAnimaHome(stateDir, async () => {
+      const fakeCodex = join(stateDir, 'codex');
+      await writeFile(
+        fakeCodex,
+        [
+          '#!/usr/bin/env node',
+          "import { appendFileSync, existsSync, readFileSync } from 'node:fs';",
+          "import readline from 'node:readline';",
+          "const rl = readline.createInterface({ input: process.stdin });",
+          "const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');",
+          "const lines = (name) => existsSync(process.env.FAKE_DIR + '/' + name) ? readFileSync(process.env.FAKE_DIR + '/' + name, 'utf8').trim().split('\\n').length : 0;",
+          "const note = (name) => appendFileSync(process.env.FAKE_DIR + '/' + name, 'x\\n');",
+          "let thread = '';",
+          "let turns = 0;",
+          "rl.on('line', (line) => {",
+          "  const msg = JSON.parse(line);",
+          "  if (msg.method === 'initialize') {",
+          "    send({ id: msg.id, result: { userAgent: 'fake-codex' } });",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/resume' || msg.method === 'thread/start') {",
+          "    if (msg.method === 'thread/resume') note('resumes');",
+          "    thread = msg.method === 'thread/resume' ? msg.params.threadId : 'codex-thread-fresh';",
+          "    send({ id: msg.id, result: { thread: { id: thread, cwd: process.cwd(), cliVersion: 'test' } } });",
+          "    return;",
+          "  }",
+          "  if (msg.method !== 'turn/start') return;",
+          "  const turnId = 'turn-' + process.pid + '-' + (turns += 1);",
+          "  const turn = (status, error) => ({ id: turnId, status, items: [], itemsView: 'full', error, startedAt: 1, completedAt: status === 'inProgress' ? null : 2, durationMs: null });",
+          "  const item = (method, item) => send({ method, params: { threadId: thread, turnId, item } });",
+          "  const runTool = () => {",
+          "    note('tool-runs');",
+          "    item('item/started', { id: 'cmd-' + turnId, type: 'commandExecution', command: 'append a line' });",
+          "    item('item/completed', { id: 'cmd-' + turnId, type: 'commandExecution', command: 'append a line', exitCode: 0, aggregatedOutput: 'ok' });",
+          "  };",
+          "  send({ id: msg.id, result: { turn: turn('inProgress', null) } });",
+          "  item('item/started', { id: 'user-' + turnId, type: 'userMessage' });",
+          "  item('item/completed', { id: 'user-' + turnId, type: 'userMessage' });",
+          "  // Only the stored session's history is too large; a fresh one is small.",
+          "  const large = thread === 'codex-thread-large';",
+          "  const scenario = process.env.SCENARIO;",
+          "  const earlier = lines('large-turns');",
+          "  if (large) note('large-turns');",
+          "  // The turn whose tool output takes the history past the limit; every later request is refused outright.",
+          "  const growing = large && earlier === 0 && scenario !== 'refused' && scenario !== 'refused-once';",
+          "  const refusedFirst = large && !growing && (scenario !== 'refused-once' || earlier === 0);",
+          "  // What a fresh session is told is all it knows of the item.",
+          "  if (!large) appendFileSync(process.env.FAKE_DIR + '/fresh-prompts', JSON.stringify(msg.params.input) + '\\n');",
+          "  if (!refusedFirst) runTool();",
+          "  if (growing && scenario === 'tool-then-hang') return;",
+          "  if (refusedFirst || (growing && scenario === 'tool-then-refused')) {",
+          "    send({ method: 'turn/completed', params: { threadId: thread, turn: turn('failed', { message: process.env.TURN_ERROR }) } });",
+          "    return;",
+          "  }",
+          "  send({ method: 'item/agentMessage/delta', params: { threadId: thread, turnId, itemId: 'msg-' + turnId, delta: 'done' } });",
+          "  send({ method: 'turn/completed', params: { threadId: thread, turn: turn('completed', null) } });",
+          "});",
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await chmod(fakeCodex, 0o755);
+
+      const count = async (name: string) =>
+        (await readFile(join(stateDir, name), 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
+      const startWorker = (workerId: string) => new AgentRuntimeWorker({
+        agentId: 'anima',
+        agentRuntime: createAgentRuntime({
+          env: runtimeTestEnv(stateDir, { FAKE_DIR: stateDir, SCENARIO: scenario, TURN_ERROR: REQUEST_TOO_LARGE }),
+          kind: 'codex-cli',
+        }),
+        homePath: stateDir,
+        pollIntervalMs: 10_000,
+        providerRetry: { transientBackoffMs: [1, 1, 1] },
+        queue: queueFor('anima'),
+        stateDir,
+        workerId,
+        workerIsAlive: (other) => other === workerId,
+      }, silentLogger);
+      worker = startWorker('codex-oversize-worker');
+      for (let index = 1; index <= items; index += 1) {
+        const decision = await enqueueInbox(
+          makeSlackEvent({
+            channelId: 'D-codex-oversize',
+            eventId: `evt-oversize-${index}`,
+            teamId: 'T-demo',
+            text: `append the line, item ${index}`,
+            ts: `1770000020.00000${index}`,
+            userId: 'U1',
+          }),
+          { agentId: 'anima', homePath: stateDir, stateDir },
+        );
+        if (index === 1) {
+          await runtimeSessionServiceForAgent('anima').persistProviderSession('codex-cli', {
+            id: 'codex-thread-large',
+            updatedAt: '2026-07-11T19:22:00.000Z',
+          });
+        }
+        if (cutShort) {
+          // The run hangs after its tool. Take the queue as a dying worker would leave it: the item still running.
+          const interrupted = worker.drainOnce();
+          await waitFor(async () => (await count('tool-runs')) === 1);
+          const queueFile = join(stateDir, 'agents', 'anima', 'wake-queue.json');
+          const running = await readFile(queueFile);
+          await worker.close({ abortReason: 'restart_drain', forceAfterMs: 1_000 });
+          await withTimeout(interrupted, 10_000);
+          assert.equal((await queueFor('anima').find(decision.ctx.item.id))?.handling.resumeReason, 'runtime_restart');
+          if (cutShort !== 'worker-restarted') {
+            await writeFile(queueFile, running);
+            const left = await queueFor('anima').find(decision.ctx.item.id);
+            assert.equal(left?.handling.status, 'running');
+            assert.equal(left?.handling.resumeReason, undefined);
+          }
+          if (cutShort === 'worker-died-as-log-rotates') logRotation = rotateActivityLogInsideNextNewestFirstRead();
+          worker = startWorker('codex-oversize-worker-next');
+        }
+        assert.equal(await withTimeout(worker.drainOnce(), 10_000), 1);
+        assert.equal(await queueFor('anima').find(decision.ctx.item.id), undefined);
+        if (logRotation) {
+          // The log rotated once the takeover run had started and was looking for the earlier one:
+          // both starts went into an archive that read had not listed.
+          assert.equal((await readdir(join(stateDir, 'agents', 'anima', 'activity.archive'))).length, 1);
+          assert.equal(logRotation.rotatedStarts(), 2);
+        }
+      }
+
+      // A fresh session must be given the item itself, not only a note about what happened.
+      for (const prompt of (await readFile(join(stateDir, 'fresh-prompts'), 'utf8').catch(() => '')).split('\n').filter(Boolean)) {
+        assert.match(prompt, /append the line, item \d/);
+      }
+      const session = await runtimeSessionServiceForAgent('anima').upsertPrimarySession();
+      const activities = allActivities(await loadState());
+      return {
+        archived: (session.archived ?? []).map((entry) => entry.id),
+        current: session.current?.id,
+        failed: activities.filter((activity) => activity.type === 'runtime.failed').length,
+        resumes: await count('resumes'),
+        rotations: activities.filter((activity) => activity.type === 'anima.session.rotate').map((activity) => activity.payload?.['reason']),
+        toolRuns: await count('tool-runs'),
+      };
+    });
+  } finally {
+    logRotation?.restore();
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+/**
+ * Rotates an activity log inside the next newest-first read of it: after the read has listed the
+ * archives and before it reads the live file, so every row written so far is in an archive that
+ * listing does not have.
+ */
+function rotateActivityLogInsideNextNewestFirstRead(): { restore: () => void; rotatedStarts: () => number } {
+  type Log = JsonlAppendLog<Activity>;
+  const hooked = JsonlAppendLog.prototype as unknown as {
+    archiveDir(this: Log): string;
+    archivePaths(this: Log): Promise<string[]>;
+    readNewestUntil(this: Log, shouldStop: (record: Activity) => boolean): Promise<Activity[]>;
+  };
+  const { archivePaths, readNewestUntil } = hooked;
+  const reads = new WeakSet<Log>();
+  let rotatedStarts: number | undefined;
+  hooked.readNewestUntil = function (shouldStop) {
+    if (this.path.endsWith('activity.jsonl')) reads.add(this);
+    return readNewestUntil.call(this, shouldStop);
+  };
+  hooked.archivePaths = async function () {
+    const listed = await archivePaths.call(this);
+    if (rotatedStarts === undefined && reads.has(this)) {
+      rotatedStarts = (await readFile(this.path, 'utf8')).split('\n').filter((row) => row.includes('"runtime.started"')).length;
+      const rotator = new JsonlAppendLog<Activity>(this.path, { archiveDir: hooked.archiveDir.call(this), maxBytes: 1 });
+      await (rotator as unknown as { rotateIfNeeded(): Promise<void> }).rotateIfNeeded();
+    }
+    return listed;
+  };
+  return {
+    restore: () => Object.assign(hooked, { archivePaths, readNewestUntil }),
+    rotatedStarts: () => rotatedStarts ?? 0,
+  };
+}
+
+test('codex-cli worker moves a session whose request is refused twice as too large to a fresh one', async () => {
+  assert.deepEqual(await deliverToOversizeCodexSession('refused'), {
+    archived: ['codex-thread-large'],
+    current: 'codex-thread-fresh',
+    failed: 0,
+    // Asked twice on the stored session before giving it up.
+    resumes: 2,
+    rotations: ['request_too_large'],
+    toolRuns: 1,
+  });
+});
+
+test('codex-cli worker keeps a session that the endpoint refuses once and then accepts', async () => {
+  assert.deepEqual(await deliverToOversizeCodexSession('refused-once', 2), {
+    archived: [],
+    // The second item still runs on the same session.
+    current: 'codex-thread-large',
+    failed: 0,
+    resumes: 2,
+    rotations: [],
+    toolRuns: 2,
+  });
+});
+
+test('codex-cli worker does not run a tool again when the refusal comes after the tool ran', async () => {
+  assert.deepEqual(await deliverToOversizeCodexSession('tool-then-refused'), {
+    archived: [],
+    current: 'codex-thread-large',
+    failed: 1,
+    resumes: 1,
+    rotations: [],
+    toolRuns: 1,
+  });
+  // The next item is refused before it runs anything, so it can move to a fresh session.
+  const next = await deliverToOversizeCodexSession('tool-then-refused', 2);
+  assert.deepEqual(
+    { archived: next.archived, current: next.current, failed: next.failed, rotations: next.rotations, toolRuns: next.toolRuns },
+    { archived: ['codex-thread-large'], current: 'codex-thread-fresh', failed: 1, rotations: ['request_too_large'], toolRuns: 2 },
+  );
+});
+
+test('codex-cli worker does not run a tool again when another worker takes over the item it was cut short on', async () => {
+  // The first worker ran the tool and stopped mid-turn. The next one is refused before it runs anything,
+  // but the item already acted, so it does not go to a fresh session. That holds when the activity log
+  // rotates while the next worker is looking for the earlier run.
+  for (const cutShort of ['worker-restarted', 'worker-died', 'worker-died-as-log-rotates'] as const) {
+    const result = await deliverToOversizeCodexSession('tool-then-hang', 1, cutShort);
+    assert.deepEqual(
+      { archived: result.archived, current: result.current, failed: result.failed, rotations: result.rotations, toolRuns: result.toolRuns },
+      { archived: [], current: 'codex-thread-large', failed: 1, rotations: [], toolRuns: 1 },
+      cutShort,
+    );
+  }
+});
+
+test('codex-cli worker judges each turn on its own: a tool run by an earlier item does not hold back recovery', async () => {
+  // The first item ran a tool and finished; the same live process then has the second refused outright.
+  assert.deepEqual(await deliverToOversizeCodexSession('accepted-then-refused', 2), {
+    archived: ['codex-thread-large'],
+    current: 'codex-thread-fresh',
+    failed: 0,
+    resumes: 2,
+    rotations: ['request_too_large'],
+    toolRuns: 2,
+  });
 });
 
 test('codex-cli does not classify missing-output text from a fresh session as stored transcript corruption', async () => {

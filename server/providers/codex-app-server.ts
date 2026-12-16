@@ -46,6 +46,10 @@ interface ActiveCodexTurn {
   turnId?: string;
 }
 
+/** Items a turn can produce without touching anything outside the conversation. */
+const CODEX_INERT_ITEM_TYPES = new Set(['agentMessage', 'hookPrompt', 'plan', 'reasoning', 'userMessage']);
+const CODEX_INERT_RAW_ITEM_TYPES = new Set(['message', 'reasoning']);
+
 interface Deferred<T> {
   promise: Promise<T>;
   reject(error: unknown): void;
@@ -96,6 +100,7 @@ export class CodexAppServerController {
   private readonly quiescentWaiters = new QuiescentWaiterSet();
   private currentTurn?: ActiveCodexTurn;
   private resumingThreadId?: string;
+  private turnActed = false;
   private sessionCorruptionReported = false;
   private stderrTail = '';
   private sessionFilePath?: string;
@@ -189,6 +194,7 @@ export class CodexAppServerController {
       ready: deferred<string>(),
     };
     this.currentTurn = turn;
+    this.turnActed = false;
     let turnId: string | undefined;
     try {
       const result = await this.request('turn/start', params);
@@ -226,6 +232,14 @@ export class CodexAppServerController {
       this.activeProviderToolIds.clear();
       this.resolveQuiescentWaitersIfReady();
     }
+  }
+
+  /**
+   * Whether the latest turn started a tool or anything else this controller does
+   * not know to be inert. False means the turn failed before it could act.
+   */
+  turnMayHaveActed(): boolean {
+    return this.turnActed;
   }
 
   activeTurnId(): Promise<string> | undefined {
@@ -336,7 +350,11 @@ export class CodexAppServerController {
       this.acceptAgentMessageDelta(message.params);
       return;
     }
+    if (message.method === 'item/started' || message.method === 'item/completed') {
+      if (!CODEX_INERT_ITEM_TYPES.has(stringField(recordParam(message.params, 'item'), 'type') ?? '')) this.turnActed = true;
+    }
     if (message.method === 'rawResponseItem/completed') {
+      if (!CODEX_INERT_RAW_ITEM_TYPES.has(stringField(recordParam(message.params, 'item'), 'type') ?? '')) this.turnActed = true;
       if (await this.acceptRawResponseItem(message.params)) return;
     }
     const runtimeEvent = codexRuntimeEventFromNotification(message, this.runtimeKind);
