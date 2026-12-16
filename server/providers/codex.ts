@@ -154,8 +154,16 @@ export class CodexCliAgentRuntime extends ControllerAgentRuntime<CodexAppServerC
     if (!providerSessionId) return undefined;
     const reason = this.pendingSessionCorruption
       ?? (codexMissingToolOutputMessage(error) ? 'missing_tool_output' : undefined)
-      ?? (codexRequestTooLargeMessage(error) ? 'request_too_large' : undefined);
+      ?? (codexRequestTooLargeMessage(error) && !this.turnMayHaveActed() ? 'request_too_large' : undefined);
     return reason ? new ProviderSessionCorruptionError(providerSessionId, reason, error) : undefined;
+  }
+
+  /**
+   * A fresh session knows nothing of what the failed turn already did, so a turn
+   * that ran tools before the refusal must not be delivered again on one.
+   */
+  private turnMayHaveActed(): boolean {
+    return this.slot.get()?.turnMayHaveActed() ?? true;
   }
 
   private threadParams(input: AgentRuntimeInput): Record<string, unknown> {

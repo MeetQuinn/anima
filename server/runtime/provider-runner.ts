@@ -72,14 +72,48 @@ export async function runProviderWithCrashRetries(input: {
   const transientBackoff = input.retry?.transientBackoffMs ?? PROVIDER_TRANSIENT_RETRY_BACKOFF_MS;
   // Transcript repair is independent of the ordinary process-crash retry budget.
   let sessionRecoveryAttempted = false;
+  let oversizeRefusalRetried = false;
   let retryNotice: string | undefined;
   let previousError: unknown;
   for (;;) {
     try {
       return await input.agentRuntime.run(await input.buildInput(retryNotice));
-    } catch (error) {
+    } catch (thrown) {
+      // A fresh session knows nothing of what this item already did. The adapter
+      // reports a too-large refusal only for an attempt that ran nothing, but an
+      // earlier attempt that failed another way may have: then it is a plain failure.
+      const error = isOversizeRefusal(thrown) && (retryCount > 0 || transientRetryCount > 0) ? thrown.cause : thrown;
       previousError = error;
       if (input.signal.aborted) throw error;
+      // The endpoint may refuse a request it would accept a moment later. Ask once
+      // more on the same session before giving the session up.
+      if (isOversizeRefusal(error) && !oversizeRefusalRetried && !sessionRecoveryAttempted && input.recoverCorruptSession) {
+        oversizeRefusalRetried = true;
+        const retryAfterMs = transientBackoff[0] ?? 0;
+        retryNotice = buildProviderTransientRetryDeliveryPrompt({
+          attempt: 1,
+          itemId: input.itemId,
+          maxRetries: 1,
+          previousError: errorMessage(error.cause),
+          time: nowIso(),
+        });
+        await recordRuntimeEvent(
+          { agentId: input.agentId, ...(input.itemId ? { itemId: input.itemId } : {}) },
+          input.agentRuntime.kind,
+          input.agentRuntime.env,
+          {
+            attempt: 1,
+            error: errorMessage(error.cause),
+            eventType: 'provider.transient.retry',
+            maxRetries: 1,
+            retryAfterMs,
+          },
+        );
+        await input.agentRuntime.close?.();
+        await sleep(retryAfterMs, input.signal);
+        if (input.signal.aborted) throw error;
+        continue;
+      }
       // Transcript corruption is a typed, adapter-identified condition; it must
       // win over text-based retry classification.
       if (
@@ -182,6 +216,10 @@ export async function runProviderWithCrashRetries(input: {
       await sleep(retryAfterMs, input.signal);
     }
   }
+}
+
+function isOversizeRefusal(error: unknown): error is ProviderSessionCorruptionError {
+  return isProviderSessionCorruptionError(error) && error.reason === 'request_too_large';
 }
 
 export async function recordFinalRuntimeFailure(input: {
