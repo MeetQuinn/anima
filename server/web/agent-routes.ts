@@ -196,11 +196,13 @@ export function registerAgentRoutes(fastify: FastifyInstance): void {
       // this channel's history rather than the whole agent stream filtered
       // client-side.
       const channel = queryParam(request.url, 'channel') ?? undefined;
+      // Thread scope: a Linear session's messages share its id as `threadTs`.
+      const threadTs = queryParam(request.url, 'thread') ?? undefined;
       // `after` reads forward from a cursor (the live tail); see AgentMessageAfterPage.
       const after = queryParam(request.url, 'after');
       if (after !== undefined) {
         const afterPage = await messageServiceForAgent(request.params.agentId).listAfter({
-          after, before, cursor, channel, direction, limit, since,
+          after, before, cursor, channel, direction, limit, since, threadTs,
         });
         return enrichInboundAvatars(request.params.agentId, afterPage);
       }
@@ -211,6 +213,7 @@ export function registerAgentRoutes(fastify: FastifyInstance): void {
         direction,
         limit,
         since,
+        threadTs,
       });
       // Best-effort: decorate inbound rows with sender avatars. Never blocks or
       // fails the history response (see enrichInboundAvatars).
@@ -218,7 +221,7 @@ export function registerAgentRoutes(fastify: FastifyInstance): void {
     },
   );
   // Channels tab: Slack channels + DMs with bounded local message history plus
-  // active channel subscriptions. A single cache-backed Slack directory read
+  // active channel subscriptions, and Linear sessions from the same history. A single cache-backed Slack directory read
   // decorates those existing rows with current channel names; directory entries
   // never create rows. See server/web/agent-channels.ts.
   fastify.get<{ Params: { agentId: string } }>(

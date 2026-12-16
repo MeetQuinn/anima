@@ -182,6 +182,7 @@ function entryEnvelope(entry: AgentMessageRecord, opts: { direction: boolean }):
 }
 
 function entryLead(entry: AgentMessageRecord): string {
+  if (entry.postedBy === 'runtime') return 'Anima runtime posted:';
   return entry.direction === 'in' ? `${entry.actor ?? 'Unknown'}:` : `${outboxVerb(entry)}:`;
 }
 

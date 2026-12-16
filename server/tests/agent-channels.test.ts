@@ -18,9 +18,17 @@ import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import type { Activity } from '../../shared/activity.js';
 import type { SubscriptionRecord } from '../inbox/subscription.service.js';
 import { SubscriptionStore } from '../storage/schema/subscription.store.js';
-import type { AgentMessageRecord } from '../../shared/messages.js';
+import type { AgentChannelListResponse, AgentMessageRecord, SlackChannelSummary } from '../../shared/messages.js';
 import { withAnimaHome } from './anima-home.js';
+import { LinearIdentityService } from '../linear/identity.service.js';
+import { LinearStore, type LinearReceipt } from '../storage/schema/linear.store.js';
+import { buildWebApp } from '../web/app.js';
+import { defaultAgentConfig, withTempAnimaHome, writeAgentConfigs } from './helpers/harness.js';
 import { makeSlackEvent } from './helpers/slack.js';
+
+function slackRows(res: AgentChannelListResponse): SlackChannelSummary[] {
+  return res.channels.filter((row): row is SlackChannelSummary => row.platform === 'slack');
+}
 
 function channelSub(over: Partial<SubscriptionRecord> & { channelId: string }): SubscriptionRecord {
   return {
@@ -122,7 +130,7 @@ test('directory names backfill quiet subscriptions without expanding into member
     messages: [],
   });
 
-  assert.deepEqual(res.channels.map((channel) => ({ id: channel.id, name: channel.name })), [
+  assert.deepEqual(slackRows(res).map((channel) => ({ id: channel.id, name: channel.name })), [
     { id: 'C-silent', name: 'code-review' },
   ]);
 });
@@ -139,7 +147,7 @@ test('current directory name replaces a stale name from message history', () => 
     })],
   });
 
-  assert.equal(res.channels[0]?.name, 'current-name');
+  assert.equal(slackRows(res)[0]?.name, 'current-name');
 });
 
 test('historical channels remain visible when local message history exists', () => {
@@ -177,7 +185,7 @@ test('muted subscriptions overlay status + timestamps on existing conversations'
     ],
   });
   assert.equal(res.channels.length, 1);
-  const c = res.channels[0]!;
+  const c = slackRows(res)[0]!;
   assert.equal(c.status, 'muted');
   assert.equal(c.lastActivityAt, '2026-06-22T10:00:00.000Z');
   assert.equal(c.lastPostedAt, '2026-06-22T09:00:00.000Z');
@@ -313,7 +321,7 @@ test('buildAgentChannelList resolves multiple quiet subscription names in one ba
       const res = await buildAgentChannelList('scout', undefined, channelNameDeps);
       assert.equal(directoryCalls, 1);
       assert.deepEqual(
-        res.channels.map((channel) => [channel.id, channel.name]),
+        slackRows(res).map((channel) => [channel.id, channel.name]),
         [['C-one', 'one'], ['C-two', 'two']],
       );
       assert.equal(res.slackMembershipDegraded, undefined);
@@ -336,7 +344,7 @@ test('buildAgentChannelList keeps composed rows and signals degraded Slack membe
           throw new Error('Slack unavailable');
         },
       });
-      assert.deepEqual(res.channels.map((channel) => [channel.id, channel.name]), [
+      assert.deepEqual(slackRows(res).map((channel) => [channel.id, channel.name]), [
         ['C-silent', undefined],
       ]);
       assert.equal(res.slackMembershipDegraded, true);
@@ -432,7 +440,7 @@ test('buildAgentChannelList leaves DM avatar unset when resolution finds no phot
       };
 
       const res = await buildAgentChannelList('scout', deps);
-      const dm = res.channels.find((c) => c.id === 'D-bob');
+      const dm = slackRows(res).find((c) => c.id === 'D-bob');
       assert.ok(dm, 'DM channel should be present');
       assert.equal(dm.avatarUrl, undefined);
     });
@@ -567,4 +575,171 @@ test('buildAgentChannelList reads only the bounded newest message window', async
   } finally {
     await rm(stateDir, { force: true, recursive: true });
   }
+});
+
+// ---------------------------------------------------------------------------
+// Linear sessions
+// ---------------------------------------------------------------------------
+
+const SESSION_A = '8e03a5bd-0000-4000-8000-000000000001';
+const SESSION_B = '26b223d3-0000-4000-8000-000000000002';
+const NOW = Date.parse('2026-12-10T12:00:00.000Z');
+
+function linearMessage(over: Partial<AgentMessageRecord> & {
+  messageId: string;
+  threadTs: string;
+  timestamp: string;
+  linearKind: NonNullable<AgentMessageRecord['linearKind']>;
+}): AgentMessageRecord {
+  return {
+    direction: 'in',
+    kind: 'message',
+    platform: 'linear',
+    channelId: 'issue-uuid',
+    channelKind: 'linear_issue',
+    issueKey: 'QUI-985',
+    issueTitle: 'Blank the delegation instruction',
+    permalink: 'https://linear.app/quinn/issue/QUI-985',
+    source: { id: over.messageId, kind: 'inbox' },
+    text: 'hello',
+    ...over,
+  };
+}
+
+function linearRows(res: AgentChannelListResponse) {
+  return res.channels.filter((row) => row.platform === 'linear');
+}
+
+// Newest first, like the message window.
+function newestFirst(rows: AgentMessageRecord[]): AgentMessageRecord[] {
+  return [...rows].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+}
+
+test('Linear sessions are listed from session messages with issue, origin and timestamps', () => {
+  const res = composeChannelList({
+    subscriptions: [],
+    now: NOW,
+    messages: newestFirst([
+      linearMessage({ messageId: 'l1', threadTs: SESSION_A, linearKind: 'delegation', actor: 'Andrew', timestamp: '2026-12-10T11:00:00.000Z' }),
+      linearMessage({ messageId: 'l2', threadTs: SESSION_A, linearKind: 'thought', direction: 'out', source: { id: 'l2', kind: 'activity' }, timestamp: '2026-12-10T11:01:00.000Z' }),
+      linearMessage({ messageId: 'l3', threadTs: SESSION_A, linearKind: 'prompt', actor: 'Andrew', timestamp: '2026-12-10T11:50:00.000Z' }),
+      // An issue comment shares the issue, not the session.
+      linearMessage({ messageId: 'c1', threadTs: 'comment-uuid', linearKind: 'comment', timestamp: '2026-12-10T11:55:00.000Z' }),
+      linearMessage({ messageId: 'n1', threadTs: 'comment-uuid', linearKind: 'notification', timestamp: '2026-12-10T11:56:00.000Z' }),
+      channelMessage({ channelId: 'C1', messageId: 's1', timestamp: '2026-12-10T11:30:00.000Z' }),
+    ]),
+  });
+
+  assert.deepEqual(res.channels.map((row) => row.id), [SESSION_A, 'C1']);
+  assert.deepEqual(linearRows(res), [{
+    id: SESSION_A,
+    platform: 'linear',
+    kind: 'linear_session',
+    state: 'active',
+    lastActivityAt: '2026-12-10T11:50:00.000Z',
+    lastPostedAt: '2026-12-10T11:01:00.000Z',
+    issueKey: 'QUI-985',
+    issueTitle: 'Blank the delegation instruction',
+    url: 'https://linear.app/quinn/issue/QUI-985',
+    origin: 'delegation',
+  }]);
+});
+
+test('Linear session state follows the latest recorded activity, as Linear does', () => {
+  const cases: { last: Partial<AgentMessageRecord> & { linearKind: NonNullable<AgentMessageRecord['linearKind']> }; at: string; state: string }[] = [
+    { last: { linearKind: 'elicitation', direction: 'out' }, at: '2026-12-10T09:00:00.000Z', state: 'awaitingInput' },
+    { last: { linearKind: 'response', direction: 'out' }, at: '2026-12-10T09:00:00.000Z', state: 'complete' },
+    { last: { linearKind: 'error', direction: 'out' }, at: '2026-12-10T09:00:00.000Z', state: 'error' },
+    { last: { linearKind: 'thought', direction: 'out' }, at: '2026-12-10T11:45:00.000Z', state: 'active' },
+    { last: { linearKind: 'thought', direction: 'out' }, at: '2026-12-10T11:00:00.000Z', state: 'stale' },
+    // A person answered the question; the session is active again until it goes quiet.
+    { last: { linearKind: 'prompt' }, at: '2026-12-10T11:45:00.000Z', state: 'active' },
+    { last: { linearKind: 'prompt' }, at: '2026-12-10T11:00:00.000Z', state: 'stale' },
+  ];
+  for (const { last, at, state } of cases) {
+    const res = composeChannelList({
+      subscriptions: [],
+      now: NOW,
+      messages: newestFirst([
+        linearMessage({ messageId: 'open', threadTs: SESSION_A, linearKind: 'mention', timestamp: '2026-12-10T08:00:00.000Z' }),
+        linearMessage({ messageId: 'ask', threadTs: SESSION_A, linearKind: 'elicitation', direction: 'out', timestamp: '2026-12-10T08:30:00.000Z' }),
+        linearMessage({ messageId: 'last', threadTs: SESSION_A, timestamp: at, ...last }),
+      ]),
+    });
+    assert.equal(linearRows(res)[0]?.state, state, `${last.direction ?? 'in'} ${last.linearKind} at ${at}`);
+    assert.equal(linearRows(res)[0]?.origin, 'mention');
+  }
+});
+
+test('local receipts mark queued or running work active and a stopped session stopped', () => {
+  const messages = newestFirst([
+    linearMessage({ messageId: 'a', threadTs: SESSION_A, linearKind: 'prompt', timestamp: '2026-12-10T09:00:00.000Z' }),
+    linearMessage({ messageId: 'b', threadTs: SESSION_B, linearKind: 'session-started', direction: 'out', timestamp: '2026-12-10T09:00:00.000Z' }),
+    linearMessage({ messageId: 'c', threadTs: SESSION_B, linearKind: 'elicitation', direction: 'out', timestamp: '2026-12-10T09:01:00.000Z' }),
+  ]);
+  const res = composeChannelList({
+    subscriptions: [],
+    now: NOW,
+    messages,
+    linearSignals: new Map([[SESSION_A, 'working'], [SESSION_B, 'stopped']]),
+  });
+  assert.deepEqual(linearRows(res).map((row) => [row.id, row.state, row.origin]), [
+    [SESSION_B, 'stopped', 'agent'],
+    [SESSION_A, 'active', undefined],
+  ]);
+});
+
+function receipt(over: Partial<LinearReceipt> & Pick<LinearReceipt, 'kind' | 'state' | 'sessionId' | 'receivedAt'>): LinearReceipt {
+  return { acknowledgement: 'accepted', acknowledgementId: `ack-${over.receivedAt}`, ...over };
+}
+
+test('sessionReceiptSignals reports running work and a Stop on the latest request only', async () => {
+  await withTempAnimaHome(async () => {
+    const reopened = '00000000-0000-4000-8000-00000000000c';
+    await new LinearStore('scout').update((file) => ({
+      ...file,
+      receipts: {
+        r1: receipt({ kind: 'request', state: 'running', sessionId: SESSION_A, receivedAt: '2026-12-10T09:00:00.000Z' }),
+        r2: receipt({ kind: 'request', state: 'stopped', sessionId: SESSION_B, receivedAt: '2026-12-10T09:00:00.000Z' }),
+        r3: receipt({ kind: 'stop', state: 'confirmed', sessionId: SESSION_B, receivedAt: '2026-12-10T09:05:00.000Z' }),
+        r4: receipt({ kind: 'stop', state: 'confirmed', sessionId: reopened, receivedAt: '2026-12-10T09:00:00.000Z' }),
+        r5: receipt({ kind: 'request', state: 'answered', sessionId: reopened, receivedAt: '2026-12-10T10:00:00.000Z' }),
+        r6: receipt({ kind: 'request', state: 'awaiting', sessionId: 'quiet', receivedAt: '2026-12-10T10:00:00.000Z' }),
+      },
+    }));
+    const signals = await new LinearIdentityService('scout').sessionReceiptSignals();
+    assert.deepEqual([...signals].sort(), [[SESSION_B, 'stopped'], [SESSION_A, 'working']].sort());
+  });
+});
+
+test('HTTP: Channels lists Linear sessions and messages?thread= reads one session', async () => {
+  await withTempAnimaHome(async (dir) => {
+    await writeAgentConfigs(dir, [defaultAgentConfig('scout')]);
+    const rows = [
+      linearMessage({ messageId: 'a1', threadTs: SESSION_A, linearKind: 'delegation', timestamp: '2026-01-10T09:00:00.000Z' }),
+      linearMessage({ messageId: 'b1', threadTs: SESSION_B, linearKind: 'mention', issueKey: 'QUI-952', timestamp: '2026-01-10T09:01:00.000Z' }),
+      linearMessage({ messageId: 'a2', threadTs: SESSION_A, linearKind: 'elicitation', direction: 'out', timestamp: '2026-01-10T09:02:00.000Z' }),
+      linearMessage({ messageId: 'c1', threadTs: 'comment-uuid', linearKind: 'comment', timestamp: '2026-01-10T09:03:00.000Z' }),
+    ];
+    await mkdir(join(dir, 'agents/scout'), { recursive: true });
+    await writeFile(join(dir, 'agents/scout/messages.jsonl'), `${rows.map((row) => JSON.stringify(row)).join('\n')}\n`);
+    const app = buildWebApp();
+    try {
+      const channels = await app.inject({ url: '/api/agents/scout/channels' });
+      assert.equal(channels.statusCode, 200, channels.body);
+      assert.deepEqual(
+        linearRows(channels.json<AgentChannelListResponse>()).map((row) => [row.id, row.issueKey, row.state]),
+        [[SESSION_A, 'QUI-985', 'awaitingInput'], [SESSION_B, 'QUI-952', 'stale']],
+      );
+
+      const first = await app.inject({ url: `/api/agents/scout/messages?thread=${SESSION_A}&limit=1` });
+      assert.equal(first.statusCode, 200, first.body);
+      const page = first.json<{ entries: AgentMessageRecord[]; nextCursor: string }>();
+      assert.deepEqual(page.entries.map((row) => row.messageId), ['a2']);
+      const next = await app.inject({ url: `/api/agents/scout/messages?thread=${SESSION_A}&before=${encodeURIComponent(page.nextCursor)}` });
+      assert.deepEqual(next.json<{ entries: AgentMessageRecord[] }>().entries.map((row) => row.messageId), ['a1']);
+    } finally {
+      await app.close();
+    }
+  });
 });

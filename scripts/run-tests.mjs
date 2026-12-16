@@ -67,6 +67,7 @@ const groups = {
     'linear-setup.test.js',
     'linear-actions.test.js',
     'linear-reply-files.test.js',
+    'linear-runtime-posts.test.js',
     'linear-intake.test.js',
     'linear-notifications.test.js',
     'linear-listener-status.test.js',

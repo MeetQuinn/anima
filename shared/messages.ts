@@ -82,6 +82,9 @@ export interface AgentMessageRecord {
   optionLabel?: string;
   permalink?: string;
   platform?: string;
+  // An outbound post the Anima runtime made itself (a Linear acknowledgement,
+  // status or notice), not the agent's own message.
+  postedBy?: 'runtime';
   previews?: AgentMessagePreview[];
   question?: string;
   reaction?: AgentMessageReaction;
@@ -120,12 +123,12 @@ export function normalizeHistoryLimit(limit: number | undefined): number {
 }
 
 // Channels tab: Slack channels + DMs with recent local message history, plus
-// active Slack channel subscriptions. This is not a current Slack membership
-// inventory; quiet channels without local history appear only when subscribed.
-// Slack only in v1.
+// active Slack channel subscriptions, plus Linear agent sessions with recent
+// local message history. This is not a current Slack membership inventory;
+// quiet channels without local history appear only when subscribed.
 export type AgentChannelKind = 'channel' | 'dm';
 
-export interface AgentChannelSummary {
+export interface SlackChannelSummary {
   id: string;
   name?: string;
   platform: 'slack';
@@ -137,6 +140,30 @@ export interface AgentChannelSummary {
   // the lookup is unavailable; the UI falls back to an initial placeholder.
   avatarUrl?: string;
 }
+
+// Derived from Anima's local record, not read from Linear: the last recorded
+// session activity (the agent's or the runtime's) sets it the way Linear does,
+// local receipts add queued or running work and Stop, and 30 quiet minutes read
+// as stale.
+export type LinearSessionState = 'active' | 'awaitingInput' | 'complete' | 'error' | 'stale' | 'stopped';
+
+// One Linear agent session. `id` is the session id; its messages carry it as
+// `threadTs`.
+export interface LinearSessionSummary {
+  id: string;
+  platform: 'linear';
+  kind: 'linear_session';
+  issueKey?: string;
+  issueTitle?: string;
+  url?: string;
+  // How the session began, when its first message is in the local window.
+  origin?: 'delegation' | 'mention' | 'agent';
+  state: LinearSessionState;
+  lastActivityAt: string;
+  lastPostedAt?: string;
+}
+
+export type AgentChannelSummary = SlackChannelSummary | LinearSessionSummary;
 
 export interface AgentChannelListResponse {
   channels: AgentChannelSummary[];

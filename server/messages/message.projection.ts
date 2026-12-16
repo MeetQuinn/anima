@@ -287,6 +287,7 @@ function baseOutboxMessage(
   };
   const kind = linearMessageKind(payload);
   if (kind) record.linearKind = kind;
+  if (payload.postedBy === 'runtime') record.postedBy = 'runtime';
   return record;
 }
 

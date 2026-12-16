@@ -22,6 +22,14 @@ export interface Author {
   isAgent: boolean;
 }
 
+// The Anima runtime's own posts (Linear acknowledgements, status updates and
+// notices) byline as Anima, never as the agent.
+export const RUNTIME_AUTHOR: Author = { key: 'anima-runtime', name: 'Anima', initial: 'A', isAgent: false };
+
+export function isRuntimePost(item: ActivityFeedItem): boolean {
+  return item.kind === 'message-out' && item.postedBy === 'runtime';
+}
+
 export function isMessageItem(item: ActivityFeedItem): boolean {
   return (
     item.kind === 'message-in' ||

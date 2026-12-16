@@ -131,6 +131,8 @@ export type ActivityFeedItem =
       permalink?: string;
       platform?: string;
       linearKind?: AgentMessageRecord['linearKind'];
+      // Posted by the Anima runtime itself, not the agent.
+      postedBy?: 'runtime';
       timestamp: string;
       surface: SurfaceChip;
       isEdit: boolean;
@@ -453,6 +455,7 @@ export function buildMessageFeed(messagePage: AgentMessageHistoryPage): Activity
         ...(message.threadTs ? { threadTs: message.threadTs } : {}),
       };
       if (message.linearKind) item.linearKind = message.linearKind;
+      if (message.postedBy) item.postedBy = message.postedBy;
       items.push(item);
       continue;
     }

@@ -3,6 +3,8 @@ import { initialOf } from '@/lib/avatars';
 import {
   inboundAuthorName,
   inboundSlackUserId,
+  isRuntimePost,
+  RUNTIME_AUTHOR,
   type Author,
   type AuthorResolver,
   type SurfaceResolver,
@@ -27,6 +29,7 @@ export function buildActivityAuthorResolvers(input: {
     isAgent: true,
   };
   const resolveAuthor: AuthorResolver = (item) => {
+    if (isRuntimePost(item)) return RUNTIME_AUTHOR;
     if (item.kind !== 'message-in') return agentAuthor;
     const name = inboundAuthorName(item.message);
     const uid = inboundSlackUserId(item.message);

@@ -1,7 +1,7 @@
 import { memo } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Check, ChevronRight, CircleAlert, ExternalLink, MessageCircle, MessageCircleQuestion, MoreHorizontal, Search, SquarePen } from 'lucide-react';
 import type { ActivityFeedItem, SurfaceChip } from '@/lib/activity-feed';
-import type { MessageGroup } from '@/lib/message-model';
+import { isRuntimePost, type MessageGroup } from '@/lib/message-model';
 import { clockHM, dateTimeFull } from '@/lib/format';
 import { MessageBody, messageGroupRowPropsEqual } from '../conversation/SlackTimeline';
 
@@ -15,7 +15,7 @@ function eventDisplay(item: ActivityFeedItem, agentName?: string) {
     case 'delegation': return { label: 'delegated', Icon: ArrowDownLeft, color: 'text-activity-inbound' };
     case 'comment': return { label: 'commented', Icon: MessageCircle, color: 'text-activity-inbound' };
     case 'prompt': return { label: 'followed up', Icon: ArrowDownLeft, color: 'text-activity-inbound' };
-    case 'thought': return { label: 'shared a progress update', Icon: MoreHorizontal, color: 'text-text-muted' };
+    case 'thought': return { label: isRuntimePost(item) ? 'posted a status' : 'shared a progress update', Icon: MoreHorizontal, color: 'text-text-muted' };
     case 'elicitation': return { label: 'asked a question', Icon: MessageCircleQuestion, color: 'text-health-warn-ink' };
     case 'response': return { label: 'sent a result', Icon: ArrowUpRight, color: 'text-health-ok' };
     case 'error': return { label: 'reported an error', Icon: CircleAlert, color: 'text-health-error' };
