@@ -42,6 +42,7 @@ const groups = {
     'claude-subagent-transcript.test.js',
     'claude-task-names.test.js',
     'codex-session-file.test.js',
+    'codex-turn-usage.test.js',
     'chat-target-options.test.js',
     'chat-target-resolver.test.js',
     'config.test.js',

@@ -394,8 +394,12 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
         "    if (!msg.params.input[0].text.includes('second message')) process.exit(42);",
         "    send({ id: msg.id, result: { turnId: 'turn-1' } });",
         "    send({ method: 'item/agentMessage/delta', params: { threadId: 'codex-thread-1', turnId: 'turn-1', itemId: 'item-1', delta: ' + appended second' } });",
-        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 1111, cachedInputTokens: 222, outputTokens: 33, reasoningOutputTokens: 44, totalTokens: 1366 }, total: { inputTokens: 2111, cachedInputTokens: 333, outputTokens: 55, reasoningOutputTokens: 66, totalTokens: 2166 }, modelContextWindow: 200000 } } });",
-        "    send({ method: 'turn/completed', params: { threadId: 'codex-thread-1', turn: { id: 'turn-1', status: 'completed', model: 'gpt-test', usage: { inputTokens: 1111, cachedInputTokens: 222, outputTokens: 33, totalTokens: 1366 }, items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
+        "    // Two model requests in one turn, in Codex's own counting: input includes the cached part, total is input plus output.",
+        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 2000, cachedInputTokens: 1000, outputTokens: 30, reasoningOutputTokens: 10, totalTokens: 2030 }, total: { inputTokens: 3000, cachedInputTokens: 1200, outputTokens: 50, reasoningOutputTokens: 10, totalTokens: 3050 }, modelContextWindow: 200000 } } });",
+        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-child-thread', turnId: 'child-turn-1', tokenUsage: { last: { inputTokens: 400, cachedInputTokens: 100, outputTokens: 5, reasoningOutputTokens: 0, totalTokens: 405 }, total: { inputTokens: 400, cachedInputTokens: 100, outputTokens: 5, reasoningOutputTokens: 0, totalTokens: 405 }, modelContextWindow: 200000 } } });",
+        "    send({ method: 'turn/completed', params: { threadId: 'codex-child-thread', turn: { id: 'child-turn-1', status: 'completed', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 500 } } });",
+        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 2500, cachedInputTokens: 2000, outputTokens: 40, reasoningOutputTokens: 5, totalTokens: 2540 }, total: { inputTokens: 5500, cachedInputTokens: 3200, outputTokens: 90, reasoningOutputTokens: 15, totalTokens: 5590 }, modelContextWindow: 200000 } } });",
+        "    send({ method: 'turn/completed', params: { threadId: 'codex-thread-1', turn: { id: 'turn-1', status: 'completed', model: 'gpt-test', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
         "  }",
         "});",
         '',
@@ -502,14 +506,17 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
     const allRunActivities = allActivities(stateAfterRun);
     const compactStarted = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.compact.started');
     const compactCompleted = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.compact.completed');
-    const stats = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.session.stats');
+    const stats = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.session.stats' && activity.payload?.['model'] === 'gpt-test');
     assert.ok(compactStarted);
     assert.ok(compactCompleted);
     assert.equal(stats?.payload?.['model'], 'gpt-test');
-    assert.equal(stats?.payload?.['inputTokens'], 1111);
-    assert.equal(stats?.payload?.['cacheReadInputTokens'], 222);
-    assert.equal(stats?.payload?.['outputTokens'], 33);
-    assert.equal(stats?.payload?.['totalTokens'], 1366);
+    // The run's usage is how far the thread totals moved over both requests,
+    // plus the subagent thread's: not the last request alone.
+    assert.equal(stats?.payload?.['inputTokens'], 1800);
+    assert.equal(stats?.payload?.['cacheReadInputTokens'], 3100);
+    assert.equal(stats?.payload?.['outputTokens'], 75);
+    assert.equal(stats?.payload?.['reasoningOutputTokens'], 15);
+    assert.equal(stats?.payload?.['totalTokens'], 4975);
     assert.equal(stats?.payload?.['terminalReason'], 'completed');
     for (const hiddenEventType of [
       'codex.context.stats',
@@ -606,7 +613,10 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
       through: '2100-01-01',
       timezone: 'UTC',
     });
-    assert.equal(usage.totalTokens, 1366);
+    assert.equal(usage.totalTokens, 4975);
+    assert.equal(usage.inputTokens, 1800);
+    assert.equal(usage.cacheReadInputTokens, 3100);
+    assert.equal(usage.outputTokens, 75);
     assert.equal(usage.reportedRuns, 1);
     assert.equal(usage.unknownRuns, 2);
     });
@@ -948,6 +958,154 @@ test('codex-cli detects a missing tool output from resumed-session stderr across
   }
 });
 
+type CodexUsageOrder =
+  | 'after-resume'
+  | 'after-turn-start'
+  | 'child-between-runs'
+  | 'fresh-usage-before-response'
+  | 'none'
+  | 'replay-after-usage'
+  | 'replay-before-response'
+  | 'replay-then-usage-before-response'
+  | 'turn-ends-before-response'
+  | 'usage-before-response';
+
+/** Runs one Codex item against a fake CLI that writes its frames in the given order; the thread stood at 110 tokens. */
+async function ledgerAfterCodexRun(order: CodexUsageOrder): Promise<{
+  ledgerTotal: number;
+  statsTotal: unknown;
+}> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
+  let runtime: AgentRuntime | undefined;
+  try {
+    return await withAnimaHome(stateDir, async () => {
+      const fakeCodex = join(stateDir, 'codex');
+      await writeFile(
+        fakeCodex,
+        [
+          '#!/usr/bin/env node',
+          "import readline from 'node:readline';",
+          "const rl = readline.createInterface({ input: process.stdin });",
+          "const line = (message) => JSON.stringify(message) + '\\n';",
+          "const usage = (turnId, last, total) => ({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-resumed', turnId, tokenUsage: { last, total, modelContextWindow: 200000 } } });",
+          "const earlier = { inputTokens: 100, cachedInputTokens: 0, outputTokens: 10, reasoningOutputTokens: 0, totalTokens: 110 };",
+          "const order = process.env.REPLAY;",
+          "const thread = { id: 'codex-thread-resumed', cwd: process.cwd(), cliVersion: 'test' };",
+          "const replay = line(usage('turn-earlier', earlier, earlier));",
+          "rl.on('line', (raw) => {",
+          "  const msg = JSON.parse(raw);",
+          "  if (msg.method === 'initialize') {",
+          "    process.stdout.write(line({ id: msg.id, result: { userAgent: 'fake-codex' } }));",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/start') {",
+          "    process.stdout.write(line({ id: msg.id, result: { thread } }));",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'thread/resume') {",
+          "    // Codex replays the earlier turn's usage right after the resume response: here in the same write.",
+          "    const response = line({ id: msg.id, result: { thread } });",
+          "    const child = { method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-child', turnId: 'turn-child', tokenUsage: { last: earlier, total: earlier } } };",
+          "    process.stdout.write(response",
+          "      + (order === 'after-resume' || order === 'replay-then-usage-before-response' ? replay : '')",
+          "      // A subagent left running by the earlier item reports before this item's turn starts.",
+          "      + (order === 'child-between-runs' ? line(child) : ''));",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'turn/start') {",
+          "    const response = line({ id: msg.id, result: { turn: { id: 'turn-new', status: 'inProgress', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: null, durationMs: null } } });",
+          "    const request = { inputTokens: 200, cachedInputTokens: 100, outputTokens: 20, reasoningOutputTokens: 0, totalTokens: 220 };",
+          "    const after = { inputTokens: 300, cachedInputTokens: 100, outputTokens: 30, reasoningOutputTokens: 0, totalTokens: 330 };",
+          "    // With no replay, also leave the turn id off: an update that names no turn is taken as the running turn's.",
+          "    const first = line(usage(order === 'none' ? undefined : 'turn-new', request, after));",
+          "    const second = line(usage('turn-new', earlier, { inputTokens: 400, cachedInputTokens: 100, outputTokens: 40, reasoningOutputTokens: 0, totalTokens: 440 }));",
+          "    // Codex starts the turn before it answers turn/start, so the turn's first update can come first.",
+          "    const frames = {",
+          "      'after-turn-start': response + replay + first,",
+          "      'fresh-usage-before-response': line(usage('turn-new', earlier, earlier)) + response,",
+          "      'replay-after-usage': response + first + replay,",
+          "      'replay-before-response': replay + response + first,",
+          "      'replay-then-usage-before-response': first + response,",
+          "      'usage-before-response': first + response + second,",
+          "    }[order] ?? response + first;",
+          "    const end = line({ method: 'item/agentMessage/delta', params: { threadId: 'codex-thread-resumed', turnId: 'turn-new', itemId: 'item-1', delta: 'done' } })",
+          "      + line({ method: 'turn/completed', params: { threadId: 'codex-thread-resumed', turn: { id: 'turn-new', status: 'completed', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
+          "    process.stdout.write(order === 'turn-ends-before-response' ? first + end + response : frames + end);",
+          "  }",
+          "});",
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await chmod(fakeCodex, 0o755);
+
+      const ctx = await ingestEvent(
+        makeSlackEvent({
+          channelId: 'D-codex-resumed',
+          teamId: 'T-demo',
+          text: 'continue after a restart',
+          userId: 'U1',
+        }),
+        { agentId: 'anima', stateDir },
+      );
+      if (order !== 'fresh-usage-before-response') {
+        await runtimeSessionServiceForAgent('anima').persistProviderSession('codex-cli', {
+          id: 'codex-thread-resumed',
+          updatedAt: '2026-07-11T19:22:00.000Z',
+        });
+      }
+      runtime = createAgentRuntime({
+        env: runtimeTestEnv(stateDir, { REPLAY: order }),
+        kind: 'codex-cli',
+      });
+      await withTimeout(runtime.run(await runtimeInput(runtime, ctx, await loadState())), 5_000);
+
+      const stats = allActivities(await loadState()).find((activity) =>
+        activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.session.stats');
+      const usage = await agentTokenUsageServiceForAgent('anima').summary({
+        agentName: 'Anima',
+        from: '2000-01-01',
+        through: '2100-01-01',
+        timezone: 'UTC',
+      });
+      return { ledgerTotal: usage.totalTokens, statsTotal: stats?.payload?.['totalTokens'] };
+    });
+  } finally {
+    await runtime?.close?.();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+test('codex-cli does not charge a resumed run for the usage Codex replays on resume', async () => {
+  // The thread stood at 110 tokens; this run's one request used 220.
+  assert.deepEqual(await ledgerAfterCodexRun('after-resume'), { ledgerTotal: 220, statsTotal: 220 });
+  // The replay names the earlier turn, so it is still told apart if it lands after the new turn has started,
+  assert.deepEqual(await ledgerAfterCodexRun('after-turn-start'), { ledgerTotal: 220, statsTotal: 220 });
+  // before turn/start has answered,
+  assert.deepEqual(await ledgerAfterCodexRun('replay-before-response'), { ledgerTotal: 220, statsTotal: 220 });
+  // or after the new turn's first request, whose newer total it must not replace.
+  assert.deepEqual(await ledgerAfterCodexRun('replay-after-usage'), { ledgerTotal: 220, statsTotal: 220 });
+  // A Codex that replays nothing: the first update is this run's own request.
+  assert.deepEqual(await ledgerAfterCodexRun('none'), { ledgerTotal: 220, statsTotal: 220 });
+});
+
+test('codex-cli charges a request whose usage arrives before turn/start answers', async () => {
+  // A fresh thread's only request.
+  assert.deepEqual(await ledgerAfterCodexRun('fresh-usage-before-response'), { ledgerTotal: 110, statsTotal: 110 });
+  // A resumed thread with no replay: the early 220 and a later 110.
+  assert.deepEqual(await ledgerAfterCodexRun('usage-before-response'), { ledgerTotal: 330, statsTotal: 330 });
+  // After a replay, the early update is still the run's and the replay still is not.
+  assert.deepEqual(await ledgerAfterCodexRun('replay-then-usage-before-response'), { ledgerTotal: 220, statsTotal: 220 });
+  // The whole turn, its end included, ahead of the answer.
+  assert.deepEqual(await ledgerAfterCodexRun('turn-ends-before-response'), { ledgerTotal: 220, statsTotal: 220 });
+});
+
+test('codex-cli charges subagent usage that arrives before the next turn starts', async () => {
+  // Only the resumed thread is replayed: a subagent's 110 is real use, added to this run's 220.
+  assert.deepEqual(await ledgerAfterCodexRun('child-between-runs'), { ledgerTotal: 330, statsTotal: 330 });
+});
+
 async function runCodexTurnThatFails(input: {
   errorMessage: string;
   /** Notifications the turn sends before it fails, as `[method, item]`. */
@@ -1076,7 +1234,10 @@ test('codex-cli leaves other failed turns, and a fresh session that is too large
  * refuses requests as too large. The fake's "tool" appends a line to a file, so
  * the line count is how many times the work was really done.
  */
-async function deliverToOversizeCodexSession(scenario: 'refused' | 'refused-once' | 'tool-then-refused', items = 1): Promise<{
+async function deliverToOversizeCodexSession(
+  scenario: 'accepted-then-refused' | 'refused' | 'refused-once' | 'tool-then-refused',
+  items = 1,
+): Promise<{
   archived: Array<string | undefined>;
   current: string | undefined;
   failed: number;
@@ -1128,10 +1289,14 @@ async function deliverToOversizeCodexSession(scenario: 'refused' | 'refused-once
           "  item('item/completed', { id: 'user-' + turnId, type: 'userMessage' });",
           "  // Only the stored session's history is too large; a fresh one is small.",
           "  const large = thread === 'codex-thread-large';",
-          "  const refusedFirst = large && (process.env.SCENARIO === 'refused' || (process.env.SCENARIO === 'refused-once' && lines('refusals') === 0));",
+          "  const scenario = process.env.SCENARIO;",
+          "  const earlier = lines('large-turns');",
+          "  if (large) note('large-turns');",
+          "  // The turn whose tool output takes the history past the limit; every later request is refused outright.",
+          "  const growing = large && earlier === 0 && (scenario === 'tool-then-refused' || scenario === 'accepted-then-refused');",
+          "  const refusedFirst = large && !growing && (scenario !== 'refused-once' || earlier === 0);",
           "  if (!refusedFirst) runTool();",
-          "  if (refusedFirst || (large && process.env.SCENARIO === 'tool-then-refused')) {",
-          "    note('refusals');",
+          "  if (refusedFirst || (growing && scenario === 'tool-then-refused')) {",
           "    send({ method: 'turn/completed', params: { threadId: thread, turn: turn('failed', { message: process.env.TURN_ERROR }) } });",
           "    return;",
           "  }",
@@ -1231,6 +1396,24 @@ test('codex-cli worker does not run a tool again when the refusal comes after th
     resumes: 1,
     rotations: [],
     toolRuns: 1,
+  });
+  // The next item is refused before it runs anything, so it can move to a fresh session.
+  const next = await deliverToOversizeCodexSession('tool-then-refused', 2);
+  assert.deepEqual(
+    { archived: next.archived, current: next.current, failed: next.failed, rotations: next.rotations, toolRuns: next.toolRuns },
+    { archived: ['codex-thread-large'], current: 'codex-thread-fresh', failed: 1, rotations: ['request_too_large'], toolRuns: 2 },
+  );
+});
+
+test('codex-cli worker judges each turn on its own: a tool run by an earlier item does not hold back recovery', async () => {
+  // The first item ran a tool and finished; the same live process then has the second refused outright.
+  assert.deepEqual(await deliverToOversizeCodexSession('accepted-then-refused', 2), {
+    archived: ['codex-thread-large'],
+    current: 'codex-thread-fresh',
+    failed: 0,
+    resumes: 2,
+    rotations: ['request_too_large'],
+    toolRuns: 2,
   });
 });
 

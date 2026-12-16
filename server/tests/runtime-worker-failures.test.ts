@@ -1040,18 +1040,20 @@ test('runtime worker keeps a session whose request is refused as too large once 
 });
 
 test('runtime worker does not move an item to a fresh session when an earlier attempt failed another way', async () => {
-  // The first attempt may have run tools before its stream broke; a fresh session would run them again.
-  const { activities, archived, calls, current } = await deliverAfterFailures([
+  // The first attempt may have run tools before it broke; a fresh session would run them again.
+  for (const earlier of [
     new Error('stream disconnected before completion'),
-    tooLargeRefusal(),
-  ]);
-  assert.equal(calls.length, 2);
-  assert.equal(current, 'codex-thread-corrupt');
-  assert.deepEqual(archived, []);
-  assert.equal(activities.some((activity) => activity.type === 'anima.session.rotate'), false);
-  const failed = activities.filter((activity) => activity.type === 'runtime.failed');
-  assert.equal(failed.length, 1);
-  assert.match(String(failed[0]?.payload?.['error']), /^unexpected status 413 Payload Too Large/);
+    new Error('Codex app-server runtime exited before completing the turn'),
+  ]) {
+    const { activities, archived, calls, current } = await deliverAfterFailures([earlier, tooLargeRefusal()]);
+    assert.equal(calls.length, 2, earlier.message);
+    assert.equal(current, 'codex-thread-corrupt', earlier.message);
+    assert.deepEqual(archived, [], earlier.message);
+    assert.equal(activities.some((activity) => activity.type === 'anima.session.rotate'), false, earlier.message);
+    const failed = activities.filter((activity) => activity.type === 'runtime.failed');
+    assert.equal(failed.length, 1, earlier.message);
+    assert.match(String(failed[0]?.payload?.['error']), /^unexpected status 413 Payload Too Large/, earlier.message);
+  }
 });
 
 test('runtime worker never rotates twice for the same corrupt-session item', async () => {
