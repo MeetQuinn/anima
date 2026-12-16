@@ -9,6 +9,7 @@ import {
   type AgentRuntimeResult,
   type CodexCliAgentProviderConfig,
 } from './contract.js';
+import { ProviderTurnFailedError } from './provider-failure.js';
 import {
   ProviderSessionCorruptionError,
   type ProviderSessionCorruptionReason,
@@ -152,7 +153,8 @@ export class CodexCliAgentRuntime extends ControllerAgentRuntime<CodexAppServerC
     const providerSessionId = this.resumedProviderSessionId;
     if (!providerSessionId) return undefined;
     const reason = this.pendingSessionCorruption
-      ?? (codexMissingToolOutputMessage(error) ? 'missing_tool_output' : undefined);
+      ?? (codexMissingToolOutputMessage(error) ? 'missing_tool_output' : undefined)
+      ?? (codexRequestTooLargeMessage(error) ? 'request_too_large' : undefined);
     return reason ? new ProviderSessionCorruptionError(providerSessionId, reason, error) : undefined;
   }
 
@@ -234,6 +236,16 @@ function codexTextInput(text: string): Record<string, unknown> {
 function isCodexTurnSteerDesyncError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /expected active turn id/i.test(message) || /no active turn to steer/i.test(message);
+}
+
+/**
+ * The model endpoint refused the request body as too large. Codex compacts on
+ * tokens, not bytes, so a history heavy with images can pass the endpoint's size
+ * limit long before a compaction, and the same history is sent on every turn.
+ */
+function codexRequestTooLargeMessage(error: unknown): boolean {
+  if (!(error instanceof ProviderTurnFailedError)) return false;
+  return /^unexpected status 413\b/i.test(error.message);
 }
 
 function codexMissingToolOutputMessage(error: unknown): boolean {

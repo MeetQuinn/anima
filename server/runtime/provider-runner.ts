@@ -92,6 +92,7 @@ export async function runProviderWithCrashRetries(input: {
         if (await input.recoverCorruptSession(error)) {
           retryNotice = buildProviderSessionRecoveryDeliveryPrompt({
             itemId: input.itemId,
+            reason: error.reason,
             time: nowIso(),
           });
           continue;

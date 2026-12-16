@@ -1,3 +1,5 @@
+import type { ProviderSessionCorruptionReason } from '../providers/session-corruption.js';
+
 export const RUNTIME_RESTART_CONTINUATION_NOTE = [
   'Anima note: the runtime restarted while this task was in progress.',
   'Continue the same task from the current session; do not repeat completed external side effects.',
@@ -33,9 +35,11 @@ export function providerTransientRetryNote(): string {
   ].join('\n');
 }
 
-export function providerSessionRecoveryNote(): string {
+export function providerSessionRecoveryNote(reason?: ProviderSessionCorruptionReason): string {
   return [
-    'Anima note: the previous provider session was corrupted, so Anima archived it and started a fresh session for this same item.',
+    reason === 'request_too_large'
+      ? 'Anima note: the previous provider session grew past the size the provider accepts in one request, usually from images in tool output, so Anima archived it and started a fresh session for this same item.'
+      : 'Anima note: the previous provider session was corrupted, so Anima archived it and started a fresh session for this same item.',
     'Continue the original task from the current files, conversation, and connected chat state.',
     'Do not repeat completed external side effects such as chat messages, file sends, or file edits; check `anima outbox` for what already went out, and inspect files/state, before redoing anything.',
   ].join('\n');

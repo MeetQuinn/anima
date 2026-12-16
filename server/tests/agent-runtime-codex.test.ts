@@ -947,6 +947,101 @@ test('codex-cli detects a missing tool output from resumed-session stderr across
   }
 });
 
+async function runCodexTurnThatFails(input: {
+  errorMessage: string;
+  resumed: boolean;
+}): Promise<unknown> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
+  let runtime: AgentRuntime | undefined;
+  try {
+    return await withAnimaHome(stateDir, async () => {
+      const fakeCodex = join(stateDir, 'codex');
+      await writeFile(
+        fakeCodex,
+        [
+          '#!/usr/bin/env node',
+          "import readline from 'node:readline';",
+          "const rl = readline.createInterface({ input: process.stdin });",
+          "const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');",
+          "rl.on('line', (line) => {",
+          "  const msg = JSON.parse(line);",
+          "  if (msg.method === 'initialize') {",
+          "    send({ id: msg.id, result: { userAgent: 'fake-codex' } });",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/resume' || msg.method === 'thread/start') {",
+          "    send({ id: msg.id, result: { thread: { id: 'codex-thread-large', cwd: process.cwd(), cliVersion: 'test' } } });",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'turn/start') {",
+          "    send({ id: msg.id, result: { turn: { id: 'turn-large', status: 'inProgress', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: null, durationMs: null } } });",
+          "    send({ method: 'turn/completed', params: { threadId: 'codex-thread-large', turn: { id: 'turn-large', status: 'failed', items: [], itemsView: 'full', error: { message: process.env.TURN_ERROR }, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
+          "  }",
+          "});",
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await chmod(fakeCodex, 0o755);
+
+      const ctx = await ingestEvent(
+        makeSlackEvent({
+          channelId: 'D-codex-large',
+          teamId: 'T-demo',
+          text: 'continue the long session',
+          userId: 'U1',
+        }),
+        { agentId: 'anima', stateDir },
+      );
+      if (input.resumed) {
+        await runtimeSessionServiceForAgent('anima').persistProviderSession('codex-cli', {
+          id: 'codex-thread-large',
+          updatedAt: '2026-07-11T19:22:00.000Z',
+        });
+      }
+      runtime = createAgentRuntime({
+        env: runtimeTestEnv(stateDir, { TURN_ERROR: input.errorMessage }),
+        kind: 'codex-cli',
+      });
+      return await withTimeout(runtime.run(await runtimeInput(runtime, ctx, await loadState())), 5_000)
+        .then(() => undefined, (error: unknown) => error);
+    });
+  } finally {
+    await runtime?.close?.();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+const REQUEST_TOO_LARGE =
+  'unexpected status 413 Payload Too Large: Request body too large, limit is 32MB, url: https://proxy.example/v1/responses, request id: req-1';
+
+test('codex-cli reports a resumed session whose request the endpoint refuses as too large', async () => {
+  const error = await runCodexTurnThatFails({ errorMessage: REQUEST_TOO_LARGE, resumed: true });
+  assert.ok(isProviderSessionCorruptionError(error));
+  assert.equal(error.providerSessionId, 'codex-thread-large');
+  assert.equal(error.reason, 'request_too_large');
+});
+
+test('codex-cli leaves other failed turns, and a fresh session that is too large, to the ordinary failure path', async () => {
+  // A fresh session has no stored history to archive.
+  const fresh = await runCodexTurnThatFails({ errorMessage: REQUEST_TOO_LARGE, resumed: false });
+  assert.ok(fresh instanceof Error);
+  assert.equal(isProviderSessionCorruptionError(fresh), false);
+  assert.match(fresh.message, /413 Payload Too Large/);
+
+  // Only the endpoint's own 413 counts: not another status, and not a 413 quoted inside one.
+  for (const errorMessage of [
+    'unexpected status 400 Bad Request: tool output said unexpected status 413 Payload Too Large',
+    'unexpected status 500 Internal Server Error: upstream failed',
+    'unexpected status 4130 Unknown: not the size limit',
+  ]) {
+    const other = await runCodexTurnThatFails({ errorMessage, resumed: true });
+    assert.ok(other instanceof Error, errorMessage);
+    assert.equal(isProviderSessionCorruptionError(other), false, errorMessage);
+  }
+});
+
 test('codex-cli does not classify missing-output text from a fresh session as stored transcript corruption', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
   let runtime: AgentRuntime | undefined;

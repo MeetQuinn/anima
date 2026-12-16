@@ -18,7 +18,10 @@ import { AgentHealthService } from '../runtime/agent-health.service.js';
 import { AgentHealthStore } from '../runtime/agent-health.store.js';
 import { activitiesForInboxItemWindow } from '../runtime/item-activities.js';
 import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
-import { ProviderSessionCorruptionError } from '../providers/session-corruption.js';
+import {
+  ProviderSessionCorruptionError,
+  type ProviderSessionCorruptionReason,
+} from '../providers/session-corruption.js';
 import type {
   AgentRuntime,
   AgentRuntimeFollowupInput,
@@ -141,14 +144,17 @@ class CorruptSessionThenSuccessRuntime implements AgentRuntime {
   readonly calls: AgentRuntimeInput[] = [];
   closeCalls = 0;
 
-  constructor(private readonly corruptionsBeforeSuccess: number) {}
+  constructor(
+    private readonly corruptionsBeforeSuccess: number,
+    private readonly reason: ProviderSessionCorruptionReason = 'missing_tool_output',
+  ) {}
 
   async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
     this.calls.push(input);
     if (this.calls.length <= this.corruptionsBeforeSuccess) {
       throw new ProviderSessionCorruptionError(
         'codex-thread-corrupt',
-        'missing_tool_output',
+        this.reason,
         new Error('Custom tool call output is missing for call id: call_corrupt'),
       );
     }
@@ -896,6 +902,7 @@ test('runtime worker archives a confirmed corrupt session and retries the same i
       assert.equal(runtime.calls[0]?.providerSession?.id, 'codex-thread-corrupt');
       assert.equal(runtime.calls[1]?.providerSession, undefined);
       assert.match(runtime.calls[1]?.prompt ?? '', /Provider session recovery:/);
+      assert.match(runtime.calls[1]?.prompt ?? '', /previous provider session was corrupted/);
       assert.match(runtime.calls[1]?.prompt ?? '', /Do not repeat completed external side effects/);
 
       const session = await runtimeSessionServiceForAgent('scout').upsertPrimarySession();
@@ -909,6 +916,60 @@ test('runtime worker archives a confirmed corrupt session and retries the same i
       assert.equal(rotation?.payload?.['reason'], 'missing_tool_output');
       assert.equal(rotation?.payload?.['itemId'], decision.ctx.item.id);
       assert.equal(activities.some((activity) => activity.type === 'runtime.failed'), false);
+    });
+  } finally {
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('runtime worker tells the agent when the archived session had outgrown the request size limit', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-session-too-large-test-'));
+  const runtime = new CorruptSessionThenSuccessRuntime(1, 'request_too_large');
+  const coordinator = { agentId: 'scout', stateDir };
+  let worker: AgentRuntimeWorker | undefined;
+  try {
+    await withAnimaHome(stateDir, async () => {
+      worker = new AgentRuntimeWorker({
+        agentId: 'scout',
+        agentRuntime: runtime,
+        queue: queueFor('scout'),
+        pollIntervalMs: 10_000,
+        stateDir,
+        workerId: 'test-worker',
+      }, silentLogger);
+      const decision = await enqueueInbox(
+        makeSlackEvent({
+          channelId: 'D-user',
+          eventId: 'evt-session-too-large',
+          teamId: 'T-demo',
+          text: 'recover this item',
+          ts: '1770000011.000001',
+          userId: 'U1',
+        }),
+        coordinator,
+      );
+      await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
+        id: 'codex-thread-corrupt',
+        updatedAt: '2026-07-11T19:20:00.000Z',
+      });
+
+      assert.equal(await worker.drainOnce(), 1);
+      assert.equal(await queueFor('scout').find(decision.ctx.item.id), undefined);
+      assert.equal(runtime.calls.length, 2);
+      assert.equal(runtime.calls[1]?.providerSession, undefined);
+      const prompt = runtime.calls[1]?.prompt ?? '';
+      assert.match(prompt, /grew past the size the provider accepts in one request/);
+      assert.doesNotMatch(prompt, /was corrupted/);
+      assert.match(prompt, /Do not repeat completed external side effects/);
+
+      const session = await runtimeSessionServiceForAgent('scout').upsertPrimarySession();
+      assert.equal(session.current?.id, 'codex-thread-fresh');
+      assert.equal(session.archived?.[0]?.id, 'codex-thread-corrupt');
+      const rotation = allActivities(await loadState()).find((activity) => activity.type === 'anima.session.rotate');
+      assert.equal(rotation?.payload?.['automatic'], true);
+      assert.equal(rotation?.payload?.['reason'], 'request_too_large');
+      assert.equal(rotation?.payload?.['note'], 'Automatic recovery after request too large');
     });
   } finally {
     await worker?.close();
