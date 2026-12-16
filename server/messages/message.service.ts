@@ -71,8 +71,9 @@ export class MessageService {
     return this.store.readLatest({ limit: input.limit });
   }
 
+  /** When the agent last received or sent a message. The runtime's own Linear posts do not count. */
   async latestMessageAt(): Promise<string | undefined> {
-    return (await this.store.readNewest())?.timestamp;
+    return (await this.store.readNewestOwn())?.timestamp;
   }
 
   async search(input: MessageSearchInput): Promise<AgentMessageHistoryPage> {

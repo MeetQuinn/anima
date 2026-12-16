@@ -483,6 +483,42 @@ test('memory coherence activity gate requires a message after the latest memory 
   }
 });
 
+test('memory coherence activity gate does not count the runtime\'s own Linear posts', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-memory-coherence-runtime-posts-'));
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const runtimePost = (id: string, timestamp: string): AgentMessageRecord => ({
+        ...messageRecord(id, timestamp), direction: 'out', platform: 'linear', linearKind: 'thought', postedBy: 'runtime',
+        source: { id, kind: 'activity' },
+      });
+      const store = new MessageStore('aria');
+      await store.appendManyIfAbsent([messageRecord('before-pass', '2026-06-22T04:00:00.000Z')]);
+      await activityServiceForAgent('aria').record({
+        createdAt: '2026-06-22T05:05:00.000Z',
+        payload: {
+          completedAt: '2026-06-22T05:05:00.000Z',
+          outcome: 'quiet_skipped',
+          scheduledSlotAt: '2026-06-22T05:00:00.000Z',
+          scheduledSlotLabel: '05:00 agent-local',
+          startedAt: '2026-06-22T05:04:00.000Z',
+        },
+        type: 'memory_coherence.outcome',
+      });
+      await store.appendManyIfAbsent([
+        runtimePost('status-1', '2026-06-22T06:00:00.000Z'),
+        runtimePost('status-2', '2026-06-22T06:10:00.000Z'),
+      ]);
+      assert.equal(await messageServiceForAgent('aria').latestMessageAt(), '2026-06-22T04:00:00.000Z');
+      assert.equal(await hasMeaningfulActivitySinceLastMemoryPass('aria'), false);
+
+      await store.appendManyIfAbsent([messageRecord('reply', '2026-06-22T06:20:00.000Z')]);
+      assert.equal(await hasMeaningfulActivitySinceLastMemoryPass('aria'), true);
+    });
+  } finally {
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
 test('memory coherence activity gate reads the latest message from the end of the ledger', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-memory-coherence-ledger-tail-'));
   try {

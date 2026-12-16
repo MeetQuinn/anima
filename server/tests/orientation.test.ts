@@ -149,16 +149,17 @@ test('places reads only the bounded recent message window', async () => {
       timestamp: new Date(Date.UTC(2026, 6, 1, 0, 0, index)).toISOString(),
     });
   });
-  const listRequests: Array<{ agentId: string; limit: number }> = [];
+  const listRequests: Array<{ agentId: string; limit: number; excludeRuntimePosts: boolean }> = [];
   const deps = depsFor({});
   deps.listMessages = async (agentId, input) => {
-    listRequests.push({ agentId, limit: input.limit });
+    listRequests.push({ agentId, ...input });
     return allMessages.slice(-input.limit);
   };
 
   const result = await placesForAgent({ agentId: 'scout', deps });
   const rendered = formatPlaces(result);
-  assert.deepEqual(listRequests, [{ agentId: 'scout', limit: 500 }]);
+  // The window is asked for without the runtime's own Linear posts, so they cannot push a place out.
+  assert.deepEqual(listRequests, [{ agentId: 'scout', limit: 500, excludeRuntimePosts: true }]);
   assert.equal(result.rows.length, 500);
   assert.ok(result.rows.some((row) => row.id === 'D-011'));
   assert.ok(result.rows.some((row) => row.id === 'D-510'));

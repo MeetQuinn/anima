@@ -110,7 +110,7 @@ export interface OrientationDeps {
   feishuAdapterForAgent?(agent: AgentConfig): FeishuOrientationAdapter | undefined;
   getAgentConfig?(agentId: string): Promise<AgentConfig>;
   listAgentConfigs?(): Promise<AgentConfig[]>;
-  listMessages?(agentId: string, input: { limit: number }): Promise<AgentMessageRecord[]>;
+  listMessages?(agentId: string, input: { limit: number; excludeRuntimePosts: true }): Promise<AgentMessageRecord[]>;
   listSubscriptions?(agentId: string): Promise<SubscriptionRecord[]>;
   slackAdapterForAgent?(agent: AgentConfig): SlackOrientationAdapter | undefined;
 }
@@ -264,8 +264,9 @@ function listAgentConfigs(deps: OrientationDeps): Promise<AgentConfig[]> {
 }
 
 function listMessages(deps: OrientationDeps, agentId: string): Promise<AgentMessageRecord[]> {
-  return deps.listMessages?.(agentId, { limit: PLACES_MESSAGE_WINDOW })
-    ?? messageServiceForAgent(agentId).list({ limit: PLACES_MESSAGE_WINDOW }).then((page) => page.entries);
+  // The runtime's own Linear posts are not places and must not use up the window.
+  const input = { limit: PLACES_MESSAGE_WINDOW, excludeRuntimePosts: true } as const;
+  return deps.listMessages?.(agentId, input) ?? messageServiceForAgent(agentId).list(input).then((page) => page.entries);
 }
 
 function listSubscriptions(deps: OrientationDeps, agentId: string): Promise<SubscriptionRecord[]> {
