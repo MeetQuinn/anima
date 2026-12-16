@@ -8,7 +8,12 @@ import {
 } from '../../shared/agent-transports.js';
 import type { AgentDiagnosticsActivity, AgentDiagnosticsBundle, AgentDiagnosticsLogLine } from '../../shared/diagnostics.js';
 import type { Activity } from '../../shared/activity.js';
-import type { AgentRuntimeHealthSummary, AgentSessionSummary, AgentStatusSummary } from '../../shared/snapshot.js';
+import type {
+  AgentRuntimeHealthSummary,
+  AgentSessionSummary,
+  AgentStatusSummary,
+  ProviderWorkSnapshot,
+} from '../../shared/snapshot.js';
 import { defaultAgentRegistryService } from '../agents/agent.service.js';
 import { LinearIdentityService } from '../linear/identity.service.js';
 import { LinearStore } from '../storage/schema/linear.store.js';
@@ -257,7 +262,7 @@ function safeHealth(health: AgentRuntimeHealthSummary): AgentRuntimeHealthSummar
               : {}),
             providerChildExpected: runtime.providerChildExpected,
             ...(runtime.transports ? { transports: runtime.transports } : {}),
-            ...(runtime.providerWork ? { providerWork: runtime.providerWork } : {}),
+            ...(runtime.providerWork ? { providerWork: safeProviderWork(runtime.providerWork) } : {}),
             ...(runtime.workerId ? { workerId: runtime.workerId } : {}),
           },
         }
@@ -265,6 +270,13 @@ function safeHealth(health: AgentRuntimeHealthSummary): AgentRuntimeHealthSummar
     state: health.state,
     updatedAt: health.updatedAt,
   };
+}
+
+// Task descriptions are agent-written text, and a Codex terminal's is its command line:
+// the support bundle keeps the counts and ids only.
+function safeProviderWork(work: ProviderWorkSnapshot): ProviderWorkSnapshot {
+  const { backgroundTasks, backgroundTasksTruncated, ...rest } = work;
+  return rest;
 }
 
 function recoveryActions(agent: AgentConfig, status: AgentStatusSummary): AgentDiagnosticsBundle['recovery']['actions'] {

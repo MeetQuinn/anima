@@ -632,7 +632,7 @@ function dmLabel(handle: string): string {
   return `@${handle.replace(/^@/, '')}`;
 }
 
-function surfaceChipForInboundMessage(message: AgentMessageRecord): SurfaceChip {
+export function surfaceChipForInboundMessage(message: AgentMessageRecord): SurfaceChip {
   if (isOnboardingWakeMessage(message)) return { kind: 'onboarding', label: 'Onboarding' };
   if (message.kind === 'reminder') {
     return { kind: 'reminder', label: 'Reminder' };
@@ -854,6 +854,11 @@ function outboundSurfaceChip(fields: OutboundSurfaceFields): SurfaceChip {
 }
 
 // --- subagent stream helpers --------------------------------------------------
+
+/** One task's rows as a stream, for showing them outside the timeline. */
+export function buildTaskStream(id: string, activities: ActivityRecord[]): SubagentStream | undefined {
+  return buildSubagentStreams(new Map([[id, activities]]), false)[0];
+}
 
 function buildSubagentStreams(
   byRun: Map<string, ActivityRecord[]>,

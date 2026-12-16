@@ -251,7 +251,7 @@ function SubagentStreams({
   );
 }
 
-function SubagentStreamSection({
+export function SubagentStreamSection({
   stream,
   showHeader,
 }: {

@@ -80,8 +80,33 @@ export interface ProviderChildHealthSnapshot {
   version?: string;
 }
 
+export type ProviderBackgroundTaskKind = 'hook' | 'mcp' | 'other' | 'shell' | 'subagent' | 'workflow';
+
+/** One unit of provider-native background work, as the dashboard lists it. */
+export interface ProviderBackgroundTask {
+  /** Provider task id. For a Claude Code subagent it equals the `subRunId` on its activity rows. */
+  id: string;
+  kind: ProviderBackgroundTaskKind;
+  /** One line, at most 200 characters: the provider's task description, or a Codex terminal's command. */
+  description: string;
+  /** Subagent type, such as `general-purpose`. */
+  agentType?: string;
+  /** Provider start time when the provider sends one, otherwise when Anima first saw the task. */
+  startedAt?: string;
+  /** When Anima received the end of a task that is no longer running. */
+  endedAt?: string;
+  /** The Anima inbox item whose turn started the task. */
+  itemId?: string;
+  /** The provider tool call that started the task (`providerToolId` on activity rows). */
+  toolCallId?: string;
+  status: 'completed' | 'failed' | 'running' | 'stopped';
+}
+
 export interface ProviderWorkSnapshot {
   backgroundTaskCount?: number;
+  /** Running tasks first, then a few that ended recently. Absent when the provider reports no per-task detail. */
+  backgroundTasks?: ProviderBackgroundTask[];
+  backgroundTasksTruncated?: boolean;
   backgroundHookIds?: string[];
   backgroundHookIdsTruncated?: boolean;
   backgroundEvidence?: {

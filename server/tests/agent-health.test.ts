@@ -562,6 +562,20 @@ test('background list and terminal evidence survive the health store independent
         listedTaskIdsTruncated: false,
         terminalNotifications: [{ taskId: 'one', status: 'completed' as const, receivedAt: at }],
       },
+      backgroundTasks: [
+        {
+          id: 'one',
+          kind: 'subagent' as const,
+          description: 'Review the diff',
+          agentType: 'general-purpose',
+          startedAt: at,
+          itemId: 'slack:T1:D1:1.0',
+          toolCallId: 'toolu_1',
+          status: 'running' as const,
+        },
+        { id: 'two', kind: 'shell' as const, description: 'pnpm test', endedAt: at, status: 'completed' as const },
+      ],
+      backgroundTasksTruncated: true,
     };
     const store = new AgentHealthStore({ animaHome: stateDir });
     await store.update('alpha', () => ({
@@ -753,6 +767,36 @@ test('confirmed stale evidence survives recovery, omits payloads, and is include
     assert.equal(bundle.healthEvidence?.cappedAt, 20);
     assert.doesNotMatch(await readFile(path, 'utf8'), /PRIVATE_|runtime-secret-value|xoxb-/);
     assert.doesNotMatch(JSON.stringify(bundle.healthEvidence), /PRIVATE_/);
+  });
+});
+
+test('the dashboard status lists background tasks and Copy diagnostics keeps only their count', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-background-tasks-'));
+  t.after(() => rm(home, { recursive: true, force: true }));
+  await writeAgentConfigs(home, [defaultAgentConfig('scout')]);
+  await withAnimaHome(home, async () => {
+    const health = new AgentHealthService(new AgentHealthStore({ animaHome: home }));
+    const task = {
+      id: 'shell-1',
+      kind: 'shell' as const,
+      description: 'curl -H PRIVATE_TOKEN_SENTINEL',
+      status: 'running' as const,
+    };
+    await health.writeHealth({
+      agentId: 'scout',
+      state: 'healthy',
+      updatedAt: new Date().toISOString(),
+      runtime: {
+        processId: process.pid,
+        providerChildExpected: false,
+        providerWork: { backgroundTaskCount: 1, backgroundTasks: [task], state: 'background' },
+      },
+    });
+    const status = await new RuntimeService(health).getStatus('scout');
+    assert.deepEqual(status.health?.runtime?.providerWork?.backgroundTasks, [task]);
+    const bundle = await buildAgentDiagnostics('scout');
+    assert.deepEqual(bundle.status.health?.runtime?.providerWork, { backgroundTaskCount: 1, state: 'background' });
+    assert.doesNotMatch(JSON.stringify(bundle), /PRIVATE_/);
   });
 });
 

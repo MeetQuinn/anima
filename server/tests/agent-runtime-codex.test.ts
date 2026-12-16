@@ -26,6 +26,7 @@ import { activitiesForInboxItemWindow } from '../runtime/item-activities.js';
 import { AgentService, defaultAgentRegistryService } from '../agents/agent.service.js';
 import { ensureTestAgentConfig } from './helpers/runtime-worker.js';
 import type { AgentConfig } from '../../shared/agent-config.js';
+import type { ProviderWorkSnapshot } from '../../shared/snapshot.js';
 import { withAnimaHome } from './anima-home.js';
 import { agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';
 import { runtimeInput, runtimeFollowupInput, assertFollowupPrompt, providerSessionStartedPayload, runtimeTestEnv } from './helpers/agent-runtime.js';
@@ -718,8 +719,25 @@ test('codex-cli exposes running thread terminals as background work until they e
         () => runtime?.health?.().providerWork?.backgroundTaskCount === 2,
         { description: 'Codex foreground background-terminal count' },
       );
-      assert.deepEqual(runtime.health?.().providerWork, {
+      const terminals = (work: ProviderWorkSnapshot | undefined) => ({
+        ...work,
+        backgroundTasks: work?.backgroundTasks?.map(({ startedAt, ...task }) => {
+          assert.match(startedAt ?? '', /^\d{4}-\d{2}-\d{2}T/);
+          return task;
+        }),
+      });
+      const listedTerminals = ['42', '43'].map((id) => ({
+        description: 'long-running-test',
+        id,
+        kind: 'shell',
+        status: 'running',
+        itemId: input.itemId,
+        toolCallId: 'command-1',
+      }));
+      const foregroundStartedAt = runtime.health?.().providerWork?.backgroundTasks?.[0]?.startedAt;
+      assert.deepEqual(terminals(runtime.health?.().providerWork), {
         backgroundTaskCount: 2,
+        backgroundTasks: listedTerminals,
         state: 'working',
       });
       assert.equal(runtime.isProviderQuiescent?.(), false);
@@ -740,10 +758,16 @@ test('codex-cli exposes running thread terminals as background work until they e
         async () => (await backgroundTerminalCallCount()) >= 7,
         { description: 'coalesced Codex background-terminal refresh' },
       );
-      assert.deepEqual(runtime.health?.().providerWork, {
+      assert.deepEqual(terminals(runtime.health?.().providerWork), {
         backgroundTaskCount: 2,
+        backgroundTasks: listedTerminals,
         state: 'background',
       });
+      assert.equal(
+        runtime.health?.().providerWork?.backgroundTasks?.[0]?.startedAt,
+        foregroundStartedAt,
+        'a terminal keeps the time Anima first saw it',
+      );
       assert.equal(runtime.isProviderQuiescent?.(), false);
       assert.ok(runtime.health?.().child?.alive);
 
