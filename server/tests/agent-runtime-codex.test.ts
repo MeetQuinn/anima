@@ -1235,8 +1235,10 @@ test('codex-cli leaves other failed turns, and a fresh session that is too large
  * the line count is how many times the work was really done.
  */
 async function deliverToOversizeCodexSession(
-  scenario: 'accepted-then-refused' | 'refused' | 'refused-once' | 'tool-then-refused',
+  scenario: 'accepted-then-refused' | 'refused' | 'refused-once' | 'tool-then-hang' | 'tool-then-refused',
   items = 1,
+  /** With `tool-then-hang`: how the run that hangs after its tool ends, before another worker takes the item. */
+  cutShort?: 'worker-died' | 'worker-restarted',
 ): Promise<{
   archived: Array<string | undefined>;
   current: string | undefined;
@@ -1293,9 +1295,12 @@ async function deliverToOversizeCodexSession(
           "  const earlier = lines('large-turns');",
           "  if (large) note('large-turns');",
           "  // The turn whose tool output takes the history past the limit; every later request is refused outright.",
-          "  const growing = large && earlier === 0 && (scenario === 'tool-then-refused' || scenario === 'accepted-then-refused');",
+          "  const growing = large && earlier === 0 && scenario !== 'refused' && scenario !== 'refused-once';",
           "  const refusedFirst = large && !growing && (scenario !== 'refused-once' || earlier === 0);",
+          "  // What a fresh session is told is all it knows of the item.",
+          "  if (!large) appendFileSync(process.env.FAKE_DIR + '/fresh-prompts', JSON.stringify(msg.params.input) + '\\n');",
           "  if (!refusedFirst) runTool();",
+          "  if (growing && scenario === 'tool-then-hang') return;",
           "  if (refusedFirst || (growing && scenario === 'tool-then-refused')) {",
           "    send({ method: 'turn/completed', params: { threadId: thread, turn: turn('failed', { message: process.env.TURN_ERROR }) } });",
           "    return;",
@@ -1309,20 +1314,23 @@ async function deliverToOversizeCodexSession(
       );
       await chmod(fakeCodex, 0o755);
 
-      const runtime = createAgentRuntime({
-        env: runtimeTestEnv(stateDir, { FAKE_DIR: stateDir, SCENARIO: scenario, TURN_ERROR: REQUEST_TOO_LARGE }),
-        kind: 'codex-cli',
-      });
-      worker = new AgentRuntimeWorker({
+      const count = async (name: string) =>
+        (await readFile(join(stateDir, name), 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
+      const startWorker = (workerId: string) => new AgentRuntimeWorker({
         agentId: 'anima',
-        agentRuntime: runtime,
+        agentRuntime: createAgentRuntime({
+          env: runtimeTestEnv(stateDir, { FAKE_DIR: stateDir, SCENARIO: scenario, TURN_ERROR: REQUEST_TOO_LARGE }),
+          kind: 'codex-cli',
+        }),
         homePath: stateDir,
         pollIntervalMs: 10_000,
         providerRetry: { transientBackoffMs: [1, 1, 1] },
         queue: queueFor('anima'),
         stateDir,
-        workerId: 'codex-oversize-worker',
+        workerId,
+        workerIsAlive: (other) => other === workerId,
       }, silentLogger);
+      worker = startWorker('codex-oversize-worker');
       for (let index = 1; index <= items; index += 1) {
         const decision = await enqueueInbox(
           makeSlackEvent({
@@ -1341,12 +1349,31 @@ async function deliverToOversizeCodexSession(
             updatedAt: '2026-07-11T19:22:00.000Z',
           });
         }
+        if (cutShort) {
+          // The run hangs after its tool. Take the queue as a dying worker would leave it: the item still running.
+          const interrupted = worker.drainOnce();
+          await waitFor(async () => (await count('tool-runs')) === 1);
+          const queueFile = join(stateDir, 'agents', 'anima', 'wake-queue.json');
+          const running = await readFile(queueFile);
+          await worker.close({ abortReason: 'restart_drain', forceAfterMs: 1_000 });
+          await withTimeout(interrupted, 10_000);
+          assert.equal((await queueFor('anima').find(decision.ctx.item.id))?.handling.resumeReason, 'runtime_restart');
+          if (cutShort === 'worker-died') {
+            await writeFile(queueFile, running);
+            const left = await queueFor('anima').find(decision.ctx.item.id);
+            assert.equal(left?.handling.status, 'running');
+            assert.equal(left?.handling.resumeReason, undefined);
+          }
+          worker = startWorker('codex-oversize-worker-next');
+        }
         assert.equal(await withTimeout(worker.drainOnce(), 10_000), 1);
         assert.equal(await queueFor('anima').find(decision.ctx.item.id), undefined);
       }
 
-      const count = async (name: string) =>
-        (await readFile(join(stateDir, name), 'utf8').catch(() => '')).split('\n').filter(Boolean).length;
+      // A fresh session must be given the item itself, not only a note about what happened.
+      for (const prompt of (await readFile(join(stateDir, 'fresh-prompts'), 'utf8').catch(() => '')).split('\n').filter(Boolean)) {
+        assert.match(prompt, /append the line, item \d/);
+      }
       const session = await runtimeSessionServiceForAgent('anima').upsertPrimarySession();
       const activities = allActivities(await loadState());
       return {
@@ -1403,6 +1430,19 @@ test('codex-cli worker does not run a tool again when the refusal comes after th
     { archived: next.archived, current: next.current, failed: next.failed, rotations: next.rotations, toolRuns: next.toolRuns },
     { archived: ['codex-thread-large'], current: 'codex-thread-fresh', failed: 1, rotations: ['request_too_large'], toolRuns: 2 },
   );
+});
+
+test('codex-cli worker does not run a tool again when another worker takes over the item it was cut short on', async () => {
+  // The first worker ran the tool and stopped mid-turn. The next one is refused before it runs anything,
+  // but the item already acted, so it does not go to a fresh session.
+  for (const cutShort of ['worker-restarted', 'worker-died'] as const) {
+    const result = await deliverToOversizeCodexSession('tool-then-hang', 1, cutShort);
+    assert.deepEqual(
+      { archived: result.archived, current: result.current, failed: result.failed, rotations: result.rotations, toolRuns: result.toolRuns },
+      { archived: [], current: 'codex-thread-large', failed: 1, rotations: [], toolRuns: 1 },
+      cutShort,
+    );
+  }
 });
 
 test('codex-cli worker judges each turn on its own: a tool run by an earlier item does not hold back recovery', async () => {

@@ -63,6 +63,11 @@ export async function runProviderWithCrashRetries(input: {
   buildInput: (retryNotice?: string) => Promise<AgentRuntimeInput>;
   itemId?: string;
   onFinalFailureRecorded?: (failure: RecordedProviderFailure) => void;
+  /**
+   * Whether an earlier run of this item, in this process or one before it, started
+   * a provider turn. Asked only when a decision turns on it.
+   */
+  itemRanBefore?: () => Promise<boolean>;
   recoverCorruptSession?: (error: ProviderSessionCorruptionError) => Promise<boolean>;
   retry?: ProviderRetryOptions;
   signal: AbortSignal;
@@ -73,6 +78,10 @@ export async function runProviderWithCrashRetries(input: {
   // Transcript repair is independent of the ordinary process-crash retry budget.
   let sessionRecoveryAttempted = false;
   let oversizeRefusalRetried = false;
+  let ranBefore: boolean | undefined;
+  // Not knowing counts as having run.
+  const itemRanBefore = async (): Promise<boolean> =>
+    ranBefore ??= input.itemRanBefore ? await input.itemRanBefore().catch(() => true) : false;
   let retryNotice: string | undefined;
   let previousError: unknown;
   for (;;) {
@@ -81,8 +90,11 @@ export async function runProviderWithCrashRetries(input: {
     } catch (thrown) {
       // A fresh session knows nothing of what this item already did. The adapter
       // reports a too-large refusal only for an attempt that ran nothing, but an
-      // earlier attempt that failed another way may have: then it is a plain failure.
-      const error = isOversizeRefusal(thrown) && (retryCount > 0 || transientRetryCount > 0) ? thrown.cause : thrown;
+      // earlier attempt may have: one that failed another way here, or a run that
+      // a restart or a dead worker cut short. Then it is a plain failure.
+      const error = isOversizeRefusal(thrown) && (retryCount > 0 || transientRetryCount > 0 || await itemRanBefore())
+        ? thrown.cause
+        : thrown;
       previousError = error;
       if (input.signal.aborted) throw error;
       // The endpoint may refuse a request it would accept a moment later. Ask once
