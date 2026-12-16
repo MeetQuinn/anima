@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Activity } from '@shared/activity';
 import type { AgentMessageRecord } from '@shared/messages';
 import type { AgentStatusSummary, ProviderBackgroundTask } from '@shared/snapshot';
+import { clockHM } from '@/lib/format';
 import { ActivityStatusSummary } from './index';
 
 // Step rows measure truncation with ResizeObserver; jsdom does not ship it.
@@ -115,7 +116,9 @@ describe('ActivityStatusSummary background work', () => {
     const panel = screen.getByRole('region', { name: 'Background work' });
     expect(within(panel).getByText('1 running · 1 ended')).toBeTruthy();
     expect(within(panel).getByText('Subagent')).toBeTruthy();
-    expect(within(panel).getByText('general-purpose · Running · started 19:07 · running 23m', { exact: false })).toBeTruthy();
+    // The start time renders on the viewer's local clock.
+    const started = clockHM(tasks[0]!.startedAt!);
+    expect(within(panel).getByText(`general-purpose · Running · started ${started} · running 23m`, { exact: false })).toBeTruthy();
     expect(within(panel).getByText('Shell')).toBeTruthy();
     expect(within(panel).getByText(/Failed · started .* · ran 45s/)).toBeTruthy();
 
