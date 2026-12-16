@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { CodexTurnUsageMeter } from '../providers/codex-turn-usage.js';
+
+/** One update in Codex's own counting: `input` includes `cached`, total is input plus output. */
+function update(total: [number, number, number], last?: [number, number, number]): Record<string, unknown> {
+  const counts = ([input, cached, output]: [number, number, number]) => ({
+    cachedInputTokens: cached,
+    inputTokens: input,
+    outputTokens: output,
+    reasoningOutputTokens: 0,
+    totalTokens: input + output,
+  });
+  return { total: counts(total), ...(last ? { last: counts(last) } : {}) };
+}
+
+test('a run that makes several requests is charged for all of them', () => {
+  const meter = new CodexTurnUsageMeter();
+  // The thread had used 1000 input and 20 output before this process saw it.
+  meter.accept('thread', update([3000, 1200, 50], [2000, 1000, 30]));
+  meter.accept('thread', update([5500, 3200, 90], [2500, 2000, 40]));
+  assert.deepEqual(meter.take(), {
+    cacheReadInputTokens: 3000,
+    inputTokens: 1500,
+    outputTokens: 70,
+    reasoningOutputTokens: 0,
+    totalTokens: 4570,
+  });
+});
+
+test('the next run starts from where the last one was counted', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('thread', update([3000, 1200, 50], [2000, 1000, 30]));
+  meter.take();
+  assert.equal(meter.take(), undefined);
+  // A request between runs, such as a compaction, lands in the next run's record.
+  meter.accept('thread', update([3400, 1500, 60], [400, 300, 10]));
+  meter.accept('thread', update([4000, 2000, 70], [600, 500, 10]));
+  assert.deepEqual(meter.take(), {
+    cacheReadInputTokens: 800,
+    inputTokens: 200,
+    outputTokens: 20,
+    reasoningOutputTokens: 0,
+    totalTokens: 1020,
+  });
+});
+
+test('subagent threads add to the run that spawned them', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('parent', update([1000, 0, 10], [1000, 0, 10]));
+  meter.accept('child', update([400, 100, 5], [400, 100, 5]));
+  meter.accept('parent', update([2100, 1000, 30], [1100, 1000, 20]));
+  assert.deepEqual(meter.take(), {
+    cacheReadInputTokens: 1100,
+    inputTokens: 1400,
+    outputTokens: 35,
+    reasoningOutputTokens: 0,
+    totalTokens: 2535,
+  });
+});
+
+test('a running total that restarts lower owes nothing for the drop', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('thread', update([9000, 8000, 100], [1000, 900, 10]));
+  meter.take();
+  meter.accept('thread', update([500, 0, 5], [500, 0, 5]));
+  assert.equal(meter.take()?.['totalTokens'], 0);
+  meter.accept('thread', update([1200, 500, 15], [700, 500, 10]));
+  assert.equal(meter.take()?.['totalTokens'], 710);
+});
+
+test('an update without a running total is not metered', () => {
+  const meter = new CodexTurnUsageMeter();
+  assert.equal(meter.accept('thread', { last: { inputTokens: 10, outputTokens: 1 } }), false);
+  assert.equal(meter.accept('thread', undefined), false);
+  assert.equal(meter.take(), undefined);
+  // With no `last`, the first update only sets the starting point.
+  assert.equal(meter.accept('thread', update([700, 0, 7])), true);
+  assert.equal(meter.take()?.['totalTokens'], 0);
+});

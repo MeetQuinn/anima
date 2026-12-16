@@ -393,8 +393,12 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
         "    if (!msg.params.input[0].text.includes('second message')) process.exit(42);",
         "    send({ id: msg.id, result: { turnId: 'turn-1' } });",
         "    send({ method: 'item/agentMessage/delta', params: { threadId: 'codex-thread-1', turnId: 'turn-1', itemId: 'item-1', delta: ' + appended second' } });",
-        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 1111, cachedInputTokens: 222, outputTokens: 33, reasoningOutputTokens: 44, totalTokens: 1366 }, total: { inputTokens: 2111, cachedInputTokens: 333, outputTokens: 55, reasoningOutputTokens: 66, totalTokens: 2166 }, modelContextWindow: 200000 } } });",
-        "    send({ method: 'turn/completed', params: { threadId: 'codex-thread-1', turn: { id: 'turn-1', status: 'completed', model: 'gpt-test', usage: { inputTokens: 1111, cachedInputTokens: 222, outputTokens: 33, totalTokens: 1366 }, items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
+        "    // Two model requests in one turn, in Codex's own counting: input includes the cached part, total is input plus output.",
+        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 2000, cachedInputTokens: 1000, outputTokens: 30, reasoningOutputTokens: 10, totalTokens: 2030 }, total: { inputTokens: 3000, cachedInputTokens: 1200, outputTokens: 50, reasoningOutputTokens: 10, totalTokens: 3050 }, modelContextWindow: 200000 } } });",
+        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-child-thread', turnId: 'child-turn-1', tokenUsage: { last: { inputTokens: 400, cachedInputTokens: 100, outputTokens: 5, reasoningOutputTokens: 0, totalTokens: 405 }, total: { inputTokens: 400, cachedInputTokens: 100, outputTokens: 5, reasoningOutputTokens: 0, totalTokens: 405 }, modelContextWindow: 200000 } } });",
+        "    send({ method: 'turn/completed', params: { threadId: 'codex-child-thread', turn: { id: 'child-turn-1', status: 'completed', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 500 } } });",
+        "    send({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-1', turnId: 'turn-1', tokenUsage: { last: { inputTokens: 2500, cachedInputTokens: 2000, outputTokens: 40, reasoningOutputTokens: 5, totalTokens: 2540 }, total: { inputTokens: 5500, cachedInputTokens: 3200, outputTokens: 90, reasoningOutputTokens: 15, totalTokens: 5590 }, modelContextWindow: 200000 } } });",
+        "    send({ method: 'turn/completed', params: { threadId: 'codex-thread-1', turn: { id: 'turn-1', status: 'completed', model: 'gpt-test', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 1000 } } });",
         "  }",
         "});",
         '',
@@ -501,14 +505,17 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
     const allRunActivities = allActivities(stateAfterRun);
     const compactStarted = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.compact.started');
     const compactCompleted = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.compact.completed');
-    const stats = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.session.stats');
+    const stats = allRunActivities.find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.session.stats' && activity.payload?.['model'] === 'gpt-test');
     assert.ok(compactStarted);
     assert.ok(compactCompleted);
     assert.equal(stats?.payload?.['model'], 'gpt-test');
-    assert.equal(stats?.payload?.['inputTokens'], 1111);
-    assert.equal(stats?.payload?.['cacheReadInputTokens'], 222);
-    assert.equal(stats?.payload?.['outputTokens'], 33);
-    assert.equal(stats?.payload?.['totalTokens'], 1366);
+    // The run's usage is how far the thread totals moved over both requests,
+    // plus the subagent thread's: not the last request alone.
+    assert.equal(stats?.payload?.['inputTokens'], 1800);
+    assert.equal(stats?.payload?.['cacheReadInputTokens'], 3100);
+    assert.equal(stats?.payload?.['outputTokens'], 75);
+    assert.equal(stats?.payload?.['reasoningOutputTokens'], 15);
+    assert.equal(stats?.payload?.['totalTokens'], 4975);
     assert.equal(stats?.payload?.['terminalReason'], 'completed');
     for (const hiddenEventType of [
       'codex.context.stats',
@@ -605,7 +612,10 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
       through: '2100-01-01',
       timezone: 'UTC',
     });
-    assert.equal(usage.totalTokens, 1366);
+    assert.equal(usage.totalTokens, 4975);
+    assert.equal(usage.inputTokens, 1800);
+    assert.equal(usage.cacheReadInputTokens, 3100);
+    assert.equal(usage.outputTokens, 75);
     assert.equal(usage.reportedRuns, 1);
     assert.equal(usage.unknownRuns, 2);
     });

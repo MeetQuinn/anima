@@ -25,6 +25,7 @@ import { QuiescentWaiterSet } from './quiescent-waiters.js';
 import type { ProviderSessionCorruptionReason } from './session-corruption.js';
 import { providerUsageFromStats } from './provider-usage.js';
 import { ProviderTurnFailedError } from './provider-failure.js';
+import { CodexTurnUsageMeter } from './codex-turn-usage.js';
 
 // Anima reads only a resumed thread's id and metadata. Without excludeTurns,
 // Codex answers thread/resume with the thread's whole turn history, every
@@ -83,7 +84,9 @@ export class CodexAppServerController {
   private readonly completedTurns = new Map<string, ProviderTurnFailedError | undefined>();
   private readonly linkedTextByItem = new Map<string, LinkedAgentText>();
   private readonly textByTurn = new Map<string, string>();
+  // The last request's usage, kept only for a Codex that reports no running total.
   private readonly usageByTurn = new Map<string, Record<string, unknown>>();
+  private readonly turnUsage = new CodexTurnUsageMeter();
   private readonly activeProviderToolIds = new Set<string>();
   private readonly pendingSubagentSpawns = new Map<string, PendingCodexSubagentSpawn>();
   private readonly recordedSubagentChildren = new Set<string>();
@@ -200,10 +203,9 @@ export class CodexAppServerController {
     } catch (error) {
       turn.ready.reject(error);
       if (turnId && !this.completedTurns.has(turnId)) {
-        const cached = this.usageByTurn.get(turnId);
         await input.effects.recordUsage(providerUsageFromStats(
           `${this.threadId || 'thread'}:${turnId}`,
-          cached,
+          this.turnUsage.take() ?? this.usageByTurn.get(turnId),
           { ...(this.configuredModel ? { model: this.configuredModel } : {}) },
         ));
         this.usageByTurn.delete(turnId);
@@ -398,12 +400,15 @@ export class CodexAppServerController {
       return;
     }
     if (message.method === 'thread/tokenUsage/updated') {
+      const tokenUsage = recordParam(message.params, 'tokenUsage');
+      // Counted even between runs, so the next run's record includes it.
+      const metered = this.turnUsage.accept(stringParam(message.params, 'threadId') ?? this.threadId, tokenUsage);
       const input = this.currentTurn?.input ?? this.activeInput;
       if (!input) return;
-      const stats = codexContextStatsFromTokenUsage(recordParam(message.params, 'tokenUsage'), this.runtimeKind);
+      const stats = codexContextStatsFromTokenUsage(tokenUsage, this.runtimeKind);
       if (stats) {
         const turnId = stringParam(message.params, 'turnId') ?? this.currentTurn?.turnId;
-        if (turnId) this.usageByTurn.set(turnId, stats);
+        if (turnId && !metered) this.usageByTurn.set(turnId, stats);
         await input.effects.recordEvent(stats);
       }
       return;
@@ -412,16 +417,21 @@ export class CodexAppServerController {
       const turn = recordParam(message.params, 'turn');
       const turnId = stringParam(turn, 'id');
       if (!turnId) return;
-      const stats = codexSessionStatsFromTurn(turn, this.runtimeKind);
+      // Another thread's turn ending is not the end of this run: its tokens stay
+      // in the meter until the agent's own turn completes.
+      const threadId = stringParam(message.params, 'threadId');
+      const ownThread = !threadId || !this.threadId || threadId === this.threadId;
+      const usage = ownThread ? this.turnUsage.take() : undefined;
+      const stats = codexSessionStatsFromTurn(turn, this.runtimeKind, usage);
       const input = this.currentTurn?.input ?? this.activeInput;
       if (input) await this.flushLinkedAgentText(input);
       if (input) void this.recordSessionFileDetails(input, turnId).catch(() => undefined);
       if (stats && input) await input.effects.recordEvent(stats);
-      if (input) {
-        const cached = this.usageByTurn.get(turnId);
+      if (input && ownThread) {
+        const lastRequest = usage ? undefined : this.usageByTurn.get(turnId);
         await input.effects.recordUsage(providerUsageFromStats(
           `${this.threadId || 'thread'}:${turnId}`,
-          { ...(cached ?? {}), ...(stats ?? {}) },
+          { ...(lastRequest ?? {}), ...(stats ?? {}) },
           { ...(this.configuredModel ? { model: this.configuredModel } : {}) },
         ));
       }
