@@ -957,6 +957,98 @@ test('codex-cli detects a missing tool output from resumed-session stderr across
   }
 });
 
+async function ledgerAfterResumedCodexRun(replay: 'after-resume' | 'after-turn-start' | 'none'): Promise<{
+  ledgerTotal: number;
+  statsTotal: unknown;
+}> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
+  let runtime: AgentRuntime | undefined;
+  try {
+    return await withAnimaHome(stateDir, async () => {
+      const fakeCodex = join(stateDir, 'codex');
+      await writeFile(
+        fakeCodex,
+        [
+          '#!/usr/bin/env node',
+          "import readline from 'node:readline';",
+          "const rl = readline.createInterface({ input: process.stdin });",
+          "const line = (message) => JSON.stringify(message) + '\\n';",
+          "const usage = (turnId, last, total) => ({ method: 'thread/tokenUsage/updated', params: { threadId: 'codex-thread-resumed', turnId, tokenUsage: { last, total, modelContextWindow: 200000 } } });",
+          "const earlier = { inputTokens: 100, cachedInputTokens: 0, outputTokens: 10, reasoningOutputTokens: 0, totalTokens: 110 };",
+          "rl.on('line', (raw) => {",
+          "  const msg = JSON.parse(raw);",
+          "  if (msg.method === 'initialize') {",
+          "    process.stdout.write(line({ id: msg.id, result: { userAgent: 'fake-codex' } }));",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/resume') {",
+          "    // Codex replays the earlier turn's usage right after the resume response: here in the same write.",
+          "    const response = line({ id: msg.id, result: { thread: { id: 'codex-thread-resumed', cwd: process.cwd(), cliVersion: 'test' } } });",
+          "    process.stdout.write(process.env.REPLAY === 'after-resume' ? response + line(usage('turn-earlier', earlier, earlier)) : response);",
+          "    return;",
+          "  }",
+          "  if (msg.method === 'turn/start') {",
+          "    process.stdout.write(",
+          "      line({ id: msg.id, result: { turn: { id: 'turn-new', status: 'inProgress', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: null, durationMs: null } } })",
+          "      + (process.env.REPLAY === 'after-turn-start' ? line(usage('turn-earlier', earlier, earlier)) : '')",
+          "      // With no replay, also leave the turn id off: an update that names no turn is taken as the running turn's.",
+          "      + line(usage(process.env.REPLAY === 'none' ? undefined : 'turn-new', { inputTokens: 200, cachedInputTokens: 100, outputTokens: 20, reasoningOutputTokens: 0, totalTokens: 220 }, { inputTokens: 300, cachedInputTokens: 100, outputTokens: 30, reasoningOutputTokens: 0, totalTokens: 330 }))",
+          "      + line({ method: 'item/agentMessage/delta', params: { threadId: 'codex-thread-resumed', turnId: 'turn-new', itemId: 'item-1', delta: 'done' } })",
+          "      + line({ method: 'turn/completed', params: { threadId: 'codex-thread-resumed', turn: { id: 'turn-new', status: 'completed', items: [], itemsView: 'full', error: null, startedAt: 1, completedAt: 2, durationMs: 1000 } } }),",
+          "    );",
+          "  }",
+          "});",
+          '',
+        ].join('\n'),
+        'utf8',
+      );
+      await chmod(fakeCodex, 0o755);
+
+      const ctx = await ingestEvent(
+        makeSlackEvent({
+          channelId: 'D-codex-resumed',
+          teamId: 'T-demo',
+          text: 'continue after a restart',
+          userId: 'U1',
+        }),
+        { agentId: 'anima', stateDir },
+      );
+      await runtimeSessionServiceForAgent('anima').persistProviderSession('codex-cli', {
+        id: 'codex-thread-resumed',
+        updatedAt: '2026-07-11T19:22:00.000Z',
+      });
+      runtime = createAgentRuntime({
+        env: runtimeTestEnv(stateDir, { REPLAY: replay }),
+        kind: 'codex-cli',
+      });
+      await withTimeout(runtime.run(await runtimeInput(runtime, ctx, await loadState())), 5_000);
+
+      const stats = allActivities(await loadState()).find((activity) =>
+        activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'codex.session.stats');
+      const usage = await agentTokenUsageServiceForAgent('anima').summary({
+        agentName: 'Anima',
+        from: '2000-01-01',
+        through: '2100-01-01',
+        timezone: 'UTC',
+      });
+      return { ledgerTotal: usage.totalTokens, statsTotal: stats?.payload?.['totalTokens'] };
+    });
+  } finally {
+    await runtime?.close?.();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+test('codex-cli does not charge a resumed run for the usage Codex replays on resume', async () => {
+  // The thread stood at 110 tokens; this run's one request used 220.
+  assert.deepEqual(await ledgerAfterResumedCodexRun('after-resume'), { ledgerTotal: 220, statsTotal: 220 });
+  // The replay names the earlier turn, so it is still told apart if it lands after the new turn has started.
+  assert.deepEqual(await ledgerAfterResumedCodexRun('after-turn-start'), { ledgerTotal: 220, statsTotal: 220 });
+  // A Codex that replays nothing: the first update is this run's own request.
+  assert.deepEqual(await ledgerAfterResumedCodexRun('none'), { ledgerTotal: 220, statsTotal: 220 });
+});
+
 test('codex-cli does not classify missing-output text from a fresh session as stored transcript corruption', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
   let runtime: AgentRuntime | undefined;

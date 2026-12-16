@@ -401,8 +401,13 @@ export class CodexAppServerController {
     }
     if (message.method === 'thread/tokenUsage/updated') {
       const tokenUsage = recordParam(message.params, 'tokenUsage');
+      const usageThreadId = stringParam(message.params, 'threadId') ?? this.threadId;
       // Counted even between runs, so the next run's record includes it.
-      const metered = this.turnUsage.accept(stringParam(message.params, 'threadId') ?? this.threadId, tokenUsage);
+      const metered = this.turnUsage.accept(
+        usageThreadId,
+        tokenUsage,
+        this.isRestoredUsage(usageThreadId, stringParam(message.params, 'turnId')),
+      );
       const input = this.currentTurn?.input ?? this.activeInput;
       if (!input) return;
       const stats = codexContextStatsFromTokenUsage(tokenUsage, this.runtimeKind);
@@ -446,6 +451,19 @@ export class CodexAppServerController {
       this.completedTurns.set(turnId, failure);
       if (this.currentTurn?.turnId === turnId) this.currentTurn.completed.resolve();
     }
+  }
+
+  /**
+   * On resume Codex replays the thread's last usage update, under the earlier
+   * turn's id, right after the resume response and before the next turn starts.
+   * It can share a stdout chunk with that response, so it may arrive before this
+   * controller has the thread id: until a turn of this run has started, any update
+   * is a replay.
+   */
+  private isRestoredUsage(threadId: string, turnId: string | undefined): boolean {
+    const activeTurnId = this.currentTurn?.turnId;
+    if (!activeTurnId) return true;
+    return threadId === this.threadId && turnId !== undefined && turnId !== activeTurnId;
   }
 
   private resolveQuiescentWaitersIfReady(): void {

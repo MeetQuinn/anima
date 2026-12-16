@@ -20,6 +20,7 @@ test('a run that makes several requests is charged for all of them', () => {
   meter.accept('thread', update([3000, 1200, 50], [2000, 1000, 30]));
   meter.accept('thread', update([5500, 3200, 90], [2500, 2000, 40]));
   assert.deepEqual(meter.take(), {
+    cacheCreationInputTokens: 0,
     cacheReadInputTokens: 3000,
     inputTokens: 1500,
     outputTokens: 70,
@@ -37,6 +38,7 @@ test('the next run starts from where the last one was counted', () => {
   meter.accept('thread', update([3400, 1500, 60], [400, 300, 10]));
   meter.accept('thread', update([4000, 2000, 70], [600, 500, 10]));
   assert.deepEqual(meter.take(), {
+    cacheCreationInputTokens: 0,
     cacheReadInputTokens: 800,
     inputTokens: 200,
     outputTokens: 20,
@@ -51,6 +53,7 @@ test('subagent threads add to the run that spawned them', () => {
   meter.accept('child', update([400, 100, 5], [400, 100, 5]));
   meter.accept('parent', update([2100, 1000, 30], [1100, 1000, 20]));
   assert.deepEqual(meter.take(), {
+    cacheCreationInputTokens: 0,
     cacheReadInputTokens: 1100,
     inputTokens: 1400,
     outputTokens: 35,
@@ -77,4 +80,48 @@ test('an update without a running total is not metered', () => {
   // With no `last`, the first update only sets the starting point.
   assert.equal(meter.accept('thread', update([700, 0, 7])), true);
   assert.equal(meter.take()?.['totalTokens'], 0);
+});
+
+test('the update Codex replays on resume only says where the total stands', () => {
+  const meter = new CodexTurnUsageMeter();
+  // Resume: the earlier run's last request, replayed before the new turn starts.
+  meter.accept('thread', update([100, 0, 10], [100, 0, 10]), true);
+  meter.accept('thread', update([300, 100, 30], [200, 100, 20]));
+  assert.deepEqual(meter.take(), {
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 100,
+    inputTokens: 100,
+    outputTokens: 20,
+    reasoningOutputTokens: 0,
+    totalTokens: 220,
+  });
+});
+
+test('a resumed thread with no replay still charges its first request', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('thread', update([300, 100, 30], [200, 100, 20]));
+  assert.equal(meter.take()?.['totalTokens'], 220);
+});
+
+test('a restored update for a thread already counted does not move the starting point', () => {
+  const meter = new CodexTurnUsageMeter();
+  meter.accept('thread', update([100, 0, 10], [100, 0, 10]));
+  meter.take();
+  // Between runs, such as a compaction: still owed to the next run.
+  meter.accept('thread', update([150, 0, 15], [50, 0, 5]), true);
+  assert.equal(meter.take()?.['totalTokens'], 55);
+});
+
+test('cache writes are kept apart from plain input', () => {
+  const meter = new CodexTurnUsageMeter();
+  const counts = { cacheWriteInputTokens: 25, cachedInputTokens: 40, inputTokens: 100, outputTokens: 10, totalTokens: 110 };
+  meter.accept('thread', { last: counts, total: counts });
+  assert.deepEqual(meter.take(), {
+    cacheCreationInputTokens: 25,
+    cacheReadInputTokens: 40,
+    inputTokens: 35,
+    outputTokens: 10,
+    reasoningOutputTokens: 0,
+    totalTokens: 110,
+  });
 });
