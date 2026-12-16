@@ -89,6 +89,19 @@ progress that keeps the request open, `elicitation` to ask the person a question
 `error` for a blocker or failed outcome. Comments refuse `thought`; post your result
 or question instead.
 
+A question answers the request, but the session stays yours while it waits for the
+person's answer. You can keep posting progress there, including in a session you
+started yourself. A `thought` makes Linear show the session as working again. When you
+stop to wait, ask again with `--kind elicitation`, such as a short reminder of what you
+need, so the session shows it needs input. The same words after the same request count
+as a retry and are not posted twice. Send your response or error after the person
+replies; the reply wakes you as a `followup`. To report a result before then, reply on
+the issue.
+
+After your response or error, after a Stop, or when the session came from your own
+delegation, the session takes no further posts until the person writes in it again.
+Report on the issue instead. The error message says which case applies.
+
 End every session request with a response, question or error. Anima posts "Received by
 Anima.", a queued/executing status while the request waits or runs, and notices for a
 crash or a Stop, but it never answers for you. If your run ends without an answer, Linear

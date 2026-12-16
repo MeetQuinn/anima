@@ -253,7 +253,7 @@ for (const finish of ['late-reply', 'idle', 'stop'] as const) test(`an unanswere
     assert.equal((await service.identity.status()).unansweredSessions, 1);
     if (finish === 'stop') {
       await service.receive(prompted(sessionId, true), install);
-      await assert.rejects(service.respond(sessionId, 'response', 'Too late', inputs[0]), /No accepted input/);
+      await assert.rejects(service.respond(sessionId, 'response', 'Too late', inputs[0]), /was stopped/);
       assert.match(fake.posts.at(-1)!.content.body, /Stopped accepting replies/);
     } else if (finish === 'late-reply') {
       await queue.enqueue(makeSlackEvent({ eventId: 'late-followup', channelId: 'D-control', userId: 'U-control', ts: '1770000030.000001', text: 'Continue work', teamId: 'T-control' }));
@@ -297,7 +297,7 @@ for (const failedPublish of [false, true]) for (const stop of [false, true]) tes
       assert.match(input.prompt, /background.*interrupt/i);
       await gate;
       if (stop) {
-        await assert.rejects(service.respond(sessionId, 'response', 'Late after Stop', input.itemId), /No accepted input/);
+        await assert.rejects(service.respond(sessionId, 'response', 'Late after Stop', input.itemId), /was stopped/);
         refused = true;
       } else {
         await service.respond(sessionId, 'response', 'Recovered and finished', input.itemId);

@@ -406,14 +406,14 @@ test('a webhook drops receipts finished over 30 days ago and the operations of t
 test('progress reconciliation keeps requests open; later turns can answer only delivered inputs', async () => withTempAnimaHome(async (home) => {
   const { service, fake, store, identity } = await seedLinear(home);
   await service.receive(created(), install); const first = await firstItem();
-  await assert.rejects(service.respond(sessionId, 'response', 'Not yet', 'later-run'), /No accepted input/);
+  await assert.rejects(service.respond(sessionId, 'response', 'Not yet', 'later-run'), /No request in this Linear session has reached you/);
   await service.markStarted(first, first.id);
   fake.loseResponse = true; await assert.rejects(service.respond(sessionId, 'thought', 'Started', first.id));
   fake.loseResponse = false;
   const recovered = new LinearSessionService(identity);
   await recovered.respond(sessionId, 'thought', 'Started', first.id);
   assert.equal(fake.posts.length, 1); assert.equal((await store.read()).receipts[first.id]!.state, 'running');
-  await assert.rejects(recovered.respond(sessionId, 'response', 'Not this running turn', 'later-run'), /No accepted input/);
+  await assert.rejects(recovered.respond(sessionId, 'response', 'Not this running turn', 'later-run'), /belongs to another run/);
   await new WakeQueueService('scout').complete(first.id); await recovered.markSettled(first);
   // A delivered but unanswered background request must survive receipt pruning.
   await store.update((f) => ({ ...f, receipts: { ...f.receipts, [first.id]: { ...f.receipts[first.id]!,
@@ -422,9 +422,49 @@ test('progress reconciliation keeps requests open; later turns can answer only d
   assert.ok((await store.read()).receipts[first.id]);
   await recovered.respond(sessionId, 'response', 'Finished', 'later-run');
   await recovered.respond(sessionId, 'response', 'Finished', 'later-run');
-  await assert.rejects(recovered.respond(sessionId, 'response', 'Extra result', 'later-run'), /No accepted input/);
+  await assert.rejects(recovered.respond(sessionId, 'response', 'Extra result', 'later-run'), /session is closed/);
   assert.deepEqual(fake.posts.map((p) => p.content.type), ['thought', 'response']);
   assert.equal((await store.read()).receipts[first.id]!.state, 'answered');
+}));
+
+test('progress and questions can follow the agent\'s question until the person answers; the result waits for them', async () => withTempAnimaHome(async (home) => {
+  const { service, fake, store, identity } = await seedLinear(home);
+  const first = await settledRequest(service);
+  await service.respond(sessionId, 'elicitation', 'Which version?', first.id);
+  assert.equal((await store.read()).receipts[first.id]!.state, 'answered');
+  const progress = await service.respond(sessionId, 'thought', 'Checking the logs meanwhile', 'later-run');
+  const repeat = await service.respond(sessionId, 'thought', 'Checking the logs meanwhile', 'another-run');
+  assert.equal(repeat.activityId, progress.activityId, 'The same post after the same request is a retry');
+  fake.loseResponse = true;
+  await assert.rejects(service.respond(sessionId, 'thought', 'Found the error', 'later-run'));
+  fake.loseResponse = false;
+  await new LinearSessionService(identity).respond(sessionId, 'thought', 'Found the error', 'later-run');
+  await service.respond(sessionId, 'elicitation', 'Still need the version to finish.', 'later-run');
+  for (const kind of ['response', 'error'] as const) {
+    await assert.rejects(service.respond(sessionId, kind, 'Done', 'later-run'), /still waiting for the person's answer.*--kind thought/);
+  }
+  assert.deepEqual(fake.posts.map((p) => p.content.type), ['elicitation', 'thought', 'thought', 'elicitation']);
+  assert.ok(Object.values((await store.read()).receipts).every((r) => r.state === 'answered'), 'Posts without a request change no receipt');
+
+  await service.receive(prompted(), install);
+  const answer = (await new WakeQueueService('scout').list()).find((i) => i.id !== first.id)!;
+  await service.respond(sessionId, 'thought', 'Checking the logs meanwhile', 'later-run');
+  assert.equal(fake.posts.length, 5, 'After a new prompt the same words are a new post');
+  await service.markStarted(answer, answer.id);
+  await service.respond(sessionId, 'response', 'Fixed in 1.2', answer.id);
+  await assert.rejects(service.respond(sessionId, 'thought', 'One more thing', 'later-run'), /session is closed.*reply --to issue:/);
+  await assert.rejects(service.respond(sessionId, 'elicitation', 'Anything else?', 'later-run'), /session is closed/);
+  assert.deepEqual(fake.posts.map((p) => p.content.type), ['elicitation', 'thought', 'thought', 'elicitation', 'thought', 'response']);
+}));
+
+test('a Stop after the agent\'s question blocks further progress', async () => withTempAnimaHome(async (home) => {
+  const { service, fake } = await seedLinear(home);
+  const first = await settledRequest(service);
+  await service.respond(sessionId, 'elicitation', 'Which version?', first.id);
+  await service.receive(prompted(sessionId, true), install);
+  await assert.rejects(service.respond(sessionId, 'thought', 'Still working', 'later-run'), /was stopped/);
+  await assert.rejects(service.respond(sessionId, 'thought', 'Still working', first.id), /was stopped/);
+  assert.deepEqual(fake.posts.map((p) => p.content.type), ['elicitation']);
 }));
 
 test('legacy activity operations without a kind still count as terminal replies', async () => withTempAnimaHome(async (home) => {

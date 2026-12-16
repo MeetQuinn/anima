@@ -254,6 +254,7 @@ before the failure may remain in storage.
 
 For longer work, the agent can send progress with `anima linear reply --kind thought`
 and send its final response in a later turn, for example after background work finishes.
+It can also keep posting progress while its question waits for a person's answer.
 
 While a request is queued or its run is executing, the runtime posts a fixed queued/executing
 status after 10 minutes without a successful activity. Failed status sends are attempted at
