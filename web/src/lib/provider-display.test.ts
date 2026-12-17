@@ -149,6 +149,7 @@ describe('providerValueLabel', () => {
     expect(providerValueLabel('xhigh')).toBe('Extra High');
     expect(providerValueLabel('high')).toBe('High');
     expect(providerValueLabel('max')).toBe('Max');
+    expect(providerValueLabel('persistent')).toBe('Persistent');
     expect(providerValueLabel(undefined)).toBe('');
   });
 });

@@ -204,7 +204,7 @@ describe('Runtime modal — save/dismissal contract', () => {
       Record<string, unknown>,
       { envOnly: boolean },
     ];
-    expect(update).toMatchObject({ kind: 'codex-cli', model: 'gpt-6.2-astra' });
+    expect(update).toMatchObject({ kind: 'codex-cli', model: 'gpt-6.3-astra' });
     // The pin: no override keys ride along on a kind change the operator
     // typed nothing for — the server would otherwise persist the old kind's
     // command against the new kind's binary.
@@ -365,7 +365,7 @@ describe('Runtime modal — fast mode', () => {
     expect(update).toMatchObject({
       fastMode: true,
       kind: 'codex-cli',
-      model: 'gpt-6.2-astra',
+      model: 'gpt-6.3-astra',
     });
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Runtime' })).toBeNull());
   });

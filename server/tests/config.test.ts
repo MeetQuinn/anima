@@ -525,17 +525,21 @@ test('claude-code catalog keeps family aliases and adds version-pinned models', 
 test('codex-cli effort menu follows the live list, within what a save accepts', () => {
   const live = {
     modelReasoningEfforts: {
+      'gpt-6.3-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+      'gpt-6.2-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
       'gpt-6-luna': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
       'gpt-6.2-sol': ['low', 'high'],
       'gpt-6-sol': [],
-      'gpt-7-astra': ['minimal', 'low', 'medium'],
+      'gpt-7-astra': ['minimal', 'low', 'medium', 'persistent'],
     },
   };
   const menus: Record<string, string[]> = {
+    'gpt-6.3-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+    'gpt-6.2-astra': ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
     'gpt-6-luna': ['low', 'medium', 'high', 'xhigh', 'max'],
     'gpt-6.2-sol': ['low', 'high'],
     'gpt-6-sol': [],
-    'gpt-7-astra': ['low', 'medium'],
+    'gpt-7-astra': ['low', 'medium', 'persistent'],
     // Not in the live read: the built-in menu.
     'gpt-5.5': ['low', 'medium', 'high', 'xhigh'],
   };
@@ -608,9 +612,10 @@ test('live aliases that name Object members save like any other unlisted alias',
   }
 });
 
-test('codex-cli catalog includes GPT-6.2 Astra/Sol, GPT-6.1 Terra/Sol, GPT-6 Astra/Sol/Luna, and current GPT-5 models', () => {
+test('codex-cli catalog includes GPT-6.3 Astra, GPT-6.2 Astra/Sol, GPT-6.1 Terra/Sol, GPT-6 Astra/Sol/Luna, and current GPT-5 models', () => {
   const entry = providerCatalogEntry('codex-cli');
   assert.deepEqual(entry?.models, [
+    'gpt-6.3-astra',
     'gpt-6.2-astra',
     'gpt-6.2-sol',
     'gpt-6.1-terra',
@@ -623,7 +628,11 @@ test('codex-cli catalog includes GPT-6.2 Astra/Sol, GPT-6.1 Terra/Sol, GPT-6 Ast
     'gpt-5.6-luna',
     'gpt-5.5',
   ]);
-  assert.equal(entry?.defaultModel, 'gpt-6.2-astra');
+  assert.equal(entry?.defaultModel, 'gpt-6.3-astra');
+  assert.deepEqual(
+    reasoningEffortsForModel('codex-cli', 'gpt-6.3-astra'),
+    ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
+  );
   assert.deepEqual(
     reasoningEffortsForModel('codex-cli', 'gpt-6.2-astra'),
     ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
@@ -690,6 +699,33 @@ test('codex-cli catalog includes GPT-6.2 Astra/Sol, GPT-6.1 Terra/Sol, GPT-6 Ast
     }).provider.reasoningEffort,
     'ultra',
   );
+  assert.equal(
+    AgentCreateRequest.parse({
+      name: 'Codex Astra Persistent',
+      homePath: 'agents/codex-astra-persistent',
+      role: 'general purpose',
+      provider: {
+        kind: 'codex-cli',
+        model: 'gpt-6.3-astra',
+        reasoningEffort: 'persistent',
+      },
+    }).provider.reasoningEffort,
+    'persistent',
+  );
+  assert.throws(
+    () =>
+      AgentCreateRequest.parse({
+        name: 'Codex 6.2 Astra Persistent',
+        homePath: 'agents/codex-62-astra-persistent',
+        role: 'general purpose',
+        provider: {
+          kind: 'codex-cli',
+          model: 'gpt-6.2-astra',
+          reasoningEffort: 'persistent',
+        },
+      }),
+    /unsupported reasoningEffort persistent/,
+  );
   assert.throws(
     () =>
       AgentCreateRequest.parse({
@@ -712,7 +748,7 @@ test('codex-cli accepts a model id its catalog does not list yet', () => {
   assert.equal(isSupportedProviderModel('codex-cli', '  '), false);
   assert.deepEqual(
     reasoningEffortsForModel('codex-cli', 'gpt-7-astra'),
-    ['low', 'medium', 'high', 'xhigh', 'max', 'ultra'],
+    ['low', 'medium', 'high', 'xhigh', 'max', 'ultra', 'persistent'],
   );
   assert.equal(
     AgentCreateRequest.parse({

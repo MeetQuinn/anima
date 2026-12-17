@@ -146,6 +146,7 @@ selected model exactly:
 | Claude Code | Opus, Sonnet, Fable; Claude Opus 4.8                           | `low`, `medium`, `high`, `xhigh`, `max`                                                                |
 | Claude Code | Claude Opus 4.6, Claude Sonnet 4.6                             | `low`, `medium`, `high`, `max`                                                                         |
 | Claude Code | Haiku                                                          | Provider default; no adjustable effort                                                                 |
+| Codex       | GPT-6.3 Astra                                                  | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent`                                         |
 | Codex       | GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6.1 Sol         | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`                                                       |
 | Codex       | GPT-6 Astra, GPT-6 Sol, GPT-5.6 Sol, GPT-5.6 Terra             | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`                                                       |
 | Codex       | GPT-6 Luna, GPT-5.6 Luna                                       | `low`, `medium`, `high`, `xhigh`, `max`                                                                |
