@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readlinkSync } from 'node:fs';
 import fsPromises, { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -26,11 +27,16 @@ function deadPid(): number {
   return child.pid;
 }
 
+const CURRENT_LINUX_PID_NAMESPACE = process.platform === 'linux' ? readlinkSync('/proc/self/ns/pid') : undefined;
+
 async function writeRecord(
   path: string,
   owner: { createdAt?: number; pid: number; pidNamespace?: string; token?: string },
 ): Promise<void> {
-  await writeFile(path, `${JSON.stringify({ createdAt: Date.now(), ...owner })}\n`, 'utf8');
+  const withNs = !('pidNamespace' in owner) && CURRENT_LINUX_PID_NAMESPACE !== undefined
+    ? { pidNamespace: CURRENT_LINUX_PID_NAMESPACE, ...owner }
+    : owner;
+  await writeFile(path, `${JSON.stringify({ createdAt: Date.now(), ...withNs })}\n`, 'utf8');
 }
 
 // Callers in one process that pass the same path share an in-process queue.
@@ -365,6 +371,7 @@ test('an unverified PID namespace holder waits until LOCK_STALE_MS, then is take
 test('EPERM from process.kill(pid, 0) treats the holder as alive rather than stale', { timeout: 5_000 }, async () => {
   const dir = await mkdtemp(join(tmpdir(), 'anima-lock-eperm-'));
   const realKill = process.kill;
+  let probedForeignPid = false;
   try {
     const path = join(dir, 'value.json');
     const lockDir = `${path}.lock`;
@@ -374,6 +381,7 @@ test('EPERM from process.kill(pid, 0) treats the holder as alive rather than sta
 
     process.kill = ((pid: number, signal?: string | number) => {
       if (pid === foreignUidPid && signal === 0) {
+        probedForeignPid = true;
         const err = new Error('operation not permitted') as NodeJS.ErrnoException;
         err.code = 'EPERM';
         throw err;
@@ -386,6 +394,7 @@ test('EPERM from process.kill(pid, 0) treats the holder as alive rather than sta
       entered = true;
     });
     await delay(150);
+    assert.equal(probedForeignPid, true, 'expected EPERM test to probe process.kill(pid, 0)');
     assert.equal(entered, false, 'EPERM caused a live holder to be treated as dead');
 
     await rm(lockDir, { force: true, recursive: true });
@@ -422,8 +431,8 @@ test('non-positive PIDs are treated as dead without signaling process groups', {
 
 test('Linux locks record /proc/self/ns/pid and still recover dead holders in the same namespace', { timeout: 5_000 }, async () => {
   if (process.platform !== 'linux') return;
-  const { readlink } = await import('node:fs/promises');
-  const expectedNs = await readlink('/proc/self/ns/pid');
+  const expectedNs = CURRENT_LINUX_PID_NAMESPACE;
+  assert.ok(expectedNs);
   const dir = await mkdtemp(join(tmpdir(), 'anima-lock-linux-pidns-'));
   try {
     const path = join(dir, 'value.json');
@@ -442,6 +451,39 @@ test('Linux locks record /proc/self/ns/pid and still recover dead holders in the
       token: 'same-ns-dead',
     });
     assert.equal(await withFileLock(path, dir, async () => 'recovered'), 'recovered');
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('on Linux, a legacy lock record without pidNamespace is not stolen early and recovers by age', { timeout: 5_000 }, async () => {
+  if (process.platform !== 'linux') return;
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-linux-legacy-'));
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    await mkdir(lockDir);
+    await writeRecord(join(lockDir, 'owner.json'), {
+      pid: deadPid(),
+      pidNamespace: undefined,
+      token: 'legacy-no-ns',
+    });
+
+    let entered = false;
+    const locked = withFileLock(path, dir, async () => {
+      entered = true;
+    });
+    await delay(150);
+    assert.equal(entered, false, 'a legacy Linux lock without pidNamespace was stolen early');
+
+    await writeRecord(join(lockDir, 'owner.json'), {
+      createdAt: Date.now() - 6 * 60 * 1000,
+      pid: deadPid(),
+      pidNamespace: undefined,
+      token: 'legacy-expired',
+    });
+    await locked;
+    assert.equal(entered, true);
   } finally {
     await rm(dir, { force: true, recursive: true });
   }

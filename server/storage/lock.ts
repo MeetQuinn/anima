@@ -251,19 +251,18 @@ function isOwnerStale(owner: LockOwner, now: number, currentPidNamespace: string
 }
 
 function canCheckPidLiveness(owner: LockOwner, currentPidNamespace: string | undefined): boolean {
-  if (owner.pidNamespace === undefined) {
-    // Legacy or non-Linux records carry no PID namespace. Still refuse PID
-    // probing if this Linux process could not inspect its own PID namespace.
-    return currentPidNamespace !== UNVERIFIED_PID_NAMESPACE;
+  if (currentPidNamespace === undefined) {
+    return owner.pidNamespace === undefined;
   }
-  if (owner.pidNamespace === UNVERIFIED_PID_NAMESPACE) return false;
-  return currentPidNamespace !== undefined && owner.pidNamespace === currentPidNamespace;
+  if (currentPidNamespace === UNVERIFIED_PID_NAMESPACE) return false;
+  return owner.pidNamespace === currentPidNamespace;
 }
 
 function readPidNamespace(): string | undefined {
   if (process.platform !== 'linux') return undefined;
   try {
-    return readlinkSync('/proc/self/ns/pid');
+    const ns = readlinkSync('/proc/self/ns/pid');
+    return ns.length > 0 && ns.length <= 128 ? ns : UNVERIFIED_PID_NAMESPACE;
   } catch {
     return UNVERIFIED_PID_NAMESPACE;
   }
