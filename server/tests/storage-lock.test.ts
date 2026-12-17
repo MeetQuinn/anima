@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { readlinkSync } from 'node:fs';
 import fsPromises, { mkdir, mkdtemp, readdir, readFile, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -26,8 +27,16 @@ function deadPid(): number {
   return child.pid;
 }
 
-async function writeRecord(path: string, owner: { pid: number; token?: string }): Promise<void> {
-  await writeFile(path, `${JSON.stringify({ createdAt: Date.now(), ...owner })}\n`, 'utf8');
+const CURRENT_LINUX_PID_NAMESPACE = process.platform === 'linux' ? readlinkSync('/proc/self/ns/pid') : undefined;
+
+async function writeRecord(
+  path: string,
+  owner: { createdAt?: number; pid: number; pidNamespace?: string; token?: string },
+): Promise<void> {
+  const withNs = !('pidNamespace' in owner) && CURRENT_LINUX_PID_NAMESPACE !== undefined
+    ? { pidNamespace: CURRENT_LINUX_PID_NAMESPACE, ...owner }
+    : owner;
+  await writeFile(path, `${JSON.stringify({ createdAt: Date.now(), ...withNs })}\n`, 'utf8');
 }
 
 // Callers in one process that pass the same path share an in-process queue.
@@ -295,6 +304,187 @@ test('a waiter that found an old ownerless lock is not removed by a release in p
     assert.equal(seen.max(), 1, 'two callers held the lock at once');
   } finally {
     restoreFs();
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('a holder from another PID namespace is not taken over early when its PID does not exist here', { timeout: 5_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-other-pidns-'));
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    await mkdir(lockDir);
+    await writeRecord(join(lockDir, 'owner.json'), {
+      pid: deadPid(),
+      pidNamespace: 'pid:[9999999999]',
+      token: 'foreign-ns-holder',
+    });
+
+    let entered = false;
+    const locked = withFileLock(path, dir, async () => {
+      entered = true;
+    });
+    await delay(150);
+    assert.equal(entered, false, 'the waiter stole a fresh lock from another PID namespace');
+
+    await rm(lockDir, { force: true, recursive: true });
+    await locked;
+    assert.equal(entered, true);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('an unverified PID namespace holder waits until LOCK_STALE_MS, then is taken over by age', { timeout: 5_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-unverified-pidns-'));
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    await mkdir(lockDir);
+    await writeRecord(join(lockDir, 'owner.json'), {
+      pid: deadPid(),
+      pidNamespace: 'unverified',
+      token: 'unverified-fresh',
+    });
+
+    let entered = false;
+    const locked = withFileLock(path, dir, async () => {
+      entered = true;
+    });
+    await delay(150);
+    assert.equal(entered, false, 'the waiter stole a fresh lock with an unverified PID namespace');
+
+    // Once older than LOCK_STALE_MS, age-based takeover recovers the lock.
+    await writeRecord(join(lockDir, 'owner.json'), {
+      createdAt: Date.now() - 6 * 60 * 1000,
+      pid: deadPid(),
+      pidNamespace: 'unverified',
+      token: 'unverified-expired',
+    });
+    await locked;
+    assert.equal(entered, true);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('EPERM from process.kill(pid, 0) treats the holder as alive rather than stale', { timeout: 5_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-eperm-'));
+  const realKill = process.kill;
+  let probedForeignPid = false;
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    await mkdir(lockDir);
+    const foreignUidPid = deadPid();
+    await writeRecord(join(lockDir, 'owner.json'), { pid: foreignUidPid, token: 'other-uid-holder' });
+
+    process.kill = ((pid: number, signal?: string | number) => {
+      if (pid === foreignUidPid && signal === 0) {
+        probedForeignPid = true;
+        const err = new Error('operation not permitted') as NodeJS.ErrnoException;
+        err.code = 'EPERM';
+        throw err;
+      }
+      return realKill.call(process, pid, signal);
+    }) as typeof process.kill;
+
+    let entered = false;
+    const locked = withFileLock(path, dir, async () => {
+      entered = true;
+    });
+    await delay(150);
+    assert.equal(probedForeignPid, true, 'expected EPERM test to probe process.kill(pid, 0)');
+    assert.equal(entered, false, 'EPERM caused a live holder to be treated as dead');
+
+    await rm(lockDir, { force: true, recursive: true });
+    await locked;
+    assert.equal(entered, true);
+  } finally {
+    process.kill = realKill;
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('non-positive PIDs are treated as dead without signaling process groups', { timeout: 5_000 }, async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-bad-pid-'));
+  const realKill = process.kill;
+  let calledWithNonPositive = false;
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    await mkdir(lockDir);
+    await writeRecord(join(lockDir, 'owner.json'), { pid: 0, token: 'zero-pid' });
+
+    process.kill = ((pid: number, signal?: string | number) => {
+      if (pid <= 0) calledWithNonPositive = true;
+      return realKill.call(process, pid, signal);
+    }) as typeof process.kill;
+
+    assert.equal(await withFileLock(path, dir, async () => 'entered'), 'entered');
+    assert.equal(calledWithNonPositive, false, 'process.kill was called with a non-positive PID');
+  } finally {
+    process.kill = realKill;
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('Linux locks record /proc/self/ns/pid and still recover dead holders in the same namespace', { timeout: 5_000 }, async () => {
+  if (process.platform !== 'linux') return;
+  const expectedNs = CURRENT_LINUX_PID_NAMESPACE;
+  assert.ok(expectedNs);
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-linux-pidns-'));
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    let recordedNs: string | undefined;
+    await withFileLock(path, dir, async () => {
+      const root = JSON.parse(await readFile(join(lockDir, 'owner.json'), 'utf8')) as { pidNamespace?: string };
+      recordedNs = root.pidNamespace;
+    });
+    assert.equal(recordedNs, expectedNs);
+
+    await mkdir(lockDir);
+    await writeRecord(join(lockDir, 'owner.json'), {
+      pid: deadPid(),
+      pidNamespace: expectedNs,
+      token: 'same-ns-dead',
+    });
+    assert.equal(await withFileLock(path, dir, async () => 'recovered'), 'recovered');
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+});
+
+test('on Linux, a legacy lock record without pidNamespace is not stolen early and recovers by age', { timeout: 5_000 }, async () => {
+  if (process.platform !== 'linux') return;
+  const dir = await mkdtemp(join(tmpdir(), 'anima-lock-linux-legacy-'));
+  try {
+    const path = join(dir, 'value.json');
+    const lockDir = `${path}.lock`;
+    await mkdir(lockDir);
+    await writeRecord(join(lockDir, 'owner.json'), {
+      pid: deadPid(),
+      pidNamespace: undefined,
+      token: 'legacy-no-ns',
+    });
+
+    let entered = false;
+    const locked = withFileLock(path, dir, async () => {
+      entered = true;
+    });
+    await delay(150);
+    assert.equal(entered, false, 'a legacy Linux lock without pidNamespace was stolen early');
+
+    await writeRecord(join(lockDir, 'owner.json'), {
+      createdAt: Date.now() - 6 * 60 * 1000,
+      pid: deadPid(),
+      pidNamespace: undefined,
+      token: 'legacy-expired',
+    });
+    await locked;
+    assert.equal(entered, true);
+  } finally {
     await rm(dir, { force: true, recursive: true });
   }
 });
