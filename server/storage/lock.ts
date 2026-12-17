@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { readlinkSync } from 'node:fs';
 import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -7,6 +8,8 @@ import { ensureParentDirectory } from './write-root.js';
 const LOCK_WAIT_MS = 25;
 const LOCK_STALE_MS = 5 * 60 * 1000;
 const ROOT_RECORD = 'owner.json';
+const UNVERIFIED_PID_NAMESPACE = 'unverified';
+const CURRENT_PID_NAMESPACE = readPidNamespace();
 
 // A lock is a directory. Its holder is the last record in a chain of owner
 // files inside it: `owner.json` names whoever created the lock, and
@@ -17,16 +20,24 @@ const ROOT_RECORD = 'owner.json';
 // there. Release renames the lock aside the same way before deleting it. So no
 // waiter ever sees a lock half made or half removed.
 //
-// A waiter that finds the holder stale (its process is gone, or it has held
-// the lock for over 5 minutes) takes over by creating that holder's `next-`
-// record. The create is exclusive, so only one waiter can follow a given
-// holder. Only the holder's release removes a lock. A waiter acting on an old
-// view can at worst add a record that nothing in the current chain points to,
-// so the chain ignores it.
+// A waiter that finds the holder stale (its process is gone in the same PID
+// namespace, or it has held the lock for over 5 minutes) takes over by creating
+// that holder's `next-` record. The create is exclusive, so only one waiter can
+// follow a given holder. Only the holder's release removes a lock. A waiter
+// acting on an old view can at worst add a record that nothing in the current
+// chain points to, so the chain ignores it.
+//
+// On Linux, sandboxed CLI calls (e.g. `bwrap --unshare-pid`) run in a separate
+// PID namespace where host PIDs do not exist and sandbox PIDs collide with
+// unrelated host PIDs (such as PID 1/2 returning EPERM). Each Linux record
+// carries `/proc/self/ns/pid` so waiters only probe PID liveness within the
+// same PID namespace and otherwise fall back to LOCK_STALE_MS.
 
 interface LockOwner {
   createdAt: number;
   pid: number;
+  /** Linux PID namespace link target (`/proc/self/ns/pid`), or `unverified` if unreadable on Linux. */
+  pidNamespace?: string;
   /** Absent in records written before takeover records existed. */
   token?: string;
 }
@@ -154,7 +165,12 @@ async function addRecord(lockDir: string, name: string): Promise<string | undefi
 }
 
 function ownerRecord(token: string): string {
-  const owner: LockOwner = { createdAt: Date.now(), pid: process.pid, token };
+  const owner: LockOwner = {
+    createdAt: Date.now(),
+    pid: process.pid,
+    ...(CURRENT_PID_NAMESPACE ? { pidNamespace: CURRENT_PID_NAMESPACE } : {}),
+    token,
+  };
   return `${JSON.stringify(owner)}\n`;
 }
 
@@ -182,7 +198,7 @@ async function readRecord(path: string): Promise<LockRecord | undefined> {
   if (owner) {
     return {
       id: owner.token ?? `${owner.pid}-${owner.createdAt}`,
-      stale: Date.now() - owner.createdAt > LOCK_STALE_MS || !isPidRunning(owner.pid),
+      stale: isOwnerStale(owner, Date.now(), CURRENT_PID_NAMESPACE),
     };
   }
   // Unparseable: a record still being written, or a damaged one. Judged by age.
@@ -202,9 +218,16 @@ function parseOwner(text: string): LockOwner | undefined {
     if (value.token !== undefined && !(typeof value.token === 'string' && /^[A-Za-z0-9-]+$/.test(value.token))) {
       return undefined;
     }
+    if (
+      value.pidNamespace !== undefined
+      && !(typeof value.pidNamespace === 'string' && value.pidNamespace.length > 0 && value.pidNamespace.length <= 128)
+    ) {
+      return undefined;
+    }
     return {
       createdAt: Number(value.createdAt),
       pid: Number(value.pid),
+      ...(value.pidNamespace ? { pidNamespace: value.pidNamespace } : {}),
       ...(value.token ? { token: value.token } : {}),
     };
   } catch {
@@ -221,12 +244,42 @@ async function statOrUndefined(path: string): Promise<{ mtimeMs: number } | unde
   }
 }
 
+function isOwnerStale(owner: LockOwner, now: number, currentPidNamespace: string | undefined): boolean {
+  if (now - owner.createdAt > LOCK_STALE_MS) return true;
+  if (!canCheckPidLiveness(owner, currentPidNamespace)) return false;
+  return !isPidRunning(owner.pid);
+}
+
+function canCheckPidLiveness(owner: LockOwner, currentPidNamespace: string | undefined): boolean {
+  if (owner.pidNamespace === undefined) {
+    // Legacy or non-Linux records carry no PID namespace. Still refuse PID
+    // probing if this Linux process could not inspect its own PID namespace.
+    return currentPidNamespace !== UNVERIFIED_PID_NAMESPACE;
+  }
+  if (owner.pidNamespace === UNVERIFIED_PID_NAMESPACE) return false;
+  return currentPidNamespace !== undefined && owner.pidNamespace === currentPidNamespace;
+}
+
+function readPidNamespace(): string | undefined {
+  if (process.platform !== 'linux') return undefined;
+  try {
+    return readlinkSync('/proc/self/ns/pid');
+  } catch {
+    return UNVERIFIED_PID_NAMESPACE;
+  }
+}
+
 function isPidRunning(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+    if (code === 'ESRCH') return false;
+    // EPERM means the process exists under another UID; treat any non-ESRCH
+    // error conservatively as still running.
+    return true;
   }
 }
 
