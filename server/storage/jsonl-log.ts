@@ -201,9 +201,15 @@ export class JsonlAppendLog<T> {
   ): Promise<T[]> {
     const withinNewest = options.withinNewest ?? Infinity;
     if (n <= 0 || withinNewest <= 0) return [];
-    const segments = this.rotationEnabled()
-      ? await this.segmentPaths()
-      : (await statOrNull(this.path)) ? [this.path] : [];
+    if (!this.rotationEnabled()) {
+      return this.scanNewestMatching((await statOrNull(this.path)) ? [this.path] : [], n, matches, withinNewest);
+    }
+    return (await this.scanSegments((segments) => this.scanNewestMatching(segments, n, matches, withinNewest))).result;
+  }
+
+  private async scanNewestMatching(
+    segments: string[], n: number, matches: (record: T) => boolean, withinNewest: number,
+  ): Promise<T[]> {
     const out: T[] = [];
     let checked = 0;
     for (const path of segments.reverse()) {
@@ -389,22 +395,35 @@ export class JsonlAppendLog<T> {
   }
 
   /**
-   * Records newest first, up to the first one `shouldStop` accepts. A rotation
-   * during the read moves the live file into an archive the read did not list,
-   * so a read the archives changed under starts over; `shouldStop` then sees
-   * the records again.
+   * Records newest first, up to the first one `shouldStop` accepts. A read the
+   * archives changed under starts over, so `shouldStop` then sees the records
+   * again. Callers decide from what this returns, so it fails when no attempt
+   * was stable.
    */
   async readNewestUntil(shouldStop: (record: T) => boolean): Promise<T[]> {
     if (!this.rotationEnabled()) {
       return this.scanNewestUntil((await statOrNull(this.path)) ? [this.path] : [], shouldStop);
     }
-    for (let attempt = 0; attempt < 3; attempt += 1) {
+    const { result, stable } = await this.scanSegments((segments) => this.scanNewestUntil(segments, shouldStop));
+    if (!stable) throw new HistoryReadError('history_unstable', 503, 'History rotated during the read; retry it.');
+    return result;
+  }
+
+  /**
+   * Runs `scan` over the archives and then the live file. A rotation during
+   * the scan moves the live file into an archive the scan did not list, and
+   * the scan would miss its rows, so a scan the archives changed under runs
+   * again. `stable` is false when a rotation landed inside every attempt; the
+   * result is then the last attempt's and may lack rows.
+   */
+  private async scanSegments<R>(scan: (segments: string[]) => Promise<R>): Promise<{ result: R; stable: boolean }> {
+    for (let attempt = 1; ; attempt += 1) {
       const archives = await this.archivePaths();
       const segments = (await statOrNull(this.path)) ? [...archives, this.path] : archives;
-      const out = await this.scanNewestUntil(segments, shouldStop);
-      if ((await this.archivePaths()).join('\n') === archives.join('\n')) return out;
+      const result = await scan(segments);
+      const stable = (await this.archivePaths()).join('\n') === archives.join('\n');
+      if (stable || attempt === 3) return { result, stable };
     }
-    throw new HistoryReadError('history_unstable', 503, 'History rotated during the read; retry it.');
   }
 
   private async scanNewestUntil(segments: string[], shouldStop: (record: T) => boolean): Promise<T[]> {
@@ -439,14 +458,15 @@ export class JsonlAppendLog<T> {
 
   private async readRotatingTail(n: number): Promise<T[]> {
     if (n <= 0) return [];
-    const segments = await this.segmentPaths();
-    const out: T[] = [];
-    for (const path of segments.reverse()) {
-      const chunk = await this.readTailFromPath(path, n - out.length);
-      out.unshift(...chunk);
-      if (out.length >= n) return out.slice(-n);
-    }
-    return out;
+    return (await this.scanSegments(async (segments) => {
+      const out: T[] = [];
+      for (const path of segments.reverse()) {
+        const chunk = await this.readTailFromPath(path, n - out.length);
+        out.unshift(...chunk);
+        if (out.length >= n) return out.slice(-n);
+      }
+      return out;
+    })).result;
   }
 
   private async readTailFromDisk(n: number): Promise<T[]> {
@@ -515,8 +535,8 @@ export class JsonlAppendLog<T> {
 
   private async readAllFromDisk(): Promise<T[]> {
     if (this.rotationEnabled()) {
-      const chunks = await Promise.all((await this.segmentPaths()).map((path) => this.readAllFromPath(path)));
-      return chunks.flat();
+      return (await this.scanSegments(async (segments) =>
+        (await Promise.all(segments.map((path) => this.readAllFromPath(path)))).flat())).result;
     }
     return this.readAllFromPath(this.path);
   }

@@ -276,6 +276,56 @@ test('a newest-first read fails when every attempt has a rotation land inside it
   });
 });
 
+/** Runs `rotate` after the listings of `log`'s archives that `when` picks, and counts the listings. */
+function rotateAfterListings(log: JsonlAppendLog<Rec>, when: (listing: number) => boolean, rotate: (listing: number) => Promise<unknown>) {
+  const hooked = log as unknown as { archivePaths: () => Promise<string[]> };
+  const original = hooked.archivePaths.bind(log);
+  const count = { listings: 0 };
+  hooked.archivePaths = async () => {
+    const listed = await original();
+    count.listings += 1;
+    if (when(count.listings)) await rotate(count.listings);
+    return listed;
+  };
+  return count;
+}
+
+const multiSegmentReads: Array<[string, (log: JsonlAppendLog<Rec>) => Promise<Rec[]>, string[]]> = [
+  ['readNewestMatching', (log) => log.readNewestMatching(10, () => true), ['C', 'B', 'A']],
+  ['readNewestMatching for one id', (log) => log.readNewestMatching(1, (record) => record.id === 'A'), ['A']],
+  ['readTail', (log) => log.readTail(3), ['A', 'B', 'C']],
+  ['readTail(1)', (log) => log.readTail(1), ['C']],
+  ['readAll', (log) => log.readAll(), ['A', 'B', 'C']],
+];
+
+for (const [name, read, expected] of multiSegmentReads) {
+  test(`${name}: a read that a rotation lands inside starts over and misses nothing`, async () => {
+    await withTempAnimaHome(async (dir) => {
+      const path = join(dir, 'log.jsonl');
+      const log = new JsonlAppendLog<Rec>(path, liveOnly(dir));
+      const rotator = new JsonlAppendLog<Rec>(path, { archiveDir: join(dir, 'archive'), maxBytes: 1 });
+      await writeFile(path, ['A', 'B'].map((id) => line(rec(id))).join(''));
+      // After the first listing, C's append renames the file holding A and B into an archive.
+      const count = rotateAfterListings(log, (listing) => listing === 1, () => rotator.append(rec('C')));
+      assert.deepEqual((await read(log)).map(recId), expected);
+      assert.equal(count.listings, 4, 'one retry');
+    });
+  });
+}
+
+test('multi-segment reads other than readNewestUntil return the last attempt when none was stable', async () => {
+  await withTempAnimaHome(async (dir) => {
+    const path = join(dir, 'log.jsonl');
+    const log = new JsonlAppendLog<Rec>(path, liveOnly(dir));
+    const rotator = new JsonlAppendLog<Rec>(path, { archiveDir: join(dir, 'archive'), maxBytes: 1 });
+    await writeFile(path, line(rec('A')));
+    const count = rotateAfterListings(log, (listing) => listing % 2 === 1, (listing) => rotator.append(rec(`R${listing}`)));
+    // The third attempt listed the archives holding A and R1, then R5's append moved R3 out of the live file.
+    assert.deepEqual((await log.readAll()).map(recId), ['A', 'R1', 'R5']);
+    assert.equal(count.listings, 6, 'three attempts');
+  });
+});
+
 test('a duplicate id written across the cached boundary keeps both append positions', async () => {
   await withTempAnimaHome(async (dir) => {
     const path = join(dir, 'log.jsonl');
