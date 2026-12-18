@@ -30,7 +30,8 @@ import { providerFailureReasonFromError } from '../providers/provider-failure.js
 import { classifyProviderRetry, providerRateLimitResumeAt } from '../providers/provider-retry.js';
 import { isProviderRateLimitedError, runProviderWithCrashRetries } from '../runtime/provider-runner.js';
 import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
-import { antigravityAcpModelCatalog, defaultSystemService, parseAntigravityConfigOptions } from '../services/system.service.js';
+import { antigravityAcpModelCatalog, parseAntigravityConfigOptions } from '../services/provider-model-probes.js';
+import { defaultSystemService } from '../services/system.service.js';
 import { AgentService } from '../agents/agent.service.js';
 import { withAnimaHome } from './anima-home.js';
 import { agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';

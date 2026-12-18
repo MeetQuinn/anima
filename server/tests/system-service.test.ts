@@ -17,17 +17,16 @@ import {
 } from '../services/model-list-parsers.js';
 import {
   codexAppServerModelCatalog,
-  docsUrl,
   modelListProbe,
   parseCodexModelList,
   parseGrokAcpModelState,
   parseGrokModelsOutput,
   parsePiModelCatalog,
   PI_NO_CREDENTIAL_MESSAGE,
-  SystemService,
-} from '../services/system.service.js';
+} from '../services/provider-model-probes.js';
+import { docsUrl, SystemService } from '../services/system.service.js';
 
-const SYSTEM_SERVICE_MODULE = fileURLToPath(new URL('../services/system.service.js', import.meta.url));
+const MODEL_PROBES_MODULE = fileURLToPath(new URL('../services/provider-model-probes.js', import.meta.url));
 import { withAnimaHome } from './anima-home.js';
 
 test('docsUrl uses public docs by default and accepts an explicit override', () => {
@@ -978,7 +977,7 @@ test('model-list probe: shutting down after a probe waits until its CLI is gone'
       await chmod(wrapper, 0o755);
       const host = join(dir, `${exit}-host.mjs`);
       await writeFile(host, [
-        `const { modelListProbe, processGroupsEnded } = await import(${JSON.stringify(SYSTEM_SERVICE_MODULE)});`,
+        `const { modelListProbe, processGroupsEnded } = await import(${JSON.stringify(MODEL_PROBES_MODULE)});`,
         `await modelListProbe('kimi', ${JSON.stringify(wrapper)}, [], { cwd: ${JSON.stringify(join(dir, 'probe'))}, env: process.env, killGraceMs: 500, timeoutMs: 6000 }).catch(() => {});`,
         exit === 'explicit' ? 'await processGroupsEnded(); process.exit(0);' : '',
         // Blocks this process for longer than the grace period and the 2s after it.
