@@ -90,10 +90,12 @@ test('bridge recovers durable same-item subagent evidence after restart and keep
     assert.match(input.prompt, /anima outbox/);
     assert.ok(input.prompt.endsWith('Slack cursor delta sentinel'));
 
-    // A session that began after the item's last work never had the item, and neither does a run with no session.
+    // A session that began after the item's last work never had the item: the record's session, or
+    // an id the adapter put in its place without an archive. Neither does a run with no session.
     const resumed = { current: ctx.session.current, currentStartedAt: ctx.session.currentStartedAt };
     for (const session of [
       { ...resumed, currentStartedAt: '2026-09-30T00:04:00Z' },
+      { ...resumed, current: { ...resumed.current, id: 'claude-session-reopened', startedAt: '2026-09-30T00:04:00Z' } },
       { ...resumed, current: undefined },
     ]) {
       Object.assign(ctx.session, session);
@@ -104,6 +106,12 @@ test('bridge recovers durable same-item subagent evidence after restart and keep
       assert.doesNotMatch(resent.prompt, /same-task-child|archived-session-child|other-task-child/);
       assert.ok(resent.prompt.endsWith('Slack cursor delta sentinel'));
     }
+    // An id that became current before the item's work has it.
+    Object.assign(ctx.session, { ...resumed, current: { ...resumed.current, startedAt: '2026-09-30T00:01:00Z' } });
+    const continued = await new AgentRuntimeBridge(runtime).runInput({
+      context: ctx, profile: { displayName: 'Anima', transports: { slack: true, feishu: false } },
+    });
+    assert.equal(continued.prompt, input.prompt);
     Object.assign(ctx.session, resumed);
 
     ctx.item.handling.resumeReason = undefined;

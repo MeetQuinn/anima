@@ -19,6 +19,7 @@ import { AgentHealthService } from '../runtime/agent-health.service.js';
 import { AgentHealthStore } from '../runtime/agent-health.store.js';
 import { activitiesForInboxItemWindow } from '../runtime/item-activities.js';
 import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
+import { SessionStore } from '../storage/schema/session.store.js';
 import {
   ProviderSessionCorruptionError,
   type ProviderSessionCorruptionReason,
@@ -1102,14 +1103,37 @@ test('an item a restart interrupted reaches the fresh session that replaces its 
   assert.deepEqual(archived, ['codex-thread-corrupt']);
 });
 
-test('an item a restart interrupted carries its text when another item replaced the session first', async () => {
+/**
+ * As an adapter does when the session it was to resume is gone: it opens a new
+ * one and stores the new id, and nothing archives the old one.
+ */
+class ReopensMissingSessionRuntime extends CorruptSessionThenSuccessRuntime {
+  constructor() {
+    super(0);
+  }
+
+  override async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
+    this.calls.push(input);
+    const resumed = input.providerSession?.id;
+    await input.effects.persistProviderSession({
+      id: !resumed || resumed === 'codex-thread-corrupt' ? 'codex-thread-reopened' : resumed,
+      updatedAt: '2026-07-11T19:30:00.000Z',
+    });
+    return { text: 'done on the session the adapter opened' };
+  }
+}
+
+/**
+ * The provider works on one item in the stored session, a restart interrupts it,
+ * and another item runs before it resumes. Returns each run as item and resumed
+ * session id, the prompt the interrupted item resumed with, and the session record.
+ */
+async function resumeAfterAnotherItemRan(runtime: CorruptSessionThenSuccessRuntime) {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-restart-session-replaced-test-'));
-  // The first item to run meets the corrupt session and moves to a fresh one.
-  const runtime = new CorruptSessionThenSuccessRuntime(1);
   const coordinator = { agentId: 'scout', stateDir };
   let worker: AgentRuntimeWorker | undefined;
   try {
-    await withAnimaHome(stateDir, async () => {
+    return await withAnimaHome(stateDir, async () => {
       worker = new AgentRuntimeWorker({
         agentId: 'scout',
         agentRuntime: runtime,
@@ -1120,9 +1144,9 @@ test('an item a restart interrupted carries its text when another item replaced 
       }, silentLogger);
       const slackEvent = (eventId: string, text: string, ts: string) =>
         makeSlackEvent({ channelId: 'D-user', eventId, teamId: 'T-demo', text, ts, userId: 'U1' });
-      // Before the restart: the provider works on the item, in the session that will turn out corrupt.
+      // Before the restart: the provider works on the item in the stored session.
       const interrupted = await enqueueInbox(slackEvent('evt-interrupted', 'the interrupted item', '1770000013.000001'), coordinator);
-      await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
+      const before = await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
         id: 'codex-thread-corrupt',
         updatedAt: '2026-07-11T19:20:00.000Z',
       });
@@ -1135,30 +1159,115 @@ test('an item a restart interrupted carries its text when another item replaced 
       });
       await sleep(5);
 
-      // Another item runs first, meets the corrupt session and moves to a fresh one.
-      const other = await enqueueInbox(slackEvent('evt-replaces-session', 'the other item', '1770000013.000002'), coordinator);
+      const other = await enqueueInbox(slackEvent('evt-runs-first', 'the other item', '1770000013.000002'), coordinator);
       assert.equal(await worker.drainOnce(), 1);
       assert.equal(await queueFor('scout').find(other.ctx.item.id), undefined);
+      const otherRuns = runtime.calls.length;
 
       await queueFor('scout').requeue(interrupted.ctx.item.id, { resumeReason: 'runtime_restart' });
       assert.equal(await worker.drainOnce(), 1);
-      assert.deepEqual(
-        runtime.calls.map((call) => [call.itemId, call.providerSession?.id]),
-        [
-          [other.ctx.item.id, 'codex-thread-corrupt'],
-          [other.ctx.item.id, undefined],
-          // The interrupted item resumes a session, but not the one that worked on it.
-          [interrupted.ctx.item.id, 'codex-thread-fresh'],
-        ],
-      );
-      const prompt = runtime.calls[2]?.prompt ?? '';
-      assert.match(prompt, /^Runtime restart continuation:/);
-      assert.match(prompt, /Anima is sending the task again below\./);
-      assert.match(prompt, /the interrupted item/);
-      assert.doesNotMatch(prompt, /Continue the same task from the current session/);
+      assert.equal(runtime.calls.length, otherRuns + 1);
+      const session = (await loadState()).sessions.scout;
+      return {
+        before,
+        prompt: runtime.calls[otherRuns]?.prompt ?? '',
+        runs: runtime.calls.map((call) => [
+          call.itemId === interrupted.ctx.item.id ? 'interrupted' : 'other',
+          call.providerSession?.id,
+        ]),
+        session,
+      };
     });
   } finally {
     await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+function assertSentAgain(prompt: string): void {
+  assert.match(prompt, /^Runtime restart continuation:/);
+  assert.match(prompt, /Anima is sending the task again below\./);
+  assert.match(prompt, /New Slack message:/);
+  assert.match(prompt, /the interrupted item/);
+  assert.doesNotMatch(prompt, /Continue the same task from the current session/);
+}
+
+test('an item a restart interrupted carries its text when another item replaced the session first', async () => {
+  // The first item to run meets the corrupt session and moves to a fresh one.
+  const { prompt, runs, session } = await resumeAfterAnotherItemRan(new CorruptSessionThenSuccessRuntime(1));
+  assert.deepEqual(runs, [
+    ['other', 'codex-thread-corrupt'],
+    ['other', undefined],
+    // The interrupted item resumes a session, but not the one that worked on it.
+    ['interrupted', 'codex-thread-fresh'],
+  ]);
+  assertSentAgain(prompt);
+  assert.deepEqual(session?.archived?.map((archived) => archived.id), ['codex-thread-corrupt']);
+});
+
+test('an item a restart interrupted carries its text when an adapter opened a new session id without archiving', async () => {
+  const { before, prompt, runs, session } = await resumeAfterAnotherItemRan(new ReopensMissingSessionRuntime());
+  assert.deepEqual(runs, [
+    ['other', 'codex-thread-corrupt'],
+    ['interrupted', 'codex-thread-reopened'],
+  ]);
+  assertSentAgain(prompt);
+  // Nothing was archived and the record's own start did not move: only the id's did.
+  assert.equal(session?.archived, undefined);
+  assert.equal(session?.currentStartedAt, before?.currentStartedAt);
+  assert.equal(session?.current?.id, 'codex-thread-reopened');
+  assert.ok((session?.current?.startedAt ?? '') > (before?.current?.startedAt ?? 'missing'));
+});
+
+test('an item a restart interrupted continues from the note when another item ran in the same session', async () => {
+  const { before, prompt, runs, session } = await resumeAfterAnotherItemRan(new CorruptSessionThenSuccessRuntime(0));
+  assert.deepEqual(runs, [
+    ['other', 'codex-thread-corrupt'],
+    ['interrupted', 'codex-thread-corrupt'],
+  ]);
+  assert.match(prompt, /^Runtime restart continuation:/);
+  assert.match(prompt, /Continue the same task from the current session/);
+  assert.doesNotMatch(prompt, /the interrupted item/);
+  // Saving the same id again keeps the time it became current.
+  assert.ok(before?.current?.startedAt);
+  assert.equal(session?.current?.startedAt, before.current.startedAt);
+});
+
+test('a provider session keeps the time its id became current until another id or provider takes its place', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-session-id-started-test-'));
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const service = runtimeSessionServiceForAgent('scout');
+      const store = new SessionStore('scout');
+      const save = async (kind: string, id: string) => {
+        await sleep(3);
+        const saved = await service.persistProviderSession(kind, { id, updatedAt: '2026-07-11T19:20:00.000Z' });
+        return saved?.current;
+      };
+      // A record written before the field existed has no time for its id, and saving that id again adds none.
+      await store.write({
+        createdAt: '2026-07-11T19:00:00.000Z',
+        current: { id: 'thread-a', kind: 'codex-cli', updatedAt: '2026-07-11T19:00:00.000Z' },
+        currentStartedAt: '2026-07-11T19:00:00.000Z',
+        updatedAt: '2026-07-11T19:00:00.000Z',
+      });
+      assert.equal((await save('codex-cli', 'thread-a'))?.startedAt, undefined);
+
+      const second = await save('codex-cli', 'thread-b');
+      assert.equal(second?.startedAt, second?.updatedAt);
+      const again = await save('codex-cli', 'thread-b');
+      assert.equal(again?.startedAt, second?.startedAt);
+      assert.ok((again?.updatedAt ?? '') > (second?.updatedAt ?? 'missing'));
+
+      const otherProvider = await save('claude-code', 'thread-b');
+      assert.equal(otherProvider?.startedAt, otherProvider?.updatedAt);
+      assert.ok((otherProvider?.startedAt ?? '') > (second?.startedAt ?? 'missing'));
+      // None of this is an archive, so the record's own start stays where it was.
+      const stored = await store.read();
+      assert.equal(stored?.currentStartedAt, '2026-07-11T19:00:00.000Z');
+      assert.equal(stored?.archived, undefined);
+    });
+  } finally {
     await rm(stateDir, { force: true, recursive: true });
   }
 });

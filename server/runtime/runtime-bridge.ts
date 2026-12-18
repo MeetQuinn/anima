@@ -49,7 +49,7 @@ export class AgentRuntimeBridge {
     suppressFailureRecord?: boolean;
   }): Promise<AgentRuntimeInput> {
     const providerSession = providerSessionFor(input.context, this.runtime.kind, input.session);
-    const promptContext = await this.promptContext(input.context, providerSession !== undefined);
+    const promptContext = await this.promptContext(input.context, input.session, providerSession !== undefined);
     const prompt = buildCodeAgentDeliveryPrompt(input.context.item, promptContext);
     return {
       cwd: input.context.homePath,
@@ -105,16 +105,25 @@ export class AgentRuntimeBridge {
   /**
    * An item a restart interrupted continues from a short note when the session
    * the run resumes worked on it: the provider answered or called a tool for
-   * the item since that session began. A session another item replaced in the
-   * meantime, or one the prompt never reached, shows no such work, and the item
-   * then needs what a first delivery needs. `resumesSession` is false for a run
-   * that has no provider session to resume; a follow-up joins a running one.
+   * the item since that session became the current one. A session that took
+   * its place in the meantime, by an archive or by an adapter that opened a new
+   * id, shows no such work, and neither does one the prompt never reached; the
+   * item then needs what a first delivery needs. `resumesSession` is false for
+   * a run that has no provider session to resume; a follow-up joins a running
+   * one.
    */
-  private async promptContext(context: RuntimeItemContext, resumesSession = true): Promise<CodeAgentPromptContext> {
+  private async promptContext(
+    context: RuntimeItemContext,
+    session: Session = context.session,
+    resumesSession = true,
+  ): Promise<CodeAgentPromptContext> {
     const event = context.item;
     if (event.handling.resumeReason === 'runtime_restart') {
       const activities = await activitiesForInboxItemWindow(context.agentId, event.id);
-      const sessionStartedAt = context.session.currentStartedAt;
+      const sessionStartedAt = laterOf(
+        session.currentStartedAt,
+        providerSessionFor(context, this.runtime.kind, session)?.startedAt,
+      );
       const inSession = activities.filter((activity) => !sessionStartedAt || activity.createdAt >= sessionStartedAt);
       if (!resumesSession || !inSession.some(showsProviderWork)) {
         return { ...await this.firstDeliveryContext(context), sessionLacksItem: true };
@@ -228,6 +237,11 @@ export function runtimeEnv(context: RuntimeItemContext, env?: Record<string, str
 /** The provider answered or called a tool, so it had the prompt. A run that only started does not show that. */
 function showsProviderWork(activity: Activity): boolean {
   return activity.type === 'agent.text' || activity.type === 'tool.call.started';
+}
+
+function laterOf(a: string | undefined, b: string | undefined): string | undefined {
+  if (!a || !b) return a ?? b;
+  return a >= b ? a : b;
 }
 
 function providerSessionFor(

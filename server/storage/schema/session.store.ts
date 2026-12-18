@@ -8,6 +8,12 @@ import { agentsDir } from './agent.store.js';
 export const ProviderSession = z.object({
   id: z.string(),
   kind: z.string(),
+  /**
+   * When this id became the current session. An adapter can replace the id
+   * without archiving the old one, which leaves `Session.currentStartedAt`
+   * where it was. Absent on a record written before this field existed.
+   */
+  startedAt: z.string().optional(),
   updatedAt: z.string(),
 });
 
