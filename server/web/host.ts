@@ -2,7 +2,7 @@ import type { Server } from 'node:http';
 
 import { resolveAnimaHome } from '../anima-home.js';
 import { errorMessage } from '../ids.js';
-import { processGroupsEnded } from '../services/system.service.js';
+import { processGroupsEnded } from '../services/provider-model-probes.js';
 import { defaultServerSettingsService } from '../settings/settings.service.js';
 import { createWebServer } from './app.js';
 import type { WebListener } from '../storage/schema/web-network.store.js';
