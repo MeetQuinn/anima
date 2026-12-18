@@ -70,6 +70,7 @@ test('bridge recovers durable same-item subagent evidence after restart and keep
         itemId, runtimeKind: 'claude-code', parentToolCallId: `spawn-${child}`, subRunId: child,
       } });
     }
+    ctx.session.current = { id: 'claude-session-interrupted', kind: 'claude-code', updatedAt: '2026-09-30T00:01:00Z' };
     ctx.session.currentStartedAt = '2026-09-30T00:01:00Z';
     ctx.item.handling.resumeReason = 'runtime_restart';
     ctx.cursorDelivery = {
@@ -89,10 +90,68 @@ test('bridge recovers durable same-item subagent evidence after restart and keep
     assert.match(input.prompt, /anima outbox/);
     assert.ok(input.prompt.endsWith('Slack cursor delta sentinel'));
 
+    // A session that began after the item's last work never had the item: the record's session, or
+    // an id the adapter put in its place without an archive. Neither does a run with no session.
+    const resumed = { current: ctx.session.current, currentStartedAt: ctx.session.currentStartedAt };
+    for (const session of [
+      { ...resumed, currentStartedAt: '2026-09-30T00:04:00Z' },
+      { ...resumed, current: { ...resumed.current, id: 'claude-session-reopened', startedAt: '2026-09-30T00:04:00Z' } },
+      { ...resumed, current: undefined },
+    ]) {
+      Object.assign(ctx.session, session);
+      const resent = await new AgentRuntimeBridge(runtime).runInput({
+        context: ctx, profile: { displayName: 'Anima', transports: { slack: true, feishu: false } },
+      });
+      assert.match(resent.prompt, /Anima is sending the task again below\./);
+      assert.doesNotMatch(resent.prompt, /same-task-child|archived-session-child|other-task-child/);
+      assert.ok(resent.prompt.endsWith('Slack cursor delta sentinel'));
+    }
+    // An id that became current before the item's work has it.
+    Object.assign(ctx.session, { ...resumed, current: { ...resumed.current, startedAt: '2026-09-30T00:01:00Z' } });
+    const continued = await new AgentRuntimeBridge(runtime).runInput({
+      context: ctx, profile: { displayName: 'Anima', transports: { slack: true, feishu: false } },
+    });
+    assert.equal(continued.prompt, input.prompt);
+    Object.assign(ctx.session, resumed);
+
     ctx.item.handling.resumeReason = undefined;
     const ordinary = await new AgentRuntimeBridge(runtime).runInput({
       context: ctx, profile: { displayName: 'Anima', transports: { slack: true, feishu: false } },
     });
     assert.equal(ordinary.prompt, 'Slack cursor delta sentinel');
   });
+});
+
+test('bridge sends a restart-resumed item again unless the provider answered or called a tool for it', async () => {
+  const cases: Array<[string, boolean]> = [
+    ['agent.text', false],
+    ['tool.call.started', false],
+    // The run started, but nothing shows the prompt reached the provider.
+    ['runtime.started', true],
+    ['runtime.event', true],
+  ];
+  for (const [type, resent] of cases) {
+    await withTempAnimaHome(async (stateDir) => {
+      const event = makeSlackEvent({
+        channelId: 'D-user', teamId: 'T-demo', text: 'continue task', ts: '1790726400.000001', userId: 'U1',
+        handling: { status: 'queued', createdAt: '2026-09-30T00:00:00Z', updatedAt: '2026-09-30T00:00:00Z' },
+      });
+      const { ctx } = await enqueueInbox(event, { agentId: 'anima', stateDir, homePath: stateDir });
+      await activityServiceForAgent('anima').record({
+        type, createdAt: '2026-09-30T00:03:00Z', payload: { itemId: event.id, runtimeKind: 'claude-code' },
+      });
+      ctx.session.current = { id: 'claude-session-interrupted', kind: 'claude-code', updatedAt: '2026-09-30T00:01:00Z' };
+      ctx.session.currentStartedAt = '2026-09-30T00:01:00Z';
+      ctx.item.handling.resumeReason = 'runtime_restart';
+      const runtime: AgentRuntime = {
+        kind: 'claude-code', run: async () => ({}), appendToActiveRun: async () => ({ accepted: false }),
+      };
+      const { prompt } = await new AgentRuntimeBridge(runtime).runInput({
+        context: ctx, profile: { displayName: 'Anima', transports: { slack: true, feishu: false } },
+      });
+      assert.equal(/Anima is sending the task again below\./.test(prompt), resent, type);
+      assert.equal(/continue task/.test(prompt), resent, type);
+      assert.equal(/Continue the same task from the current session/.test(prompt), !resent, type);
+    });
+  }
 });

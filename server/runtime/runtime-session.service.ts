@@ -69,9 +69,12 @@ export class RuntimeSessionService {
         return stateSession;
       }
       const updatedAt = nowIso();
+      const previous = stateSession.current;
+      const startedAt = previous?.kind === kind && previous.id === session.id ? previous.startedAt : updatedAt;
       const nextSession: ProviderSession = {
         ...session,
         kind,
+        ...(startedAt ? { startedAt } : {}),
         updatedAt,
       };
       updatedSession = {

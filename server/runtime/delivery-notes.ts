@@ -7,6 +7,14 @@ export const RUNTIME_RESTART_CONTINUATION_NOTE = [
   'Before continuing, reconcile subagents from the interrupted task: inspect their results, files, native session history, and any surviving processes. Collect completed work; resume an interrupted subagent in the same provider session when supported, otherwise reassign only the unfinished work that is still authorized. Respect cancellations and current task ownership. A restored main session does not prove its subagents are still running. Check external-action receipts before repeating any side effect.',
 ].join('\n');
 
+/** For a task a restart interrupted when nothing shows the session it resumes in worked on it. */
+export const RUNTIME_RESTART_RESEND_NOTE = [
+  'Anima note: the runtime restarted while this task was in progress, and the current session may not have seen it, so Anima is sending the task again below.',
+  'If this session already has the task, continue it from where it stopped. Otherwise continue it from the current files, conversation, and connected chat state. Do not repeat completed external side effects.',
+  'Check `anima outbox` for what you already sent and `anima inbox` for what arrived before re-sending anything.',
+  'The interrupted run may have started subagents. Inspect their results, files, and any surviving processes, and collect completed work before you reassign anything. Check external-action receipts before repeating any side effect.',
+].join('\n');
+
 export const DEFERRED_WAKE_RETRY_NOTE = [
   'Anima note: an operator clicked Retry now on a wake that was parked for a provider rate-limit reset.',
   'The original deferred item was invalidated so it will not run again when the reset time arrives.',

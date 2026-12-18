@@ -246,12 +246,15 @@ test('web API rotates the current provider session and records activity', async 
         { id: 'provider-session-2', updatedAt: '2026-05-19T12:02:00.000Z' },
       );
       const afterFreshPersist = JSON.parse(await readFile(sessionPath, 'utf8')) as {
-        current?: { id?: string; kind?: string; updatedAt?: string };
+        current?: { id?: string; kind?: string; startedAt?: string; updatedAt?: string };
       };
+      // A new id became current when it was saved.
+      assert.ok(afterFreshPersist.current?.updatedAt);
       assert.deepEqual(afterFreshPersist.current, {
         id: 'provider-session-2',
         kind: 'codex-cli',
-        updatedAt: afterFreshPersist.current?.updatedAt,
+        startedAt: afterFreshPersist.current.updatedAt,
+        updatedAt: afterFreshPersist.current.updatedAt,
       });
 
       const animaSessionArchive = await agentService('anima').getSession();
