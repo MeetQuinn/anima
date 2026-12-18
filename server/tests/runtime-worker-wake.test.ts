@@ -13,6 +13,7 @@ import { allActivities, loadState } from './helpers/state.js';
 import { AgentRuntimeWorker } from '../runtime/runtime-worker.js';
 import { clearRestartDrain, requestRestartDrain } from '../services/restart-drain.js';
 import { findActiveRuntimeItem } from '../runtime/active-item.js';
+import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
 import { removeProcessingReactions } from '../runtime/processing-reactions.js';
 import {
   AbortableRuntime,
@@ -480,6 +481,11 @@ test('runtime worker drains a running item for restart without marking it failed
       worker = undefined;
       await clearRestartDrain();
 
+      // The interrupted run left a session, and the item continues in it.
+      await runtimeSessionServiceForAgent('scout').persistProviderSession('controlled', {
+        id: 'controlled-session-interrupted',
+        updatedAt: new Date().toISOString(),
+      });
       const resumedRuntime = new ControlledRuntime();
       worker = new AgentRuntimeWorker({
         agentId: 'scout',
@@ -492,6 +498,7 @@ test('runtime worker drains a running item for restart without marking it failed
       const resumeDrain = worker.drainOnce();
       await waitFor(() => resumedRuntime.calls.length === 1);
       assert.equal(resumedRuntime.calls[0]?.itemId, decision.ctx.item.id);
+      assert.equal(resumedRuntime.calls[0]?.providerSession?.id, 'controlled-session-interrupted');
       const resumedPrompt = resumedRuntime.calls[0]?.prompt ?? '';
       assert.match(resumedPrompt, new RegExp(`^Runtime restart continuation:\\n\\n\\[item=${decision.ctx.item.id} time=[^\\]]+\\]\\n\\nAnima note: the runtime restarted while this task was in progress\\.`));
       assert.match(resumedPrompt, /Check `anima outbox` for what you already sent and `anima inbox` for what arrived before re-sending anything\./);

@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { withAnimaHome } from './anima-home.js';
+import { makeReminderInboxItem } from './helpers/inbox.js';
 import { makeSlackEvent } from './helpers/slack.js';
 import { sleep, waitFor } from './helpers/harness.js';
 import { allActivities, loadState } from './helpers/state.js';
@@ -40,6 +41,7 @@ import {
   TransientThenSuccessRuntime,
   enqueueInbox,
   queueFor,
+  seedReminder,
   silentLogger,
   waitForInboxItemAppendedTo,
   waitForInboxItemRemoved,
@@ -1061,6 +1063,144 @@ test('runtime worker does not move an item to a fresh session when an earlier at
     const failed = activities.filter((activity) => activity.type === 'runtime.failed');
     assert.equal(failed.length, 1, earlier.message);
     assert.match(String(failed[0]?.payload?.['error']), /^unexpected status 413 Payload Too Large/, earlier.message);
+  }
+});
+
+test('an item a restart interrupted reaches the fresh session that replaces its corrupt one with its own text', async () => {
+  const missingToolOutput = new ProviderSessionCorruptionError(
+    'codex-thread-corrupt',
+    'missing_tool_output',
+    new Error('Custom tool call output is missing for call id: call_corrupt'),
+  );
+  const { archived, calls, current } = await deliverAfterFailures(
+    [missingToolOutput],
+    1,
+    (itemId) => queueFor('scout').requeue(itemId, { resumeReason: 'runtime_restart' }),
+  );
+  assert.equal(calls.length, 2);
+
+  // The stored session saw the item before the restart, so it gets only the note.
+  assert.equal(calls[0]?.providerSession?.id, 'codex-thread-corrupt');
+  assert.match(calls[0]?.prompt ?? '', /^Runtime restart continuation:/);
+  assert.match(calls[0]?.prompt ?? '', /Continue the same task from the current session/);
+  assert.doesNotMatch(calls[0]?.prompt ?? '', /recover this item/);
+
+  // The fresh session did not.
+  assert.equal(calls[1]?.providerSession, undefined);
+  const prompt = calls[1]?.prompt ?? '';
+  assert.match(prompt, /^Runtime restart continuation:/);
+  assert.match(prompt, /This is a new session that has not seen the task; the task is below\./);
+  assert.match(prompt, /New Slack message:/);
+  assert.match(prompt, /recover this item/);
+  assert.doesNotMatch(prompt, /from the current session/);
+  assert.match(prompt, /Provider session recovery:/);
+  assert.ok(prompt.indexOf('recover this item') < prompt.indexOf('Provider session recovery:'));
+  assert.equal(current, 'codex-thread-fresh');
+  assert.deepEqual(archived, ['codex-thread-corrupt']);
+});
+
+/** The stored session is corrupt, and the fresh session's first attempt fails after the session exists. */
+class FreshSessionFailsOnceRuntime extends CorruptSessionThenSuccessRuntime {
+  constructor() {
+    super(1);
+  }
+
+  override async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
+    if (this.calls.length !== 1) return super.run(input);
+    this.calls.push(input);
+    await input.effects.persistProviderSession({ id: 'codex-thread-fresh', updatedAt: '2026-07-11T19:25:00.000Z' });
+    throw new Error('API Error: 529 Overloaded. This is a server-side issue, usually temporary (api status 529)');
+  }
+}
+
+test('a retry inside the fresh session still carries the text of the item a restart interrupted', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-restart-new-session-retry-test-'));
+  const runtime = new FreshSessionFailsOnceRuntime();
+  const coordinator = { agentId: 'scout', stateDir };
+  let worker: AgentRuntimeWorker | undefined;
+  try {
+    await withAnimaHome(stateDir, async () => {
+      worker = new AgentRuntimeWorker({
+        agentId: 'scout',
+        agentRuntime: runtime,
+        queue: queueFor('scout'),
+        pollIntervalMs: 10_000,
+        providerRetry: { transientBackoffMs: [1, 1, 1] },
+        stateDir,
+        workerId: 'test-worker',
+      }, silentLogger);
+      const decision = await enqueueInbox(
+        makeSlackEvent({
+          channelId: 'D-user',
+          eventId: 'evt-restart-new-session-retry',
+          teamId: 'T-demo',
+          text: 'recover this item',
+          ts: '1770000012.000001',
+          userId: 'U1',
+        }),
+        coordinator,
+      );
+      await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
+        id: 'codex-thread-corrupt',
+        updatedAt: '2026-07-11T19:20:00.000Z',
+      });
+      await queueFor('scout').requeue(decision.ctx.item.id, { resumeReason: 'runtime_restart' });
+
+      assert.equal(await worker.drainOnce(), 1);
+      assert.equal(runtime.calls.length, 3);
+      assert.equal(runtime.calls[1]?.providerSession, undefined);
+      // The session exists now, but nothing shows it took the prompt.
+      assert.equal(runtime.calls[2]?.providerSession?.id, 'codex-thread-fresh');
+      const prompt = runtime.calls[2]?.prompt ?? '';
+      assert.match(prompt, /This is a new session that has not seen the task; the task is below\./);
+      assert.match(prompt, /recover this item/);
+      assert.match(prompt, /Provider error retry:/);
+    });
+  } finally {
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('a reminder a restart interrupted is delivered in full when no session is left to resume', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-restart-new-session-test-'));
+  const runtime = new CorruptSessionThenSuccessRuntime(0);
+  let worker: AgentRuntimeWorker | undefined;
+  try {
+    await withAnimaHome(stateDir, async () => {
+      worker = new AgentRuntimeWorker({
+        agentId: 'scout',
+        agentRuntime: runtime,
+        homePath: stateDir,
+        queue: queueFor('scout'),
+        pollIntervalMs: 10_000,
+        stateDir,
+        workerId: 'test-worker',
+      }, silentLogger);
+      await seedReminder('scout', 'reminder-restart-new-session', '2026-05-18T17:00:00.000Z');
+      const decision = await enqueueInbox(
+        makeReminderInboxItem({
+          eventId: 'evt-reminder-restart-new-session',
+          reminderId: 'reminder-restart-new-session',
+          timestamp: '2026-05-18T17:00:00.000Z',
+        }),
+        { agentId: 'scout', homePath: stateDir, stateDir },
+      );
+      await queueFor('scout').requeue(decision.ctx.item.id, { resumeReason: 'runtime_restart' });
+
+      assert.equal(await worker.drainOnce(), 1);
+      assert.equal(runtime.calls.length, 1);
+      assert.equal(runtime.calls[0]?.providerSession, undefined);
+      const prompt = runtime.calls[0]?.prompt ?? '';
+      assert.match(prompt, /^Runtime restart continuation:/);
+      assert.match(prompt, /This is a new session that has not seen the task; the task is below\./);
+      assert.match(prompt, /Scheduled reminder:/);
+      assert.match(prompt, /Reminder test instructions/);
+      assert.doesNotMatch(prompt, /from the current session/);
+    });
+  } finally {
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
   }
 });
 

@@ -70,6 +70,7 @@ test('bridge recovers durable same-item subagent evidence after restart and keep
         itemId, runtimeKind: 'claude-code', parentToolCallId: `spawn-${child}`, subRunId: child,
       } });
     }
+    ctx.session.current = { id: 'claude-session-interrupted', kind: 'claude-code', updatedAt: '2026-09-30T00:01:00Z' };
     ctx.session.currentStartedAt = '2026-09-30T00:01:00Z';
     ctx.item.handling.resumeReason = 'runtime_restart';
     ctx.cursorDelivery = {
@@ -88,6 +89,17 @@ test('bridge recovers durable same-item subagent evidence after restart and keep
     assert.match(input.prompt, /Check external-action receipts/);
     assert.match(input.prompt, /anima outbox/);
     assert.ok(input.prompt.endsWith('Slack cursor delta sentinel'));
+
+    // With no session to resume, the evidence belongs to a session the run cannot reach.
+    const session = ctx.session.current;
+    ctx.session.current = undefined;
+    const unseen = await new AgentRuntimeBridge(runtime).runInput({
+      context: ctx, profile: { displayName: 'Anima', transports: { slack: true, feishu: false } },
+    });
+    assert.match(unseen.prompt, /This is a new session that has not seen the task; the task is below\./);
+    assert.doesNotMatch(unseen.prompt, /same-task-child|archived-session-child|other-task-child/);
+    assert.ok(unseen.prompt.endsWith('Slack cursor delta sentinel'));
+    ctx.session.current = session;
 
     ctx.item.handling.resumeReason = undefined;
     const ordinary = await new AgentRuntimeBridge(runtime).runInput({

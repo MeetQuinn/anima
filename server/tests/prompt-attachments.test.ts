@@ -16,6 +16,7 @@ import {
   feishuChatAttentionNote,
   providerCrashRetryNote,
   RUNTIME_RESTART_CONTINUATION_NOTE,
+  RUNTIME_RESTART_NEW_SESSION_NOTE,
   slackChannelAttentionNote,
   slackThreadAttentionNote,
 } from '../runtime/delivery-notes.js';
@@ -141,7 +142,51 @@ test('buildCodeAgentDeliveryPrompt renders restart resumes as a short system con
   assert.doesNotMatch(text, /do the expensive thing/);
 });
 
+test('buildCodeAgentDeliveryPrompt delivers a restart resume in full to a session that never saw it', () => {
+  const event = makeSlackEvent({
+    channelId: 'D-user',
+    eventId: 'evt-restart-new-session-prompt',
+    handling: {
+      createdAt: '2026-01-01T00:00:00.000Z',
+      resumeReason: 'runtime_restart',
+      status: 'queued',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    teamId: 'T-demo',
+    text: 'do the expensive thing',
+    ts: '1770000010.000001',
+    userId: 'U1',
+  });
+  const firstDelivery = buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined } });
+
+  const text = buildCodeAgentDeliveryPrompt(event, { sessionIsNew: true });
+
+  const restarted = buildRuntimeRestartContinuationDeliveryPrompt({
+    itemId: event.id,
+    newSession: true,
+    time: event.receivedAt,
+  });
+  assert.equal(text, `${restarted}\n\n${firstDelivery}`);
+  assert.ok(restarted.startsWith(`Runtime restart continuation:\n\n[item=${event.id} time=`));
+  assert.ok(restarted.endsWith(`]\n\n${RUNTIME_RESTART_NEW_SESSION_NOTE}`));
+  assert.match(firstDelivery, /^New Slack message:/);
+  assert.match(firstDelivery, /do the expensive thing/);
+  assert.doesNotMatch(text, /from the current session/);
+
+  // The cursor body is the whole first delivery of a Slack wake.
+  assert.ok(
+    buildCodeAgentDeliveryPrompt(event, { cursorDeliveryPromptBody: 'cursor body sentinel', sessionIsNew: true })
+      .endsWith(`${RUNTIME_RESTART_NEW_SESSION_NOTE}\n\ncursor body sentinel`),
+  );
+});
+
 test('delivery prompt module exposes named provider-facing Anima builders', () => {
+  assert.equal(RUNTIME_RESTART_NEW_SESSION_NOTE, [
+    'Anima note: the runtime restarted while this task was in progress, and the session it ran in cannot be continued. This is a new session that has not seen the task; the task is below.',
+    'Continue it from the current files, conversation, and connected chat state; do not repeat completed external side effects.',
+    'Check `anima outbox` for what you already sent and `anima inbox` for what arrived before re-sending anything.',
+    'The interrupted run may have started subagents. Inspect their results, files, and any surviving processes, and collect completed work before you reassign anything. Check external-action receipts before repeating any side effect.',
+  ].join('\n'));
   assert.equal(RUNTIME_RESTART_CONTINUATION_NOTE, [
     'Anima note: the runtime restarted while this task was in progress.',
     'Continue the same task from the current session; do not repeat completed external side effects.',

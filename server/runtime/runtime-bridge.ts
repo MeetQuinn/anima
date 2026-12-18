@@ -33,6 +33,13 @@ import { activitiesForInboxItemWindow } from './item-activities.js';
 import { restartSubtaskObservations } from './restart-subtasks.js';
 
 export class AgentRuntimeBridge {
+  /**
+   * Runs that began with no provider session to resume. A later attempt of the
+   * same run finds the session the first attempt started, which may have failed
+   * before it took the prompt, so the run keeps delivering as to a new session.
+   */
+  private readonly startedWithoutSession = new WeakSet<RuntimeItemContext>();
+
   constructor(private readonly runtime: AgentRuntime) {}
 
   async runInput(input: {
@@ -47,7 +54,9 @@ export class AgentRuntimeBridge {
     signal?: AbortSignal;
     suppressFailureRecord?: boolean;
   }): Promise<AgentRuntimeInput> {
-    const promptContext = await this.promptContext(input.context);
+    const providerSession = providerSessionFor(input.context, this.runtime.kind, input.session);
+    if (!providerSession) this.startedWithoutSession.add(input.context);
+    const promptContext = await this.promptContext(input.context, this.startedWithoutSession.has(input.context));
     const prompt = buildCodeAgentDeliveryPrompt(input.context.item, promptContext);
     return {
       cwd: input.context.homePath,
@@ -60,7 +69,7 @@ export class AgentRuntimeBridge {
       env: runtimeEnv(input.context, this.runtime.env),
       onActivity: input.onActivity,
       prompt: input.retryNotice ? `${prompt}\n\n${input.retryNotice}` : prompt,
-      providerSession: providerSessionFor(input.context, this.runtime.kind, input.session),
+      providerSession,
       itemId: input.context.item.id,
       signal: input.signal,
       suppressFailureRecord: input.suppressFailureRecord,
@@ -100,8 +109,16 @@ export class AgentRuntimeBridge {
     };
   }
 
-  private async promptContext(context: RuntimeItemContext): Promise<CodeAgentPromptContext> {
+  /**
+   * `sessionIsNew`: the run has no provider session to resume. An item a restart
+   * interrupted then needs what a first delivery needs, not what a continuation
+   * in its old session needs.
+   */
+  private async promptContext(context: RuntimeItemContext, sessionIsNew = false): Promise<CodeAgentPromptContext> {
     const event = context.item;
+    if (event.handling.resumeReason === 'runtime_restart' && sessionIsNew) {
+      return { ...await this.firstDeliveryContext(context), sessionIsNew: true };
+    }
     if (event.handling.resumeReason === 'runtime_restart') {
       const activities = await activitiesForInboxItemWindow(context.agentId, event.id);
       const sessionStartedAt = context.session.currentStartedAt;
@@ -117,6 +134,11 @@ export class AgentRuntimeBridge {
       }
       return promptContext;
     }
+    return this.firstDeliveryContext(context);
+  }
+
+  private async firstDeliveryContext(context: RuntimeItemContext): Promise<CodeAgentPromptContext> {
+    const event = context.item;
     if (event.kind === 'memory_coherence') {
       return { memoryCoherence: { homePath: context.homePath } };
     }
