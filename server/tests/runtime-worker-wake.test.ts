@@ -459,6 +459,7 @@ test('runtime worker drains a running item for restart without marking it failed
       );
       const drain = worker.drainOnce();
       await waitFor(() => runtime.calls.length === 1);
+      await runtime.calls[0]?.effects.recordAgentText('working on it');
 
       await requestRestartDrain(60_000);
       await queueFor('scout').requestDrain({ itemId: decision.ctx.item.id, timeoutMs: 1_000 });
@@ -481,7 +482,7 @@ test('runtime worker drains a running item for restart without marking it failed
       worker = undefined;
       await clearRestartDrain();
 
-      // The interrupted run left a session, and the item continues in it.
+      // The interrupted run worked on the item in a session, and the item continues there.
       await runtimeSessionServiceForAgent('scout').persistProviderSession('controlled', {
         id: 'controlled-session-interrupted',
         updatedAt: new Date().toISOString(),

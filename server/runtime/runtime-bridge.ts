@@ -31,15 +31,9 @@ import type {
 import { agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';
 import { activitiesForInboxItemWindow } from './item-activities.js';
 import { restartSubtaskObservations } from './restart-subtasks.js';
+import type { Activity } from '../../shared/activity.js';
 
 export class AgentRuntimeBridge {
-  /**
-   * Runs that began with no provider session to resume. A later attempt of the
-   * same run finds the session the first attempt started, which may have failed
-   * before it took the prompt, so the run keeps delivering as to a new session.
-   */
-  private readonly startedWithoutSession = new WeakSet<RuntimeItemContext>();
-
   constructor(private readonly runtime: AgentRuntime) {}
 
   async runInput(input: {
@@ -55,8 +49,7 @@ export class AgentRuntimeBridge {
     suppressFailureRecord?: boolean;
   }): Promise<AgentRuntimeInput> {
     const providerSession = providerSessionFor(input.context, this.runtime.kind, input.session);
-    if (!providerSession) this.startedWithoutSession.add(input.context);
-    const promptContext = await this.promptContext(input.context, this.startedWithoutSession.has(input.context));
+    const promptContext = await this.promptContext(input.context, providerSession !== undefined);
     const prompt = buildCodeAgentDeliveryPrompt(input.context.item, promptContext);
     return {
       cwd: input.context.homePath,
@@ -110,24 +103,24 @@ export class AgentRuntimeBridge {
   }
 
   /**
-   * `sessionIsNew`: the run has no provider session to resume. An item a restart
-   * interrupted then needs what a first delivery needs, not what a continuation
-   * in its old session needs.
+   * An item a restart interrupted continues from a short note when the session
+   * the run resumes worked on it: the provider answered or called a tool for
+   * the item since that session began. A session another item replaced in the
+   * meantime, or one the prompt never reached, shows no such work, and the item
+   * then needs what a first delivery needs. `resumesSession` is false for a run
+   * that has no provider session to resume; a follow-up joins a running one.
    */
-  private async promptContext(context: RuntimeItemContext, sessionIsNew = false): Promise<CodeAgentPromptContext> {
+  private async promptContext(context: RuntimeItemContext, resumesSession = true): Promise<CodeAgentPromptContext> {
     const event = context.item;
-    if (event.handling.resumeReason === 'runtime_restart' && sessionIsNew) {
-      return { ...await this.firstDeliveryContext(context), sessionIsNew: true };
-    }
     if (event.handling.resumeReason === 'runtime_restart') {
       const activities = await activitiesForInboxItemWindow(context.agentId, event.id);
       const sessionStartedAt = context.session.currentStartedAt;
+      const inSession = activities.filter((activity) => !sessionStartedAt || activity.createdAt >= sessionStartedAt);
+      if (!resumesSession || !inSession.some(showsProviderWork)) {
+        return { ...await this.firstDeliveryContext(context), sessionLacksItem: true };
+      }
       const promptContext: CodeAgentPromptContext = {
-        restartSubtasks: restartSubtaskObservations(
-          activities.filter((activity) => !sessionStartedAt || activity.createdAt >= sessionStartedAt),
-          this.runtime.kind,
-          event.id,
-        ),
+        restartSubtasks: restartSubtaskObservations(inSession, this.runtime.kind, event.id),
       };
       if (context.cursorDelivery?.promptBody) {
         promptContext.cursorDeliveryPromptBody = context.cursorDelivery.promptBody;
@@ -230,6 +223,11 @@ export function runtimeEnv(context: RuntimeItemContext, env?: Record<string, str
     NO_COLOR: '1',
     PATH: path,
   };
+}
+
+/** The provider answered or called a tool, so it had the prompt. A run that only started does not show that. */
+function showsProviderWork(activity: Activity): boolean {
+  return activity.type === 'agent.text' || activity.type === 'tool.call.started';
 }
 
 function providerSessionFor(

@@ -24,7 +24,7 @@ import {
   type ProviderSessionCorruptionReason,
 } from '../providers/session-corruption.js';
 import { ProviderTurnFailedError } from '../providers/provider-failure.js';
-import { recordRuntimeActivity } from '../runtime/activity.js';
+import { recordAgentText, recordRuntimeActivity } from '../runtime/activity.js';
 import { runProviderWithCrashRetries } from '../runtime/provider-runner.js';
 import type {
   AgentRuntime,
@@ -1066,20 +1066,23 @@ test('runtime worker does not move an item to a fresh session when an earlier at
   }
 });
 
+const missingToolOutput = () => new ProviderSessionCorruptionError(
+  'codex-thread-corrupt',
+  'missing_tool_output',
+  new Error('Custom tool call output is missing for call id: call_corrupt'),
+);
+
+/** Leaves the item as a restart leaves one its provider session was working on. */
+async function interruptByRestart(itemId: string): Promise<void> {
+  await recordAgentText({ agentId: 'scout', itemId }, 'codex-cli', 'working on it');
+  await queueFor('scout').requeue(itemId, { resumeReason: 'runtime_restart' });
+}
+
 test('an item a restart interrupted reaches the fresh session that replaces its corrupt one with its own text', async () => {
-  const missingToolOutput = new ProviderSessionCorruptionError(
-    'codex-thread-corrupt',
-    'missing_tool_output',
-    new Error('Custom tool call output is missing for call id: call_corrupt'),
-  );
-  const { archived, calls, current } = await deliverAfterFailures(
-    [missingToolOutput],
-    1,
-    (itemId) => queueFor('scout').requeue(itemId, { resumeReason: 'runtime_restart' }),
-  );
+  const { archived, calls, current } = await deliverAfterFailures([missingToolOutput()], 1, interruptByRestart);
   assert.equal(calls.length, 2);
 
-  // The stored session saw the item before the restart, so it gets only the note.
+  // The stored session worked on the item before the restart, so it gets only the note.
   assert.equal(calls[0]?.providerSession?.id, 'codex-thread-corrupt');
   assert.match(calls[0]?.prompt ?? '', /^Runtime restart continuation:/);
   assert.match(calls[0]?.prompt ?? '', /Continue the same task from the current session/);
@@ -1089,33 +1092,20 @@ test('an item a restart interrupted reaches the fresh session that replaces its 
   assert.equal(calls[1]?.providerSession, undefined);
   const prompt = calls[1]?.prompt ?? '';
   assert.match(prompt, /^Runtime restart continuation:/);
-  assert.match(prompt, /This is a new session that has not seen the task; the task is below\./);
+  assert.match(prompt, /Anima is sending the task again below\./);
   assert.match(prompt, /New Slack message:/);
   assert.match(prompt, /recover this item/);
-  assert.doesNotMatch(prompt, /from the current session/);
+  assert.doesNotMatch(prompt, /Continue the same task from the current session/);
   assert.match(prompt, /Provider session recovery:/);
   assert.ok(prompt.indexOf('recover this item') < prompt.indexOf('Provider session recovery:'));
   assert.equal(current, 'codex-thread-fresh');
   assert.deepEqual(archived, ['codex-thread-corrupt']);
 });
 
-/** The stored session is corrupt, and the fresh session's first attempt fails after the session exists. */
-class FreshSessionFailsOnceRuntime extends CorruptSessionThenSuccessRuntime {
-  constructor() {
-    super(1);
-  }
-
-  override async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
-    if (this.calls.length !== 1) return super.run(input);
-    this.calls.push(input);
-    await input.effects.persistProviderSession({ id: 'codex-thread-fresh', updatedAt: '2026-07-11T19:25:00.000Z' });
-    throw new Error('API Error: 529 Overloaded. This is a server-side issue, usually temporary (api status 529)');
-  }
-}
-
-test('a retry inside the fresh session still carries the text of the item a restart interrupted', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-restart-new-session-retry-test-'));
-  const runtime = new FreshSessionFailsOnceRuntime();
+test('an item a restart interrupted carries its text when another item replaced the session first', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-restart-session-replaced-test-'));
+  // The first item to run meets the corrupt session and moves to a fresh one.
+  const runtime = new CorruptSessionThenSuccessRuntime(1);
   const coordinator = { agentId: 'scout', stateDir };
   let worker: AgentRuntimeWorker | undefined;
   try {
@@ -1125,40 +1115,127 @@ test('a retry inside the fresh session still carries the text of the item a rest
         agentRuntime: runtime,
         queue: queueFor('scout'),
         pollIntervalMs: 10_000,
-        providerRetry: { transientBackoffMs: [1, 1, 1] },
         stateDir,
         workerId: 'test-worker',
       }, silentLogger);
-      const decision = await enqueueInbox(
-        makeSlackEvent({
-          channelId: 'D-user',
-          eventId: 'evt-restart-new-session-retry',
-          teamId: 'T-demo',
-          text: 'recover this item',
-          ts: '1770000012.000001',
-          userId: 'U1',
-        }),
-        coordinator,
-      );
+      const slackEvent = (eventId: string, text: string, ts: string) =>
+        makeSlackEvent({ channelId: 'D-user', eventId, teamId: 'T-demo', text, ts, userId: 'U1' });
+      // Before the restart: the provider works on the item, in the session that will turn out corrupt.
+      const interrupted = await enqueueInbox(slackEvent('evt-interrupted', 'the interrupted item', '1770000013.000001'), coordinator);
       await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
         id: 'codex-thread-corrupt',
         updatedAt: '2026-07-11T19:20:00.000Z',
       });
-      await queueFor('scout').requeue(decision.ctx.item.id, { resumeReason: 'runtime_restart' });
+      await recordAgentText({ agentId: 'scout', itemId: interrupted.ctx.item.id }, 'codex-cli', 'working on it');
+      // Parked, so the other item's follow-up poll cannot claim it and the order below is fixed.
+      await queueFor('scout').takeNextRunnable({ isWorkerAlive: () => true, workerId: 'test-worker' });
+      await queueFor('scout').requeueDeferred(interrupted.ctx.item.id, {
+        deferrals: 1,
+        notBefore: new Date(Date.now() + 600_000).toISOString(),
+      });
+      await sleep(5);
 
+      // Another item runs first, meets the corrupt session and moves to a fresh one.
+      const other = await enqueueInbox(slackEvent('evt-replaces-session', 'the other item', '1770000013.000002'), coordinator);
       assert.equal(await worker.drainOnce(), 1);
-      assert.equal(runtime.calls.length, 3);
-      assert.equal(runtime.calls[1]?.providerSession, undefined);
-      // The session exists now, but nothing shows it took the prompt.
-      assert.equal(runtime.calls[2]?.providerSession?.id, 'codex-thread-fresh');
+      assert.equal(await queueFor('scout').find(other.ctx.item.id), undefined);
+
+      await queueFor('scout').requeue(interrupted.ctx.item.id, { resumeReason: 'runtime_restart' });
+      assert.equal(await worker.drainOnce(), 1);
+      assert.deepEqual(
+        runtime.calls.map((call) => [call.itemId, call.providerSession?.id]),
+        [
+          [other.ctx.item.id, 'codex-thread-corrupt'],
+          [other.ctx.item.id, undefined],
+          // The interrupted item resumes a session, but not the one that worked on it.
+          [interrupted.ctx.item.id, 'codex-thread-fresh'],
+        ],
+      );
       const prompt = runtime.calls[2]?.prompt ?? '';
-      assert.match(prompt, /This is a new session that has not seen the task; the task is below\./);
-      assert.match(prompt, /recover this item/);
-      assert.match(prompt, /Provider error retry:/);
+      assert.match(prompt, /^Runtime restart continuation:/);
+      assert.match(prompt, /Anima is sending the task again below\./);
+      assert.match(prompt, /the interrupted item/);
+      assert.doesNotMatch(prompt, /Continue the same task from the current session/);
     });
   } finally {
     await worker?.close();
     await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+/**
+ * The stored session is corrupt, and the fresh session's first attempt fails once the
+ * session exists: before the provider did anything, or after it answered.
+ */
+class FreshSessionFailsOnceRuntime extends CorruptSessionThenSuccessRuntime {
+  constructor(private readonly answersBeforeFailing: boolean) {
+    super(1);
+  }
+
+  override async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
+    if (this.calls.length !== 1) return super.run(input);
+    this.calls.push(input);
+    await input.effects.persistProviderSession({ id: 'codex-thread-fresh', updatedAt: '2026-07-11T19:25:00.000Z' });
+    if (this.answersBeforeFailing) await input.effects.recordAgentText('picking the task up');
+    throw new Error('API Error: 529 Overloaded. This is a server-side issue, usually temporary (api status 529)');
+  }
+}
+
+test('a retry inside the fresh session carries the interrupted item\'s text until the session has worked on it', async () => {
+  for (const answersBeforeFailing of [false, true]) {
+    const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-restart-fresh-session-retry-test-'));
+    const runtime = new FreshSessionFailsOnceRuntime(answersBeforeFailing);
+    const coordinator = { agentId: 'scout', stateDir };
+    let worker: AgentRuntimeWorker | undefined;
+    try {
+      await withAnimaHome(stateDir, async () => {
+        worker = new AgentRuntimeWorker({
+          agentId: 'scout',
+          agentRuntime: runtime,
+          queue: queueFor('scout'),
+          pollIntervalMs: 10_000,
+          providerRetry: { transientBackoffMs: [1, 1, 1] },
+          stateDir,
+          workerId: 'test-worker',
+        }, silentLogger);
+        const decision = await enqueueInbox(
+          makeSlackEvent({
+            channelId: 'D-user',
+            eventId: 'evt-restart-fresh-session-retry',
+            teamId: 'T-demo',
+            text: 'recover this item',
+            ts: '1770000012.000001',
+            userId: 'U1',
+          }),
+          coordinator,
+        );
+        await runtimeSessionServiceForAgent('scout').persistProviderSession('codex-cli', {
+          id: 'codex-thread-corrupt',
+          updatedAt: '2026-07-11T19:20:00.000Z',
+        });
+        await interruptByRestart(decision.ctx.item.id);
+
+        assert.equal(await worker.drainOnce(), 1);
+        assert.equal(runtime.calls.length, 3);
+        assert.equal(runtime.calls[1]?.providerSession, undefined);
+        assert.match(runtime.calls[1]?.prompt ?? '', /recover this item/);
+        assert.equal(runtime.calls[2]?.providerSession?.id, 'codex-thread-fresh');
+        const prompt = runtime.calls[2]?.prompt ?? '';
+        assert.match(prompt, /Provider error retry:/);
+        if (answersBeforeFailing) {
+          // The fresh session answered, so it has the task.
+          assert.match(prompt, /Continue the same task from the current session/);
+          assert.doesNotMatch(prompt, /recover this item/);
+        } else {
+          // The session exists, but nothing shows the prompt reached it.
+          assert.match(prompt, /Anima is sending the task again below\./);
+          assert.match(prompt, /recover this item/);
+        }
+      });
+    } finally {
+      await worker?.close();
+      await rm(stateDir, { force: true, recursive: true });
+    }
   }
 });
 
@@ -1186,17 +1263,17 @@ test('a reminder a restart interrupted is delivered in full when no session is l
         }),
         { agentId: 'scout', homePath: stateDir, stateDir },
       );
-      await queueFor('scout').requeue(decision.ctx.item.id, { resumeReason: 'runtime_restart' });
+      await interruptByRestart(decision.ctx.item.id);
 
       assert.equal(await worker.drainOnce(), 1);
       assert.equal(runtime.calls.length, 1);
       assert.equal(runtime.calls[0]?.providerSession, undefined);
       const prompt = runtime.calls[0]?.prompt ?? '';
       assert.match(prompt, /^Runtime restart continuation:/);
-      assert.match(prompt, /This is a new session that has not seen the task; the task is below\./);
+      assert.match(prompt, /Anima is sending the task again below\./);
       assert.match(prompt, /Scheduled reminder:/);
       assert.match(prompt, /Reminder test instructions/);
-      assert.doesNotMatch(prompt, /from the current session/);
+      assert.doesNotMatch(prompt, /Continue the same task from the current session/);
     });
   } finally {
     await worker?.close();

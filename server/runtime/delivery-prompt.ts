@@ -34,7 +34,7 @@ import {
   providerSessionRecoveryNote,
   providerTransientRetryNote,
   RUNTIME_RESTART_CONTINUATION_NOTE,
-  RUNTIME_RESTART_NEW_SESSION_NOTE,
+  RUNTIME_RESTART_RESEND_NOTE,
   STALLED_RUN_NOTE,
 } from './delivery-notes.js';
 import { buildBackgroundInterruptedDeliveryPrompt } from './background-interrupted.js';
@@ -50,11 +50,11 @@ export interface CodeAgentPromptContext {
   reminder?: Reminder;
   restartSubtasks?: RestartSubtaskObservation[];
   /**
-   * The run starts a provider session that never saw the item. An item a
-   * restart interrupted is then delivered in full: a note to continue it would
-   * point at a task the session does not have.
+   * Nothing shows the provider session this run resumes worked on the item. An
+   * item a restart interrupted is then delivered in full: a note to continue it
+   * would point at a task the session may not have.
    */
-  sessionIsNew?: boolean;
+  sessionLacksItem?: boolean;
   /**
    * Cut (b): when present, Slack wakes use the cursor-delivery prompt body
    * instead of the single-message form. Gate-off leaves this undefined so
@@ -88,10 +88,10 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
   // Restart continuation first — but when a cursor delta was prepared, append it
   // so rows that arrived during the crash are shown before the cursor advances.
   if (event.handling.resumeReason === 'runtime_restart') {
-    if (context.sessionIsNew) {
+    if (context.sessionLacksItem) {
       const restarted = buildRuntimeRestartContinuationDeliveryPrompt({
         itemId: event.id,
-        newSession: true,
+        resend: true,
         time: event.handling.startedAt ?? event.receivedAt,
       });
       return `${restarted}\n\n${buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined } }, context)}`;
@@ -479,8 +479,8 @@ function formatMemorySize(bytes: number): string {
 
 export function buildRuntimeRestartContinuationDeliveryPrompt(input: {
   itemId: string;
-  /** The session never saw the item, so the caller appends the item itself. */
-  newSession?: boolean;
+  /** The session may not have the item, so the caller appends the item itself. */
+  resend?: boolean;
   time: string;
   subtasks?: RestartSubtaskObservation[];
 }): string {
@@ -492,7 +492,7 @@ export function buildRuntimeRestartContinuationDeliveryPrompt(input: {
       { key: 'time', value: envelopeTime(input.time) },
     ]),
     '',
-    input.newSession ? RUNTIME_RESTART_NEW_SESSION_NOTE : RUNTIME_RESTART_CONTINUATION_NOTE,
+    input.resend ? RUNTIME_RESTART_RESEND_NOTE : RUNTIME_RESTART_CONTINUATION_NOTE,
     restartSubtaskPrompt(input.subtasks ?? []),
   ].filter((line) => line !== '').join('\n\n');
 }
