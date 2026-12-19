@@ -8,23 +8,21 @@ function publicBase(): string {
   return prefixed.endsWith("/") ? prefixed : `${prefixed}/`;
 }
 
+const base = publicBase();
+
 export default defineConfig({
-  base: publicBase(),
+  base,
   // Internal design/PRD material lives under docs/design/ for engineering
   // reference; it must never be built into the public site. Defined in
   // ./published.mjs so the docs-voice checker gates exactly what we publish,
   // rather than its own reading of this file.
   srcExclude: SRC_EXCLUDE,
   description:
-    "Local infrastructure for durable AI agent teams in Slack and Feishu.",
+    "AI teammates for your whole team. Work with Anima in Slack, Feishu, and Linear.",
   head: [
-    ["link", { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" }],
-    ["link", { rel: "icon", type: "image/x-icon", href: "/favicon.ico" }],
-    ["link", { rel: "apple-touch-icon", href: "/apple-touch-icon.png" }],
-    // Homepage first paint: hold the hero intro hidden until overnight.ts
-    // takes over, so the finished card doesn't flash before the night plays.
-    // overnight.css reveals it anyway after a few seconds if JS never starts.
-    ["script", {}, "document.documentElement.classList.add('ov-boot')"],
+    ["link", { rel: "icon", type: "image/svg+xml", href: `${base}favicon.svg` }],
+    ["link", { rel: "icon", type: "image/x-icon", href: `${base}favicon.ico` }],
+    ["link", { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }],
   ],
   lang: "en-US",
   lastUpdated: true,

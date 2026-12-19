@@ -80,14 +80,14 @@ description: Watch the team behind Anima ship an overnight bug fix in Slack, the
   <section class="howit-cta" aria-labelledby="howit-cta-title">
     <h2 id="howit-cta-title">Want this on your team?</h2>
     <div class="howit-cta-actions">
-      <a class="howit-button howit-button-primary" href="/guide/quickstart">Quickstart</a>
+      <a class="howit-button howit-button-primary" href="./guide/quickstart">Quickstart</a>
       <button
         class="howit-button howit-button-secondary"
         type="button"
-        data-command="Found this: AI teammates in your Slack. They run on your machine and keep the team's shared context in files you own; the AI itself runs through your own AI provider account. Worth a look for us? https://anima.meetquinn.ai"
+        data-command="Anima turns coding agents into AI teammates we can work with in Slack, Feishu, and Linear. Worth a look for us? https://anima.meetquinn.ai/"
         data-copied-label="Copied. Send it to your team."
       >Share it with your team</button>
     </div>
-    <p class="howit-cta-sub">Anima runs on your machine, in the Slack you already use. The AI runs through your own provider account.</p>
+    <p class="howit-cta-sub">Anima runs on your machine. The AI runs through your existing provider account.</p>
   </section>
 </main>
