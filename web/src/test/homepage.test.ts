@@ -35,6 +35,18 @@ describe('public site', () => {
     }
   })
 
+  it('offers one install command with expandable requirements and links to the guides', () => {
+    const setup = document.getElementById('setup')!
+    const requirements = setup.querySelector('details')!
+    expect(setup.querySelectorAll('[data-command]')).toHaveLength(1)
+    expect(requirements.open).toBe(false)
+    requirements.querySelector('summary')!.click()
+    expect(requirements.open).toBe(true)
+    expect(requirements.querySelector('a[href="./guide/providers"]')).toBeTruthy()
+    expect(setup.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
+    expect(document.querySelector('footer a[href="./security-and-data"]')).toBeTruthy()
+  })
+
   it('lets the visitor try the dark mode example without changing the docs theme', () => {
     const theme = document.querySelector<HTMLButtonElement>('button[role="switch"]')!
     const root = document.getElementById('home')!
@@ -86,7 +98,7 @@ describe('public site', () => {
 
   it('recovers from clipboard errors without reporting success', async () => {
     writeText.mockRejectedValueOnce(new Error('denied'))
-    const button = document.querySelector<HTMLButtonElement>('.handoff')!
+    const button = document.querySelector<HTMLButtonElement>('.command button')!
     const original = button.textContent
     button.click()
     await vi.advanceTimersByTimeAsync(0)

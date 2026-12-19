@@ -98,7 +98,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
     <section class="familiar" id="how" aria-labelledby="how-title">
       <div class="container">
         <h2 id="how-title">Meet them <em>where you already work.</em></h2>
-        <p>One person sets up Anima. Everyone else can start right where they already work.</p>
+        <p>One person sets up Anima. No one else needs to install a thing.</p>
         <div class="ways">
           <article>
             <div class="stage slack-scene" aria-hidden="true">
@@ -109,7 +109,6 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
               </div>
             </div>
             <h3>Chat in a channel.</h3>
-            <p>Ask a question where everyone can see the answer.</p>
           </article>
           <article>
             <div class="stage feishu-scene" aria-hidden="true">
@@ -121,7 +120,6 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
               <svg class="plane" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path fill="#ffb450" d="M5 26 74 9 53 72 32 49 18 60 21 39Z"></path><path d="m21 39 53-30-42 40M18 60 74 9"></path></svg>
             </div>
             <h3>Send a DM.</h3>
-            <p>Work one-on-one in Slack or Feishu.</p>
           </article>
           <article>
             <div class="stage linear-scene" aria-hidden="true">
@@ -132,8 +130,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
               </div>
               <div class="done"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 20 8 9 15-18"/></svg></div>
             </div>
-            <h3>Assign a task.</h3>
-            <p>Delegate an issue in Linear. They’ll post updates as they go.</p>
+            <h3>Assign an issue.</h3>
           </article>
         </div>
       </div>
@@ -142,7 +139,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       <article class="row" id="continuity">
         <div class="copy">
           <h2>Different people.<br>Different places.<br><em>Same AI teammate.</em></h2>
-          <p>Ask for a homepage update in Linear. Your AI teammate checks the headline in Slack and posts the draft back in Linear.</p>
+          <p>Start in Linear. Your AI teammate checks the headline in Slack and brings back a draft.</p>
           <a class="more" href="./guide/connect-linear">Connect Linear <span aria-hidden="true">→</span></a>
         </div>
         <div class="drawing example" role="group" aria-label="Example of Nora updating the Anima homepage">
@@ -186,7 +183,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       <article class="row" id="share">
         <div class="copy">
           <h2>Build once.<br><em>Share with everyone.</em></h2>
-          <p>Give your AI teammate access to your tools and knowledge. Everyone on your team can put them to work.</p>
+          <p>Connect your tools and docs. Your whole team can use them through chat.</p>
           <a class="more" href="./guide/quickstart">Set up your first teammate <span aria-hidden="true">→</span></a>
         </div>
         <div class="drawing shared" aria-hidden="true">
@@ -235,7 +232,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       <article class="row" id="ai-team">
         <div class="copy">
           <h2>One AI teammate.<br><em>Or a whole team.</em></h2>
-          <p>One designs the page. Another builds it. A third checks it on mobile. You decide when it goes live.</p>
+          <p>They design, build, and test the page. You decide when it goes live.</p>
           <a class="more" href="./how-it-works">Watch an AI team in action · 59 sec <span aria-hidden="true">→</span></a>
         </div>
         <div class="drawing relay" aria-hidden="true">
@@ -279,30 +276,36 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       </article>
     </section>
     <section class="start" id="setup" aria-labelledby="start-title">
-      <div class="container row">
-        <div class="copy">
-          <h2 id="start-title">Start with <em>one.</em></h2>
-          <p>Run Anima on a Mac or Linux machine you control. Your AI provider handles requests through your existing account.</p>
-          <p>Use scoped credentials and repository permissions to control what your AI teammates can access.</p>
-          <a class="more" href="./security-and-data">Security and data <span aria-hidden="true">→</span></a>
+      <div class="container install">
+        <h2 id="start-title">Start with <em>one.</em></h2>
+        <p>Run Anima on macOS or Linux.</p>
+        <div class="command">
+          <code>curl -fsSL https://<wbr>anima.meetquinn.ai/<wbr>install.sh | sh</code>
+          <button type="button" data-command="curl -fsSL https://anima.meetquinn.ai/install.sh | sh" aria-live="polite">Copy</button>
         </div>
-        <div class="install">
-          <h3>Set up your first AI teammate</h3>
-          <p>Sign in to a coding agent such as Claude Code or Codex first. You’ll need Node.js 22.13+ (22.x) or 24+ and permission to add an app to Slack or Feishu. You can connect Linear later.</p>
-          <div class="command">
-            <code>curl -fsSL https://anima.meetquinn.ai/install.sh | sh</code>
-            <button type="button" data-command="curl -fsSL https://anima.meetquinn.ai/install.sh | sh" aria-live="polite">Copy</button>
-          </div>
-          <div class="actions">
-            <a class="primary" href="./guide/quickstart">Quickstart <span aria-hidden="true">→</span></a>
-            <button type="button" class="handoff" data-command="Could you help us set up Anima? It lets us message AI teammates in Slack or Feishu and give them tasks in Linear. Here’s the setup guide. https://anima.meetquinn.ai/guide/quickstart" data-copied-label="Message copied" aria-live="polite">Copy setup request</button>
-          </div>
+        <div class="actions">
+          <a class="primary" href="./guide/quickstart">Quickstart <span aria-hidden="true">→</span></a>
+          <details>
+            <summary>Requirements</summary>
+            <ul>
+              <li>Node.js 24+ or 22.x starting at 22.13.</li>
+              <li>Claude Code, Codex, or another <a href="./guide/providers">supported agent</a>, installed and signed in.</li>
+              <li>Permission to add an app to Slack or Feishu.</li>
+            </ul>
+          </details>
         </div>
       </div>
     </section>
   </main>
   <footer class="container">
     <span>Open source · Apache 2.0</span>
-    <nav aria-label="Footer"><a href="./guide/">Docs</a><a href="./guide/how-your-agents-work-as-a-team">Team guide</a><a href="./architecture/overview">Architecture</a><a href="./use-cases/external-events-via-slack">Use cases</a><a href="https://github.com/MeetQuinn/anima">GitHub ↗</a></nav>
+    <nav aria-label="Footer">
+      <a href="./guide/">Docs</a>
+      <a href="./guide/how-your-agents-work-as-a-team">Team guide</a>
+      <a href="./architecture/overview">Architecture</a>
+      <a href="./use-cases/external-events-via-slack">Use cases</a>
+      <a href="./security-and-data">Security and data</a>
+      <a href="https://github.com/MeetQuinn/anima">GitHub ↗</a>
+    </nav>
   </footer>
 </div>

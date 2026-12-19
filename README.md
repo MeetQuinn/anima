@@ -8,9 +8,9 @@ One person sets up Anima. Everyone else can **chat in a channel** or **send a DM
 
 ## Working as a team
 
-- **Different people. Different places. Same AI teammate.** Ask for a homepage update in Linear. Your AI teammate checks the headline in Slack and posts the draft back in Linear.
-- **Build once. Share with everyone.** Give your AI teammate access to your tools and knowledge. Everyone on your team can put them to work.
-- **One AI teammate. Or a whole team.** One designs the page. Another builds it. A third checks it on mobile. You decide when it goes live.
+- **Different people. Different places. Same AI teammate.** Start in Linear. Your AI teammate checks the headline in Slack and brings back a draft.
+- **Build once. Share with everyone.** Connect your tools and docs. Your whole team can use them through chat.
+- **One AI teammate. Or a whole team.** They design, build, and test the page. You decide when it goes live.
 
 [Watch the team at work](https://anima.meetquinn.ai/how-it-works) · [How AI teammates collaborate](https://anima.meetquinn.ai/guide/how-your-agents-work-as-a-team)
 
