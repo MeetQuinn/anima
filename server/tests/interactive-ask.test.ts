@@ -10,7 +10,9 @@ import { InteractiveAskService, interactiveAskServiceForAgent } from '../asks/in
 import { activityServiceForAgent } from '../activities/activity.service.js';
 import { withAnimaHome } from '../anima-home.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
+import { messageServiceForAgent } from '../messages/message.service.js';
 import { buildCodeAgentDeliveryPrompt } from '../runtime/delivery-prompt.js';
+import { SLACK_FALLBACK_TEXT_BYTE_LIMIT, SLACK_MARKDOWN_TEXT_LIMIT } from '../tools/slack-message-format.js';
 import { AgentStore } from '../storage/schema/agent.store.js';
 import { InteractiveAskStore } from '../storage/schema/interactive-ask.store.js';
 import { SubscriptionStore } from '../storage/schema/subscription.store.js';
@@ -539,6 +541,187 @@ test('anima ask rejects deleted human targets with an actionable input error', a
   } finally {
     await slackApi.close();
     await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('long anima ask caps fallback text on post and answered update while preserving full markdown body', async (t) => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-interactive-ask-long-'));
+  t.after(() => rm(stateDir, { force: true, recursive: true }));
+  const posts: Array<Record<string, unknown>> = [];
+  const slackApi = await startSlackApiMock((method, body) => {
+    if (method === 'conversations.info') {
+      return {
+        channel: { id: 'C-product', is_channel: true, name: 'product', name_normalized: 'product' },
+        ok: true,
+      };
+    }
+    if (method !== 'chat.postMessage') throw new Error(`unexpected method ${method}`);
+    posts.push(slackRequestBody(body));
+    return { channel: 'C-product', ok: true, ts: '1770000600.000001' };
+  });
+  try {
+    await withAnimaHome(stateDir, async () => {
+      await writeAgentConfig('scout', {
+        slack: { appToken: 'xapp-test', botToken: 'xoxb-test', teamId: 'T-demo' },
+      });
+      const tailMarker = 'TAIL_MARKER_4400';
+      const longQuestion = `Decision brief:\n${'A'.repeat(4_400)}\n${tailMarker}`;
+      const run = await runNode(
+        [
+          cliPath,
+          'ask',
+          '--channel',
+          'C-product',
+          '--question',
+          longQuestion,
+          '--option',
+          'Approve',
+          '--option',
+          'Hold',
+        ],
+        {
+          env: {
+            ...process.env,
+            ANIMA_AGENT_ID: 'scout',
+            ANIMA_HOME: stateDir,
+            ANIMA_SLACK_API_URL: slackApi.url,
+          },
+        },
+      );
+      assert.equal(run.status, 0, run.stderr || run.stdout);
+      assert.equal(posts.length, 1);
+
+      const postText = String(posts[0]?.['text'] ?? '');
+      assert.ok(Buffer.byteLength(postText, 'utf8') <= SLACK_FALLBACK_TEXT_BYTE_LIMIT);
+      assert.ok(postText.endsWith('…\n\nOptions:\n1. Approve\n2. Hold\n\nNone fit? Just reply in this thread.'));
+      const blocks = slackBlocks(posts[0] ?? {});
+      assert.equal(blocks[0]?.type, 'markdown');
+      assert.equal(blocks[0]?.text, longQuestion);
+
+      // Local outbox projection retains the full untruncated question + options.
+      const outbox = await messageServiceForAgent('scout').list({ direction: 'out', limit: 10 });
+      assert.equal(outbox.entries.length, 1);
+      assert.ok(outbox.entries[0]?.text.includes(tailMarker));
+
+      // Answering removes the buttons and stays well under chat.update's text cap.
+      const asks = await new InteractiveAskStore('scout').list();
+      const ask = asks[0];
+      assert.ok(ask);
+      const updates: unknown[] = [];
+      const client = fakeSlackClient({ updates });
+      const askService = interactiveAskServiceForAgent('scout');
+      const answered = await askService.answerAsk({
+        askId: ask.askId,
+        client,
+        optionId: 'option_1',
+        userId: 'U-operator',
+      });
+      assert.equal(answered.outcome, 'answered');
+      await askService.replaceAnsweredMessage({ ask: answered.ask!, client });
+      assert.equal(updates.length, 1);
+      const update = updates[0] as {
+        blocks?: Array<{ text?: string; type?: string }>;
+        text?: string;
+      };
+      assert.equal(update.blocks?.length, 1);
+      assert.equal(update.blocks?.[0]?.type, 'markdown');
+      assert.equal(
+        update.blocks?.[0]?.text,
+        `${longQuestion}\n\n✓ **Approve** — chosen by <@U-operator>`,
+      );
+      assert.ok(Buffer.byteLength(update.text ?? '', 'utf8') <= SLACK_FALLBACK_TEXT_BYTE_LIMIT);
+      assert.ok((update.text ?? '').endsWith('…\n\n✓ Approve — chosen by <@U-operator>'));
+    });
+  } finally {
+    await slackApi.close();
+  }
+});
+
+test('replaceAnsweredMessage keeps near-limit asks within Slack markdown block cap', async (t) => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-interactive-ask-12k-'));
+  t.after(() => rm(stateDir, { force: true, recursive: true }));
+  await withAnimaHome(stateDir, async () => {
+    await writeAgentConfig('scout', {
+      slack: { appToken: 'xapp-test', botToken: 'xoxb-test', teamId: 'T-demo' },
+    });
+    const ask = await savePendingAsk({
+      allowedUserIds: ['U-operator'],
+      question: '界'.repeat(SLACK_MARKDOWN_TEXT_LIMIT - 5),
+    });
+    const updates: unknown[] = [];
+    const client = fakeSlackClient({ updates });
+    const askService = interactiveAskServiceForAgent('scout');
+    const answered = await askService.answerAsk({
+      askId: ask.askId,
+      client,
+      optionId: 'option_1',
+      userId: 'U-operator',
+    });
+    await askService.replaceAnsweredMessage({ ask: answered.ask!, client });
+    assert.equal(updates.length, 1);
+    const update = updates[0] as {
+      blocks?: Array<{ text?: string; type?: string }>;
+      text?: string;
+    };
+    const blockText = update.blocks?.[0]?.text ?? '';
+    assert.equal(Array.from(blockText).length, SLACK_MARKDOWN_TEXT_LIMIT);
+    assert.ok(blockText.endsWith('…\n\n✓ **Approve** — chosen by <@U-operator>'));
+    assert.ok(Buffer.byteLength(update.text ?? '', 'utf8') <= SLACK_FALLBACK_TEXT_BYTE_LIMIT);
+    assert.ok((update.text ?? '').endsWith('…\n\n✓ Approve — chosen by <@U-operator>'));
+  });
+});
+
+test('anima ask rejects questions exceeding Slack markdown block limit before posting', async (t) => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-interactive-ask-too-long-'));
+  t.after(() => rm(stateDir, { force: true, recursive: true }));
+  let postCount = 0;
+  const slackApi = await startSlackApiMock((method) => {
+    if (method === 'conversations.info') {
+      return {
+        channel: { id: 'C-product', is_channel: true, name: 'product', name_normalized: 'product' },
+        ok: true,
+      };
+    }
+    if (method === 'chat.postMessage') {
+      postCount += 1;
+      return { channel: 'C-product', ok: true, ts: '1770000600.000002' };
+    }
+    throw new Error(`unexpected method ${method}`);
+  });
+  try {
+    await withAnimaHome(stateDir, async () => {
+      await writeAgentConfig('scout', {
+        slack: { appToken: 'xapp-test', botToken: 'xoxb-test', teamId: 'T-demo' },
+      });
+      const run = await runNode(
+        [
+          cliPath,
+          'ask',
+          '--channel',
+          'C-product',
+          '--question',
+          'X'.repeat(SLACK_MARKDOWN_TEXT_LIMIT + 1),
+          '--option',
+          'Approve',
+          '--option',
+          'Hold',
+        ],
+        {
+          env: {
+            ...process.env,
+            ANIMA_AGENT_ID: 'scout',
+            ANIMA_HOME: stateDir,
+            ANIMA_SLACK_API_URL: slackApi.url,
+          },
+        },
+      );
+      assert.notEqual(run.status, 0);
+      assert.match(run.stderr, /question is too long for Slack markdown block: 12001 characters, Slack allows 12000/);
+      assert.equal(postCount, 0);
+      assert.deepEqual(await new InteractiveAskStore('scout').list(), []);
+    });
+  } finally {
+    await slackApi.close();
   }
 });
 

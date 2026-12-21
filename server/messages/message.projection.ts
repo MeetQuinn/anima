@@ -124,6 +124,10 @@ export function messageFromActivity(activity: Activity): AgentMessageRecord | un
 }
 
 function askPostText(payload: Record<string, unknown>, question: string): string {
+  // Prefer the untruncated text when recorded so long asks keep their full body
+  // in local history/search even when Slack's top-level fallback text is capped.
+  const fullText = stringField(payload, 'text');
+  if (fullText) return fullText;
   const posted = payload['payload'];
   if (posted && typeof posted === 'object') {
     const text = stringField(posted as Record<string, unknown>, 'text');

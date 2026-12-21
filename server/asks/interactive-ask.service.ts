@@ -5,7 +5,12 @@ import { activityServiceForAgent, type ActivityService } from '../activities/act
 import { errorMessage, nowIso } from '../ids.js';
 import { WakeQueueService, wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { SlackWorkspaceDirectoryService, type SlackUserInfo } from '../slack/workspace-directory.service.js';
-import { SLACK_NO_UNFURL, slackMarkdownBlockText } from '../tools/slack-message-format.js';
+import {
+  SLACK_MARKDOWN_TEXT_LIMIT,
+  SLACK_NO_UNFURL,
+  slackFallbackTextWithSuffix,
+  slackMarkdownBlockText,
+} from '../tools/slack-message-format.js';
 import {
   InteractiveAskStore,
   type InteractiveAskOption,
@@ -137,13 +142,16 @@ export class InteractiveAskService {
         // bold is **, not mrkdwn's single *).
         {
           type: 'markdown',
-          text: slackMarkdownBlockText(
-            `${input.ask.question}\n\n✓ **${option.label}** — chosen by <@${userId}>`,
-          ),
+          text: answeredAskMarkdownBlockText(input.ask.question, option.label, userId),
         },
       ],
       channel: input.ask.channelId,
-      text: `${input.ask.question}\n\n✓ ${option.label} — chosen by <@${userId}>`,
+      // chat.update rejects top-level fallback text past Slack's ~4,000-char
+      // limit with `msg_too_long`, leaving interactive buttons on screen.
+      text: slackFallbackTextWithSuffix(
+        input.ask.question,
+        `\n\n✓ ${option.label} — chosen by <@${userId}>`,
+      ),
       ts: input.ask.messageTs,
     });
   }
@@ -210,6 +218,23 @@ export class InteractiveAskService {
 
 export function interactiveAskServiceForAgent(agentId: string): InteractiveAskService {
   return new InteractiveAskService(agentId);
+}
+
+function answeredAskMarkdownBlockText(question: string, optionLabel: string, userId: string): string {
+  const answerLine = `✓ **${optionLabel}** — chosen by <@${userId}>`;
+  const combined = slackMarkdownBlockText(`${question}\n\n${answerLine}`);
+  if (Array.from(combined).length <= SLACK_MARKDOWN_TEXT_LIMIT) return combined;
+
+  // Slack caps cumulative markdown block text at 12,000 characters; trim only
+  // the question body if appending the answer line pushes past the limit so
+  // the answered replacement still removes the buttons.
+  const formattedSuffix = `\n\n${slackMarkdownBlockText(answerLine)}`;
+  const maxQuestionChars = SLACK_MARKDOWN_TEXT_LIMIT - Array.from(formattedSuffix).length - 1;
+  if (maxQuestionChars <= 0) {
+    return `${Array.from(combined).slice(0, SLACK_MARKDOWN_TEXT_LIMIT - 1).join('')}…`;
+  }
+  const formattedQuestion = slackMarkdownBlockText(question);
+  return `${Array.from(formattedQuestion).slice(0, maxQuestionChars).join('')}…${formattedSuffix}`;
 }
 
 export function choiceResponseInboxItem(

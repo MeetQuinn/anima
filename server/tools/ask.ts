@@ -21,7 +21,12 @@ import { isBotSlackUser } from '../slack/slack.helper.js';
 import { SlackWorkspaceDirectoryService } from '../slack/workspace-directory.service.js';
 import type { InteractiveAskOption, InteractiveAskRecord } from '../storage/schema/interactive-ask.store.js';
 import { resolveSlackChannelArgument, type ResolvedSlackChannel } from './slack-channel-resolver.js';
-import { SLACK_NO_UNFURL, slackMarkdownBlockText } from './slack-message-format.js';
+import {
+  SLACK_NO_UNFURL,
+  assertSlackMarkdownBlockLength,
+  slackFallbackTextWithSuffix,
+  slackMarkdownBlockText,
+} from './slack-message-format.js';
 import {
   slackOutputTarget,
   slackTargetPayload,
@@ -215,6 +220,7 @@ export async function runAsk(opts: z.infer<typeof AskCommandSchema>): Promise<vo
           messageTs,
           optionLabels: options.map((option) => option.label),
           question,
+          text: content.fullText,
           ...(answerPolicy.allowedUserIds ? { allowedUserIds: answerPolicy.allowedUserIds } : {}),
           ...(answerPolicy.allowedUserLabel ? { allowedUserLabel: answerPolicy.allowedUserLabel } : {}),
           ...(answerPolicy.allowAnyone ? { allowAnyone: true } : {}),
@@ -392,12 +398,20 @@ function askMessageContent(input: {
   replyHint: boolean;
 }): {
   blocks: Array<Record<string, unknown>>;
+  fullText: string;
   text: string;
 } {
   const prefix = input.mentionUserId ? `<@${input.mentionUserId}> ` : '';
   const questionText = `${prefix}${input.question}`;
+  const markdownText = slackMarkdownBlockText(questionText);
+  assertSlackMarkdownBlockLength(
+    markdownText,
+    'question is too long',
+    'send the background as a message first and ask a shorter question',
+  );
   const optionLines = input.options.map((option, index) => `${index + 1}. ${option.label}`);
   const hint = input.replyHint ? '\n\nNone fit? Just reply in this thread.' : '';
+  const suffix = `\n\nOptions:\n${optionLines.join('\n')}${hint}`;
   return {
     blocks: [
       // Same `markdown` block + transform as regular messages, so the
@@ -405,7 +419,7 @@ function askMessageContent(input: {
       // asterisks in a legacy mrkdwn section.
       {
         type: 'markdown',
-        text: slackMarkdownBlockText(questionText),
+        text: markdownText,
       },
       {
         type: 'actions',
@@ -423,7 +437,8 @@ function askMessageContent(input: {
           }]
         : []),
     ],
-    text: `${questionText}\n\nOptions:\n${optionLines.join('\n')}${hint}`,
+    fullText: `${questionText}${suffix}`,
+    text: slackFallbackTextWithSuffix(questionText, suffix),
   };
 }
 
