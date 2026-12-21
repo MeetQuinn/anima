@@ -27,6 +27,9 @@
   src: url("/fonts/geist-mono-var.woff2") format("woff2");
 }
 
+html:has(.team-demo[open]) {
+  overflow: hidden;
+}
 body:has(.teammates-home) {
   background: #fbfaf4;
 }
@@ -408,13 +411,19 @@ body:has(.teammates-home) {
   }
   & .slack-scene .mock {
     rotate: -3.2deg;
-    padding-bottom: 3.55cqw;
+    padding-bottom: 2.75cqw;
   }
   & .chatrow {
     display: flex;
     align-items: flex-start;
     gap: 2.3cqw;
     margin: 3.15cqw 4cqw 0;
+  }
+  & .slack-scene .windowbar + .chatrow {
+    margin-top: 2.4cqw;
+  }
+  & .slack-scene .chatrow div {
+    max-width: calc(100% - 11cqw);
   }
   & .chatrow b {
     font-weight: 660;
@@ -442,6 +451,32 @@ body:has(.teammates-home) {
     font-weight: 620;
     color: #46372a;
     border-radius: 1.65cqw;
+  }
+  & .artifact-chip {
+    display: flex;
+    align-items: center;
+    gap: 1.05cqw;
+    width: fit-content;
+    margin-top: 1.5cqw;
+    padding: 1.05cqw 1.55cqw 1.05cqw 1.15cqw;
+    border: 1px solid #3029272b;
+    border-radius: 1.2cqw;
+    background: #f4eee7;
+    box-shadow: 0 0.32cqw 0 #34292314;
+    color: #4a342d;
+    font-size: 2.88cqw;
+    font-weight: 580;
+    line-height: 1.1;
+    letter-spacing: -0.018em;
+  }
+  & .artifact-chip svg {
+    width: 3.25cqw;
+    height: 3.25cqw;
+    fill: none;
+    stroke: #dc4818;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
   }
   & .feishu-scene .mock {
     rotate: 2.9deg;
@@ -841,45 +876,78 @@ body:has(.teammates-home) {
     }
   }
 
-  & .relay {
-    background: #e4ebd9;
-    gap: 1%;
+  /* Open the film at a size that keeps the Slack conversation readable. */
+  & #ai-team .copy p {
+    text-wrap: balance;
   }
-  & .step {
-    --bubble: #d6e6ff;
+  & .demo-cover {
+    position: relative;
+    overflow: hidden;
+    border-radius: 13px;
+    background: #1a253e;
+    width: 100%;
+    aspect-ratio: 3 / 2;
     display: grid;
-    justify-items: center;
-    width: 24cqw;
-    font-size: clamp(12px, 2.65cqw, 18px);
-    line-height: 1.35;
+    place-items: center;
   }
-  & .work {
-    width: 22.4cqw;
-    margin-bottom: 3.6cqw;
-    filter: drop-shadow(0 0.62cqw #2d37231b);
+  & .demo-cover img {
+    width: 100%;
+    height: auto;
   }
-  & .step:first-child .work {
-    --bubble: #ffe0c6;
-    rotate: -5deg;
+  & .demo-cover svg {
+    position: absolute;
+    width: 15%;
+    height: auto;
+    transition: transform 0.2s ease;
   }
-  & .step:last-child .work {
-    --bubble: #d3f3d9;
-    rotate: 5deg;
+  & .demo-cover:is(:hover, :focus-visible) svg {
+    transform: scale(1.09);
   }
-  & .step b {
-    font:
-      italic clamp(17px, 5.2cqw, 36px)/1.18 "Instrument Serif",
-      serif;
-    margin-bottom: 0.4cqw;
+  & .team-demo {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    width: min(1040px, 96vw, 128dvh);
+    max-width: none;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: #121724;
   }
-  & .pass {
-    width: 8.4cqw;
-    margin-top: -8cqw;
+  & .team-demo::backdrop {
+    background: #090e1bdb;
   }
-  @container (max-width:460px) {
-    & .relay .pass {
-      stroke-width: 3;
+  & .team-demo form {
+    display: flex;
+    justify-content: flex-end;
+  }
+  & .team-demo button {
+    width: 44px;
+    height: 44px;
+    color: #fffaec;
+    font-size: 20px;
+    outline-offset: -5px;
+  }
+  & .team-demo video {
+    display: block;
+    width: 100%;
+    max-height: calc(100dvh - 64px);
+    aspect-ratio: auto 3 / 2;
+  }
+  @media (max-width: 640px) and (orientation: portrait) {
+    & .team-demo {
+      width: min(96vw, calc(62.5dvh - 40px));
     }
+    & .team-demo video {
+      aspect-ratio: auto 5 / 8;
+    }
+  }
+  & #demo-description {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    overflow: hidden;
   }
 
   /* Installation and links. */
@@ -892,6 +960,7 @@ body:has(.teammates-home) {
   }
   & .install p {
     margin-top: 14px;
+    text-wrap: balance;
     font-size: clamp(16px, 1.3vw, 21px);
   }
   & .command {
@@ -1209,6 +1278,13 @@ body:has(.teammates-home) {
 }
 @media (max-width: 370px) {
   .teammates {
+    & .mast nav {
+      gap: 10px;
+      font-size: 13px;
+    }
+    & .repo {
+      padding-inline: 9px;
+    }
     & .command code {
       font-size: 11.6px;
     }
@@ -1441,6 +1517,7 @@ body:has(.teammates-home) {
   background: #303b55;
 }
 .teammates.night .command button:hover,
+.teammates.night .more:hover,
 .teammates.night a:not(.primary, .repo):hover {
   color: #ffab83;
 }
@@ -1448,14 +1525,72 @@ body:has(.teammates-home) {
   background: #ffd8a5;
   color: #25231d;
 }
-.teammates.night .drawing,
-.teammates.night .stage {
-  --paper: #fbfaf4;
-  --ink: #23231f;
-  --muted: #51524c;
-  --accent: #dc4818;
-  --line: #2e2e272f;
-  color: var(--ink);
+.teammates.night .familiar {
+  background: #1a263d;
+}
+.teammates.night .slack-scene {
+  background: linear-gradient(145deg, #40334e, #2e354d);
+}
+.teammates.night .feishu-scene {
+  background: linear-gradient(145deg, #4b3a36, #303448);
+}
+.teammates.night .linear-scene {
+  background: linear-gradient(145deg, #303c58, #273247);
+}
+.teammates.night .stage .mock {
+  background: #eee7dc;
+  color: #272621;
+  border-color: #181b28;
+  box-shadow: 0 1.1cqw 0 #0a102155;
+}
+.teammates.night .slack-scene .windowbar {
+  background: #3a1b42;
+}
+.teammates.night .stage .logo-draft {
+  color: #292821;
+  background: #fbf3e6;
+  border-color: #40342d55;
+}
+.teammates.night .jump,
+.teammates.night .branches {
+  color: #ffe0a0;
+}
+.teammates.night .artifact-chip {
+  background: #e4d8ca;
+  border-color: #40342d55;
+  box-shadow: 0 0.32cqw 0 #1b1b2a22;
+}
+.teammates.night .drawing.example {
+  background: linear-gradient(145deg, #2b4059, #263047);
+}
+.teammates.night .drawing.example .paper {
+  background: #eee7da;
+  color: #282821;
+  border-color: #1a1d29;
+  box-shadow: 0 0.85cqw 0 #060b173d;
+}
+.teammates.night .drawing.example .origin b {
+  color: #24241f;
+}
+.teammates.night .drawing.example .origin span {
+  color: #5c5952;
+}
+.teammates.night .shared {
+  background: linear-gradient(145deg, #413c31, #30394a);
+}
+.teammates.night .name-tag {
+  background: #e9e1d1;
+  color: #29281f;
+  box-shadow: 0 0.85cqw 0 #070d183d;
+}
+.teammates.night .name-tag small {
+  color: #5d5a52;
+}
+.teammates.night .people {
+  color: #f5efe0;
+}
+.teammates.night .people svg {
+  color: #292821;
 }
 .teammates.night a:focus-visible,
 .teammates.night button:focus-visible {
