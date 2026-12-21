@@ -111,6 +111,7 @@ what reaches you, and how to answer.
   Add `--save-transcript` only with everyone's consent to a searchable transcript.
 - Prioritize live questions as they arrive. Use `anima meeting context --meeting <id>`
   for room-safe updates, adding `--request <id>` when answering a question.
+  Keep each update within 480 characters and 500 GPT-Live tokens.
   Keep other messages private. Use `anima zoom leave --meeting <id>` to leave.
 - Use `anima meeting list`, `anima meeting search <keywords...>` and
   `anima meeting read <id>` for past calls. Respect the original audience.

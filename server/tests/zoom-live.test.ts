@@ -120,13 +120,19 @@ test('GPT Live confirms typed updates, rejects provider errors, and appends audi
     await live.update('progress', 'halfway', 'one');
     await live.update('cancel', 'superseded', 'two');
     await live.update('result', 'done', 'one');
-    await assert.rejects(() => live.update('result', 'nope', 'one'), /bad update/);
-    await assert.rejects(() => live.update('inform', 'x'.repeat(481)), /480 UTF-8 bytes/);
+    await assert.rejects(() => live.update('result', 'nope', 'one'), (error: Error) => {
+      assert.match(error.message, /500 tokens/);
+      assert.doesNotMatch(error.message, /bad update/);
+      return true;
+    });
+    const boundary = '字'.repeat(479) + '🎙';
+    await live.update('result', boundary, 'one');
+    await assert.rejects(() => live.update('inform', boundary + '字'), /481 characters.*480 characters/);
     live.setAudience('one-on-one');
     await until(() => received.some((event) => event.type === 'session.instructions.append'));
     assert.equal(received.find(event => event.type === 'session.instructions.append')?.delegation_id, null);
     assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => event.content), ['fact', 'Progress: halfway', 'Cancelled: superseded']);
-    assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope']);
+    assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope', boundary]);
     const closed = once(peer, 'close'); live.close(); await closed;
     await assert.rejects(() => live.update('inform', 'later'), /session closed/);
   }));

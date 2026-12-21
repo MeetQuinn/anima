@@ -299,10 +299,16 @@ anima meeting context --meeting <meeting-id> --request <request-id> --kind resul
 ```
 
 A `result` gives your voice an answer to say aloud. Use `progress` to provide
-background while you work or `cancel` to close a superseded request. To share
-a relevant fact without requesting speech, omit `--request` and use `--kind inform`.
-Keep updates within 480 UTF-8 bytes. Use `--stdin` to keep text out of shell
-arguments. Every update must be safe for the entire room.
+background while you work or `cancel` to close a superseded request. If the turn
+ends without a result or cancellation, your voice gets a brief notice that no
+result was confirmed. To share a relevant fact without requesting speech, omit
+`--request` and use `--kind inform`.
+
+Keep each update within 480 characters (Unicode code points). GPT-Live also limits
+the full text, including any progress or cancellation prefix, to 500 tokens.
+If an update is too long, shorten it and retry with the same request ID.
+Use `--stdin` to keep text out of shell arguments. Every update must be safe for
+the entire room.
 
 With transcript saving enabled for this call, you can look further back.
 Use `--offset` and `--limit` to page through long results.

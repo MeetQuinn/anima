@@ -111,7 +111,7 @@ export async function requestZoomLeave(agentId: string, meetingId: string): Prom
 export async function requestMeetingContext(agentId: string, update: MeetingUpdate): Promise<void> {
   if (!PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom is unavailable for this agent identity.');
   const parsed = MeetingUpdate.safeParse(update);
-  if (!parsed.success) throw new ZoomError('The meeting context update was invalid.');
+  if (!parsed.success) throw new ZoomError(parsed.error.issues[0]!.message);
   const response = await request(zoomBridgeSocketPath(), { action: 'context', agentId, update: parsed.data });
   if (!response.ok) throw new ZoomError(response.error);
 }

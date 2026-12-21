@@ -112,6 +112,30 @@ export class MeetingSession {
     });
   }
 
+  // The queue retains the item through steering, retries and restarts. Only
+  // after it settles can we tell that a turn ended without a result or cancel.
+  async checkUnanswered() {
+    const candidates = this.requests;
+    if (!candidates.length || this.closed) return;
+    // A request becomes addressable just before its enqueue hits disk.
+    await this.writing;
+    const active = new Set((await this.queue.list()).map(item => item.id));
+    for (const id of candidates) {
+      const request = this.pending.get(id);
+      if (this.closed || !this.voice) return;
+      if (!request || request.sending || active.has('zoom:' + id)) continue;
+      // Use the same sending guard as a normal reply. Never repeat a possible side effect.
+      void this.context({
+        meetingId: this.meeting.id, requestId: id, kind: 'result',
+        text: 'I could not confirm a result for this request. Say so briefly in the room’s language.',
+      }).catch(() => {
+        // Delivery may have succeeded without an acknowledgment. Do not speak twice.
+        this.pending.delete(id);
+        console.warn('Could not deliver a Zoom fallback.');
+      });
+    }
+  }
+
   async context({ kind, text, requestId }: MeetingUpdate) {
     if (this.closed || !this.voice) throw new ZoomError('Voice is not connected.', 409);
     if (kind === 'inform') return this.voice.update(kind, text);

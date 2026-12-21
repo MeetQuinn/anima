@@ -282,6 +282,8 @@ export class ZoomService {
       clearTimeout(run.timeout);
       run.state = 'waiting_room';
     }
+    // A slow queue read or voice acknowledgment must not delay permission checks.
+    void run.session?.checkUnanswered().catch(() => { console.warn('Could not check pending Zoom questions.'); });
     run.poll = setTimeout(() => void this.watch(run, id, options), this.api.pollMs);
   }
 

@@ -121,7 +121,7 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
     ]);
     await assert.rejects(() => requestZoomLeave(agentId, 'mtg_not-a-meeting'), ZoomError);
     await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'result', text: 'unscoped' }), ZoomError);
-    await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'inform', text: '字'.repeat(161) }), ZoomError);
+    await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'inform', text: '字'.repeat(481) }), /481 characters.*480 characters/);
     assert.equal(calls.length, 3);
     await stop();
   } finally {

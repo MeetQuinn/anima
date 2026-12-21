@@ -1,8 +1,9 @@
 import { once } from "node:events";
 import WebSocket from "ws";
-import type { MeetingUpdate, TranscriptFragment } from "../../shared/meeting.js";
+import { MeetingUpdateText, type MeetingUpdate, type TranscriptFragment } from "../../shared/meeting.js";
 import type { MeetingOptions, ZoomVoice } from "../../shared/zoom.js";
 
+import { ZoomError } from "./invite.js";
 import type { ZoomAudience } from "./media.js";
 type UpdateKind = MeetingUpdate["kind"];
 
@@ -24,7 +25,6 @@ interface LiveOptions {
 
 const LIVE_URL = "https://api.openai.com/v1/live/sessions";
 const MODEL = "gpt-live-1.2";
-const MAX_UPDATE_BYTES = 480;
 const UPDATE_ACK_TIMEOUT_MS = 8_000;
 const CLOSE_REASONS = new Set(["close_requested", "expired", "content", "remote_hangup", "connection_lost"]);
 
@@ -123,8 +123,9 @@ export async function openLive({
   }
   function update(kind: UpdateKind, text: string, delegationId?: string) {
     if (!isOpen()) return Promise.reject(abortError());
-    if (typeof text !== "string" || !text.trim()) return Promise.reject(new Error("Live session update text is required."));
-    if (Buffer.byteLength(text, "utf8") > MAX_UPDATE_BYTES) return Promise.reject(new Error(`Live session update text must be at most ${MAX_UPDATE_BYTES} UTF-8 bytes.`));
+    const parsed = MeetingUpdateText.safeParse(text);
+    if (!parsed.success) return Promise.reject(new ZoomError(parsed.error.issues[0]!.message));
+    text = parsed.data;
     const clientEventId = eventId();
     const type = kind === "result" ? "session.commentary.append" : "session.thinking.append";
     const content = kind === "cancel" ? `Cancelled: ${text}` : kind === "progress" ? `Progress: ${text}` : text;
@@ -180,7 +181,12 @@ export async function openLive({
     }
     if (event.type === "error") {
       const item = clientEventId ? pending.get(clientEventId) : undefined;
-      if (item) { pending.delete(clientEventId!); clearTimeout(item.timeout); item.reject(new Error(event.error?.message || event.error?.code || "Live session rejected the update.")); }
+      if (item) {
+        pending.delete(clientEventId!);
+        clearTimeout(item.timeout);
+        // Never pass provider messages (which may quote meeting content) to the CLI.
+        item.reject(new ZoomError("GPT-Live rejected this update. If it exceeds 500 tokens, shorten it and retry. Otherwise check the meeting status."));
+      }
       logger(log, "live-error", started, { code: event.error?.code ?? "unknown" });
     }
     if (event.type === "session.closed") { close(false, false); reportSessionClosed(CLOSE_REASONS.has(event.reason) ? event.reason : "unknown"); }

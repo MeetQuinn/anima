@@ -267,7 +267,7 @@ test('Meeting links are validated independently of how an agent found them', () 
   }
 });
 
-test('Live questions steer an active Slack turn, only explicit updates reach Zoom', () =>
+test('Live questions steer a Slack turn and only unanswered requests get a fallback when it ends', () =>
   fixture(async ({ home, zoom, media, sessions, control, updates, audiences }) => {
     const { AgentRuntimeWorker } = await import('../runtime/runtime-worker.js');
     const { isAgentRunnable } = await import('../agents/agent-config-ops.js');
@@ -320,19 +320,68 @@ test('Live questions steer an active Slack turn, only explicit updates reach Zoo
       assert.ok(meetingId && requestId);
       assert.ok(prompts.some(text => text.includes('You joined a Zoom meeting')));
       assert.ok(prompts.some(text => text.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId)));
+      assert.ok(prompts.some(text => text.includes(requestId) && text.includes('480 characters and 500 GPT-Live tokens')));
       assert.throws(() => zoom.transcript('nora', { meetingId }), /not enabled/);
-      assert.deepEqual(updates, []);
+      assert.equal(updates.length, 0);
       await zoom.context('nora', { meetingId, requestId, kind: 'progress', text: '我在查' });
       await zoom.context('nora', { meetingId, requestId, kind: 'result', text: '我查到了' });
+      sessions[0]!.onTranscript({ speaker: 'room', startMs: 30, endMs: 40, text: '还有下一题' });
+      sessions[0]!.onDelegate('live-2', 40);
+      await until(() => prompts.some(text => text.includes('还有下一题')));
+      assert.equal(updates.length, 2);
       release();
       await draining;
-      assert.deepEqual(updates, [['progress', '我在查', 'live-1'], ['result', '我查到了', 'live-1']]);
+      await until(() => updates.length === 3);
+      assert.deepEqual(updates.slice(0, 2), [['progress', '我在查', 'live-1'], ['result', '我查到了', 'live-1']]);
+      assert.equal(updates[2]![2], 'live-2');
+      assert.match(updates[2]![1], /could not confirm/);
+      assert.doesNotMatch(updates[2]![1], /private|tool logs/);
+      assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
       assert.equal((await queue.list()).length, 0);
     } finally {
       release();
       await draining;
       await worker.close();
     }
+  }));
+
+test('Only settled unanswered questions get one room-safe fallback, including failed turns', () =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    const voice = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    for (const id of ['finished', 'failed', 'cancelled', 'retrying']) {
+      voice.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'private question' });
+      voice.onDelegate(id);
+    }
+    const questions = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+    await until(async () => (await questions()).length === 4);
+    const [finished, failed, cancelled, retrying] = await questions();
+    assert.ok(finished && failed && cancelled && retrying);
+    const meetingId = finished.meeting.id;
+    await zoom.context('nora', { meetingId, requestId: finished.requestId, kind: 'progress', text: 'Working' });
+    await zoom.context('nora', { meetingId, requestId: cancelled.requestId, kind: 'cancel', text: 'Superseded' });
+    await queue.requeue(retrying.id, { resumeReason: 'runtime_restart' });
+    await queue.complete(cancelled.id);
+    await queue.complete(finished.id);
+    await until(() => updates.length === 3);
+    await queue.fail(failed.id);
+    await until(() => updates.length === 4);
+    assert.deepEqual(updates.map(([kind, , id]) => [kind, id]), [
+      ['progress', 'finished'], ['cancel', 'cancelled'], ['result', 'finished'], ['result', 'failed'],
+    ]);
+    for (const [, text] of updates.slice(2)) {
+      assert.match(text, /could not confirm/);
+      assert.doesNotMatch(text, /private question/);
+    }
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [retrying.requestId]);
+    await zoom.leave('nora', meetingId);
+    assert.equal(updates.length, 4);
   }));
 
 test('A meeting turn accepts chat follow-ups and survives leaving the call', () =>
@@ -449,8 +498,11 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       assert.match(await cli(['meeting', 'transcript', '--meeting', id, '--last', '5m', '--limit', '1']), /首版目标/);
       assert.match(await cli(['meeting', 'search', '目标', '--live', '--meeting', id]), /首版目标/);
       await cli(['meeting', 'context', '--meeting', id, '--stdin'], '首版目标');
-      await cli(['meeting', 'context', '--meeting', id, '--request', request, '--stdin'], '产品周会');
-      assert.deepEqual(updates, [['inform', '首版目标', undefined], ['result', '产品周会', 'live-1']]);
+      const reply = ['meeting', 'context', '--meeting', id, '--request', request, '--stdin'];
+      const answer = '产品周会'.repeat(120);
+      await assert.rejects(cli(reply, answer + '。'), /481 characters.*480 characters and retry/);
+      await cli(reply, answer);
+      assert.deepEqual(updates, [['inform', '首版目标', undefined], ['result', answer, 'live-1']]);
       await cli(['leave', '--meeting', id]);
       assert.match(await cli(['status']), /no active meeting/);
       const [meeting] = await new MeetingStore('nora').list();
@@ -566,11 +618,12 @@ test('No Zoom instructions for absent or disabled integrations, independent of t
           displayName: 'Nora', transports: zoom === undefined ? transports : { ...transports, zoom },
         });
         assert.equal(render(), render(false));
-        assert.doesNotMatch(render(), /Zoom|anima meeting/);
+        assert.doesNotMatch(render(), /Zoom|anima meeting|GPT-Live/);
         const enabled = render(true);
         assert.match(enabled, /anima zoom join/);
         assert.match(enabled, /anima zoom leave/);
         assert.match(enabled, /anima meeting context/);
+        assert.match(enabled, /480 characters and 500 GPT-Live tokens/);
         assert.match(enabled, /--save-transcript/);
         assert.equal(enabled.includes('### Linear'), linear);
       }

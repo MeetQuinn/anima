@@ -23,14 +23,24 @@ export const TranscriptFragment = z.object({
 });
 export type TranscriptFragment = z.infer<typeof TranscriptFragment>;
 
-export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/);
+export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/, 'Use a pending request ID from anima zoom status.');
+
+// Anima counts Unicode code points. GPT-Live separately limits the final event to 500 tokens.
+const maxUpdateCharacters = 480;
+export const MeetingUpdateText = z.string().trim().min(1, 'Provide non-empty update text.').superRefine((text, ctx) => {
+  const length = Array.from(text).length;
+  if (length > maxUpdateCharacters) {
+    ctx.addIssue({
+      code: 'custom',
+      message: `Meeting update has ${length} characters. Shorten it to at most ${maxUpdateCharacters} characters and retry.`,
+    });
+  }
+});
 export const MeetingUpdate = z.object({
   meetingId: MeetingId,
   kind: z.enum(['inform', 'progress', 'result', 'cancel']),
   requestId: MeetingRequestId.optional(),
-  text: z.string().trim().min(1).refine(
-    text => new TextEncoder().encode(text).length <= 480, 'Keep the update within 480 UTF-8 bytes.',
-  ),
+  text: MeetingUpdateText,
 }).strict().refine(
   update => update.kind === 'inform' ? !update.requestId : !!update.requestId,
   'Use --request for progress, result and cancel only.',

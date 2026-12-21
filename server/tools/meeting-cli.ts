@@ -151,7 +151,7 @@ export function registerMeetingCommands(program: Command) {
           meetingId: options.meeting, kind, ...(options.request ? { requestId: options.request } : {}),
           text: options.stdin ? await readStdin() : text,
         });
-        if (!update.success) throw new ZoomError('The meeting context update was invalid.');
+        if (!update.success) throw new ZoomError(update.error.issues[0]!.message);
         const agentId = liveAgentId();
         await withToolActivity({
           audit: { agentId }, effectType: 'meeting.context',
