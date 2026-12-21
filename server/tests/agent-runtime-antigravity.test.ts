@@ -2858,7 +2858,9 @@ for (const { asked, handOff } of [
           },
           'agy',
           [],
-          { wake: { pollMs: 20, quietMs: 60_000, settleMs: 100, subagentsDoneMs: 300 } },
+          // With handOff, the session's model call follows the subagent's Stop and must be written inside the
+          // silence window, or the work counts as done. Each is written by a process of its own, so the window is wide.
+          { wake: { pollMs: 20, quietMs: 60_000, settleMs: 100, subagentsDoneMs: 1_000 } },
         );
         const active = runtime;
         assert.equal((await active.run(await runtimeInput(active, firstCtx, await loadState()))).text, 'Started a reader.');
@@ -4781,8 +4783,8 @@ for (const reload of ['whenIdle', 'provider-env'] as const) {
 for (const reload of ['whenIdle', 'provider-env'] as const) {
   const fast: AntigravityWakeTiming = { pollMs: 20, quietMs: 60_000, settleMs: 100, subagentsDoneMs: 800 };
   /** Past the silence window, the reload still waits; then `trigger` lets agy's last report come. */
-  const waitsFor = (trigger: string) => async ({ generation, triggerPath }: AntigravityHostItems) => {
-    await realDelay(1_500);
+  const waitsFor = (trigger: string, pastWindowMs = 1_500) => async ({ generation, triggerPath }: AntigravityHostItems) => {
+    await realDelay(pastWindowMs);
     assert.equal(generation(), 1);
     await writeFile(`${triggerPath}.${trigger}`, '');
   };
@@ -5000,10 +5002,13 @@ for (const reload of ['whenIdle', 'provider-env'] as const) {
 
   // New hook events wait for the settle time before they are applied.
   const settling: AntigravityWakeTiming = { pollMs: 20, quietMs: 60_000, settleMs: 400, subagentsDoneMs: 800 };
-  for (const [when, scenario, kind] of [
-    ['after its subagent stopped', { reportLoop: 'afterStop' }, 'whenIdle'],
-    ['before its subagent stopped', { reportLoop: 'beforeStop' }, 'provider-env'],
-    ['600ms after its subagent stopped, so that call is still settling when the silence window ends', { callAfterMs: 600, reportLoop: 'afterStop' }, 'whenIdle'],
+  // The late call must come after the subagent's Stop has settled, be written before the silence window ends,
+  // and still be settling when it ends. These times leave a slow machine 600ms to write it.
+  const settlingSlow: AntigravityWakeTiming = { ...settling, settleMs: 800, subagentsDoneMs: 1_600 };
+  for (const [when, scenario, kind, wake, pastWindowMs] of [
+    ['after its subagent stopped', { reportLoop: 'afterStop' }, 'whenIdle', settling, 1_500],
+    ['before its subagent stopped', { reportLoop: 'beforeStop' }, 'provider-env', settling, 1_500],
+    ['1000ms after its subagent stopped, so that call is still settling when the silence window ends', { callAfterMs: 1_000, reportLoop: 'afterStop' }, 'whenIdle', settlingSlow, 2_300],
   ] as const) {
     reloadTest(reload, kind, `antigravity-cli lets a ${reload} reload go ahead only once the session's report loop that called the model ${when} has stopped`, async () => {
       let first: string | undefined;
@@ -5016,8 +5021,8 @@ for (const reload of ['whenIdle', 'provider-env'] as const) {
           assert.equal(texts[0], 'Started a reader.');
         },
         scenario,
-        wake: settling,
-        whileReloadWaits: waitsFor('report-go'),
+        wake,
+        whileReloadWaits: waitsFor('report-go', pastWindowMs),
       });
     });
   }
