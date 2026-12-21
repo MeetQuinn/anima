@@ -13,9 +13,11 @@ import {
   SLACK_FILE_SHARE_RETRY_DELAYS_MS,
   completeSlackFileUpload,
   readSlackFileMetadataAfterUpload,
+  uploadSlackFile,
   type SlackFileClient,
   type SlackFileInfoClient,
 } from '../tools/slack-file-upload.js';
+import { slackOutputLine } from '../tools/slack-send.js';
 import { createSlackDeadlineWebClient } from '../slack/client.js';
 
 test('manual Slack file fetch allows large user-requested downloads', () => {
@@ -162,7 +164,7 @@ function recordSleeps() {
   return { slept, sleep: async (ms: number) => { slept.push(ms); } };
 }
 
-test('completeSlackFileUpload reads the message ts when Slack already reports the share', async () => {
+test('completeSlackFileUpload reads the message ts and flags omitted files', async () => {
   const client: SlackFileClient = {
     files: {
       completeUploadExternal: async () => ({
@@ -180,6 +182,43 @@ test('completeSlackFileUpload reads the message ts when Slack already reports th
     await completeSlackFileUpload({ channelId: 'C1', client, files: [{ fileId: 'F1' }, { fileId: 'F2' }] }),
     [{ fileId: 'F1', messageTs: '1770000000.000100', title: 'a.txt' }, { fileId: 'F2' }],
   );
+  assert.deepEqual(
+    await completeSlackFileUpload({
+      channelId: 'C1',
+      client,
+      files: [{ fileId: 'F1' }, { fileId: 'F2' }, { fileId: 'F3' }],
+    }),
+    [
+      { fileId: 'F1', messageTs: '1770000000.000100', title: 'a.txt' },
+      { fileId: 'F2' },
+      { fileId: 'F3', missingFromCompletion: true },
+    ],
+  );
+});
+
+test('uploadSlackFile drains the upload_url POST response body', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'anima-upload-drain-'));
+  try {
+    const filePath = join(dir, 'report.html');
+    await writeFile(filePath, '<h1>ok</h1>');
+    let responseRef: Response | undefined;
+    const client: SlackFileClient = {
+      files: {
+        completeUploadExternal: async () => ({ ok: true }),
+        getUploadURLExternal: async () => ({ ok: true, file_id: 'F-drain', upload_url: 'https://files.slack.com/upload' }),
+        info: async () => ({ ok: true }),
+      },
+    };
+    const fetchImpl = (async () => {
+      responseRef = new Response('OK - 11', { status: 200 });
+      return responseRef;
+    }) as unknown as typeof fetch;
+    const uploaded = await uploadSlackFile({ client, fetchImpl, localPath: filePath });
+    assert.equal(uploaded.fileId, 'F-drain');
+    assert.equal(responseRef?.bodyUsed, true);
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
 });
 
 test('file metadata after upload: a known ts means one read per file and no polling', async () => {
@@ -194,7 +233,7 @@ test('file metadata after upload: a known ts means one read per file and no poll
   assert.deepEqual(slept, []);
 });
 
-test('file metadata after upload polls until Slack reports the share in that channel', async () => {
+test('file metadata after upload polls across files until Slack reports the share in that channel', async () => {
   const { calls, client } = fakeFileInfoClient((file, call) => {
     if (call <= 2) return { ok: true, file: { id: file, mimetype: 'image/png' } };
     if (call === 3) throw new Error('ratelimited');
@@ -204,10 +243,53 @@ test('file metadata after upload polls until Slack reports the share in that cha
   const { slept, sleep } = recordSleeps();
   const metadata = await readSlackFileMetadataAfterUpload({ channelId: 'C1', createClient: () => client, fileIds: ['F1', 'F2'], sleep });
   assert.equal(metadata.messageTs, '1770000000.000200');
-  // Both files once, then only the first file until its share shows up.
-  assert.deepEqual(calls, ['F1', 'F2', 'F1', 'F1', 'F1']);
+  // Both files once, then rotate across file ids until a share shows up.
+  assert.deepEqual(calls, ['F1', 'F2', 'F1', 'F2', 'F1']);
   assert.deepEqual(slept, SLACK_FILE_SHARE_RETRY_DELAYS_MS.slice(0, 3));
   assert.equal(metadata.infoByFileId.get('F2')?.mimetype, 'image/png');
+});
+
+test('file metadata after upload finds a share on a later file when the first file stays unshared', async () => {
+  const { calls, client } = fakeFileInfoClient((file, call) => {
+    if (file === 'F2' && call >= 4) {
+      return { ok: true, file: { id: file, shares: { private: { D1: [{ ts: '1770000000.000250' }] } } } };
+    }
+    return { ok: true, file: { id: file, shares: {} } };
+  });
+  const { slept, sleep } = recordSleeps();
+  const metadata = await readSlackFileMetadataAfterUpload({
+    channelId: 'D1',
+    createClient: () => client,
+    fileIds: ['F1', 'F2'],
+    sleep,
+  });
+  assert.equal(metadata.messageTs, '1770000000.000250');
+  assert.deepEqual(calls, ['F1', 'F2', 'F1', 'F2']);
+  assert.deepEqual(slept, SLACK_FILE_SHARE_RETRY_DELAYS_MS.slice(0, 2));
+});
+
+test('slackOutputLine reports unconfirmed file uploads honestly with file_ids', () => {
+  const dm = { channelDisplayName: 'DM with @alice', channelKind: 'dm' as const };
+  assert.equal(
+    slackOutputLine({
+      fileCount: 2,
+      fileIds: ['F1', 'F2'],
+      messageTs: '1770000000.000100',
+      status: 'uploaded',
+      target: dm,
+    }),
+    'uploaded successfully. dm=@alice, message_ts=1770000000.000100, files=2.',
+  );
+  assert.equal(
+    slackOutputLine({
+      fileCount: 2,
+      fileIds: ['F1', 'F2'],
+      status: 'uploaded',
+      target: dm,
+      warnings: ['Check Slack.'],
+    }),
+    'upload unconfirmed. dm=@alice, files=2, file_ids=F1,F2. Note: Check Slack.',
+  );
 });
 
 test('file metadata after upload gives up after its schedule without throwing', async () => {

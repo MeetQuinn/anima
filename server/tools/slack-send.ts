@@ -32,7 +32,7 @@ import {
   type SlackTargetSummary,
   type SlackThreadSummary,
 } from './slack-target.js';
-import { outcomeLine, type OutcomePart } from './outcome-line.js';
+import { outcomeLine, statusLine, type OutcomePart } from './outcome-line.js';
 import { slackWebClientForOpts, withToolActivity } from './tool-context.js';
 
 type SlackPostMessagePayload = Parameters<WebClient['chat']['postMessage']>[0];
@@ -175,8 +175,16 @@ export async function runSlackSend(input: {
         ...(sent.threadTs ? { threadTs: sent.threadTs } : {}),
       });
       warnings.push(...finalization.warnings);
-      if (files && !sent.messageTs && !sent.threadTs && !isDm) {
-        warnings.push('Slack did not report the file message ts in time, so replies in its thread reach you only if they mention you.');
+      if (sent.missingFileIds?.length) {
+        warnings.push(`Slack omitted file(s) from upload completion: ${sent.missingFileIds.join(', ')}.`);
+      }
+      if (files && !sent.messageTs) {
+        const threadNote = !sent.threadTs && !isDm
+          ? ', so replies in its thread reach you only if they mention you'
+          : '';
+        warnings.push(
+          `Slack accepted the upload but did not confirm posting it in time (no message_ts)${threadNote}. Check the conversation with anima message read before assuming it posted or resending.`,
+        );
       }
       const permalink = files ? undefined : slackMessageRedirectLink({ channelId, messageTs: sent.messageTs });
       return {
@@ -198,6 +206,7 @@ export async function runSlackSend(input: {
 
   (input.writeOutput ?? console.log)(slackOutputLine({
     ...(files ? { fileCount: files.length } : {}),
+    ...(posted.fileIds ? { fileIds: posted.fileIds } : {}),
     messageTs: posted.messageTs,
     status: files ? 'uploaded' : 'sent',
     target,
@@ -270,7 +279,9 @@ function prepareFilePost(input: {
 interface SentPost {
   channelId?: string;
   completedPayload: Record<string, unknown>;
+  fileIds?: string[];
   messageTs?: string;
+  missingFileIds?: string[];
   /** The thread the post landed in, when it is a reply. */
   threadTs?: string;
 }
@@ -334,11 +345,17 @@ async function postFiles(input: {
       ...(messageTs ? { messageId: messageTs } : {}),
     };
   });
-  return {
+  const result: SentPost = {
     completedPayload: { uploads },
-    ...(messageTs ? { messageTs } : {}),
-    ...(input.threadTs ? { threadTs: input.threadTs } : {}),
+    fileIds: uploaded.map((file) => file.fileId),
   };
+  const missingFileIds = completed
+    .filter((file) => file.missingFromCompletion)
+    .map((file) => file.fileId);
+  if (missingFileIds.length) result.missingFileIds = missingFileIds;
+  if (messageTs) result.messageTs = messageTs;
+  if (input.threadTs) result.threadTs = input.threadTs;
+  return result;
 }
 
 export function slackTextPayload(slackText: SlackTextForPostMessage, originalText: string): Record<string, unknown> {
@@ -359,6 +376,7 @@ export function slackMessageRedirectLink(input: {
 
 export function slackOutputLine(input: {
   fileCount?: number;
+  fileIds?: string[];
   messageTs?: string;
   status: 'sent' | 'updated' | 'uploaded';
   target: SlackTargetSummary;
@@ -369,5 +387,10 @@ export function slackOutputLine(input: {
   if (input.thread) parts.push(['thread_ts', input.thread.threadTs]);
   if (input.messageTs) parts.push(['message_ts', input.messageTs]);
   if (input.fileCount !== undefined) parts.push(['files', input.fileCount]);
-  return outcomeLine(input.status, parts, input.warnings?.length ? { note: input.warnings.join(' ') } : undefined);
+  const note = input.warnings?.length ? input.warnings.join(' ') : undefined;
+  if (input.status === 'uploaded' && !input.messageTs) {
+    if (input.fileIds?.length) parts.push(['file_ids', input.fileIds.join(',')]);
+    return statusLine('upload unconfirmed', parts, note ? { note } : undefined);
+  }
+  return outcomeLine(input.status, parts, note ? { note } : undefined);
 }

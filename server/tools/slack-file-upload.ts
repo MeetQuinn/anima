@@ -78,8 +78,12 @@ export async function uploadSlackFile(input: {
     method: 'POST',
   });
   if (!response.ok) {
+    await response.text().catch(() => '');
     throw new Error(`Slack file upload POST failed: HTTP ${response.status} ${response.statusText}`);
   }
+  // Drain the small confirmation body so the pooled connection releases cleanly
+  // across parallel multi-file uploads.
+  await response.text().catch(() => '');
 
   return {
     fileId: upload.file_id,
@@ -94,6 +98,8 @@ export interface CompletedSlackUploadFile {
   fileId: string;
   /** Ts of the message the upload posted, when Slack already reports it here. */
   messageTs?: string;
+  /** True when Slack returned a `files` array that omitted this requested file id. */
+  missingFromCompletion?: boolean;
   title?: string;
 }
 
@@ -113,15 +119,16 @@ export async function completeSlackFileUpload(input: {
     ...(input.threadTs && { thread_ts: input.threadTs }),
     ...(input.captionBlocks && { blocks: input.captionBlocks }),
   });
+  const hasCompletionFiles = Array.isArray(completion.files);
   const completedById = new Map((completion.files ?? []).map((file) => [file.id ?? '', file]));
   return input.files.map(({ fileId }) => {
     const completed = completedById.get(fileId);
     const messageTs = messageTsFromSlackFileInfo(completed, input.channelId);
-    return {
-      fileId,
-      ...(messageTs ? { messageTs } : {}),
-      ...(completed?.title ? { title: completed.title } : {}),
-    };
+    const entry: CompletedSlackUploadFile = { fileId };
+    if (messageTs) entry.messageTs = messageTs;
+    if (hasCompletionFiles && !completed) entry.missingFromCompletion = true;
+    if (completed?.title) entry.title = completed.title;
+    return entry;
   });
 }
 
@@ -178,7 +185,8 @@ export async function readSlackFileMetadataAfterUpload(input: {
       const info = (await client.files.info({ file: fileId })).file;
       // A read that lands after the deadline changes nothing already returned.
       if (signal.aborted || !info) return;
-      infoByFileId.set(fileId, info);
+      const previous = infoByFileId.get(fileId);
+      infoByFileId.set(fileId, previous ? { ...previous, ...info } : info);
       messageTs ??= messageTsFromSlackFileInfo(info, input.channelId);
     } catch {
       // Best effort: a failed read never changes what was posted.
@@ -186,14 +194,16 @@ export async function readSlackFileMetadataAfterUpload(input: {
   };
   const readAll = async (): Promise<void> => {
     await Promise.all(input.fileIds.map(read));
-    const [firstFileId] = input.fileIds;
-    if (!firstFileId) return;
+    if (input.fileIds.length === 0) return;
     // One upload posts every file as one message: any file's share ts is it.
-    for (const delayMs of SLACK_FILE_SHARE_RETRY_DELAYS_MS) {
+    // Rotate across file ids so a lagging or unshared first file cannot hide a
+    // share that already appeared on another file in the batch.
+    for (const [attempt, delayMs] of SLACK_FILE_SHARE_RETRY_DELAYS_MS.entries()) {
       if (messageTs || signal.aborted) return;
       await sleep(delayMs, signal);
       if (signal.aborted) return;
-      await read(firstFileId);
+      const fileId = input.fileIds[attempt % input.fileIds.length];
+      if (fileId) await read(fileId);
     }
   };
   let deadline: ReturnType<typeof setTimeout> | undefined;

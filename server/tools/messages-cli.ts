@@ -113,7 +113,8 @@ export function registerMessageCommands(program: Command): void {
   // Input:   anima message send --chat-id <oc_...> [--thread-ts <om_or_omt>] < body (stdin)
   // Input:   anima message send --channel <id> [--thread-ts <ts>] --file <path> [--file <path>...] [< caption (stdin)]
   // Output:  sent successfully. (channel=#<name> | dm=<handle>)[, thread_ts=<ts>], message_ts=<ts>.
-  //          With --file: uploaded successfully. ...[, message_ts=<ts>], files=<N>.
+  //          With --file: uploaded successfully. ..., message_ts=<ts>, files=<N>.
+  //          (Or `upload unconfirmed. ..., files=<N>, file_ids=<ids>. Note: ...` when Slack does not report a share ts in time.)
   // Failure: human-readable error to stderr; exit 1. With --file, fails before
   //          any platform call when a path is missing, empty, or not a file.
   message

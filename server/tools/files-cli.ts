@@ -78,7 +78,8 @@ export function registerFileCommands(program: Command): void {
   // Input:   anima file send --channel <id> [--thread-ts <ts>] [--caption <text> | stdin] <path>...
   // Input:   anima file send --chat-id <oc_...> [--thread-ts <om_or_omt>] [--caption <text> | stdin] <path>...
   //          Same send path as `anima message send --file <path>...`.
-  // Output:  uploaded successfully. (channel=#<name> | dm=<handle>)[, thread_ts=<ts>][, message_ts=<ts>], files=<N>.
+  // Output:  uploaded successfully. (channel=#<name> | dm=<handle>)[, thread_ts=<ts>], message_ts=<ts>, files=<N>.
+  //          Or when Slack does not confirm sharing in time: upload unconfirmed. ..., files=<N>, file_ids=<ids>. Note: ...
   // Failure: human-readable error to stderr; exit 1.
   //          Fails closed before any platform call when there is no agent identity for the audit,
   //          --channel or a path is missing, or a path is not a regular file or is empty. An active
