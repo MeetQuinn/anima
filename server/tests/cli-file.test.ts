@@ -807,10 +807,13 @@ test('file send without a reported message ts still follows a reply thread, and 
         },
       );
 
-      // A reply needs only its thread to follow it.
+      // A reply still follows its existing thread, and reports the unconfirmed share honestly.
       const reply = await send(['--thread-ts', '1770000800.000001']);
       assert.equal(reply.status, 0, reply.stderr || reply.stdout);
-      assert.equal(reply.stdout.trim(), 'uploaded successfully. channel=#product, thread_ts=1770000800.000001, files=1.');
+      assert.equal(
+        reply.stdout.trim(),
+        'upload unconfirmed. channel=#product, thread_ts=1770000800.000001, files=1, file_ids=F-slow-1. Note: Slack accepted the upload but did not confirm posting it in time (no message_ts). Check the conversation with anima message read before assuming it posted or resending.',
+      );
       assert.ok(infoCount > 1, 'waited before giving up on the share ts');
       let completed = allActivities(await loadState()).at(-1);
       assert.equal(completed?.payload?.['ts'], undefined);
@@ -818,14 +821,16 @@ test('file send without a reported message ts still follows a reply thread, and 
         (completed?.payload?.['threadSubscription'] as Record<string, unknown> | undefined)?.['threadTs'],
         '1770000800.000001',
       );
-      assert.equal(completed?.payload?.['warnings'], undefined);
+      assert.deepEqual(completed?.payload?.['warnings'], [
+        'Slack accepted the upload but did not confirm posting it in time (no message_ts). Check the conversation with anima message read before assuming it posted or resending.',
+      ]);
 
-      // A top-level post cannot follow its own thread without its ts; say so.
+      // A top-level post reports both the unconfirmed share and that thread follow could not attach.
       const topLevel = await send([]);
       assert.equal(topLevel.status, 0, topLevel.stderr || topLevel.stdout);
       assert.equal(
         topLevel.stdout.trim(),
-        'uploaded successfully. channel=#product, files=1. Note: Slack did not report the file message ts in time, so replies in its thread reach you only if they mention you.',
+        'upload unconfirmed. channel=#product, files=1, file_ids=F-slow-2. Note: Slack accepted the upload but did not confirm posting it in time (no message_ts), so replies in its thread reach you only if they mention you. Check the conversation with anima message read before assuming it posted or resending.',
       );
       completed = allActivities(await loadState()).at(-1);
       assert.equal(completed?.payload?.['status'], 'sent');
@@ -833,6 +838,80 @@ test('file send without a reported message ts still follows a reply thread, and 
       assert.equal((completed?.payload?.['warnings'] as string[] | undefined)?.length, 1);
       const threads = Object.values((await loadState()).subscriptions).filter((subscription) => subscription.kind === 'thread');
       assert.deepEqual(threads.map((subscription) => subscription.threadTs), ['1770000800.000001']);
+    });
+  } finally {
+    await slackApi.close();
+    uploadServer.close();
+    await once(uploadServer, 'close');
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('file send in a DM reports unconfirmed share with file_ids and flags omitted completion files', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-cli-file-dm-unconfirmed-test-'));
+  const uploadServer = createServer((request, response) => {
+    void readHttpBody(request).then(() => {
+      response.writeHead(200, { 'content-type': 'text/plain' });
+      response.end('OK - 1');
+    });
+  });
+  uploadServer.listen(0, '127.0.0.1');
+  await once(uploadServer, 'listening');
+  const uploadAddr = uploadServer.address();
+  if (!uploadAddr || typeof uploadAddr === 'string') throw new Error('upload server not bound');
+
+  let uploadCount = 0;
+  const slackApi = await startSlackApiMock((method) => {
+    if (method === 'conversations.info') {
+      return { channel: { id: 'D-alice', is_im: true, user: 'U-alice' }, ok: true };
+    }
+    if (method === 'users.info') {
+      return { ok: true, user: { id: 'U-alice', name: 'alice', profile: { display_name: 'Alice' } } };
+    }
+    if (method === 'files.getUploadURLExternal') {
+      uploadCount += 1;
+      return { ok: true, file_id: `F-dm-${uploadCount}`, upload_url: `http://127.0.0.1:${uploadAddr.port}/upload/${uploadCount}` };
+    }
+    if (method === 'files.completeUploadExternal') {
+      // Simulate Slack omitting the second file from completion and never confirming a share.
+      return { ok: true, files: [{ id: 'F-dm-1' }] };
+    }
+    if (method === 'files.info') {
+      return { ok: true, file: { id: 'F-dm-1', mimetype: 'text/plain', size: 1, shares: {} } };
+    }
+    throw new Error(`unexpected method ${method}`);
+  });
+  try {
+    await withAnimaHome(stateDir, async () => {
+      await writeSlackAgentConfig(stateDir);
+      const firstPath = join(stateDir, 'one.html');
+      const secondPath = join(stateDir, 'two.html');
+      await writeFile(firstPath, '<h1>1</h1>');
+      await writeFile(secondPath, '<h1>2</h1>');
+      const send = await runNode(
+        [cliPath, 'file', 'send', '--channel', 'D-alice', '--caption', 'Batch upload', firstPath, secondPath],
+        {
+          env: {
+            ...process.env,
+            ANIMA_AGENT_ID: 'scout',
+            ANIMA_HOME: stateDir,
+            ANIMA_INBOX_ITEM_ID: '',
+            ANIMA_SLACK_API_URL: slackApi.url,
+          },
+        },
+      );
+      assert.equal(send.status, 0, send.stderr || send.stdout);
+      assert.equal(
+        send.stdout.trim(),
+        'upload unconfirmed. dm=@alice, files=2, file_ids=F-dm-1,F-dm-2. Note: Slack omitted file(s) from upload completion: F-dm-2. Slack accepted the upload but did not confirm posting it in time (no message_ts). Check the conversation with anima message read before assuming it posted or resending.',
+      );
+      const completed = allActivities(await loadState()).at(-1);
+      assert.equal(completed?.payload?.['ts'], undefined);
+      assert.deepEqual(completed?.payload?.['warnings'], [
+        'Slack omitted file(s) from upload completion: F-dm-2.',
+        'Slack accepted the upload but did not confirm posting it in time (no message_ts). Check the conversation with anima message read before assuming it posted or resending.',
+      ]);
+      assert.deepEqual(Object.values((await loadState()).subscriptions), []);
     });
   } finally {
     await slackApi.close();

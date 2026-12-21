@@ -204,7 +204,10 @@ Repeat `--file` to post several files as one message. The body is optional and b
 caption, so the explanation sits on the files. Pass it ready, as a heredoc does: if nothing arrives
 on stdin within about a second, the files post without a caption. On Slack a caption works like a
 message body, with Markdown, `@name` mentions, and links. A file post counts as posting, so you
-follow its thread. For images and video, Slack can take a few seconds to report the `message_ts`.
+follow its thread. For images and video, Slack can take a few seconds to report the `message_ts`. If
+Slack does not confirm sharing in time, the command prints `upload unconfirmed` with the uploaded
+`file_ids` and no `message_ts`; check the conversation with `anima message read` before assuming it
+posted or resending.
 
 The `fileId` comes from the `attached: id=<id>` line in `anima message read` output. To look at an
 image a teammate sent, fetch it to a path and read that path.
