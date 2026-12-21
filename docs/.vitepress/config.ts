@@ -9,6 +9,9 @@ function publicBase(): string {
 }
 
 const base = publicBase();
+const publicSite = new URL(base, "https://anima.meetquinn.ai");
+const shareImage = new URL("brand/anima-social.png", publicSite).href;
+const shareAlt = "Anima. AI teammates for your whole team.";
 
 export default defineConfig({
   base,
@@ -24,6 +27,30 @@ export default defineConfig({
     ["link", { rel: "icon", type: "image/x-icon", href: `${base}favicon.ico` }],
     ["link", { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }],
   ],
+  // Share previews are read from the initial HTML, before the client app runs.
+  transformHead({ page, title, description }) {
+    if (page === "404.md") return [];
+    const path = page
+      .replace(/(^|\/)index\.md$/, "$1")
+      .replace(/\.md$/, ".html");
+    return [
+      ["meta", { property: "og:site_name", content: "Anima" }],
+      ["meta", { property: "og:type", content: "website" }],
+      ["meta", { property: "og:url", content: new URL(path, publicSite).href }],
+      ["meta", { property: "og:title", content: title }],
+      ["meta", { property: "og:description", content: description }],
+      ["meta", { property: "og:image", content: shareImage }],
+      ["meta", { property: "og:image:type", content: "image/png" }],
+      ["meta", { property: "og:image:width", content: "1200" }],
+      ["meta", { property: "og:image:height", content: "630" }],
+      ["meta", { property: "og:image:alt", content: shareAlt }],
+      ["meta", { name: "twitter:card", content: "summary_large_image" }],
+      ["meta", { name: "twitter:title", content: title }],
+      ["meta", { name: "twitter:description", content: description }],
+      ["meta", { name: "twitter:image", content: shareImage }],
+      ["meta", { name: "twitter:image:alt", content: shareAlt }],
+    ];
+  },
   lang: "en-US",
   lastUpdated: true,
   title: "Anima",

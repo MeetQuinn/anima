@@ -35,6 +35,42 @@ describe('public site', () => {
     }
   })
 
+  it('distinguishes the examples from the full How it works page', () => {
+    const howItWorks = document.querySelector('header a[href="./how-it-works"]')
+    expect(howItWorks?.textContent).toBe('How it works')
+    expect(document.querySelector('footer a[href="./how-it-works"]')).toBeTruthy()
+    expect(document.querySelector('.hero a[href="#how"]')?.textContent).toContain('See examples')
+  })
+
+  it('opens the team demo on demand and pauses it on close', async () => {
+    const dialog = document.querySelector('dialog')!
+    const video = dialog.querySelector('video')!
+    expect(video.preload).toBe('none')
+    expect(video.autoplay).toBe(false)
+    const portrait = video.querySelector('source[media]')
+    const landscape = video.querySelector('source:not([media])')
+    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4')
+    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4')
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn(() => {
+      dialog.dispatchEvent(new Event('close'))
+    })
+    video.play = vi.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValue(undefined)
+    video.pause = vi.fn()
+
+    document.querySelector<HTMLButtonElement>('button.demo-cover')!.click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(dialog.showModal).toHaveBeenCalledOnce()
+    expect(video.controls).toBe(true)
+    dialog.click()
+    expect(video.pause).toHaveBeenCalledOnce()
+
+    document.querySelector<HTMLButtonElement>('#ai-team .more')!.click()
+    expect(video.play).toHaveBeenCalledTimes(2)
+    dialog.dispatchEvent(new Event('close'))
+    expect(video.pause).toHaveBeenCalledTimes(2)
+  })
+
   it('offers one install command with expandable requirements and links to the guides', () => {
     const setup = document.getElementById('setup')!
     const requirements = setup.querySelector('details')!

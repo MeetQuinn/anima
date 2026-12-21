@@ -12,10 +12,10 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
   <header class="container mast">
     <a href="#home" class="wordmark"><img src="/brand/anima-mark.svg" alt="" width="40" height="40">Anima</a>
     <nav aria-label="Main">
-      <a class="wide" href="#how">How it works</a>
+      <a class="wide" href="./how-it-works">How it works</a>
       <a class="wide" href="#ai-team">AI teams</a>
       <a href="./guide/">Docs <span aria-hidden="true">↗</span></a>
-      <a class="repo" href="https://github.com/MeetQuinn/anima"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .25C5.37.25 0 5.62 0 12.25 0 17.55 3.44 22.05 8.2 23.64c.6.11.82-.26.82-.58l-.02-2.28c-3.34.73-4.04-1.41-4.04-1.41-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.09-.74.09-.74 1.21.09 1.85 1.25 1.85 1.25 1.07 1.84 2.81 1.31 3.49 1 .11-.78.42-1.31.76-1.61-2.66-.31-5.46-1.34-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.56 11.56 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.6-2.8 5.62-5.47 5.92.43.37.81 1.11.81 2.24l-.01 3.32c0 .32.21.7.83.58A12 12 0 0 0 24 12.25C24 5.62 18.63.25 12 .25Z"/></svg>GitHub</a>
+      <a class="repo" aria-label="Open source on GitHub" href="https://github.com/MeetQuinn/anima"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .25C5.37.25 0 5.62 0 12.25 0 17.55 3.44 22.05 8.2 23.64c.6.11.82-.26.82-.58l-.02-2.28c-3.34.73-4.04-1.41-4.04-1.41-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.09-.74.09-.74 1.21.09 1.85 1.25 1.85 1.25 1.07 1.84 2.81 1.31 3.49 1 .11-.78.42-1.31.76-1.61-2.66-.31-5.46-1.34-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.56 11.56 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.6-2.8 5.62-5.47 5.92.43.37.81 1.11.81 2.24l-.01 3.32c0 .32.21.7.83.58A12 12 0 0 0 24 12.25C24 5.62 18.63.25 12 .25Z"/></svg>Open source</a>
     </nav>
   </header>
   <main>
@@ -49,7 +49,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
         <p>Send your AI teammates a message. <span>They’ll do the work and get back to you.</span></p>
         <div class="actions">
           <a class="primary" href="#setup">Get started <span aria-hidden="true">→</span></a>
-          <a href="#how">How it works <span aria-hidden="true">↓</span></a>
+          <a href="#how">See examples <span aria-hidden="true">↓</span></a>
         </div>
         <div class="platforms">
           <span>Works with</span>
@@ -104,8 +104,8 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
             <div class="stage slack-scene" aria-hidden="true">
               <div class="mock">
                 <div class="windowbar"><img src="/home/slack.svg" width="22" height="22" alt=""><b>Slack</b><i></i><span># &nbsp;product</span></div>
-                <div class="chatrow"><span class="initial">J</span><div><b>Jamie</b> <small>9:12 AM</small><br>When do we launch?</div></div>
-                <div class="chatrow"><bdi aria-hidden="true" class="avatar nora">N</bdi><div><b>Nora</b> <small>9:12 AM</small><br>Friday at 10 a.m.</div></div>
+                <div class="chatrow"><span class="initial">J</span><div><b>Jamie</b> <small>9:12 AM</small><br>We’re launching Friday. Can you update the homepage?</div></div>
+                <div class="chatrow"><bdi aria-hidden="true" class="avatar nora">N</bdi><div><b>Nora</b> <small>9:13 AM</small><br>Done! Here’s the preview.<span class="artifact-chip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.5h8l4 4v11H4z"/><path d="M12 2.5v4h4M7 10h6M7 13h6"/></svg>Homepage draft</span></div></div>
               </div>
             </div>
             <h3>Chat in a channel.</h3>
@@ -232,53 +232,30 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       <article class="row" id="ai-team">
         <div class="copy">
           <h2>One AI teammate.<br><em>Or a whole team.</em></h2>
-          <p>They design, build, and test the page. You decide when it goes live.</p>
-          <a class="more" href="./how-it-works">Watch an AI team in action · 59 sec <span aria-hidden="true">→</span></a>
+          <p>One builds the feature. Another reviews it. You decide when to ship.</p>
+          <button class="more" type="button" data-team-demo aria-haspopup="dialog">Watch the demo · 30 sec <span aria-hidden="true">→</span></button>
         </div>
-        <div class="drawing relay" aria-hidden="true">
-          <div class="step">
-            <svg class="work" viewBox="0 0 128 102" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path fill="var(--bubble)" id="team-bubble" d="M15 5H111Q122 5 122 16V71Q122 82 111 82H80L65 96 62 82H15Q5 82 5 71V16Q5 5 15 5Z"/>
-              <path d="M24 23h81v42H24z" fill="#f8efdf"/>
-              <path d="M24 33h81"/>
-              <path d="M29 28h1m4 0h1m4 0h1" stroke-width="2.5"/>
-              <path d="M33 43h25m-25 6h19" stroke-width="2.6"/>
-              <rect x="32" y="55" width="14" height="4.5" rx="2" stroke="none" fill="#ee602b"/>
-              <path d="M73 59V46l7 6 7-12 2 10 9-3-3 12z" fill="#ff8750" stroke-width="1.5"/>
-            </svg>
-            <b>Designer</b>
-          </div>
-          <svg class="pass" viewBox="0 0 72 50" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 35Q35 2 67 24m-6-13 7 14-16 2"/>
+        <button type="button" class="demo-cover" data-team-demo aria-haspopup="dialog" aria-label="Play the 30-second dark mode demo with sound">
+          <img src="/home/anima-team-poster.jpg" width="1200" height="800" loading="lazy" alt="">
+          <svg aria-hidden="true" viewBox="0 0 80 80" width="80" height="80">
+            <circle cx="40" cy="40" r="38" fill="#ffda6a" stroke="#24241f" stroke-width="2"/>
+            <path d="M33 25Q30 24 30 28V52Q30 56 34 54L56 42Q60 40 56 38Z" fill="#24241f"/>
           </svg>
-          <div class="step">
-            <svg class="work" viewBox="0 0 128 102" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <use href="#team-bubble"/>
-              <path d="m46 31-15 13 15 12m36-25 15 13-15 12" stroke-width="4.5"/>
-              <path d="M71 23 57 65" stroke-width="5.5" stroke="#5482e1"/>
-            </svg>
-            <b>Developer</b>
-          </div>
-          <svg class="pass" viewBox="0 0 72 50" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M4 15Q35 48 67 26m-7 13 8-14-16-2"/>
-          </svg>
-          <div class="step">
-            <svg class="work" viewBox="0 0 128 102" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <use href="#team-bubble"/>
-              <g stroke-width="3.2">
-                <path d="M51 26h42M51 44h36M51 62h44"/>
-                <path d="m29 25 4 5 9-10M29 43l4 5 9-10M29 61l4 5 9-10" stroke="#278969"/>
-              </g>
-            </svg>
-            <b>Reviewer</b>
-          </div>
-        </div>
+        </button>
+        <dialog class="team-demo" aria-label="How two AI teammates build dark mode">
+          <form method="dialog"><button type="submit" aria-label="Close demo" autofocus>✕</button></form>
+          <video controls playsinline preload="none" aria-label="Dark mode demo, 30 seconds" aria-describedby="demo-description">
+            <source media="(max-width: 640px) and (orientation: portrait)" src="/home/anima-team-portrait.mp4" type="video/mp4">
+            <source src="/home/anima-team-demo.mp4" type="video/mp4">
+          </video>
+          <p id="demo-description">In Slack, Jamie asks for dark mode on the homepage. An AI developer adds it and asks an AI reviewer to check it. The reviewer spots three bright cards further down the page. The developer dims them. The reviewer checks desktop and mobile, and Jamie approves the change.</p>
+        </dialog>
       </article>
     </section>
     <section class="start" id="setup" aria-labelledby="start-title">
       <div class="container install">
         <h2 id="start-title">Start with <em>one.</em></h2>
-        <p>Run Anima on macOS or Linux.</p>
+        <p>Run Anima on your machine with a coding agent like Claude Code or Codex.</p>
         <div class="command">
           <code>curl -fsSL https://<wbr>anima.meetquinn.ai/<wbr>install.sh | sh</code>
           <button type="button" data-command="curl -fsSL https://anima.meetquinn.ai/install.sh | sh" aria-live="polite">Copy</button>
@@ -288,8 +265,8 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
           <details>
             <summary>Requirements</summary>
             <ul>
-              <li>Node.js 24+ or 22.x starting at 22.13.</li>
-              <li>Claude Code, Codex, or another <a href="./guide/providers">supported agent</a>, installed and signed in.</li>
+              <li>macOS or Linux with Node.js 24+ or 22.x starting at 22.13.</li>
+              <li>A <a href="./guide/providers">supported agent</a>, installed and signed in.</li>
               <li>Permission to add an app to Slack or Feishu.</li>
             </ul>
           </details>
@@ -300,6 +277,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
   <footer class="container">
     <span>Open source · Apache 2.0</span>
     <nav aria-label="Footer">
+      <a href="./how-it-works">How it works</a>
       <a href="./guide/">Docs</a>
       <a href="./guide/how-your-agents-work-as-a-team">Team guide</a>
       <a href="./architecture/overview">Architecture</a>

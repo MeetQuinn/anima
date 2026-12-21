@@ -14,6 +14,27 @@ export async function handleDocsClick(event: MouseEvent): Promise<void> {
     return;
   }
 
+  if (target instanceof HTMLDialogElement && target.matches(".team-demo")) {
+    target.close();
+    return;
+  }
+
+  const launch = target.closest("button[data-team-demo]");
+  if (launch) {
+    const dialog = launch.closest("article")?.querySelector("dialog");
+    const video = dialog?.querySelector("video");
+    if (!dialog || !video) return;
+
+    dialog.showModal();
+    dialog.addEventListener("close", () => video.pause(), { once: true });
+    try {
+      await video.play();
+    } catch {
+      // Keep the native controls available if the browser blocks playback.
+    }
+    return;
+  }
+
   const play = target.closest<HTMLButtonElement>("button[data-play-video]");
   const film = play?.parentElement?.querySelector("video");
   if (play && film) {
