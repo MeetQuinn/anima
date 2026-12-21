@@ -56,9 +56,32 @@ test('GPT Live uses agent identity, meeting language, and a safe team default', 
     assert.match(instructions, /gpt-live-1.2/);
     assert.match(instructions, /\\"title\\":\\"Design review\\"/);
     assert.match(instructions, /language of the meeting/);
-    assert.match(instructions, /team meeting/);
-    assert.match(instructions, /save a local text transcript/);
+    assert.match(instructions, /team meeting\. Listen by default/);
+    assert.match(instructions, /A greeting is optional/);
+    assert.match(instructions, /skip the greeting entirely/);
+    assert.match(instructions, /first have a reason to speak.*save a local text transcript/);
+    assert.match(instructions, /Do not speak just to give this notice/);
     assert.doesNotMatch(instructions, /你好|Chinese|Claude Code|Nora|test-private/);
+    const [peer] = await connected as [WebSocket];
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
+test('A one-on-one call allows a natural greeting without requiring one or announcing a transcript', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    let startup = '';
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl, {
+      audience: 'one-on-one',
+      fetchImpl: async (_url: unknown, init: RequestInit) => {
+        startup = JSON.stringify(JSON.parse(String(init.body)).session);
+        return Response.json({ session: { id: 'live-solo' }, transport: { sdp: 'answer' } });
+      },
+    }));
+    assert.match(startup, /one-on-one conversation/);
+    assert.match(startup, /A greeting is optional/);
+    assert.match(startup, /waiting for you, you may briefly greet/);
+    assert.match(startup, /A pause alone is not an invitation/);
+    assert.doesNotMatch(startup, /Introduce yourself briefly|save a local text transcript|Immediately say/);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
@@ -130,7 +153,9 @@ test('GPT Live confirms typed updates, rejects provider errors, and appends audi
     await assert.rejects(() => live.update('inform', boundary + '字'), /481 characters.*480 characters/);
     live.setAudience('one-on-one');
     await until(() => received.some((event) => event.type === 'session.instructions.append'));
-    assert.equal(received.find(event => event.type === 'session.instructions.append')?.delegation_id, null);
+    const audience = received.find(event => event.type === 'session.instructions.append');
+    assert.equal(audience?.delegation_id, null);
+    assert.doesNotMatch(String(audience?.content), /greet|introduce yourself/i);
     assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => event.content), ['fact', 'Progress: halfway', 'Cancelled: superseded']);
     assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope', boundary]);
     const closed = once(peer, 'close'); live.close(); await closed;

@@ -29,9 +29,11 @@ doesn't invite the agent.
 Leave both Anima services running. The dashboard manages the call. GPT Live keeps
 the conversation going while the agent works on questions that need its tools.
 
-With one other participant, the agent can respond conversationally. In a group
-or when the participant count is unknown, it listens by default. Try addressing
-it by name when you want it to speak.
+The agent listens first. It may greet people who seem to be waiting for it or
+quietly join a discussion already in progress. With one other participant, it
+can respond conversationally. In a group or when the participant count is
+unknown, it listens by default. Try addressing it by name when you want it to
+speak.
 
 ## Run a test
 
@@ -49,7 +51,9 @@ Treat answers spoken in the meeting as visible to everyone there.
 ### Optional local transcript
 
 Expand **Optional meeting details** to save text for that call. The box starts
-unchecked. Select it only when every participant agrees. Your agent can search
+unchecked. Select it only when every participant agrees. The agent’s Zoom tile
+shows that Anima saves the transcript locally. The agent is also asked to
+mention this the first time it speaks. Your agent can search
 the transcript during and after the call. Anima does not save meeting audio
 or video. Leaving the box clear keeps full transcript saving and live lookup off.
 
