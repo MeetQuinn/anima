@@ -31,12 +31,14 @@
     "mdast-util-from-markdown": "2.0.3",
     "mustache": "^4.2.0",
     "smol-toml": "^1.9.0",
+    "ws": "^8.23.4",
     "zod": "^4.4.3"
   },
   "devDependencies": {
     "@types/luxon": "^3.7.1",
     "@types/mustache": "^4.2.6",
     "@types/node": "^24.10.0",
+    "@types/ws": "^8.18.1",
     "typescript": "^5.9.3"
   }
 }

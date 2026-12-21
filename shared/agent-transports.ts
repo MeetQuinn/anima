@@ -1,4 +1,5 @@
 export interface AgentTransportSnapshot {
+  zoom?: { enabled: boolean };
   linear?: { connected: boolean; clientId: string; organizationId: string; appUserId: string };
   feishu?: {
     appId?: string;
@@ -35,7 +36,7 @@ export function agentFeishuConnected(agent: AgentTransportSnapshot): boolean {
 }
 
 export function agentHasConnectedTransport(agent: AgentTransportSnapshot): boolean {
-  return agentSlackConnected(agent) || agentFeishuConnected(agent) || agent.linear?.connected === true;
+  return agentSlackConnected(agent) || agentFeishuConnected(agent) || agent.linear?.connected === true || agent.zoom?.enabled === true;
 }
 
 export function agentPrimaryTransportKind(agent: AgentTransportSnapshot): AgentTransportKind | undefined {

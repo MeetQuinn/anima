@@ -11,13 +11,14 @@ Local control is not the same as isolation. Anima connects real chat platforms, 
 
 ## Boundary summary
 
-| System                 | What it holds or receives                                                                                                     | Who controls it                                             |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Anima host             | Runtime configuration and state, agent homes, installed binaries, locally available credentials, and checked-out repositories | The operator and the host operating system                  |
-| Slack or Feishu        | Inbound team messages and files; outbound messages, files, reactions, and interactions sent through that platform             | Your chat workspace and its administrators                  |
-| AI provider            | Turn context and the provider's tool protocol; provider-side account and session data                                         | Your provider account and the provider's policies           |
-| Repositories and tools | Files, commands, API requests, and credentials the provider or agent is allowed to use                                        | The corresponding repository, service, and host permissions |
-| Anima-hosted cloud     | Nothing; no hosted Anima service is required in the runtime path                                                              | Not applicable                                              |
+| System                 | What it holds or receives                                                                                                     | Who controls it                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Anima host             | Runtime configuration and state, agent homes, installed binaries, locally available credentials, and checked-out repositories | The operator and the host operating system                     |
+| Slack or Feishu        | Inbound team messages and files; outbound messages, files, reactions, and interactions sent through that platform             | Your chat workspace and its administrators                     |
+| AI provider            | Turn context and the provider's tool protocol; provider-side account and session data                                         | Your provider account and the provider's policies              |
+| Zoom meeting services  | Live meeting media and connection requests needed for an enabled agent to attend                                              | Your Zoom, Recall, and AI-provider accounts and their policies |
+| Repositories and tools | Files, commands, API requests, and credentials the provider or agent is allowed to use                                        | The corresponding repository, service, and host permissions    |
+| Anima-hosted cloud     | Nothing; no hosted Anima service is required in the runtime path                                                              | Not applicable                                                 |
 
 ## What stays on the host
 
@@ -60,6 +61,28 @@ Anima runs the provider CLI installed on the host. The provider receives the tur
 Provider authentication remains in that provider's own local credential store and account boundary. Anima does not ask operators to paste Claude, Codex, Kimi, Grok Build, OpenCode, pi, or Antigravity login credentials into agent chat. The Providers panel reads supported local credentials to show account and usage information. It never refreshes or rewrites them itself; each provider's CLI keeps its own sign-in current. A sign-in started from the panel runs that CLI's own login command, which writes the provider's store; the panel relays only the link and the one-time code. Supported upgrades refresh the machine-level provider binary without logging out or moving its configuration.
 
 The provider's retention, training, regional, and enterprise controls are not replaced by Anima. Evaluate them under the provider account and plan you intend to use.
+
+## Zoom meetings and local meeting records
+
+An enabled Zoom agent joins as a participant. Recall receives the meeting media needed
+for the connection, and real-time conversation audio reaches the configured AI provider.
+The host controls admission and the Zoom recording permission prompt. Review the Zoom,
+Recall, and provider terms and controls for the accounts you use; Anima does not replace
+them.
+
+Anima records the title, ID, start and end times and transcript status of attended
+calls in `$ANIMA_HOME/agents/<id>/meetings/index.json`. The agent receives this
+information when the meeting ends. Anima does not generate an automatic summary.
+
+To save a transcript, the operator or agent must confirm that everyone agreed for
+that call. Anima relies on that confirmation and does not poll each participant.
+It saves the available text in `$ANIMA_HOME/agents/<id>/meetings/<meetingId>.jsonl`.
+The index and transcripts use file mode `0600`. The agent's meeting commands search
+its own records. Anyone with access to the same operating system account or its
+backups may also have access to these files. Include them in your retention policy.
+
+Anima does not save meeting audio or video. Without transcript opt-in, questions
+that need the agent's tools can still enter its regular conversation history.
 
 ## Repositories and connected tools
 

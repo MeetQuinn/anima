@@ -28,6 +28,7 @@ import {
   recordSessionRotationActivity,
 } from './activity.js';
 import { STALL_WITH_WAITING_INPUT_MS, startActiveRunControl, type ActiveRunHandle } from './active-run-control.js';
+import { pendingZoomConsult, settleZoomConsult } from '../zoom/consult.service.js';
 import { appendQueuedFollowupsUntilFinished } from './followup-appender.js';
 import {
   isProviderRateLimitedError,
@@ -334,6 +335,10 @@ export class AgentRuntimeWorker {
       releaseFollowups = resolve;
     });
     try {
+      if (item.kind === 'zoom_consult' && !await pendingZoomConsult(this.options.agentId, item.id)) {
+        await this.queue.complete(item.id);
+        return 'ran';
+      }
       context = await runtimeContextForItemId(item.id, this.options, this.queue);
       const activeContext = context;
 
@@ -455,6 +460,7 @@ export class AgentRuntimeWorker {
             transports: {
               feishu: agentConfig.feishu.connected,
               linear: agentConfig.linear?.connected === true,
+              zoom: agentConfig.zoom?.enabled === true,
               slack: agentConfig.slack.connected,
             },
           },
@@ -478,6 +484,7 @@ export class AgentRuntimeWorker {
         ...(this.options.providerRetry ? { retry: this.options.providerRetry } : {}),
         signal: itemAbort.signal,
       });
+      if (item.kind === 'zoom_consult') await settleZoomConsult(this.options.agentId, item.id, result.text);
       itemAbort.abort('completed');
       // Ensure follow-ups are released even if runtime.started never fired.
       releaseFollowups?.();
@@ -510,6 +517,7 @@ export class AgentRuntimeWorker {
     } catch (error) {
       releaseFollowups?.();
       if (!itemAbort.signal.aborted) itemAbort.abort('failed');
+      if (item.kind === 'zoom_consult') await settleZoomConsult(this.options.agentId, item.id, undefined);
       await followupLoop;
       if (followupError) {
         this.logger.error(`Runtime worker follow-up loop failed for item ${item.id}: ${errorMessage(followupError)}`);
@@ -519,7 +527,7 @@ export class AgentRuntimeWorker {
       if (abortReason && context) {
         appendedFollowupsSettled = await this.settleAbortedItem(context, abortReason, handle);
         itemSettled = true;
-      } else if (context && isProviderRateLimitedError(error)) {
+      } else if (context && item.kind !== 'zoom_consult' && isProviderRateLimitedError(error)) {
         const deferrals = (context.item.handling.deferrals ?? 0) + 1;
         if (deferrals <= MAX_RATE_LIMIT_DEFERRALS) {
           // Rate limit: keep the wake, park it until the provider's reset.

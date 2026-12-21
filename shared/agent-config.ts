@@ -1,3 +1,4 @@
+import { ZoomConfig } from './zoom.js';
 import { LinearConfig } from './linear.js';
 // API contract and disk schema for agent configuration. Consumed by server and web.
 
@@ -652,14 +653,16 @@ export function agentConfigSchema(fallbackId: string) {
         provider: AgentProviderConfig.optional(),
         feishu: FeishuConfig.optional(),
         linear: LinearConfig.optional(),
+        zoom: ZoomConfig.optional(),
         slack: SlackConfig.optional(),
         homePath: z.string().optional(),
         teamId: z.string().optional(),
       })
       .transform((raw) => {
         const id = raw.id ?? fallbackId;
-        const linear: { linear?: LinearConfig } = {};
-        if (raw.linear) linear.linear = raw.linear;
+        const integrations: { linear?: LinearConfig; zoom?: z.infer<typeof ZoomConfig> } = {};
+        if (raw.linear) integrations.linear = raw.linear;
+        if (raw.zoom) integrations.zoom = raw.zoom;
         return {
           createdAt: raw.createdAt ?? new Date().toISOString(),
           enabled: raw.enabled ?? true,
@@ -671,7 +674,7 @@ export function agentConfigSchema(fallbackId: string) {
           ...(raw.owner ? { owner: raw.owner } : {}),
           provider: raw.provider ?? AgentProviderConfig.parse({}),
           feishu: raw.feishu ?? FeishuConfig.parse({}),
-          ...linear,
+          ...integrations,
           slack: raw.slack ?? SlackConfig.parse({}),
           homePath: raw.homePath ?? defaultAgentHomePath(id),
           // Backfill: a legacy agent (no team field) or a blank teamId reads as the default

@@ -1261,7 +1261,7 @@ function unknownHealthWrite(agentId: string): HealthWriteInput {
 function agentSkipStatus(agent: AgentConfig): string | undefined {
   if (!agent.enabled) return 'disabled';
   if (isAgentRunnable(agent)) return undefined;
-  if (!agent.slack.connected && !agent.feishu.connected && !agent.linear?.connected) return 'idle / awaiting platform connection';
+  if (!agentHasConnectedTransport(agent)) return 'idle / awaiting platform connection';
   return 'idle / incomplete config';
 }
 
