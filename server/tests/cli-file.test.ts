@@ -860,8 +860,7 @@ test('file send in a DM reports unconfirmed share with file_ids and flags omitte
   const uploadAddr = uploadServer.address();
   if (!uploadAddr || typeof uploadAddr === 'string') throw new Error('upload server not bound');
 
-  let uploadCount = 0;
-  const slackApi = await startSlackApiMock((method) => {
+  const slackApi = await startSlackApiMock((method, body) => {
     if (method === 'conversations.info') {
       return { channel: { id: 'D-alice', is_im: true, user: 'U-alice' }, ok: true };
     }
@@ -869,8 +868,11 @@ test('file send in a DM reports unconfirmed share with file_ids and flags omitte
       return { ok: true, user: { id: 'U-alice', name: 'alice', profile: { display_name: 'Alice' } } };
     }
     if (method === 'files.getUploadURLExternal') {
-      uploadCount += 1;
-      return { ok: true, file_id: `F-dm-${uploadCount}`, upload_url: `http://127.0.0.1:${uploadAddr.port}/upload/${uploadCount}` };
+      // The two uploads run at the same time, so each file gets its id by name, not by which request arrives first.
+      const filename = new URLSearchParams(body).get('filename');
+      assert.ok(filename === 'one.html' || filename === 'two.html', `unexpected upload filename ${filename}`);
+      const index = filename === 'one.html' ? 1 : 2;
+      return { ok: true, file_id: `F-dm-${index}`, upload_url: `http://127.0.0.1:${uploadAddr.port}/upload/${index}` };
     }
     if (method === 'files.completeUploadExternal') {
       // Simulate Slack omitting the second file from completion and never confirming a share.
