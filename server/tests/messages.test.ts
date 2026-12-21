@@ -16,8 +16,10 @@ import {
 } from "../slack/message-text.js";
 import { slackTranscriptOutput, slackTranscriptUserLabels } from "../tools/slack-transcript.js";
 import {
+  SLACK_FALLBACK_TEXT_BYTE_LIMIT,
   slackBareUrlAutolink,
   slackEmphasisFlanking,
+  slackFallbackTextWithSuffix,
   slackMarkdownBlockBreaks,
   slackMessageContentForText,
 } from "../tools/slack-message-format.js";
@@ -36,6 +38,25 @@ test("Slack markdown block content enforces body and fallback limits", () => {
     () => slackMessageContentForText("X".repeat(12_001)),
     /message is too long for Slack markdown block: 12001 characters, Slack allows 12000; send a file instead/,
   );
+});
+
+test("slackFallbackTextWithSuffix keeps trailing summary within UTF-8 byte cap", () => {
+  const suffix = "\n\n✓ Approve — chosen by <@U123>";
+  assert.equal(slackFallbackTextWithSuffix("Short question?", suffix), `Short question?${suffix}`);
+
+  // Multi-byte emoji (4 UTF-8 bytes, 2 UTF-16 code units) must stay within byte limit
+  // without splitting surrogate pairs.
+  const longEmoji = "🚀".repeat(1_000);
+  const capped = slackFallbackTextWithSuffix(longEmoji, suffix);
+  assert.ok(Buffer.byteLength(capped, "utf8") <= SLACK_FALLBACK_TEXT_BYTE_LIMIT);
+  assert.ok(capped.endsWith(`…${suffix}`));
+  assert.equal(capped.includes("\uFFFD"), false);
+  assert.equal(Buffer.from(capped, "utf8").toString("utf8"), capped);
+
+  // Even a suffix larger than maxBytes never overflows the byte cap.
+  const oversized = slackFallbackTextWithSuffix("Head", "x".repeat(4_000), 100);
+  assert.ok(Buffer.byteLength(oversized, "utf8") <= 100);
+  assert.ok(oversized.endsWith("…"));
 });
 
 test("canonical Slack text restores trailing user mention past fallback cutoff", () => {

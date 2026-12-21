@@ -19,8 +19,8 @@ export const SLACK_NO_UNFURL = {
   unfurl_media: false,
 } as const;
 
-const MARKDOWN_TEXT_LIMIT = 12_000;
-const FALLBACK_TEXT_BYTE_LIMIT = 3500;
+export const SLACK_MARKDOWN_TEXT_LIMIT = 12_000;
+export const SLACK_FALLBACK_TEXT_BYTE_LIMIT = 3500;
 
 export interface SlackMarkdownBlock {
   text: string;
@@ -100,12 +100,12 @@ function slackMentionHeadings(input: string): string {
 
 export function slackMessageContentForText(input: string): SlackMessageContent {
   const text = slackMarkdownBlockText(input);
-  assertMarkdownBlockLength(text, "message is too long", "send a file instead");
+  assertSlackMarkdownBlockLength(text, "message is too long", "send a file instead");
   return {
     blockCount: 1,
     blocks: [{ type: "markdown", text }],
     format: "markdown",
-    text: fallbackText(text),
+    text: slackFallbackText(text),
   };
 }
 
@@ -116,30 +116,51 @@ export function slackMessageContentForText(input: string): SlackMessageContent {
 export function slackCaptionBlocks(caption: string): SlackMarkdownBlock[] | undefined {
   if (!caption.trim()) return undefined;
   const text = slackMarkdownBlockText(caption);
-  assertMarkdownBlockLength(text, "caption is too long", "shorten it, or send the long text as a file");
+  assertSlackMarkdownBlockLength(text, "caption is too long", "shorten it, or send the long text as a file");
   return [{ type: "markdown", text }];
 }
 
-function assertMarkdownBlockLength(text: string, problem: string, advice: string): void {
+export function assertSlackMarkdownBlockLength(text: string, problem: string, advice: string): void {
   const length = Array.from(text).length;
-  if (length > MARKDOWN_TEXT_LIMIT) {
+  if (length > SLACK_MARKDOWN_TEXT_LIMIT) {
     throw new Error(
-      `${problem} for Slack markdown block: ${length} characters, Slack allows ${MARKDOWN_TEXT_LIMIT}; ${advice}`,
+      `${problem} for Slack markdown block: ${length} characters, Slack allows ${SLACK_MARKDOWN_TEXT_LIMIT}; ${advice}`,
     );
   }
 }
 
-function fallbackText(text: string): string {
-  if (Buffer.byteLength(text, "utf8") <= FALLBACK_TEXT_BYTE_LIMIT) return text;
+export function slackFallbackText(
+  text: string,
+  maxBytes = SLACK_FALLBACK_TEXT_BYTE_LIMIT,
+): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  const ellipsisBytes = Buffer.byteLength("…", "utf8");
+  if (maxBytes < ellipsisBytes) return "";
   let end = 0;
-  let bytes = Buffer.byteLength("…", "utf8");
+  let bytes = ellipsisBytes;
   for (const char of text) {
     const nextBytes = bytes + Buffer.byteLength(char, "utf8");
-    if (nextBytes > FALLBACK_TEXT_BYTE_LIMIT) break;
+    if (nextBytes > maxBytes) break;
     bytes = nextBytes;
     end += char.length;
   }
   return `${text.slice(0, end)}…`;
+}
+
+// Keep a trailing summary line (e.g. chosen ask option or option list) visible
+// in Slack's top-level fallback `text` while staying under chat.update's limit.
+export function slackFallbackTextWithSuffix(
+  prefix: string,
+  suffix: string,
+  maxBytes = SLACK_FALLBACK_TEXT_BYTE_LIMIT,
+): string {
+  const full = `${prefix}${suffix}`;
+  if (Buffer.byteLength(full, "utf8") <= maxBytes) return full;
+  const prefixBudget = maxBytes - Buffer.byteLength(suffix, "utf8");
+  if (prefixBudget < Buffer.byteLength("…", "utf8")) {
+    return slackFallbackText(full, maxBytes);
+  }
+  return `${slackFallbackText(prefix, prefixBudget)}${suffix}`;
 }
 
 // Slack's `markdown` block autolinks a bare URL only when GFM would: the URL
