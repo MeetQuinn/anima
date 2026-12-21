@@ -40,6 +40,13 @@ export interface ZoomStatus {
   hasRecallKey: boolean;
   hasOpenAIKey: boolean;
   region: ZoomRegion;
-  meeting: { state: ZoomMeetingState; startedAt: string } | null;
+  meeting: {
+    state: ZoomMeetingState;
+    startedAt: string;
+    id?: string;
+    title?: string;
+    saveTranscript?: boolean;
+    pendingRequests?: string[];
+  } | null;
   lastError: string | null;
 }

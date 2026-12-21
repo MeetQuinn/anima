@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -18,6 +18,7 @@ import { buildWebApp } from '../web/app.js';
 import { meetingLink } from '../zoom/invite.js';
 import { ZoomMedia } from '../zoom/media.js';
 import { ZoomService } from '../zoom/zoom.service.js';
+import { makeSlackEvent } from './helpers/slack.js';
 import { withAnimaHome } from './anima-home.js';
 
 const link = 'https://work.zoom.us/j/12345678901?pwd=private';
@@ -55,8 +56,10 @@ async function fixture(body: (env: ReturnType<typeof mocks> & { home: string }) 
 function mocks() {
   const media = new Media();
   const sessions: Parameters<typeof import('../zoom/live.js').openLive>[0][] = [];
+  const updates: [string, string, string?][] = [];
+  const audiences: string[] = [];
   const calls = { joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
-  const control = { status: 'in_waiting_room', brokenRoute: false, failLeave: false, paused: Promise.resolve() };
+  const control = { status: 'in_waiting_room', brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
   const recall = {
     check: async () => true,
     join: async () => {
@@ -79,17 +82,22 @@ function mocks() {
     previewVoice: async () => { calls.previews++; return Buffer.from('RIFF'); },
     openLive: async (session) => {
       sessions.push(session);
-      const { displayName, role, reason, signal } = session;
+      const { displayName, role } = session;
       assert.equal(displayName, 'nora');
       assert.equal(role, 'Engineer');
       calls.connects++;
-      assert.equal(await reason({ text: 'hello', signal }), 'nora hello');
-      return { answer: 'answer', close() {} };
+      return {
+        answer: 'answer', close() {},
+        setAudience: mode => { audiences.push(mode); },
+        update: async (kind, text, id) => {
+          if (control.failUpdate) throw Error('voice unavailable');
+          updates.push([kind, text, id]);
+        },
+      };
     },
-    consultZoomAgent: async ({ agentId, text }) => agentId + ' ' + text,
     pollMs: 5,
   });
-  return { zoom, media, control, calls, sessions };
+  return { zoom, media, control, calls, sessions, updates, audiences };
 }
 
 async function until(fn: () => boolean | Promise<boolean>) {
@@ -137,6 +145,28 @@ test('Zoom dashboard setup is per agent, home secrets are shared and private, pr
     }
   }));
 
+test('Homes with no Zoom setup create no local bridge or worker events. First enable starts it without restarting the dashboard', () =>
+  fixture(async () => {
+    const events: string[] = [];
+    const zoom = new ZoomService(undefined, {
+      openBridge: async () => {
+        events.push('open');
+        return async () => { events.push('closed'); };
+      },
+    });
+    await zoom.retireInterruptedMeetings();
+    await zoom.configure('nora', { ...enabled, enabled: false });
+    await assert.rejects(zoom.join('nora', link), /Enable/);
+    assert.deepEqual(events, []);
+    assert.deepEqual(await new WakeQueueService('nora').list(), []);
+    await zoomHomeStore.update(home => ({ ...home, recallKey: 'test-recall', openAIKey: 'test-openai' }));
+    await zoom.configure('nora', enabled);
+    await zoom.configure('ash', enabled);
+    assert.deepEqual(events, ['open']);
+    await zoom.shutdown();
+    assert.deepEqual(events, ['open', 'closed']);
+  }));
+
 test('One meeting per agent even on simultaneous requests, agents can join independently', () =>
   fixture(async ({ zoom, calls }) => {
     await zoom.configure('nora', setup);
@@ -167,7 +197,12 @@ test('Permission gates the live connection, reasoning keeps the agent identity, 
     control.status = 'in_call_recording';
     await until(() => stream.canSend());
     assert.equal((await stream.connect('offer')).answer, 'answer');
+    const queue = new WakeQueueService('nora');
+    assert.deepEqual(await queue.list(), []);
     stream.onEvent('peer-ready');
+    stream.onEvent('peer-ready');
+    await until(async () => (await queue.list()).length === 1);
+    assert.equal((await queue.list())[0]?.kind, 'meeting_joined');
     assert.equal((await zoom.status('nora')).meeting?.state, 'speaking');
     control.status = 'in_call_not_recording';
     await until(async () => !(await zoom.status('nora')).meeting);
@@ -232,68 +267,160 @@ test('Meeting links are validated independently of how an agent found them', () 
   }
 });
 
-test('A Zoom-only agent receives a question through its normal worker and returns only its spoken reply', () =>
-  fixture(async ({ home, zoom }) => {
+test('Live questions steer an active Slack turn, only explicit updates reach Zoom', () =>
+  fixture(async ({ home, zoom, media, sessions, control, updates, audiences }) => {
     const { AgentRuntimeWorker } = await import('../runtime/runtime-worker.js');
     const { isAgentRunnable } = await import('../agents/agent-config-ops.js');
-    const { consultZoomAgent } = await import('../zoom/consult.service.js');
-    const { zoomReplyStore } = await import('../storage/schema/zoom.store.js');
+    // The Slack fixture has no observed-conversation journal.
+    await writeFile(join(home, 'config.json'), JSON.stringify({ cursorDelivery: { enabled: false } }));
+    await defaultServerSettingsService.setPublicUrl({ publicUrl: 'https://meet.example.com' });
     await zoom.configure('nora', setup);
     assert.ok(isAgentRunnable(await new AgentStore('nora').read()));
     const queue = new WakeQueueService('nora');
-    let received = '';
+    await queue.enqueue(makeSlackEvent({
+      channelId: 'D-user', eventId: 'slack-1', teamId: 'T-demo', text: 'private work', ts: '1770000100.000001', userId: 'U1',
+    }));
+    const prompts: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
     const worker = new AgentRuntimeWorker({
       agentId: 'nora', homePath: home, stateDir: home, queue,
       agentRuntime: {
         kind: 'mock',
         run: async ({ prompt }) => {
-          received = prompt;
-          return { text: '<zoom_reply>我查到了。</zoom_reply>' };
+          prompts.push(prompt);
+          await gate;
+          return { text: 'private progress, tool logs and final response' };
         },
-        appendToActiveRun: async () => ({ accepted: false }),
+        appendToActiveRun: async ({ prompt }) => {
+          prompts.push(prompt);
+          return { accepted: true };
+        },
       },
     });
-    const abort = new AbortController();
-    const answer = consultZoomAgent({ agentId: 'nora', text: '请查一下', signal: abort.signal });
+    const draining = worker.drainOnce();
     try {
-      await until(async () => (await queue.list()).length > 0);
-      await worker.drainOnce();
-      assert.match(received, /请查一下/);
-      assert.equal(await answer, '我查到了。');
-      assert.deepEqual(await zoomReplyStore('nora').read(), {});
+      await until(() => prompts.length === 1);
+      assert.match(prompts[0]!, /private work/);
+      control.status = 'in_call_recording';
+      await zoom.join('nora', link);
+      const stream = media.published[0]!;
+      await until(() => stream.canSend());
+      stream.onAudience?.('one-on-one');
+      await stream.connect('offer');
+      stream.onEvent('peer-ready');
+      stream.onAudience?.('team');
+      assert.equal(sessions[0]!.audience, 'one-on-one');
+      assert.deepEqual(audiences, ['team']);
+      sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: '请查一下' });
+      sessions[0]!.onDelegate('live-1', 20);
+      await until(() => prompts.some(text => text.includes('请查一下')));
+      const { id: meetingId, pendingRequests } = (await zoom.status('nora')).meeting!;
+      const requestId = pendingRequests?.[0];
+      assert.ok(meetingId && requestId);
+      assert.ok(prompts.some(text => text.includes('You joined a Zoom meeting')));
+      assert.ok(prompts.some(text => text.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId)));
+      assert.throws(() => zoom.transcript('nora', { meetingId }), /not enabled/);
+      assert.deepEqual(updates, []);
+      await zoom.context('nora', { meetingId, requestId, kind: 'progress', text: '我在查' });
+      await zoom.context('nora', { meetingId, requestId, kind: 'result', text: '我查到了' });
+      release();
+      await draining;
+      assert.deepEqual(updates, [['progress', '我在查', 'live-1'], ['result', '我查到了', 'live-1']]);
       assert.equal((await queue.list()).length, 0);
     } finally {
-      abort.abort();
-      await answer.catch(() => undefined);
+      release();
+      await draining;
       await worker.close();
     }
   }));
 
-test('Superseded questions are withdrawn and late results cannot reach a subsequent call', () =>
-  fixture(async () => {
-    const { consultZoomAgent, settleZoomConsult } = await import('../zoom/consult.service.js');
-    const { zoomReplyStore } = await import('../storage/schema/zoom.store.js');
+test('A meeting turn accepts chat follow-ups and survives leaving the call', () =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    const voice = sessions[0]!;
+    voice.onTranscript({ speaker: 'room', startMs: 10, endMs: 30, text: 'x'.repeat(8000) });
+    voice.onDelegate('asking');
     const queue = new WakeQueueService('nora');
-    const abort = new AbortController();
-    const cancelled = assert.rejects(consultZoomAgent({ agentId: 'nora', text: 'first', signal: abort.signal }), { name: 'AbortError' });
-    await until(async () => (await queue.list()).length === 1);
-    const first = (await queue.list())[0]!;
-    abort.abort();
-    await cancelled;
-    assert.equal((await queue.list()).length, 0);
-    await settleZoomConsult('nora', first.id, '<zoom_reply>late</zoom_reply>');
-    assert.deepEqual(await zoomReplyStore('nora').read(), {});
+    await until(async () => (await queue.list()).length === 2);
+    const joined = (await queue.list()).find(item => item.kind === 'meeting_joined')!;
+    await queue.withdrawQueued(joined.id);
+    const workerId = 'working';
+    const active = await queue.takeNextRunnable({
+      currentWorkerId: workerId, workerId, staleRunningMs: 60000, isWorkerAlive: () => true,
+    });
+    assert.ok(active?.kind === 'zoom_consult' && active.truncated);
+    assert.equal(active.segments[0]?.text.length, 6000);
+    await queue.enqueue(makeSlackEvent({
+      channelId: 'D-user', eventId: 'chat', teamId: 'T-demo', text: 'another task', ts: '1770000200.000001', userId: 'U1',
+    }));
+    const appended = await queue.takeFollowupBatch({ activeItemId: active.id, workerId, limit: 16 });
+    assert.deepEqual(appended.map(item => item.id), ['chat']);
+    await zoom.leave('nora', active.meeting.id);
+    assert.equal((await queue.list()).find(item => item.id === active.id)?.handling.status, 'running');
+    assert.ok((await queue.list()).some(item => item.kind === 'meeting_ended'));
+  }));
+
+test('Independent requests carry bounded deltas and reject duplicates, stale replies and cross-agent access', () =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link, { saveTranscript: true });
+    await until(() => media.published[0]!.canSend());
+    await media.published[0]!.connect('offer');
+    const session = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    const questions = async () => (await queue.list()).filter(event => event.kind === 'zoom_consult');
+    session.onTranscript({ speaker: 'room', startMs: 0, endMs: 20, text: 'old information' });
+    session.onTranscript({ speaker: 'room', startMs: 125000, endMs: 125100, text: 'new question' });
+    session.onDelegate('first', 125100);
+    session.onDelegate('first', 125100);
+    session.onTranscript({ speaker: 'room', startMs: 130000, endMs: 130100, text: 'second question' });
+    session.onDelegate('second', 130100);
+    await until(async () => (await questions()).length === 2);
+    const [one, two] = await questions();
+    assert.ok(one && two && one.truncated);
+    assert.deepEqual(one.segments.map(line => line.text), ['new question']);
+    assert.deepEqual(two.segments.map(line => line.text), ['second question']);
+    const meetingId = one.meeting.id;
+    assert.throws(() => zoom.transcript('ash', { meetingId }), /not active/);
+    assert.equal(zoom.transcript('nora', { meetingId, lastMs: 60000 }).totalSegments, 2);
+    assert.equal(zoom.transcript('nora', { meetingId, keywords: ['OLD'] }).segments[0]?.text, 'old information');
+    assert.equal(zoom.transcript('nora', { meetingId, limit: 1 }).nextOffset, 1);
+    const reply = { meetingId, requestId: two.requestId, kind: 'result' as const, text: 'second answer' };
+    control.failUpdate = true;
+    await assert.rejects(zoom.context('nora', reply), /unavailable/);
+    control.failUpdate = false;
+    await zoom.context('nora', reply);
+    await assert.rejects(zoom.context('nora', reply), /no longer pending/);
+    await zoom.context('nora', { meetingId, requestId: one.requestId, kind: 'cancel', text: 'obsolete' });
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
+    assert.deepEqual(updates.map(([kind, , id]) => [kind, id]), [['result', 'second'], ['cancel', 'first']]);
+    await zoom.leave('nora', meetingId);
+    assert.deepEqual((await queue.list()).map(item => item.kind), ['meeting_ended']);
+    await zoom.join('nora', link);
+    await until(() => media.published[1]!.canSend());
+    await media.published[1]!.connect('offer');
+    await assert.rejects(zoom.context('nora', reply), /not active/);
+    await assert.rejects(zoom.leave('nora', meetingId), /no longer active/);
+    assert.throws(() => zoom.transcript('nora', { meetingId }), /not active/);
+    assert.equal(updates.length, 2);
   }));
 
 test('The real agent CLI can join with a discovered link and observes dashboard changes through the same host', () =>
-  fixture(async ({ zoom, home, calls, media, control, sessions }) => {
+  fixture(async ({ zoom, home, calls, media, control, sessions, updates }) => {
     const { execFile } = await import('node:child_process');
     const { startZoomBridge } = await import('../zoom/bridge.js');
     const { isFirstClassAnimaCliCommand } = await import('../activities/format.js');
     const { activityServiceForAgent } = await import('../activities/activity.service.js');
-    const stop = await startZoomBridge((id, url, options) => zoom.join(id, url, options), (id) => zoom.status(id));
+    const stop = await startZoomBridge(zoom);
     const cli = (args: string[], stdin?: string) => new Promise<string>((resolve, reject) => {
-      const child = execFile(process.execPath, ['dist/server/cli/anima.js', 'zoom', ...args], {
+      const child = execFile(process.execPath, ['dist/server/cli/anima.js', ...args[0] === 'meeting' ? args : ['zoom', ...args]], {
         env: { ...process.env, ANIMA_HOME: home, ANIMA_AGENT_ID: 'nora', ANIMA_INBOX_ITEM_ID: '' },
         timeout: 8000,
       }, (error, stdout, stderr) => error ? reject(new Error(stderr)) : resolve(stdout));
@@ -313,11 +440,22 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       await media.published[0]!.connect('offer');
       assert.deepEqual(sessions[0]!.meeting, { title: invite.title, context: invite.context, saveTranscript: true });
       assert.doesNotMatch(await readFile(join(home, 'zoom.json'), 'utf8'), /首版目标|pwd=|12345678901/);
-      await zoom.leave('nora');
+      const id = (await zoom.status('nora')).meeting!.id!;
+      sessions[0]!.onTranscript({ speaker: 'room', startMs: 20, endMs: 40, text: '首版目标' });
+      sessions[0]!.onDelegate('live-1', 40);
+      await until(async () => (await zoom.status('nora')).meeting?.pendingRequests?.length === 1);
+      const request = (await zoom.status('nora')).meeting!.pendingRequests![0]!;
+      assert.ok((await cli(['status'])).includes(request));
+      assert.match(await cli(['meeting', 'transcript', '--meeting', id, '--last', '5m', '--limit', '1']), /首版目标/);
+      assert.match(await cli(['meeting', 'search', '目标', '--live', '--meeting', id]), /首版目标/);
+      await cli(['meeting', 'context', '--meeting', id, '--stdin'], '首版目标');
+      await cli(['meeting', 'context', '--meeting', id, '--request', request, '--stdin'], '产品周会');
+      assert.deepEqual(updates, [['inform', '首版目标', undefined], ['result', '产品周会', 'live-1']]);
+      await cli(['leave', '--meeting', id]);
       assert.match(await cli(['status']), /no active meeting/);
       const [meeting] = await new MeetingStore('nora').list();
       assert.equal(meeting?.title, invite.title);
-      assert.equal(meeting?.transcript, 'unavailable');
+      assert.equal(meeting?.transcript, 'saved');
       assert.ok(isFirstClassAnimaCliCommand('anima zoom join ' + link));
       const rows = await activityServiceForAgent('nora').readAll();
       assert.ok(rows.some((row) => row.payload?.effect === 'zoom.join'));
@@ -398,6 +536,12 @@ test('Restart publishes only recovered speech as partial, with one notification 
     await zoom.configure('nora', setup);
     const { start } = MeetingCapture.admitted('nora', 'Interrupted', true);
     const store = new MeetingStore('nora');
+    const now = new Date().toISOString();
+    await new WakeQueueService('nora').enqueue({
+      id: 'zoom:orphan', kind: 'zoom_consult', meeting: start, requestId: 'req_' + 'a'.repeat(32),
+      segments: [], truncated: false, receivedAt: now,
+      handling: { createdAt: now, updatedAt: now, status: 'queued' },
+    });
     await store.append(start.id, [{ speaker: 'agent', startMs: 1, endMs: 2, text: 'already saved' }]);
     for (let i = 0; i < 2; i++) {
       await zoomHomeStore.update((home) => ({
@@ -410,19 +554,26 @@ test('Restart publishes only recovered speech as partial, with one notification 
     const result = await new MeetingHistory('nora').read(start.id);
     assert.equal(result?.meeting.transcript, 'partial');
     assert.equal(result?.segments[0]?.text, 'already saved');
-    assert.equal((await new WakeQueueService('nora').list()).length, 1);
+    assert.deepEqual((await new WakeQueueService('nora').list()).map(item => item.kind), ['meeting_ended']);
   }));
 
-test('Zoom tools are discoverable independently of Linear, including history after Zoom is disabled', () => {
-  const render = (zoom: boolean, linear: boolean) => buildAnimaRuntimeProfile({
-    displayName: 'Nora', transports: { slack: false, feishu: false, zoom, linear },
-  });
-  const enabled = render(true, false);
-  assert.match(enabled, /anima zoom join/);
-  assert.match(enabled, /--save-transcript/);
-  assert.doesNotMatch(enabled, /### Linear/);
-  const disabled = render(false, true);
-  assert.match(disabled, /### Linear/);
-  assert.doesNotMatch(disabled, /anima zoom join/);
-  assert.match(disabled, /anima meeting search/);
+test('No Zoom instructions for absent or disabled integrations, independent of the other transports', () => {
+  for (const linear of [true, false]) {
+    for (const slack of [true, false]) {
+      for (const feishu of [true, false]) {
+        const transports = { slack, feishu, linear };
+        const render = (zoom?: boolean) => buildAnimaRuntimeProfile({
+          displayName: 'Nora', transports: zoom === undefined ? transports : { ...transports, zoom },
+        });
+        assert.equal(render(), render(false));
+        assert.doesNotMatch(render(), /Zoom|anima meeting/);
+        const enabled = render(true);
+        assert.match(enabled, /anima zoom join/);
+        assert.match(enabled, /anima zoom leave/);
+        assert.match(enabled, /anima meeting context/);
+        assert.match(enabled, /--save-transcript/);
+        assert.equal(enabled.includes('### Linear'), linear);
+      }
+    }
+  }
 });

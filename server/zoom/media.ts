@@ -4,6 +4,8 @@ import type { FastifyInstance } from 'fastify';
 import { mixedBridge } from './mixed.js';
 import { meetingPage, meter } from './page.js';
 
+export type ZoomAudience = 'one-on-one' | 'team';
+
 export interface ZoomMediaOptions {
   signal: AbortSignal;
   publicUrl: string;
@@ -12,6 +14,7 @@ export interface ZoomMediaOptions {
   getBotId: () => string | undefined;
   canSend: () => boolean;
   onEvent: (key: string, details?: { ms?: number }) => void;
+  onAudience?: (mode: ZoomAudience) => void;
   connect: (offer: string) => Promise<{ answer: string; close: () => void }>;
 }
 

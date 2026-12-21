@@ -4,7 +4,7 @@ export function meetingPage(displayName: string, saveTranscript = false) {
   const name = escape(displayName);
   const initial = escape(Array.from(displayName)[0] ?? 'A');
   return String.raw`<!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <meta charset="utf-8">
 <title>Anima AI</title>
 <style>
@@ -15,11 +15,19 @@ export function meetingPage(displayName: string, saveTranscript = false) {
   b { font:500 3.4vh sans-serif; color:#fdb886; vertical-align:middle }
   small { color:#9ad5cc }
 </style>
-<main><div class="avatar">${initial}</div><h1>${name} <b>AI</b></h1><small>正在连接语音…</small>${saveTranscript ? '<p>本场文字转写将保存在 Anima · Transcript saved locally</p>' : ''}</main>
+<main><div class="avatar">${initial}</div><h1>${name} <b>AI</b></h1><small>Connecting…</small>${saveTranscript ? '<p>Transcript saved locally in Anima</p>' : ''}</main>
 <audio autoplay></audio>
 <script type="module">
 const main = document.querySelector('main')
 const label = document.querySelector('small')
+const zh = navigator.language.toLowerCase().startsWith('zh')
+if (zh) {
+  document.documentElement.lang = 'zh'
+  const notice = document.querySelector('p')
+  if (notice) notice.textContent = '本场文字转写将保存在 Anima'
+}
+const listening = zh ? '正在听' : 'Listening'
+const speaking = zh ? '正在发言' : 'Speaking'
 const player = document.querySelector('audio')
 const send = (type, ms) => fetch('event', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ type, ms }), keepalive:true }).catch(() => {})
 const pc = new RTCPeerConnection()
@@ -38,7 +46,7 @@ function checkPlayback() {
 function stop(type) {
   if (failed) return
   failed = true
-  label.textContent = '语音已断开'
+  label.textContent = zh ? '语音已断开' : 'Voice disconnected'
   if (type) send(type)
   clearTimeout(statsTimer)
   clearTimeout(retry)
@@ -52,7 +60,7 @@ window.addEventListener('pagehide', () => stop())
 events.onmessage = ({data}) => {
   const event = JSON.parse(data)
   if (event.type === 'session.started') {
-    label.textContent = '正在听'
+    label.textContent = listening
     report('peer-ready')
   }
   // The sideband reports the final reason to the controller.
@@ -156,12 +164,12 @@ async function prepareAudio() {
       }
       if (data.voice) { voiced = true; checkPlayback() }
       main.toggleAttribute('data-speaking',data.voice)
-      label.textContent = data.voice ? '正在发言' : '正在听'
+      label.textContent = data.voice ? speaking : listening
     } else send(data.type,data.ms)
   }
 }
 async function start() {
-  label.textContent = '等待主持人授权实时收音'
+  label.textContent = zh ? '等待主持人授权实时收音' : 'Waiting for host permission'
   while (!failed) {
     const result = await fetch('offer', {method:'HEAD', cache:'no-store', redirect:'error'})
     if (result.status === 204) break
@@ -169,7 +177,7 @@ async function start() {
     await new Promise(resolve => setTimeout(resolve, 550))
   }
   if (failed) return
-  label.textContent = '正在连接语音…'
+  label.textContent = zh ? '正在连接语音…' : 'Connecting…'
   const request = navigator.mediaDevices.getUserMedia({audio:true, video:false}).catch(()=>null)
   mic = await Promise.race([request, new Promise(resolve => setTimeout(resolve, 2500, null))])
   const track = mic?.getAudioTracks()[0]

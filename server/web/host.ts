@@ -25,23 +25,15 @@ export async function startWebHost(opts: WebHostOptions = {}): Promise<void> {
   const port = opts.port ?? configuredPort;
   const network = await defaultServerSettingsService.getWebNetwork();
   const listeners = network.listeners ?? [{ host }];
-  const zoom = new ZoomService();
+  const zoom = new ZoomService(undefined, { openBridge: startZoomBridge });
   const servers = await startWebListeners(listeners, port, zoom);
-  // An unavailable local bridge must not take the rest of the dashboard offline.
-  const closeBridge = await startZoomBridge(
-    (agentId, link, options) => zoom.join(agentId, link, options),
-    (agentId) => zoom.status(agentId),
-  ).catch(() => {
-    console.warn('Zoom chat invitations are unavailable. Check the local run directory and socket.');
-  });
-  if (closeBridge) await zoom.retireInterruptedMeetings().catch(() => {
-    console.warn('Could not read Zoom meeting state. Check the private Zoom configuration.');
+  await zoom.retireInterruptedMeetings().catch(() => {
+    console.warn('Could not initialize Zoom. Check the private configuration and local socket.');
   });
   for (const listener of listeners) console.log(`Anima web listening on http://${listener.host}:${port}`);
   console.log(`Anima home: ${animaHome}`);
   await awaitShutdown(async () => {
     await zoom.shutdown();
-    await closeBridge?.();
     await closeWebListeners(servers);
     // A model-list probe a request ended may still be ending its CLI.
     await processGroupsEnded();

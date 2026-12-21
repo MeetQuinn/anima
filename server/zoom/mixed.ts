@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import type { ZoomMediaOptions } from './media.js';
+import type { ZoomAudience, ZoomMediaOptions } from './media.js';
 import { randomBytes } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 
@@ -36,18 +36,35 @@ function randomListenerPath() {
   return `/webhooks/zoom/${randomBytes(32).toString('base64url')}/listen`
 }
 
+function participantId(payload: unknown) {
+  const participant = (payload as { data?: { data?: { participant?: { id?: unknown } } } })?.data?.data?.participant
+  if (typeof participant?.id === 'string' || typeof participant?.id === 'number') return String(participant.id)
+}
+
 /**
  * Bridges Recall's private mixed-audio callback to one page in this meeting.
  * It accepts 16 kHz S16LE PCM only, retains no audio, and never queues it.
  */
-export function mixedBridge({ signal, onEvent, mixedPath, getBotId, canSend, origin }: Pick<ZoomMediaOptions,
-  'signal' | 'onEvent' | 'getBotId' | 'canSend'> & { origin: string; mixedPath: string }) {
+export function mixedBridge({ signal, onEvent, onAudience, mixedPath, getBotId, canSend, origin }: Pick<ZoomMediaOptions,
+  'signal' | 'onEvent' | 'onAudience' | 'getBotId' | 'canSend'> & { origin: string; mixedPath: string }) {
   const listenerPath = randomListenerPath()
   const server = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: MAX_MESSAGE_BYTES })
   let source: WebSocket | undefined
   let receiver: WebSocket | undefined
   let seenFrames = false
   let seenAudio = false
+  // Recall emits join events for everybody already in the call after the bot joins.
+  // Until those arrive, use the more restrictive group-meeting policy.
+  const participants = new Set<string>()
+  let audience: ZoomAudience = 'team'
+
+  function updateAudience() {
+    const next: ZoomAudience = participants.size === 1 ? 'one-on-one' : 'team'
+    if (next === audience) return
+    audience = next
+    onAudience?.(audience)
+  }
+  onAudience?.(audience)
 
   const cleanup = () => {
     source?.terminate()
@@ -65,11 +82,25 @@ export function mixedBridge({ signal, onEvent, mixedPath, getBotId, canSend, ori
         source = ws
         let sourceHadFrames = false
         ws.on('message', (message, isBinary) => {
-          if (isBinary || !canSend()) return
+          if (isBinary) return
           let payload
           try { payload = JSON.parse(message.toString()) } catch { return }
           const botId = getBotId()
-          if (typeof botId !== 'string' || botId === '' || payload?.event !== 'audio_mixed_raw.data' || payload?.data?.bot?.id !== botId) return
+          if (typeof botId !== 'string' || botId === '' || payload?.data?.bot?.id !== botId) return
+          const id = participantId(payload)
+          // Recall's meeting_participants list excludes the Recall bot. Still ignore a
+          // matching ID defensively if a platform ever reports it in participant events.
+          if (payload?.event === 'participant_events.join' && id && id !== botId) {
+            participants.add(id)
+            updateAudience()
+            return
+          }
+          if (payload?.event === 'participant_events.leave' && id && id !== botId) {
+            participants.delete(id)
+            updateAudience()
+            return
+          }
+          if (payload?.event !== 'audio_mixed_raw.data' || !canSend()) return
           const pcm = decodePcm(payload?.data?.data?.buffer)
           if (pcm === null || pcm.length === 0) return
           sourceHadFrames = true
@@ -80,7 +111,11 @@ export function mixedBridge({ signal, onEvent, mixedPath, getBotId, canSend, ori
           }
         })
         ws.on('close', () => {
-          if (source === ws) source = undefined
+          if (source === ws) {
+            source = undefined
+            participants.clear()
+            updateAudience()
+          }
           if (sourceHadFrames) onEvent?.('raw-closed')
         })
       } else {

@@ -29,8 +29,10 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
         variant: { zoom: 'web_4_core' },
         recording_config: {
           retention: null, audio_mixed_raw: {}, audio_mixed_mp3: null, video_mixed_mp4: null,
-          meeting_metadata: null, participant_events: null, transcript: null,
-          realtime_endpoints: [{ type: 'websocket', url: mixedAudioUrl, events: ['audio_mixed_raw.data'] }],
+          meeting_metadata: null, participant_events: {}, transcript: null,
+          realtime_endpoints: [{ type: 'websocket', url: mixedAudioUrl, events: [
+            'audio_mixed_raw.data', 'participant_events.join', 'participant_events.leave',
+          ] }],
           start_recording_on: 'call_join',
         },
         output_media: { camera: { kind: 'webpage', config: { url: pageUrl } } },

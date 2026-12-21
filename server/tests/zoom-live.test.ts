@@ -13,12 +13,9 @@ async function localSocket(body: (Socket: typeof WebSocket, server: WebSocketSer
   const address = server.address();
   assert.ok(typeof address === 'object' && address);
   const url = 'ws://127.0.0.1:' + address.port;
-  class LocalSocket extends WebSocket {
-    constructor() { super(url); }
-  }
-  try {
-    await body(LocalSocket as typeof WebSocket, server);
-  } finally {
+  class LocalSocket extends WebSocket { constructor() { super(url); } }
+  try { await body(LocalSocket as typeof WebSocket, server); }
+  finally {
     for (const client of server.clients) client.terminate();
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
@@ -32,149 +29,106 @@ async function until(matches: () => boolean) {
   assert.fail('Timed out waiting for Live event');
 }
 
-test('GPT Live uses the agent identity and only the latest delegation speaks, with no provider narration', { timeout: 5000 }, () =>
-  localSocket(async (WebSocketImpl, server) => {
-    const abort = new AbortController();
-    const questions: string[] = [];
-    let config;
-    const connected = once(server, 'connection');
-    const live = await openLive({
-      apiKey: 'test-private', displayName: 'Ada', role: 'Designer', voice: 'tanyang',
-      signal: abort.signal, offer: 'offer', WebSocketImpl,
-      fetchImpl: async (_url, init) => {
-        config = JSON.parse(String(init!.body)).session;
-        return Response.json({ session: { id: 'live-1' }, transport: { sdp: 'answer' } });
-      },
-      log: () => undefined,
-      reason: async ({ text, signal }) => {
-        questions.push(text);
-        if (questions.length === 1) await wait(500, undefined, { signal });
-        return '查到了';
-      },
-    });
-    assert.equal(live.answer, 'answer');
-    assert.match(JSON.stringify(config), /Ada/);
-    assert.match(JSON.stringify(config), /gpt-live-1.2/);
-    assert.doesNotMatch(JSON.stringify(config), /Claude Code|Nora|test-private/);
-    const [peer] = await connected as [WebSocket];
-    const commentary = new Promise<string>((resolve) => peer.on('message', (raw) => {
-      const event = JSON.parse(raw.toString());
-      if (event.type === 'session.commentary.append') resolve(event.delegation_id + event.content);
-    }));
-    for (const id of ['one', 'two']) {
-      peer.send(JSON.stringify({ type: 'session.input_transcript.delta', delta: id }));
-      peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id } }));
-    }
-    assert.equal(await commentary, 'two查到了');
-    assert.deepEqual(questions, ['caller: one', 'caller: onetwo']);
-    const closed = once(peer, 'close');
-    abort.abort();
-    await closed;
-  }));
+function liveOptions(WebSocketImpl: typeof WebSocket, overrides: Record<string, unknown> = {}) {
+  return {
+    apiKey: 'test-private', displayName: 'Ada', role: 'Designer', voice: 'bailin' as const,
+    signal: new AbortController().signal, offer: 'offer', WebSocketImpl,
+    fetchImpl: async () => Response.json({ session: { id: 'live-1' }, transport: { sdp: 'answer' } }),
+    log: () => undefined, onDelegate: () => undefined, onTranscript: () => undefined,
+    ...overrides,
+  } as Parameters<typeof openLive>[0];
+}
 
-test('GPT Live sends meeting title and context as data and discloses an opted-in transcript', { timeout: 5000 }, () =>
+test('GPT Live uses agent identity, meeting language, and a safe team default', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let config: unknown;
     const connected = once(server, 'connection');
-    const abort = new AbortController();
-    const live = await openLive({
-      apiKey: 'test-private', displayName: 'Ada', role: 'Designer', voice: 'bailin', signal: abort.signal, offer: 'offer', WebSocketImpl,
+    const live = await openLive(liveOptions(WebSocketImpl, {
       meeting: { title: 'Design review', context: 'Decide the mobile navigation.', saveTranscript: true },
-      fetchImpl: async (_url, init) => {
-        config = JSON.parse(String(init!.body)).session;
+      fetchImpl: async (_url: unknown, init: RequestInit) => {
+        config = JSON.parse(String(init.body)).session;
         return Response.json({ session: { id: 'live-brief' }, transport: { sdp: 'answer' } });
       },
-      log: () => undefined,
-      reason: async () => 'done',
-    });
+    }));
+    assert.equal(live.answer, 'answer');
     const instructions = JSON.stringify(config);
+    assert.match(instructions, /Ada/);
+    assert.match(instructions, /gpt-live-1.2/);
     assert.match(instructions, /\\"title\\":\\"Design review\\"/);
-    assert.match(instructions, /\\"background\\":\\"Decide the mobile navigation\.\\"/);
-    assert.match(instructions, /文字记录会保存在 Anima/);
+    assert.match(instructions, /language of the meeting/);
+    assert.match(instructions, /team meeting/);
+    assert.match(instructions, /save a local text transcript/);
+    assert.doesNotMatch(instructions, /你好|Chinese|Claude Code|Nora|test-private/);
     const [peer] = await connected as [WebSocket];
-    const closed = once(peer, 'close');
-    live.close();
-    await closed;
+    const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('GPT Live archives consented deltas with timestamps, preserves repeated words, and deduplicates event ids', { timeout: 5000 }, () =>
+test('GPT Live emits every transcript fragment in memory, including when archival is disabled', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const transcript: Array<{ speaker: string; text: string; startMs: number; endMs: number }> = [];
-    const abort = new AbortController();
     const connected = once(server, 'connection');
-    const live = await openLive({
-      apiKey: 'test-private', displayName: 'Ada', role: 'Designer', voice: 'bailin', signal: abort.signal, offer: 'offer', WebSocketImpl,
-      meeting: { saveTranscript: true }, onTranscript: (fragment) => transcript.push(fragment),
-      fetchImpl: async () => Response.json({ session: { id: 'live-transcript' }, transport: { sdp: 'answer' } }),
-      log: () => undefined, reason: async () => 'done',
-    });
+    const live = await openLive(liveOptions(WebSocketImpl, {
+      meeting: { title: 'Private call' }, onTranscript: (fragment: { speaker: string; text: string; startMs: number; endMs: number }) => transcript.push(fragment),
+    }));
     const [peer] = await connected as [WebSocket];
     peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'one', delta: 'yes ', start_ms: 10, end_ms: 15 }));
     peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'two', delta: 'yes', start_ms: 16, end_ms: 22 }));
     peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'two', delta: 'discarded', start_ms: 23, end_ms: 30 }));
-    peer.send(JSON.stringify({ type: 'session.output_transcript.delta', event_id: 'three', delta: '好', start_ms: 31, end_ms: 44 }));
+    peer.send(JSON.stringify({ type: 'session.output_transcript.delta', event_id: 'three', delta: 'okay', start_ms: 31, end_ms: 44 }));
     await until(() => transcript.length === 3);
     assert.deepEqual(transcript, [
       { speaker: 'room', text: 'yes ', startMs: 10, endMs: 15 },
       { speaker: 'room', text: 'yes', startMs: 16, endMs: 22 },
-      { speaker: 'agent', text: '好', startMs: 31, endMs: 44 },
+      { speaker: 'agent', text: 'okay', startMs: 31, endMs: 44 },
     ]);
-    const closed = once(peer, 'close');
-    live.close();
-    await closed;
+    const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('GPT Live archives every consented utterance beyond the short reasoning window', { timeout: 5000 }, () =>
+test('GPT Live forwards independent duplicate delegations without backend narration', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
-    const transcript: string[] = [];
-    let reasonText = '';
-    let reasonDone!: () => void;
-    const reasoned = new Promise<void>((resolve) => { reasonDone = resolve; });
-    const abort = new AbortController();
+    const delegated: Array<[string, number | undefined]> = [];
     const connected = once(server, 'connection');
-    const live = await openLive({
-      apiKey: 'test-private', displayName: 'Ada', role: 'Designer', voice: 'bailin', signal: abort.signal, offer: 'offer', WebSocketImpl,
-      meeting: { saveTranscript: true }, onTranscript: (fragment) => transcript.push(fragment.text),
-      fetchImpl: async () => Response.json({ session: { id: 'live-archive' }, transport: { sdp: 'answer' } }),
-      log: () => undefined,
-      reason: async ({ text }) => { reasonText = text; reasonDone(); return 'done'; },
-    });
+    const live = await openLive(liveOptions(WebSocketImpl, { onDelegate: (id: string, offsetMs?: number) => delegated.push([id, offsetMs]) }));
     const [peer] = await connected as [WebSocket];
-    for (let index = 0; index < 30; index++) {
-      peer.send(JSON.stringify({
-        type: index % 2 ? 'session.output_transcript.delta' : 'session.input_transcript.delta',
-        event_id: `utterance-${index}`, delta: `word-${index}`, start_ms: index, end_ms: index + 1,
-      }));
-    }
-    await until(() => transcript.length === 30);
-    peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id: 'archive' } }));
-    await reasoned;
-    assert.deepEqual(transcript, Array.from({ length: 30 }, (_, index) => `word-${index}`));
-    assert.doesNotMatch(reasonText, /word-0/);
-    assert.match(reasonText, /word-29/);
-    const closed = once(peer, 'close');
-    live.close();
-    await closed;
+    const sent: unknown[] = [];
+    peer.on('message', (raw) => sent.push(JSON.parse(raw.toString())));
+    peer.send(JSON.stringify({ type: 'session.delegation.created', offset_ms: 8, delegation: { target: 'client', id: 'same' } }));
+    peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id: 'same' } }));
+    peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'other', id: 'ignored' } }));
+    await until(() => delegated.length === 2);
+    assert.deepEqual(delegated, [['same', 8], ['same', undefined]]);
+    assert.deepEqual(sent, []);
+    const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('GPT Live does not archive transcript deltas without per-call consent', { timeout: 5000 }, () =>
+test('GPT Live confirms typed updates, rejects provider errors, and appends audience policy', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
-    const transcript: unknown[] = [];
-    const abort = new AbortController();
     const connected = once(server, 'connection');
-    const live = await openLive({
-      apiKey: 'test-private', displayName: 'Ada', role: 'Designer', voice: 'bailin', signal: abort.signal, offer: 'offer', WebSocketImpl,
-      meeting: { title: 'Private call' }, onTranscript: (fragment) => transcript.push(fragment),
-      fetchImpl: async () => Response.json({ session: { id: 'live-no-transcript' }, transport: { sdp: 'answer' } }),
-      log: () => undefined, reason: async () => 'done',
-    });
+    const live = await openLive(liveOptions(WebSocketImpl));
     const [peer] = await connected as [WebSocket];
-    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'private', delta: 'do not archive', start_ms: 0, end_ms: 1 }));
-    await wait(20);
-    assert.deepEqual(transcript, []);
-    const closed = once(peer, 'close');
-    live.close();
-    await closed;
+    const received: Array<Record<string, unknown>> = [];
+    peer.on('message', (raw) => {
+      const event = JSON.parse(raw.toString()); received.push(event);
+      if (event.type === 'session.thinking.append') peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
+      if (event.type === 'session.commentary.append' && event.content === 'nope') {
+        peer.send(JSON.stringify({ type: 'error', client_event_id: event.event_id, error: { code: 'invalid', message: 'bad update' } }));
+      } else if (event.type === 'session.commentary.append') {
+        peer.send(JSON.stringify({ type: 'session.commentary.appended', client_event_id: event.event_id }));
+      }
+    });
+    await live.update('inform', 'fact', 'one');
+    await live.update('progress', 'halfway', 'one');
+    await live.update('cancel', 'superseded', 'two');
+    await live.update('result', 'done', 'one');
+    await assert.rejects(() => live.update('result', 'nope', 'one'), /bad update/);
+    await assert.rejects(() => live.update('inform', 'x'.repeat(481)), /480 UTF-8 bytes/);
+    live.setAudience('one-on-one');
+    await until(() => received.some((event) => event.type === 'session.instructions.append'));
+    assert.equal(received.find(event => event.type === 'session.instructions.append')?.delegation_id, null);
+    assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => event.content), ['fact', 'Progress: halfway', 'Cancelled: superseded']);
+    assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope']);
+    const closed = once(peer, 'close'); live.close(); await closed;
+    await assert.rejects(() => live.update('inform', 'later'), /session closed/);
   }));
 
 test('Voice preview sends silence only after startup and produces mono PCM WAV from Live audio', { timeout: 5000 }, () =>
@@ -186,8 +140,7 @@ test('Voice preview sends silence only after startup and produces mono PCM WAV f
         ws.send(JSON.stringify({ type: 'session.started' }));
       } else if (event.type === 'session.input_audio.append') {
         assert.deepEqual(Buffer.from(event.audio, 'base64'), Buffer.alloc(4800));
-        const pcm = Buffer.alloc(4800);
-        pcm.writeInt16LE(2500);
+        const pcm = Buffer.alloc(4800); pcm.writeInt16LE(2500);
         ws.send(JSON.stringify({ type: 'session.output_audio.delta', delta: pcm.toString('base64') }));
         ws.send(JSON.stringify({ type: 'session.closed' }));
       }

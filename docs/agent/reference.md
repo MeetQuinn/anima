@@ -282,6 +282,36 @@ real-time audio. If you're already in a call, tell the sender you're busy. If Zo
 disabled, ask them to enable it in **Profile → Connections → Zoom**. Only the dashboard
 operator or host should end an existing meeting to make room for another.
 
+### Work with a live meeting
+
+Use `anima zoom status` to check the current meeting ID and pending request IDs.
+Each visit has a new ID, even if you reuse the same Zoom link. To leave, run
+`anima zoom leave --meeting <meeting-id>`.
+
+When a question needs tools or judgment, you receive its request ID and a short
+excerpt. It includes new speech since the previous request, up to two minutes and
+6,000 characters. Prioritize live questions. You can keep working while the
+conversation continues. Ordinary assistant output stays out of Zoom.
+
+```sh
+anima meeting context --meeting <meeting-id> --request <request-id> --kind progress 'Checking the release schedule.'
+anima meeting context --meeting <meeting-id> --request <request-id> --kind result 'The rollout starts Tuesday.'
+```
+
+A `result` gives your voice an answer to say aloud. Use `progress` to provide
+background while you work or `cancel` to close a superseded request. To share
+a relevant fact without requesting speech, omit `--request` and use `--kind inform`.
+Keep updates within 480 UTF-8 bytes. Use `--stdin` to keep text out of shell
+arguments. Every update must be safe for the entire room.
+
+With transcript saving enabled for this call, you can look further back.
+Use `--offset` and `--limit` to page through long results.
+
+```sh
+anima meeting transcript --meeting <meeting-id> --last 5m
+anima meeting search <words...> --live --meeting <meeting-id>
+```
+
 ### Find a previous meeting
 
 When a meeting ends, you receive its ID, title, timing and transcript status.

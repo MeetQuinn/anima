@@ -136,6 +136,48 @@ test('Zoom media forwards only a meeting’s matched raw PCM callback', async ()
   }
 });
 
+test('Zoom media derives audience from Recall joins before the audio receiver opens', async () => {
+  const { app, media } = await mediaApp();
+  const controller = new AbortController();
+  const audiences: string[] = [];
+  const stream = media.publish(options({ signal: controller.signal, onAudience: (mode) => audiences.push(mode) }));
+  const offerResponse = await app.inject({ method: 'POST', url: pagePath(stream.pageUrl) + 'offer', headers: { 'content-type': 'text/plain' }, payload: offer });
+  const listener = String(offerResponse.headers['x-audio-path']);
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const address = app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const host = `ws://127.0.0.1:${address.port}`;
+  const sockets: WebSocket[] = [];
+  try {
+    const source = await open(host + new URL(stream.mixedAudioUrl).pathname);
+    sockets.push(source);
+    source.send(JSON.stringify(participant('participant_events.join', 'bot-a')));
+    source.send(JSON.stringify(participant('participant_events.join', 'one')));
+    const joined = once(source, 'pong');
+    source.ping();
+    await joined;
+    assert.deepEqual(audiences, ['team', 'one-on-one']);
+    const receiver = await open(host + listener, { origin });
+    sockets.push(receiver);
+    const audio = nextBinary(receiver);
+    source.send(JSON.stringify(raw('bot-a', Buffer.from([1, 0, 255, 127]))));
+    await audio;
+
+    source.send(JSON.stringify(participant('participant_events.join', 'two')));
+    source.send(JSON.stringify(participant('participant_events.join', 'two')));
+    source.send(JSON.stringify(participant('participant_events.leave', 'two')));
+    source.send(JSON.stringify(participant('participant_events.leave', 'one')));
+    const left = once(source, 'pong');
+    source.ping();
+    await left;
+    assert.deepEqual(audiences, ['team', 'one-on-one', 'team', 'one-on-one', 'team']);
+  } finally {
+    controller.abort();
+    for (const socket of sockets) socket.terminate();
+    await app.close();
+  }
+});
+
 test('Recall join uses zero-retention mixed raw audio configuration', async () => {
   let request: { url: string; init: RequestInit } | undefined;
   const recall = createRecall({
@@ -155,11 +197,18 @@ test('Recall join uses zero-retention mixed raw audio configuration', async () =
   assert.equal(request!.init.headers instanceof Headers ? request!.init.headers.get('Authorization') : (request!.init.headers as Record<string, string>).Authorization, 'recall-private');
   const body = JSON.parse(String(request!.init.body));
   assert.equal(body.recording_config.retention, null);
-  assert.deepEqual(body.recording_config.realtime_endpoints, [{ type: 'websocket', url: 'wss://meet.example.com/webhooks/zoom/mixed', events: ['audio_mixed_raw.data'] }]);
+  assert.deepEqual(body.recording_config.realtime_endpoints, [{ type: 'websocket', url: 'wss://meet.example.com/webhooks/zoom/mixed', events: [
+    'audio_mixed_raw.data', 'participant_events.join', 'participant_events.leave',
+  ] }]);
+  assert.deepEqual(body.recording_config.participant_events, {});
   assert.equal(body.recording_config.audio_mixed_mp3, null);
   assert.equal(body.recording_config.video_mixed_mp4, null);
 });
 
 function raw(botId: string, pcm: Buffer) {
   return { event: 'audio_mixed_raw.data', data: { bot: { id: botId }, data: { buffer: pcm.toString('base64') } } };
+}
+
+function participant(event: 'participant_events.join' | 'participant_events.leave', id: string) {
+  return { event, data: { bot: { id: 'bot-a' }, data: { participant: { id } } } };
 }

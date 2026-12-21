@@ -4,6 +4,10 @@ import type { MeetingStart, MeetingSummary, TranscriptFragment } from '../../sha
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { MeetingStore } from '../storage/schema/meeting.store.js';
 
+export function newMeetingId() {
+  return 'mtg_' + randomUUID().replaceAll('-', '');
+}
+
 export class MeetingCapture {
   private readonly store: MeetingStore;
   private buffer: TranscriptFragment[] = [];
@@ -16,9 +20,9 @@ export class MeetingCapture {
     this.store = new MeetingStore(agentId);
   }
 
-  static admitted(agentId: string, title: string | undefined, saveTranscript: boolean) {
+  static admitted(agentId: string, title: string | undefined, saveTranscript: boolean, id = newMeetingId()) {
     return new MeetingCapture(agentId, {
-      id: 'mtg_' + randomUUID().replaceAll('-', ''),
+      id,
       startedAt: new Date().toISOString(), title: title ?? 'Zoom meeting', saveTranscript,
     });
   }
@@ -69,10 +73,10 @@ export class MeetingCapture {
 
 // Room audio and the agent can overlap. Assemble each stream on its own timeline
 // before merging. Keep the exact words and whitespace from the original fragments.
-function segments(fragments: TranscriptFragment[], maxLength = 500) {
+export function segments(fragments: TranscriptFragment[], maxLength = 500) {
   const lines: TranscriptFragment[] = [];
   const latest = new Map<string, TranscriptFragment>();
-  for (const fragment of fragments.sort((a, b) => a.startMs - b.startMs)) {
+  for (const fragment of [...fragments].sort((a, b) => a.startMs - b.startMs)) {
     const previous = latest.get(fragment.speaker);
     if (previous && fragment.startMs - previous.endMs < 1200 && previous.text.length < maxLength) {
       previous.text += fragment.text;

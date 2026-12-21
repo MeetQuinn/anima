@@ -26,8 +26,12 @@ doesn't invite the agent.
 4. Choose a voice and select **Enable Zoom**. You can preview a voice with a short
    paid request to OpenAI. Inviting an agent can incur both Recall and OpenAI charges.
 
-Leave both Anima services running. The dashboard manages the call. The agent handles
-requests that need its tools in its existing conversation.
+Leave both Anima services running. The dashboard manages the call. GPT Live keeps
+the conversation going while the agent works on questions that need its tools.
+
+With one other participant, the agent can respond conversationally. In a group
+or when the participant count is unknown, it listens by default. Try addressing
+it by name when you want it to speak.
 
 ## Run a test
 
@@ -39,16 +43,15 @@ Zoom. Disabling one agent keeps the shared keys.
 
 Get everyone's consent before inviting the agent. Recall processes meeting audio
 with zero media retention configured. Audio goes to OpenAI for real-time conversation.
-Requests sent to the agent for further work can enter its regular Anima history.
+Short excerpts sent to the agent for further work can enter its regular history.
 Treat answers spoken in the meeting as visible to everyone there.
 
 ### Optional local transcript
 
 Expand **Optional meeting details** to save text for that call. The box starts
 unchecked. Select it only when every participant agrees. Your agent can search
-the local transcript. Anima does not save meeting audio or video. If the
-box is left clear, Anima does not automatically keep a full transcript. Questions the
-agent handles during a meeting can still appear in its normal conversation history.
+the transcript during and after the call. Anima does not save meeting audio
+or video. Leaving the box clear keeps full transcript saving and live lookup off.
 
 ## Ask about past meetings
 

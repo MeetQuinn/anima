@@ -35,7 +35,7 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
   const status = useQuery({
     queryKey: zoomStatusKey(agentId),
     queryFn: () => fetchZoomStatus(agentId),
-    refetchInterval: (query) => query.state.data?.meeting ? 1500 : 5000,
+    refetchInterval: (query) => query.state.data?.meeting ? 1500 : query.state.data?.enabled ? 5000 : false,
     retry: false,
   });
   const [open, setOpen] = useState(false);
@@ -367,7 +367,7 @@ function PublicAddressNeeded() {
 }
 
 function ConsentCopy({ compact = false }: { compact?: boolean }) {
-  return <p className={`font-sans leading-relaxed text-text-subtle ${compact ? 'text-[11px]' : 'text-[12px]'}`}>Use only with everyone’s consent. The Zoom host approves recording permission for real-time voice. Recall processes meeting media in memory with zero media retention. Audio goes to OpenAI. Questions that need more work can enter this agent’s Anima history. Meeting usage may incur charges.</p>;
+  return <p className={`font-sans leading-relaxed text-text-subtle ${compact ? 'text-[11px]' : 'text-[12px]'}`}>Use only with everyone’s consent. The Zoom host approves recording permission for real-time voice. Recall processes meeting media in memory with zero media retention. Audio goes to OpenAI. Short excerpts for questions that need more work can enter this agent’s Anima history, even without a saved transcript. Meeting usage may incur charges.</p>;
 }
 
 function ErrorNotice({ text }: { text: string }) {

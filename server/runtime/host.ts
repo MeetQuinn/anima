@@ -1192,6 +1192,7 @@ function runtimeFingerprint(
     providerArgs,
     providerCommand,
     linear: agent.linear,
+    ...(agent.zoom?.enabled ? { zoom: { enabled: true } } : {}),
     feishu: {
       appId: agent.feishu.appId,
       appSecret: agent.feishu.appSecret,

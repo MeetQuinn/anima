@@ -1,12 +1,13 @@
+import type { LiveQuery, LiveTranscript, MeetingUpdate } from '../../shared/meeting.js';
 import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
-import { MeetingCapture } from '../meetings/meeting.service.js';
+import { MeetingCapture, newMeetingId } from '../meetings/meeting.service.js';
 import { defaultServerSettingsService } from '../settings/settings.service.js';
 import { zoomHomeStore } from '../storage/schema/zoom.store.js';
-import { consultZoomAgent } from './consult.service.js';
+import { MeetingSession, withdrawMeetingNotices } from './meeting-session.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { openLive } from './live.js';
-import { ZoomMedia } from './media.js';
+import { ZoomMedia, type ZoomAudience } from './media.js';
 import { previewVoice } from './preview.js';
 import { createRecall } from './recall.js';
 
@@ -16,6 +17,8 @@ const mediaFailures = new Set(['peer-failed', 'mic-failed', 'audio-failed', 'liv
 
 interface Meeting {
   agentId: string;
+  meetingId: string;
+  session?: MeetingSession;
   startedAt: string;
   state: ZoomMeetingState;
   abort: AbortController;
@@ -41,8 +44,10 @@ async function checkRoute(pageUrl: string, signal: AbortSignal) {
   if (response.status !== 204) throw new Error('unreachable');
 }
 
+type BridgeFactory = (zoom: ZoomService) => Promise<() => Promise<void>>;
+
 const defaults = {
-  createRecall, openLive, checkRoute, previewVoice, consultZoomAgent,
+  createRecall, openLive, checkRoute, previewVoice,
   pollMs: 2_000,
 };
 
@@ -51,12 +56,25 @@ export class ZoomService {
   private readonly meetings = new Map<string, Meeting>();
   private readonly errors = new Map<string, string>();
   private readonly api: typeof defaults;
+  private readonly openBridge?: BridgeFactory;
+  private bridge?: Promise<() => Promise<void>>;
   private saving = false;
   private closing = false;
   private previewing = false;
 
-  constructor(readonly media = new ZoomMedia(), api: Partial<typeof defaults> = {}) {
+  constructor(readonly media = new ZoomMedia(), api: Partial<typeof defaults> & { openBridge?: BridgeFactory } = {}) {
     this.api = { ...defaults, ...api };
+    this.openBridge = api.openBridge;
+  }
+
+  // Homes that never set up Zoom need no socket or private run directory.
+  private async ensureBridge() {
+    if (!this.openBridge) return;
+    this.bridge ??= this.openBridge(this).catch(() => {
+      this.bridge = undefined;
+      throw new ZoomError('Could not start Zoom. Check the local run directory and socket.', 503);
+    });
+    await this.bridge;
   }
 
   async status(agentId: string): Promise<ZoomStatus> {
@@ -69,7 +87,11 @@ export class ZoomService {
       enabled: agent.zoom?.enabled ?? false, voice: agent.zoom?.voice ?? 'bailin',
       publicUrl: publicUrl ?? null, region: home.region,
       hasRecallKey: !!home.recallKey, hasOpenAIKey: !!home.openAIKey,
-      meeting: meeting ? { state: meeting.state, startedAt: meeting.startedAt } : null,
+      meeting: meeting ? {
+        state: meeting.state, startedAt: meeting.startedAt, id: meeting.meetingId,
+        title: meeting.capture?.start.title, saveTranscript: meeting.capture?.start.saveTranscript,
+        pendingRequests: meeting.session?.requests,
+      } : null,
       lastError: this.errors.get(agentId) ?? null,
     };
   }
@@ -95,6 +117,7 @@ export class ZoomService {
           throw new ZoomError('Could not verify the Recall key. Check the region and key.');
         }
       }
+      if (input.enabled) await this.ensureBridge();
       if (changed) {
         await zoomHomeStore.update((home) => ({
           ...home, region, recallKey: input.recallKey ?? home.recallKey, openAIKey: input.openAIKey ?? home.openAIKey,
@@ -135,19 +158,23 @@ export class ZoomService {
     if (!agent.enabled || !settings?.enabled) throw new ZoomError('Enable this agent and Zoom under Profile → Connections → Zoom first.', 409);
     const { recallKey, openAIKey, region } = home;
     if (!publicUrl || !recallKey || !openAIKey) throw new ZoomError('Finish Zoom setup in Profile → Connections → Zoom first.');
+    await this.ensureBridge();
     if (this.saving || this.closing) throw new ZoomError('Zoom setup is changing. Try again shortly.', 409);
     if (this.meetings.has(agentId) || home.bots.some((bot) => bot.agentId === agentId)) throw new ZoomError('Already in a Zoom meeting. Leave it before joining another.', 409);
     const run: Meeting = {
-      agentId, startedAt: new Date().toISOString(), state: 'joining',
+      agentId, meetingId: newMeetingId(), startedAt: new Date().toISOString(), state: 'joining',
       abort: new AbortController(), authorized: false, recall: this.api.createRecall({ apiKey: recallKey, region }),
     };
     this.meetings.set(agentId, run);
     this.errors.delete(agentId);
     const { signal } = run.abort;
     const { displayName, role } = agent.profile;
+    let audience: ZoomAudience = 'team';
+    let voice: Awaited<ReturnType<typeof openLive>> | undefined;
     const onEvent = (key: string) => {
       if (signal.aborted) return;
-      if (key === 'peer-ready' && run.authorized) {
+      if (key === 'peer-ready' && run.authorized && voice) {
+        run.session?.joined();
         clearTimeout(run.timeout);
         run.state = 'speaking';
       }
@@ -159,16 +186,32 @@ export class ZoomService {
         signal, displayName, onEvent, publicUrl, saveTranscript: options.saveTranscript,
         canSend: () => run.authorized && !signal.aborted,
         getBotId: () => run.botId,
-        connect: (offer) => {
-          if (!run.authorized || signal.aborted) throw new ZoomError('Waiting for host permission.', 403);
-          return this.api.openLive({
+        onAudience: (mode) => {
+          if (signal.aborted) return;
+          audience = mode;
+          voice?.setAudience(mode);
+        },
+        connect: async (offer) => {
+          if (!run.authorized || !run.capture || signal.aborted) throw new ZoomError('Waiting for host permission.', 403);
+          if (run.session) throw new ZoomError('Voice is already connected.', 409);
+          const session = new MeetingSession(agentId, run.capture.start);
+          run.session = session;
+          const initialAudience = audience;
+          voice = await this.api.openLive({
             apiKey: openAIKey, offer, displayName, role, voice: settings.voice, signal, log: onEvent,
-            meeting: options,
+            meeting: options, audience: initialAudience,
             onTranscript: (fragment) => {
-              if (run.authorized && !signal.aborted) run.capture?.receive(fragment);
+              if (!run.authorized || signal.aborted) return;
+              run.capture?.receive(fragment);
+              session.hear(fragment);
             },
-            reason: ({ text, signal }) => this.api.consultZoomAgent({ agentId, text, signal }),
+            onDelegate: (id, offsetMs) => session.delegate(id, offsetMs),
           });
+          if (!signal.aborted) {
+            if (initialAudience !== audience) voice.setAudience(audience);
+            session.attach(voice);
+          }
+          return voice;
         },
       });
       await this.api.checkRoute(pageUrl, signal);
@@ -211,7 +254,7 @@ export class ZoomService {
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
     if (!run.capture && (code === 'in_call_recording' || code === 'in_call_not_recording' || code === 'recording_permission_allowed')) {
-      const capture = MeetingCapture.admitted(run.agentId, options.title, options.saveTranscript === true);
+      const capture = MeetingCapture.admitted(run.agentId, options.title, options.saveTranscript === true, run.meetingId);
       run.capture = capture;
       try {
         await zoomHomeStore.update((home) => ({
@@ -242,8 +285,25 @@ export class ZoomService {
     run.poll = setTimeout(() => void this.watch(run, id, options), this.api.pollMs);
   }
 
-  async leave(agentId: string): Promise<ZoomStatus> {
+  private activeSession(agentId: string, meetingId: string) {
     const run = this.meetings.get(agentId);
+    if (!run?.authorized || run.meetingId !== meetingId || !run.session) {
+      throw new ZoomError('This meeting is not active for this agent.', 409);
+    }
+    return run.session;
+  }
+
+  async context(agentId: string, update: MeetingUpdate): Promise<void> {
+    await this.activeSession(agentId, update.meetingId).context(update);
+  }
+
+  transcript(agentId: string, query: LiveQuery): LiveTranscript {
+    return this.activeSession(agentId, query.meetingId).transcript(query);
+  }
+
+  async leave(agentId: string, meetingId?: string): Promise<ZoomStatus> {
+    const run = this.meetings.get(agentId);
+    if (meetingId && run?.meetingId !== meetingId) throw new ZoomError('This meeting is no longer active.', 409);
     if (run) {
       if (run.state === 'leave_failed') this.errors.delete(agentId);
       await this.stop(run);
@@ -257,13 +317,19 @@ export class ZoomService {
     run.state = 'leaving';
     run.interrupted ||= Boolean(error);
     run.capture?.stop();
+    const closed = run.session?.close();
     run.abort.abort();
     clearTimeout(run.deadline);
     clearTimeout(run.timeout);
     clearTimeout(run.poll);
     if (error) this.errors.set(run.agentId, error);
     run.stopping = (async () => {
-      await run.creating?.catch(() => undefined);
+      await Promise.all([closed, run.creating?.catch(() => undefined)]);
+      if (run.capture && new AgentService(run.agentId).exists()) {
+        await withdrawMeetingNotices(run.agentId, run.meetingId).catch(() => {
+          console.warn('Could not withdraw stale Zoom notices.');
+        });
+      }
       const id = run.botId;
       if (id && !ended && !run.departed) {
         try {
@@ -297,10 +363,11 @@ export class ZoomService {
   async retireInterruptedMeetings() {
     const { bots, recallKey, region } = await zoomHomeStore.read();
     if (!recallKey) return;
+    await this.ensureBridge();
     const recall = this.api.createRecall({ apiKey: recallKey, region });
     await Promise.all(bots.map(({ id, agentId, startedAt, meeting }) => {
       const run: Meeting = {
-        agentId, startedAt, state: 'leaving', abort: new AbortController(), authorized: false, recall, botId: id,
+        agentId, meetingId: meeting?.id ?? newMeetingId(), startedAt, state: 'leaving', abort: new AbortController(), authorized: false, recall, botId: id,
       };
       if (meeting) run.capture = new MeetingCapture(agentId, meeting);
       this.meetings.set(agentId, run);
@@ -311,5 +378,7 @@ export class ZoomService {
   async shutdown() {
     this.closing = true;
     await Promise.all([...this.meetings.values()].map((run) => this.stop(run)));
+    const closeBridge = await this.bridge;
+    await closeBridge?.();
   }
 }

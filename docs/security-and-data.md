@@ -81,8 +81,13 @@ The index and transcripts use file mode `0600`. The agent's meeting commands sea
 its own records. Anyone with access to the same operating system account or its
 backups may also have access to these files. Include them in your retention policy.
 
-Anima does not save meeting audio or video. Without transcript opt-in, questions
-that need the agent's tools can still enter its regular conversation history.
+Anima does not save meeting audio or video. Saving a searchable local transcript
+requires consent for each call. This also enables live transcript lookup. Even
+with saving off, a question that needs further work can bring a recent excerpt
+(up to two minutes and 6,000 characters) into the agent's regular work history.
+
+Anima counts participants using live join and leave events to decide when to
+speak. It does not store the roster or match voices to named participants.
 
 ## Repositories and connected tools
 

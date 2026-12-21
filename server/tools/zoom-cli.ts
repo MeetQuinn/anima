@@ -1,9 +1,10 @@
 import type { Command } from 'commander';
 
 import { z } from 'zod';
+import { MeetingId } from '../../shared/meeting.js';
 import { MeetingOptions } from '../../shared/zoom.js';
 import { PATH_SAFE_ID } from '../../shared/path-ids.js';
-import { requestZoomJoin, requestZoomStatus } from '../zoom/bridge.js';
+import { requestZoomJoin, requestZoomLeave, requestZoomStatus } from '../zoom/bridge.js';
 import { meetingLink, ZoomError } from '../zoom/invite.js';
 import { readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
 import { cliError } from '../cli/cli-errors.js';
@@ -59,7 +60,45 @@ export function registerZoomCommands(program: Command): void {
         const agentId = resolveToolAgentId({});
         if (!agentId || !PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom requires an agent identity from ANIMA_AGENT_ID.');
         const status = await requestZoomStatus(agentId);
-        console.log(status.meeting ? `Zoom ${status.enabled ? 'enabled' : 'disabled'}; meeting ${status.meeting.state}.` : `Zoom ${status.enabled ? 'enabled' : 'disabled'}; no active meeting.`);
+        if (!status.meeting) {
+          console.log(`Zoom ${status.enabled ? 'enabled' : 'disabled'}; no active meeting.`);
+          return;
+        }
+        const meeting = status.meeting;
+        const details = [
+          `meeting ${meeting.state}`,
+          ...(meeting.id ? [`ID ${meeting.id}`] : []),
+          ...(meeting.title ? [`title ${JSON.stringify(meeting.title)}`] : []),
+          ...(meeting.saveTranscript !== undefined ? [`transcript ${meeting.saveTranscript ? 'saved' : 'not saved'}`] : []),
+          ...(meeting.pendingRequests?.length ? [`pending ${meeting.pendingRequests.join(', ')}`] : []),
+        ];
+        console.log(`Zoom ${status.enabled ? 'enabled' : 'disabled'}; ${details.join('; ')}.`);
+      } catch (error) {
+        if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
+        throw error;
+      }
+    });
+  zoom.command('leave').description('Leave the currently attended Zoom meeting.')
+    .requiredOption('--meeting <id>', 'the meeting ID shown by anima zoom status')
+    .action(async (options: { meeting: string }) => {
+      try {
+        const agentId = resolveToolAgentId({});
+        if (!agentId || !PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom requires an agent identity from ANIMA_AGENT_ID.');
+        const meetingId = MeetingId.safeParse(options.meeting);
+        if (!meetingId.success) throw new ZoomError('Use a meeting ID from anima zoom status.');
+        await withToolActivity({
+          audit: { agentId },
+          effectType: 'zoom.leave',
+          basePayload: { tool: 'anima.zoom.leave', platform: 'zoom' },
+          op: async () => {
+            const status = await requestZoomLeave(agentId, meetingId.data);
+            if (status.meeting?.state === 'leave_failed') {
+              throw new ZoomError('Could not finish leaving the meeting. Check Zoom status and retry Leave.');
+            }
+            return { result: undefined };
+          },
+        });
+        console.log('Left the Zoom meeting.');
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
         throw error;

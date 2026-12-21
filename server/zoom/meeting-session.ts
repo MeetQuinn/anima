@@ -1,0 +1,162 @@
+import { randomUUID } from 'node:crypto';
+import { setTimeout as wait } from 'node:timers/promises';
+
+import type { LiveQuery, LiveTranscript, MeetingStart, MeetingUpdate, TranscriptFragment } from '../../shared/meeting.js';
+import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
+import { segments } from '../meetings/meeting.service.js';
+import { ZoomError } from './invite.js';
+import type { openLive } from './live.js';
+
+type Voice = Awaited<ReturnType<typeof openLive>>;
+type Pending = { delegationId: string; sending: boolean };
+const windowMs = 120_000;
+const maxChars = 6000;
+
+function queued(id: string) {
+  const now = new Date().toISOString();
+  return { id, receivedAt: now, handling: { createdAt: now, updatedAt: now, status: 'queued' as const } };
+}
+
+// One voice connection, one agent inbox. Provider IDs never need to leave this process.
+export class MeetingSession {
+  private readonly queue;
+  private readonly seen = new Set<string>();
+  private readonly pending = new Map<string, Pending>();
+  private readonly archive?: TranscriptFragment[];
+  private readonly started = performance.now();
+  private recent: TranscriptFragment[] = [];
+  private chars = 0;
+  private truncated = false;
+  private closed = false;
+  private announced = false;
+  private writing = Promise.resolve();
+  private voice?: Voice;
+
+  constructor(agentId: string, readonly meeting: MeetingStart) {
+    this.queue = wakeQueueServiceForAgent(agentId);
+    if (meeting.saveTranscript) this.archive = [];
+  }
+
+  attach(voice: Voice) {
+    if (this.closed) return;
+    this.voice = voice;
+  }
+
+  joined() {
+    if (this.closed || this.announced) return;
+    this.announced = true;
+    this.writing = this.writing.then(async () => {
+      await this.queue.enqueue({
+        ...queued('meeting-joined:' + this.meeting.id), kind: 'meeting_joined', meeting: this.meeting,
+      });
+    }).catch(() => { console.warn('Could not notify the agent of Zoom attendance.'); });
+  }
+
+  hear(fragment: TranscriptFragment) {
+    if (this.closed || !fragment.text) return;
+    this.archive?.push(fragment);
+    this.recent.push(fragment);
+    this.chars += fragment.text.length;
+    while (this.recent.length > 1 && (this.chars > maxChars || this.recent[0]!.endMs < fragment.endMs - windowMs)) {
+      this.chars -= this.recent.shift()!.text.length;
+      this.truncated = true;
+    }
+    if (this.chars > maxChars) {
+      this.recent[0] = { ...fragment, text: fragment.text.slice(-maxChars) };
+      this.chars = maxChars;
+      this.truncated = true;
+    }
+  }
+
+  get requests() {
+    return [...this.pending.keys()];
+  }
+
+  private takeExcerpt(offsetMs?: number) {
+    const cutoff = (offsetMs ?? performance.now() - this.started) - windowMs;
+    const eligible = (part: TranscriptFragment) => offsetMs === undefined || part.startMs <= offsetMs;
+    const excerpt = this.recent.filter(part => eligible(part) && part.endMs >= cutoff);
+    if (!excerpt.some(part => part.speaker === 'room' && part.text.trim())) return;
+    const truncated = this.truncated || this.recent.some(part => part.endMs < cutoff);
+    this.recent = this.recent.filter(part => !eligible(part));
+    this.chars = this.recent.reduce((total, part) => total + part.text.length, 0);
+    this.truncated = false;
+    return { segments: segments(excerpt), truncated };
+  }
+
+  delegate(delegationId: string, offsetMs?: number) {
+    if (this.closed || this.seen.has(delegationId)) return;
+    // The voice callback can beat the page's peer-ready HTTP event.
+    this.joined();
+    this.seen.add(delegationId);
+    const requestId = 'req_' + randomUUID().replaceAll('-', '');
+    // Take the snapshot now so a second question arriving during a slow disk write
+    // cannot become part of the first. Some transcript events lag the delegation.
+    let excerpt = this.takeExcerpt(offsetMs);
+    this.writing = this.writing.then(async () => {
+      if (this.closed) return;
+      if (!excerpt) {
+        await wait(300);
+        if (this.closed) return;
+        excerpt = this.takeExcerpt(offsetMs);
+      }
+      if (!excerpt) throw new Error('No recent room speech');
+      this.pending.set(requestId, { delegationId, sending: false });
+      await this.queue.enqueue({
+        ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, ...excerpt,
+      });
+    }).catch(() => {
+      this.pending.delete(requestId);
+      if (!this.closed) void this.voice?.update('result', 'I missed the question. Ask for clarification in the room’s language.', delegationId)
+        .catch(() => { console.warn('Could not deliver a Zoom clarification.'); });
+    });
+  }
+
+  async context({ kind, text, requestId }: MeetingUpdate) {
+    if (this.closed || !this.voice) throw new ZoomError('Voice is not connected.', 409);
+    if (kind === 'inform') return this.voice.update(kind, text);
+    const request = requestId && this.pending.get(requestId);
+    if (!request || !requestId) throw new ZoomError('This meeting request is no longer pending.', 409);
+    if (request.sending) throw new ZoomError('An update is in progress for this request.', 409);
+    request.sending = true;
+    try {
+      await this.voice.update(kind, text, request.delegationId);
+      if (kind !== 'progress') this.pending.delete(requestId);
+    } finally {
+      request.sending = false;
+    }
+  }
+
+  transcript({ meetingId, lastMs, keywords = [], offset = 0, limit = 40 }: LiveQuery): LiveTranscript {
+    if (!this.archive) throw new ZoomError('Transcript access was not enabled for this meeting.', 403);
+    const now = Math.max(performance.now() - this.started, this.archive.at(-1)?.endMs ?? 0);
+    const from = lastMs === undefined ? 0 : now - lastMs;
+    const terms = keywords.map(term => term.toLowerCase());
+    const matches = segments(this.archive.filter(part => part.endMs >= from))
+      .filter(line => terms.every(term => line.text.toLowerCase().includes(term)));
+    const end = offset + limit;
+    return {
+      meetingId, segments: matches.slice(offset, end), totalSegments: matches.length,
+      nextOffset: end < matches.length ? end : undefined,
+    };
+  }
+
+  async close() {
+    this.closed = true;
+    this.voice = undefined;
+    this.recent.length = 0;
+    if (this.archive) this.archive.length = 0;
+    await this.writing;
+    this.pending.clear();
+  }
+}
+
+// A restart loses the in-memory request map. Match the durable attendance ID
+// and only withdraw queued messages. Running turns may own unrelated work.
+export async function withdrawMeetingNotices(agentId: string, meetingId: string) {
+  const queue = wakeQueueServiceForAgent(agentId);
+  const ids = (await queue.list())
+    .filter(event => (event.kind === 'meeting_joined' || event.kind === 'zoom_consult') && event.meeting.id === meetingId)
+    .map(event => event.id);
+  await queue.withdrawQueuedBatch(ids);
+}

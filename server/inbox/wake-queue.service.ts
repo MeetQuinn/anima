@@ -206,15 +206,13 @@ export class WakeQueueService {
   }): Promise<InboxItem[]> {
     const items = await this.list();
     const activeItem = items.find((item) => item.id === input.activeItemId);
-    // A spoken answer must be attributable to one meeting question. Keep both
-    // directions separate from mid-turn delivery of unrelated chat messages.
-    if (!activeItem || activeItem.kind === 'zoom_consult' || activeItem.handling.status !== 'running' || activeItem.handling.workerId !== input.workerId) {
+    if (!activeItem || activeItem.handling.status !== 'running' || activeItem.handling.workerId !== input.workerId) {
       return [];
     }
 
     const excludedItemIds = new Set(input.excludedItemIds ?? []);
     const queued = items
-      .filter((item) => item.kind !== 'zoom_consult' && isClaimableQueuedInboxItem(item) && !excludedItemIds.has(item.id))
+      .filter((item) => isClaimableQueuedInboxItem(item) && !excludedItemIds.has(item.id))
       .slice(0, input.limit);
     if (queued.length === 0) return [];
     return this.store.takeQueuedBatch({
