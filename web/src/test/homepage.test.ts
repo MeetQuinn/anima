@@ -39,6 +39,7 @@ describe('public site', () => {
     const howItWorks = document.querySelector('header a[href="./how-it-works"]')
     expect(howItWorks?.textContent).toBe('How it works')
     expect(document.querySelector('footer a[href="./how-it-works"]')).toBeTruthy()
+    expect(document.querySelector('#continuity a[href="./how-it-works"]')).toBeTruthy()
     expect(document.querySelector('.hero a[href="#how"]')?.textContent).toContain('See examples')
   })
 
@@ -76,9 +77,11 @@ describe('public site', () => {
     const requirements = setup.querySelector('details')!
     expect(setup.querySelectorAll('[data-command]')).toHaveLength(1)
     expect(requirements.open).toBe(false)
+    expect(setup.querySelector('a[href="./security-and-data"]')?.closest('details')).toBeNull()
     requirements.querySelector('summary')!.click()
     expect(requirements.open).toBe(true)
     expect(requirements.querySelector('a[href="./guide/providers"]')).toBeTruthy()
+    expect(requirements.querySelector('a[href="./guide/connect-linear"]')).toBeTruthy()
     expect(setup.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
     expect(document.querySelector('footer a[href="./security-and-data"]')).toBeTruthy()
   })
