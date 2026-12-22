@@ -8,6 +8,7 @@ import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
 import { Button } from './ui/button';
 import AgentActionsMenu from './AgentActionsMenu';
 import { useAgents, useAgentStatuses } from '@/hooks/useAgentDirectory';
+import { ZoomMeetingHeader } from '@/views/agents/profile/ZoomRow';
 
 // Order by lived usage (totoday's call): Activity → Channels → Profile → Files
 // → Reminders. Keep this array in lockstep with MobileBottomNav's NAV.
@@ -87,6 +88,7 @@ export default function AgentHeader() {
           {displayName}
         </span>
         <div className="ml-auto flex items-center gap-1">
+          {agent.zoom?.enabled === true && <ZoomMeetingHeader agentId={agent.id} agentName={displayName} />}
           {currentItemId && (
             <>
               <Button

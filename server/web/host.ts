@@ -4,6 +4,8 @@ import { resolveAnimaHome } from '../anima-home.js';
 import { errorMessage } from '../ids.js';
 import { processGroupsEnded } from '../services/provider-model-probes.js';
 import { defaultServerSettingsService } from '../settings/settings.service.js';
+import { ZoomService } from '../zoom/zoom.service.js';
+import { startZoomBridge } from '../zoom/bridge.js';
 import { createWebServer } from './app.js';
 import type { WebListener } from '../storage/schema/web-network.store.js';
 import type { WebListenerAccess } from './listener-access.js';
@@ -23,17 +25,22 @@ export async function startWebHost(opts: WebHostOptions = {}): Promise<void> {
   const port = opts.port ?? configuredPort;
   const network = await defaultServerSettingsService.getWebNetwork();
   const listeners = network.listeners ?? [{ host }];
-  const servers = await startWebListeners(listeners, port);
+  const zoom = new ZoomService(undefined, { openBridge: startZoomBridge });
+  const servers = await startWebListeners(listeners, port, zoom);
+  await zoom.retireInterruptedMeetings().catch(() => {
+    console.warn('Could not initialize Zoom. Check the private configuration and local socket.');
+  });
   for (const listener of listeners) console.log(`Anima web listening on http://${listener.host}:${port}`);
   console.log(`Anima home: ${animaHome}`);
   await awaitShutdown(async () => {
+    await zoom.shutdown();
     await closeWebListeners(servers);
     // A model-list probe a request ended may still be ending its CLI.
     await processGroupsEnded();
   });
 }
 
-export async function startWebListeners(listeners: WebListener[], port: number): Promise<Server[]> {
+export async function startWebListeners(listeners: WebListener[], port: number, zoom = new ZoomService()): Promise<Server[]> {
   const servers: Server[] = [];
   try {
     for (const listener of listeners) {
@@ -41,7 +48,7 @@ export async function startWebListeners(listeners: WebListener[], port: number):
       if (listener.allowedPeers && listener.allowedHosts) {
         access = { allowedPeers: listener.allowedPeers, allowedHosts: listener.allowedHosts, port };
       }
-      const server = await createWebServer(access);
+      const server = await createWebServer(access, zoom);
       servers.push(server);
       await new Promise<void>((resolve, reject) => {
         server.once('error', reject);

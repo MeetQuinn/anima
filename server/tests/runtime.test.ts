@@ -547,6 +547,38 @@ test('runtime host starts after Slack connection and reloads idle agents after c
   await host.stop();
 });
 
+test('runtime host reloads an idle agent when Zoom is enabled or disabled, but not for an explicit disabled setting', async () => {
+  let scout = runtimeHostAgent('scout', { connected: true });
+  const started: string[] = [];
+  const stopped: string[] = [];
+  const host = new RuntimeHost({}, {
+    animaHome: testHome,
+    loadAgents: async () => [scout],
+    logger: silentLogger,
+    startAgent: async (agent) => {
+      started.push(agent.id);
+      return stopHandle(agent.id, stopped);
+    },
+    validateAgent: async () => {},
+  });
+
+  await host.reconcileOnce();
+  scout = runtimeHostAgent('scout', { connected: true, zoomEnabled: false });
+  await host.reconcileOnce();
+  assert.deepEqual(stopped, []);
+
+  scout = runtimeHostAgent('scout', { connected: true, zoomEnabled: true });
+  await host.reconcileOnce();
+  assert.deepEqual(stopped, ['scout']);
+
+  scout = runtimeHostAgent('scout', { connected: true, zoomEnabled: false });
+  await host.reconcileOnce();
+  assert.deepEqual(stopped, ['scout', 'scout']);
+  assert.deepEqual(started, ['scout', 'scout', 'scout']);
+
+  await host.stop();
+});
+
 test('a provider runtime command change reloads only agents using that provider', async () => {
   const alpha = runtimeHostAgent('alpha', { connected: true });
   const beta = runtimeHostAgent('beta', { connected: true });
@@ -2418,6 +2450,7 @@ function runtimeHostAgent(
     homePath?: string;
     model?: string;
     role?: string;
+    zoomEnabled?: boolean;
   },
 ): AgentConfig {
   return {
@@ -2450,6 +2483,9 @@ function runtimeHostAgent(
       workspaceIconUrl: '',
       workspaceName: options.connected ? 'Test' : '',
     },
+    ...(options.zoomEnabled === undefined ? {} : {
+      zoom: { enabled: options.zoomEnabled, voice: 'bailin' },
+    }),
   };
 }
 

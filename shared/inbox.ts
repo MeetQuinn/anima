@@ -1,6 +1,7 @@
 // API contract types for inbox items. Consumed by server and web.
 
 import { z } from 'zod';
+import { MeetingRequestId, MeetingStart, MeetingSummary, TranscriptFragment } from './meeting.js';
 
 export const InboxItemStatus = z.enum(['queued', 'running', 'completed', 'failed']);
 export type InboxItemStatus = z.infer<typeof InboxItemStatus>;
@@ -307,7 +308,28 @@ export const LinearNotificationInboxItem = InboxItemBase.extend({
 });
 export type LinearNotificationInboxItem = z.infer<typeof LinearNotificationInboxItem>;
 
+export const MeetingEndedInboxItem = InboxItemBase.extend({
+  kind: z.literal('meeting_ended'),
+  meeting: MeetingSummary,
+});
+
+export const MeetingJoinedInboxItem = InboxItemBase.extend({
+  kind: z.literal('meeting_joined'),
+  meeting: MeetingStart,
+});
+
+export const ZoomConsultInboxItem = InboxItemBase.extend({
+  kind: z.literal('zoom_consult'),
+  meeting: MeetingStart,
+  requestId: MeetingRequestId,
+  segments: z.array(TranscriptFragment),
+  truncated: z.boolean(),
+});
+
 export const InboxItemSchema = z.discriminatedUnion('kind', [
+  ZoomConsultInboxItem,
+  MeetingJoinedInboxItem,
+  MeetingEndedInboxItem,
   SlackInboxItem,
   LinearInboxItem,
   LinearNotificationInboxItem,

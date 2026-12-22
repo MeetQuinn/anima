@@ -27,6 +27,7 @@ export interface AnimaRuntimeProfile {
   transports: {
     feishu: boolean;
     linear?: boolean;
+    zoom?: boolean;
     slack: boolean;
   };
 }
@@ -39,6 +40,7 @@ export function buildAnimaRuntimeProfile(profile: AnimaRuntimeProfile): string {
     docsPath: referencePaths.docsPath ?? '',
     feishu: profile.transports.feishu,
     linear: profile.transports.linear === true,
+    zoom: profile.transports.zoom === true,
     linearAppUserId: profile.linearIdentity?.appUserId ?? '',
     linearName: profile.linearIdentity?.name ?? '',
     hasDocs: Boolean(referencePaths.docsPath),

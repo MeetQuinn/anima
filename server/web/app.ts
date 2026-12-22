@@ -3,6 +3,8 @@ import type { Server } from 'node:http';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 
+import { ZoomService } from '../zoom/zoom.service.js';
+import { registerAgentZoomRoutes } from './agent-zoom-routes.js';
 import { registerAgentIdGuard, registerAgentRoutes } from './agent-routes.js';
 import { registerClientErrorRoutes } from './client-error-routes.js';
 import { registerDashboardAuthGuard, registerDashboardAuthRoutes } from './dashboard-auth.js';
@@ -16,7 +18,7 @@ import { registerCrossSiteWriteGuard, registerWebListenerAccess, type WebListene
 import { registerDoNotContactRoutes } from './do-not-contact-routes.js';
 import { registerPublicIngressRoutes } from './public-ingress-routes.js';
 
-export function buildWebApp(access?: WebListenerAccess): FastifyInstance {
+export function buildWebApp(access?: WebListenerAccess, zoom = new ZoomService()): FastifyInstance {
   const fastify: FastifyInstance = Fastify({ logger: false });
 
   if (access) registerWebListenerAccess(fastify, access);
@@ -44,14 +46,16 @@ export function buildWebApp(access?: WebListenerAccess): FastifyInstance {
   registerKbRoutes(fastify);
   registerAgentTokenUsageRoutes(fastify);
   registerAgentRoutes(fastify);
+  registerAgentZoomRoutes(fastify, zoom);
+  if (!access) zoom.media.register(fastify);
   registerPublicIngressRoutes(fastify);
   registerStaticRoutes(fastify);
 
   return fastify;
 }
 
-export async function createWebServer(access?: WebListenerAccess): Promise<Server> {
-  const fastify = buildWebApp(access);
+export async function createWebServer(access?: WebListenerAccess, zoom = new ZoomService()): Promise<Server> {
+  const fastify = buildWebApp(access, zoom);
   await fastify.ready();
   return fastify.server;
 }

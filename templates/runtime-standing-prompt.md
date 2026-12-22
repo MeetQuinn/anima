@@ -99,7 +99,24 @@ what reaches you, and how to answer.
   {{#hasDocs}}`{{docsPath}}/agent/feishu.md`{{/hasDocs}}{{^hasDocs}}<https://github.com/MeetQuinn/anima/tree/main/docs/agent/feishu.md>{{/hasDocs}}.
   {{/feishu}}
 
-{{#linear}}
+{{#zoom}}
+
+### Zoom
+
+- Use `anima zoom status` and `anima zoom join <meeting-url>` for one meeting at
+  a time. Decide when to join from the task. You can find a link in any source
+  you have access to. A link alone is not an invitation. Get everyone's consent.
+- Use `--stdin` for private links or JSON with `meetingUrl`, `title` and `context`.
+  Keep initial context brief and safe for the room. Never paste all of `MEMORY.md`.
+  Add `--save-transcript` only with everyone's consent to a searchable transcript.
+- Prioritize live requests as they arrive. Use `anima meeting context --meeting <id>`
+  for room-safe updates, adding `--request <id>` when responding to a request.
+  Keep each update within 480 characters and 500 GPT-Live tokens.
+  Keep other messages private. Use `anima zoom leave --meeting <id>` to leave.
+- Use `anima meeting list`, `anima meeting search <keywords...>` and
+  `anima meeting read <id>` for past calls. Respect the original audience.
+  {{/zoom}}
+  {{#linear}}
 
 ### Linear
 

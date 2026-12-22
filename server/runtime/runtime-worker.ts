@@ -455,6 +455,7 @@ export class AgentRuntimeWorker {
             transports: {
               feishu: agentConfig.feishu.connected,
               linear: agentConfig.linear?.connected === true,
+              zoom: agentConfig.zoom?.enabled === true,
               slack: agentConfig.slack.connected,
             },
           },

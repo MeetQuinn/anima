@@ -19,6 +19,8 @@ import {
   retryDeferredWakeNow,
 } from '@/api/agents';
 import { type ActivityFeedItem } from '@/lib/activity-feed';
+import { fetchZoomActivity, zoomStatusKey } from '@/api/zoom';
+import { groupZoomActivity } from '@/lib/zoom-activity';
 import { buildActivityAuthorResolvers } from '@/lib/activity-authors';
 import {
   activityCoverageDecision,
@@ -48,6 +50,7 @@ import { EmptyMessage } from '@/components/EmptyMessage';
 import { DayLabelPill, SystemEventRow } from '@/components/TimelineRows';
 import { MessageGroupRow } from '../conversation/SlackTimeline';
 import { LinearActivityGroup } from './LinearActivityGroup';
+import { ZoomActivityGroup } from './ZoomActivityGroup';
 import { StepRow, WorkingIndicator } from './AuditRows';
 import { BackgroundTasksPanel, type BackgroundTaskSources } from './BackgroundTasks';
 import { useActivityCoverageAutoFetch } from './useActivityCoverageAutoFetch';
@@ -604,8 +607,25 @@ export default function Activity() {
   const contentRef = useRef<HTMLDivElement>(null);
   const [retryingDeferredId, setRetryingDeferredId] = useState<string | null>(null);
 
-  const { activityQuery, messageQuery, liveError, activitiesData, messagesData, conversationItems, stepItems } =
+  const { activityQuery, messageQuery, liveError, activitiesData, messagesData, conversationItems, stepItems: rawSteps } =
     useActivityFeeds(agentId);
+  const oldestMessageTs = useMemo(() => oldestConversationTimestamp(conversationItems), [conversationItems]);
+  const oldestActivityTs = useMemo(() => oldestActivityTimestamp(activitiesData), [activitiesData]);
+  const oldest = Math.min(oldestMessageTs ?? Infinity, oldestActivityTs ?? Infinity);
+  // Include meetings that finished just before their first visible wake event.
+  const since = Number.isFinite(oldest) ? new Date(new Date(oldest).setHours(0, 0, 0, 0)).toISOString() : undefined;
+  const zoomEnabled = !!agentId && agent?.zoom?.enabled === true;
+  const zoomQuery = useQuery({
+    queryKey: [...zoomStatusKey(agentId ?? ''), 'activity', since],
+    queryFn: () => fetchZoomActivity(agentId!, since),
+    enabled: zoomEnabled,
+    placeholderData: (previous, query) => query?.queryKey[1] === agentId ? previous : undefined,
+    refetchInterval: query => query.state.data?.active ? 1500 : 5000,
+    retry: false,
+    gcTime: 0,
+  });
+  const zoom = zoomEnabled ? zoomQuery.data : undefined;
+  const { groups, remaining: stepItems, owners } = useMemo(() => groupZoomActivity(zoom, rawSteps), [zoom, rawSteps]);
   const backgroundTaskSources = useMemo(
     () => ({ activities: activitiesData?.events ?? [], messages: messagesData?.entries ?? [] }),
     [activitiesData, messagesData],
@@ -655,8 +675,8 @@ export default function Activity() {
   // that bracket them. Folds never cross a day boundary (atoms bucket by day
   // first), so the day dividers stay honest.
   const timelineByDay = useMemo(
-    () => buildTimelineByDay(conversationItems, stepItems),
-    [conversationItems, stepItems],
+    () => buildTimelineByDay(conversationItems, stepItems, groups),
+    [conversationItems, stepItems, groups],
   );
   const linearIssueHeadings = useMemo(() => buildLinearIssueHeadings(timelineByDay), [timelineByDay]);
 
@@ -664,11 +684,11 @@ export default function Activity() {
   // run is current we force that fold open (auto-expand); when currentItemId
   // clears it falls back to collapsed and the grid height animates it shut.
   const liveFoldId = useMemo<string | null>(() => {
-    if (!currentItemId || timelineByDay.length === 0) return null;
+    if (!currentItemId || owners.has(currentItemId) || timelineByDay.length === 0) return null;
     const lastDay = timelineByDay[timelineByDay.length - 1]![1];
     const last = lastDay[lastDay.length - 1];
     return last && last.type === 'fold' ? last.id : null;
-  }, [currentItemId, timelineByDay]);
+  }, [currentItemId, timelineByDay, owners]);
 
   // --- Coverage alignment (honesty contract) --------------------------------
   // The conversation feed (messages store) and the step feed (activity store)
@@ -684,18 +704,6 @@ export default function Activity() {
   // loaded message (older steps no longer retained) — is made explicit with a
   // boundary notice rather than left to imply silence.
   const interleaving = true;
-
-  // Oldest loaded conversation timestamp (the older edge of the visible window).
-  const oldestMessageTs = useMemo(
-    () => oldestConversationTimestamp(conversationItems),
-    [conversationItems],
-  );
-
-  // Oldest loaded RAW activity event — coverage is measured by the feed window
-  // we have actually paged in, NOT the curated step subset (a covered region may
-  // legitimately have no narrative step; an un-paged region must not be confused
-  // with it).
-  const oldestActivityTs = useMemo(() => oldestActivityTimestamp(activitiesData), [activitiesData]);
 
   // Step coverage reaches the loaded conversation window when the oldest loaded
   // activity event is at or before the oldest loaded message.
@@ -748,6 +756,7 @@ export default function Activity() {
     previewFirstRunHero !== undefined ||
     (!loadingActivities &&
       filteredItems.length === 0 &&
+      groups.length === 0 &&
       stepItems.length === 0 &&
       connectedPlatform !== undefined &&
       (connectedPlatform !== 'slack' || !slackConnection || slackConnection.severity === 'normal'));
@@ -864,6 +873,7 @@ export default function Activity() {
   // and pinned to the bottom until this clears (bounded by its own safety valve).
   const revealSettling =
     feedSettling ||
+    zoomQuery.isLoading ||
     activityQuery.isLoading ||
     (!activitiesData && activityQuery.isFetching);
 
@@ -873,6 +883,8 @@ export default function Activity() {
   const contentGrowthKey = [
     pageCount,
     latestMessageKey ?? '',
+    groups.length,
+    zoom?.active?.requests.length ?? 0,
     currentItemId ?? '',
     latestCurrentItemActivity?.createdAt ?? '',
     feedSettling ? 1 : 0,
@@ -910,6 +922,9 @@ export default function Activity() {
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
           <span className="flex-1 font-mono text-[11px] leading-snug">Could not load activity</span>
         </div>
+      )}
+      {zoomEnabled && zoomQuery.isError && (
+        <p role="status" className="px-4 py-2 font-sans text-[12px] text-health-warn-ink md:px-10">Could not refresh Zoom activity.</p>
       )}
 
       <ActivityStatusSummary
@@ -965,9 +980,7 @@ export default function Activity() {
             // own lifecycle line (the pass is promoted to special), so it keeps
             // the line visible with the wrapped steps folded beneath. Toggling
             // still works (XOR below); conversation days keep steps folded.
-            const dayHasAnchor = entries.some(
-              (e) => e.type === 'conv' || e.type === 'lifecycle',
-            );
+            const dayHasAnchor = entries.some(e => e.type !== 'fold');
             const foldsDefaultOpen = !dayHasAnchor;
             const out: ReactNode[] = [];
             let run: ActivityFeedItem[] = [];
@@ -988,7 +1001,15 @@ export default function Activity() {
                 continue;
               }
               flush();
-              if (entry.type === 'lifecycle') {
+              if (entry.type === 'zoom') {
+                const meeting = entry.group.meeting;
+                out.push(
+                  <ZoomActivityGroup
+                    key={`${meeting.id}:${'endedAt' in meeting ? 'ended' : 'live'}`}
+                    group={entry.group} agentId={agentId!} agentName={agent?.profile?.displayName}
+                  />,
+                );
+              } else if (entry.type === 'lifecycle') {
                 out.push(
                   <LifecycleLineRow
                     key={`${day}:life:${entry.step.activity.activityId}`}
@@ -1041,6 +1062,7 @@ export default function Activity() {
             Either way it carries a timestamp so it reads as a real timeline
             entry. It disappears the moment the run completes. */}
         {currentItemId &&
+          !owners.has(currentItemId) &&
           !loadingActivities &&
           !showFirstRunHero &&
           (currentTurnHasStep ? (

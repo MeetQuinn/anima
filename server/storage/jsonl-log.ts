@@ -70,6 +70,8 @@ function extendsPrior(prior: Buffer, next: Buffer): boolean {
 }
 
 export interface JsonlRotationOptions {
+  /** File creation permissions, including each fresh segment after rotation. */
+  mode?: number;
   archiveDir?: string;
   maxBytes?: number;
   /**
@@ -563,7 +565,7 @@ export class JsonlAppendLog<T> {
    */
   private async appendLines(text: string): Promise<void> {
     await ensureParentDirectory(this.path, this.writeRoot);
-    const file = await open(this.path, 'a+');
+    const file = await open(this.path, 'a+', this.rotation.mode);
     try {
       const { size } = await file.stat();
       let separator = '';

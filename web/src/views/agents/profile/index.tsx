@@ -33,6 +33,7 @@ import { FeishuConnectStepper } from './FeishuConnectStepper';
 import { SlackRow } from './SlackRow';
 import { FeishuRow } from './FeishuRow';
 import { LinearRow } from './LinearRow';
+import { ZoomRow } from './ZoomRow';
 import { SkillsSection } from './SkillsSection';
 import { ProfileActionsRail } from './ActionsRail';
 import { AgentUsageSection } from '@/components/token-usage/AgentUsageSection';
@@ -338,6 +339,11 @@ export default function Profile() {
               agentName={agent.profile.displayName || agentId}
               avatarUrl={agentAvatarUrl(agent)}
               initialOpen={linearReturn}
+            />
+            <ZoomRow
+              key={`${agentId}-zoom`}
+              agentId={agentId}
+              agentName={agent.profile.displayName || agentId}
             />
           </div>
         </Section>
