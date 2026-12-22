@@ -1,39 +1,53 @@
-![Anima · AI teammates for your whole team.](docs/public/brand/readme-teammates.png)
+[![Anima · AI teammates for your whole team.](docs/public/brand/readme-teammates.png)](https://anima.meetquinn.ai/)
 
-**Anima turns coding agents like Claude Code and Codex into AI teammates for your whole team.**
+**Anima turns coding agents like Claude Code and Codex into AI teammates.**
 
-One person sets up Anima. Everyone else can **chat in a channel** or **send a DM** in Slack or Feishu. They can also **assign an issue** in Linear. They don’t need to install anything or learn a new tool.
+You set up the agent once. Your teammates can chat with it in Slack or Feishu, or assign it an issue in Linear. They don’t need to install anything.
 
-[Quick start](#quick-start) · [Website](https://anima.meetquinn.ai/) · [Docs](https://anima.meetquinn.ai/guide/) · [Architecture](https://anima.meetquinn.ai/architecture/overview) · [Contributing](CONTRIBUTING.md)
+Anima runs on your machine with your existing AI provider account.
+
+[Quick start](#quick-start) · [30s demo](https://anima.meetquinn.ai/#ai-team) · [Docs](https://anima.meetquinn.ai/guide/) · [Architecture](https://anima.meetquinn.ai/architecture/overview)
 
 ## Working as a team
 
-- **Different people. Different places. Same AI teammate.** Start in Linear. Your AI teammate checks the headline in Slack and brings back a draft.
-- **Build once. Share with everyone.** Connect your tools and docs. Your whole team can use them through chat.
-- **One AI teammate. Or a whole team.** They design, build, and test the page. You decide when it goes live.
+- **Share your agent.** Connect your tools, repositories, and docs. A designer can ask for a homepage change and get a preview in chat.
+- **Keep context across conversations.** Your AI teammate can pick up a Linear issue, ask a colleague a question in Slack, and bring a draft back to Linear.
+- **Build an AI team.** One AI teammate builds a feature and asks another to review it. You decide when to ship.
 
-[Watch the team at work](https://anima.meetquinn.ai/how-it-works) · [How AI teammates collaborate](https://anima.meetquinn.ai/guide/how-your-agents-work-as-a-team)
+<p align="center">
+  <a href="https://anima.meetquinn.ai/#ai-team">
+    <img src="docs/public/home/anima-team-poster.jpg" width="456" alt="Two AI teammates at their laptops. One has added dark mode and the other has spotted a problem."><br>
+    <strong>▶ Watch the team at work · 30s</strong>
+  </a>
+</p>
 
 ## Quick start
 
-Run Anima on a Mac or Linux machine you control. Use Node.js 22.13+ (22.x) or 24+. You’ll need permission to add an app to Slack or Feishu.
+<details>
+<summary>Requirements</summary>
 
-Install and sign in to a [supported coding agent](https://anima.meetquinn.ai/guide/providers) first. Anima works with Claude Code, Codex, Kimi Code, Grok Build, OpenCode, pi, and Antigravity CLI.
+- macOS or Linux with Node.js 22.13+ (22.x) or 24+.
+- A [supported coding agent](https://anima.meetquinn.ai/guide/providers), installed and signed in.
+- Permission to add an app to Slack or Feishu.
+
+</details>
 
 ```bash
 curl -fsSL https://anima.meetquinn.ai/install.sh | sh
 ```
 
-1. Open the [dashboard](http://127.0.0.1:4174). Choose your team chat and give your first AI teammate a name, role, and provider.
-2. Follow the steps for [Slack](https://anima.meetquinn.ai/guide/connect-slack) or [Feishu](https://anima.meetquinn.ai/guide/connect-feishu). Send a DM to try it out.
-3. If you want to delegate issues, [connect Linear](https://anima.meetquinn.ai/guide/connect-linear). You’ll need a public HTTPS address and a separate Linear OAuth app for each AI teammate you connect.
+1. Open the [dashboard](http://127.0.0.1:4174) and choose Slack or Feishu.
+2. Give your AI teammate a name, role, and provider.
+3. Connect [Slack](https://anima.meetquinn.ai/guide/connect-slack) or [Feishu](https://anima.meetquinn.ai/guide/connect-feishu) and send your teammate a DM.
 
-The [quickstart guide](https://anima.meetquinn.ai/guide/quickstart) walks you through setup.
+You can [connect Linear](https://anima.meetquinn.ai/guide/connect-linear) later. You’ll need a public HTTPS address and one OAuth app for each AI teammate you connect.
+
+[Full setup guide](https://anima.meetquinn.ai/guide/quickstart) · [Run an AI team](https://anima.meetquinn.ai/guide/how-your-agents-work-as-a-team)
 
 ## What runs where
 
-Anima stores each teammate’s memory and shared files on your machine. Your AI provider processes requests through your existing account.
+Anima stores each AI teammate’s memory and your team’s shared files locally. Your AI provider receives conversation context and tool results when it processes requests.
 
 The dashboard listens on all network interfaces by default. [Limit dashboard access](https://anima.meetquinn.ai/deployment#inspect-status-and-open-the-dashboard) and use [scoped credentials and repository permissions](https://anima.meetquinn.ai/security-and-data) to control what teammates can do.
 
-[CLI on npm](https://www.npmjs.com/package/@meetquinn/animactl) · [Apache 2.0 license](LICENSE)
+[Website](https://anima.meetquinn.ai/) · [npm](https://www.npmjs.com/package/@meetquinn/animactl) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)
