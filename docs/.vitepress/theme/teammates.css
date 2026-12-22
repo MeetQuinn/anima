@@ -90,8 +90,7 @@ body:has(.teammates-home) {
     line-height: 0.96;
     white-space: nowrap;
   }
-  & h1 em,
-  & .headline em {
+  & h1 em {
     display: block;
     font-size: 0.75em;
     line-height: 1.1;
@@ -300,6 +299,20 @@ body:has(.teammates-home) {
       serif;
   }
 
+  & .ai-label,
+  & .windowbar .ai-label {
+    display: inline-block;
+    vertical-align: 0.09em;
+    padding: 0.13em 0.35em;
+    border-radius: 0.25em;
+    background: #e1eee5;
+    color: #22523e;
+    font-size: 0.74em;
+    font-weight: 640;
+    line-height: 1.15;
+    letter-spacing: 0;
+  }
+
   /* The three familiar actions. */
   & .familiar,
   & .start {
@@ -473,7 +486,7 @@ body:has(.teammates-home) {
     width: 3.25cqw;
     height: 3.25cqw;
     fill: none;
-    stroke: #dc4818;
+    stroke: #287353;
     stroke-width: 1.7;
     stroke-linecap: round;
     stroke-linejoin: round;
@@ -510,17 +523,15 @@ body:has(.teammates-home) {
   }
   & .incoming span {
     background: #f0f0ed;
+    text-wrap: balance;
   }
-  & .incoming .logo-draft {
-    display: flex;
-    align-items: center;
-    gap: 0.2cqw;
-    padding: 0.4cqw 2.6cqw 0.4cqw 0.65cqw;
-    border: 1px solid var(--line);
-    background: var(--paper);
-    font-size: 4.8cqw;
-    letter-spacing: -0.055em;
-    font-weight: 630;
+  & .signup-chart {
+    width: 26cqw;
+    padding: 0.65cqw 1cqw;
+    border: 1px solid #4244513b;
+    border-radius: 1.9cqw;
+    background: #fffaf4;
+    box-shadow: 0 0.5cqw 0 #2b322614;
   }
   & .plane {
     position: absolute;
@@ -620,7 +631,7 @@ body:has(.teammates-home) {
     aspect-ratio: 1.44;
     container-type: inline-size;
   }
-  /* One task moving between Linear and Slack. */
+  /* A Slack request, a direct message, and a draft in the original thread. */
 
   & .drawing.example {
     background: #e2ebf4;
@@ -671,53 +682,33 @@ body:has(.teammates-home) {
       border-left: 1px solid #98978d66;
       font-weight: 450;
     }
-    & .origin .avatar {
-      margin-inline: 0.15em;
-    }
-    & .origin b {
-      color: var(--ink);
-      font-weight: 625;
-    }
-    & .line,
     & .chat-line {
-      margin-top: 1.5cqw;
+      display: flex;
+      align-items: baseline;
+      gap: 0.56em;
+      margin-top: 1.6cqw;
     }
-    & .line,
     & .chat-line div {
       text-wrap: pretty;
+    }
+    & .chat-line strong {
+      white-space: nowrap;
+    }
+    & .chat-line .avatar,
+    & .chat-line .initial {
+      align-self: flex-start;
+      flex: none;
+      width: 1.55em;
+      height: 1.55em;
+      border-radius: 22%;
+      font-size: 0.93em;
+    }
+    & .sam {
+      background: #f6c6a5;
     }
     & .replies {
       margin-left: 9%;
       rotate: 0.6deg;
-    }
-    & .replies .origin {
-      margin-bottom: 1.85cqw;
-    }
-    & .chat-line {
-      display: flex;
-      align-items: baseline;
-      gap: 0.57em;
-    }
-    & .chat-line .avatar,
-    & .sam {
-      width: 1.6em;
-      height: 1.6em;
-      align-self: flex-start;
-      flex: none;
-    }
-    & .chat-line strong {
-      min-width: 2.45em;
-      flex: none;
-    }
-    & .sam {
-      display: grid;
-      place-items: center;
-      background: #f6c6a5;
-      font-weight: 560;
-      border-radius: 22%;
-      font-size: 0.93em;
-      margin-left: 0.05em;
-      margin-right: 0.065em;
     }
     & .outcome {
       margin-right: 7%;
@@ -736,23 +727,15 @@ body:has(.teammates-home) {
       right: -9cqw;
       transform: scaleX(-1);
     }
-    & .site-draft {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      padding-top: 2.5cqw;
-    }
-    & .site-draft img {
-      width: 23.5%;
-      height: auto;
-    }
-    & .headline {
-      font:
-        400 6.85cqw/0.98 "Instrument Serif",
-        serif;
-      text-align: center;
-      letter-spacing: -0.039em;
-      word-spacing: 0.045em;
+    & .reply-draft {
+      margin: 1.7cqw 0 0.55cqw 2.1em;
+      padding: 1.65cqw 2.2cqw;
+      font-size: 0.96em;
+      line-height: 1.42;
+      background: #eeeae0;
+      border-left: 3px solid #e88455;
+      border-radius: 1cqw;
+      text-wrap: pretty;
     }
     @container (max-width:470px) {
       & .paper {
@@ -781,18 +764,15 @@ body:has(.teammates-home) {
         row-gap: 5px;
       }
       & .chat-line {
-        gap: 0.46em;
+        display: grid;
+        grid-template-columns: 1.45em 1fr;
+        gap: 0.1em 0.5em;
       }
-      & .chat-line .avatar,
-      & .sam {
-        width: 1.42em;
-        height: 1.42em;
+      & .chat-line div {
+        grid-column: 2;
       }
-      & .chat-line strong {
-        min-width: 2.25em;
-      }
-      & .headline {
-        font-size: 7.45cqw;
+      & .reply-draft {
+        padding: 8px 10px;
       }
     }
     @container (max-width:330px) {
@@ -958,7 +938,7 @@ body:has(.teammates-home) {
   & .install {
     max-width: clamp(536px, 41vw, 670px);
   }
-  & .install p {
+  & .install h2 + p {
     margin-top: 14px;
     text-wrap: balance;
     font-size: clamp(16px, 1.3vw, 21px);
@@ -1062,6 +1042,15 @@ body:has(.teammates-home) {
   & .install li + li {
     margin-top: 5px;
   }
+  & .install .data-note {
+    margin-top: 24px;
+    font-size: clamp(13px, 1vw, 16px);
+    text-wrap: balance;
+  }
+  & .data-note span {
+    display: inline-block;
+  }
+  & .install .data-note a,
   & .install li a {
     display: inline;
     text-decoration: underline;
@@ -1130,6 +1119,12 @@ body:has(.teammates-home) {
     & .platforms img {
       width: 16px;
       height: 16px;
+    }
+    & .familiar .container {
+      width: 94%;
+    }
+    & .ways h3 {
+      font-size: 4.5vw;
     }
     & .familiar h2 {
       font-size: 5.45vw;
@@ -1264,7 +1259,7 @@ body:has(.teammates-home) {
       padding: 7px 9px;
       min-width: 58px;
     }
-    & .install p {
+    & .install h2 + p {
       margin-top: 12px;
     }
     & .install .actions {
@@ -1546,11 +1541,6 @@ body:has(.teammates-home) {
 .teammates.night .slack-scene .windowbar {
   background: #3a1b42;
 }
-.teammates.night .stage .logo-draft {
-  color: #292821;
-  background: #fbf3e6;
-  border-color: #40342d55;
-}
 .teammates.night .jump,
 .teammates.night .branches {
   color: #ffe0a0;
@@ -1569,8 +1559,8 @@ body:has(.teammates-home) {
   border-color: #1a1d29;
   box-shadow: 0 0.85cqw 0 #060b173d;
 }
-.teammates.night .drawing.example .origin b {
-  color: #24241f;
+.teammates.night .drawing.example .reply-draft {
+  background: #ded7c9;
 }
 .teammates.night .drawing.example .origin span {
   color: #5c5952;

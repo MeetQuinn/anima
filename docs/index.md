@@ -46,7 +46,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       </div>
       <div class="intro">
         <h1 id="home-title">AI teammates <em>for your whole team.</em></h1>
-        <p>Send your AI teammates a message. <span>They’ll do the work and get back to you.</span></p>
+        <p>One person connects Claude&nbsp;Code or Codex to Anima. <span>Everyone else just sends a message.</span></p>
         <div class="actions">
           <a class="primary" href="#setup">Get started <span aria-hidden="true">→</span></a>
           <a href="#how">See examples <span aria-hidden="true">↓</span></a>
@@ -98,34 +98,50 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
     <section class="familiar" id="how" aria-labelledby="how-title">
       <div class="container">
         <h2 id="how-title">Meet them <em>where you already work.</em></h2>
-        <p>One person sets up Anima. No one else needs to install a thing.</p>
+        <p>Your teammates don’t need to install anything or learn any commands.</p>
         <div class="ways">
           <article>
-            <div class="stage slack-scene" aria-hidden="true">
+            <div class="stage slack-scene" role="img" aria-label="In the Slack sales channel, Jamie asks which contracts are up for renewal. Nora returns a spreadsheet with 12 contracts sorted by date.">
               <div class="mock">
-                <div class="windowbar"><img src="/home/slack.svg" width="22" height="22" alt=""><b>Slack</b><i></i><span># &nbsp;product</span></div>
-                <div class="chatrow"><span class="initial">J</span><div><b>Jamie</b> <small>9:12 AM</small><br>We’re launching Friday. Can you update the homepage?</div></div>
-                <div class="chatrow"><bdi aria-hidden="true" class="avatar nora">N</bdi><div><b>Nora</b> <small>9:13 AM</small><br>Done! Here’s the preview.<span class="artifact-chip"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2.5h8l4 4v11H4z"/><path d="M12 2.5v4h4M7 10h6M7 13h6"/></svg>Homepage draft</span></div></div>
+                <div class="windowbar"><img src="/home/slack.svg" width="22" height="22" alt=""><b>Slack</b><i></i><span># sales</span></div>
+                <div class="chatrow"><span class="initial">J</span><div><b>Jamie</b> <small>9:12 AM</small><br>Which contracts are up for renewal this month?</div></div>
+                <div class="chatrow">
+                  <bdi aria-hidden="true" class="avatar">N</bdi>
+                  <div><b>Nora</b> <span class="ai-label">AI</span> <small>9:13 AM</small><br>Here are all 12, sorted by date.
+                    <span class="artifact-chip">
+                      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 12.5h16M8 7v11"/></svg>
+                      Renewals.xlsx
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
             <h3>Chat in a channel.</h3>
           </article>
           <article>
-            <div class="stage feishu-scene" aria-hidden="true">
+            <div class="stage feishu-scene" role="img" aria-label="In a Feishu direct message, Nora returns a chart of weekly signups and notes a 25% increase this week.">
               <div class="mock">
-                <div class="windowbar"><img src="/home/feishu.svg" width="22" height="22" alt=""><b>Feishu</b><i></i><bdi aria-hidden="true" class="avatar nora">N</bdi><span>Nora</span></div>
-                <div class="outgoing">Can we try a bigger logo?</div>
-                <div class="incoming"><bdi aria-hidden="true" class="avatar nora">N</bdi><span>How’s this?</span><span class="logo-draft"><img src="/brand/anima-mark.svg" alt="" width="30" height="30">Anima</span></div>
+                <div class="windowbar"><img src="/home/feishu.svg" width="22" height="22" alt=""><b>Feishu</b><i></i><bdi aria-hidden="true" class="avatar">N</bdi><span>Nora</span><span class="ai-label">AI</span></div>
+                <div class="outgoing">Can you chart signups by week?</div>
+                <div class="incoming">
+                  <bdi aria-hidden="true" class="avatar">N</bdi>
+                  <span>Up 25% this week!</span>
+                  <svg class="signup-chart" aria-hidden="true" viewBox="0 0 96 44" fill="none">
+                    <path d="M3 6h90M3 21h90M3 36h90" stroke="#dcd8cd"/>
+                    <path d="M9 36V25M22 36V19M35 36V24M48 36V14M61 36V19M74 36V12" stroke="#6386ce" stroke-width="7"/>
+                    <path d="M87 36V6" stroke="#eb6930" stroke-width="7"/>
+                  </svg>
+                </div>
               </div>
               <svg class="plane" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path fill="#ffb450" d="M5 26 74 9 53 72 32 49 18 60 21 39Z"></path><path d="m21 39 53-30-42 40M18 60 74 9"></path></svg>
             </div>
             <h3>Send a DM.</h3>
           </article>
           <article>
-            <div class="stage linear-scene" aria-hidden="true">
+            <div class="stage linear-scene" role="img" aria-label="An AI teammate resolves a Linear issue about duplicate email alerts.">
               <div class="mock">
                 <div class="windowbar"><img src="/home/linear.svg" width="22" height="22" alt=""><b>Linear</b><i></i><span>Issues</span></div>
-                <div class="issue">Fix the signup link</div>
+                <div class="issue">Fix duplicate email alerts</div>
                 <div class="progress"><span class="progress-dot"></span>Done<span class="sep">·</span>Delegated to <b>AI teammate</b></div>
               </div>
               <div class="done"><svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m9 20 8 9 15-18"/></svg></div>
@@ -139,16 +155,16 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
       <article class="row" id="continuity">
         <div class="copy">
           <h2>Different people.<br>Different places.<br><em>Same AI teammate.</em></h2>
-          <p>Start in Linear. Your AI teammate checks the headline in Slack and brings back a draft.</p>
-          <a class="more" href="./guide/connect-linear">Connect Linear <span aria-hidden="true">→</span></a>
+          <p>Your AI teammate can check with a colleague in a DM and bring a draft back to your thread.</p>
+          <a class="more" href="./how-it-works">How we fixed a bug overnight <span aria-hidden="true">→</span></a>
         </div>
-        <div class="drawing example" role="group" aria-label="Example of Nora updating the Anima homepage">
+        <div class="drawing example" role="group" aria-label="Nora checks with Sam and drafts a customer reply for Jamie">
           <div class="paper request">
-            <div class="origin">
-              <img src="/home/linear.svg" width="20" height="20" alt="">Linear
-              <span aria-label="Jamie delegated the issue to Nora" role="group">Jamie → <bdi aria-hidden="true" class="avatar nora">N</bdi><b>Nora</b></span>
+            <div class="origin"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>#support</span></div>
+            <div class="chat-line">
+              <span class="initial" aria-hidden="true">J</span><strong>Jamie</strong>
+              <div>A customer can’t export invoices. Can you check with Sam and draft a reply?</div>
             </div>
-            <div class="line">Can you update the homepage? Sam’s got the new headline.</div>
           </div>
           <div class="paper replies">
             <svg class="jump" aria-hidden="true" viewBox="0 0 60 80" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -156,47 +172,43 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
             </svg>
             <div class="origin"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>DM with Sam</span></div>
             <div class="chat-line">
-              <bdi aria-hidden="true" class="avatar nora">N</bdi><strong>Nora</strong>
-              <div>Hey Sam, which headline did we go with?</div>
+              <bdi aria-hidden="true" class="avatar">N</bdi><strong>Nora <span class="ai-label">AI</span></strong>
+              <div>Hey Sam, is the export fix live?</div>
             </div>
             <div class="chat-line">
-              <span class="sam" aria-hidden="true">S</span><strong>Sam</strong>
-              <div>“AI teammates for your whole team.”</div>
+              <span class="initial sam" aria-hidden="true">S</span><strong>Sam</strong>
+              <div>Yep. They just need to refresh.</div>
             </div>
           </div>
           <div class="paper outcome">
             <svg class="jump" aria-hidden="true" viewBox="0 0 60 80" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M11 4Q-6 58 52 68m-10-14 11 14-15 8"/>
             </svg>
-            <div class="origin">
-              <img src="/home/linear.svg" width="20" height="20" alt="">Linear
-              <span><bdi aria-hidden="true" class="avatar nora">N</bdi><b>Nora</b> shared a draft</span>
+            <div class="origin"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>#support</span></div>
+            <div class="chat-line">
+              <bdi aria-hidden="true" class="avatar">N</bdi><strong>Nora <span class="ai-label">AI</span></strong>
+              <div>Here’s a draft you can send.</div>
             </div>
-            <div class="site-draft">
-              <img src="/home/coffee.svg" width="460" height="575" alt="">
-              <div class="headline">AI teammates <em>for your whole team.</em></div>
-              <img src="/home/ai-teammate.svg" width="460" height="575" alt="">
-            </div>
+            <div class="reply-draft">We’ve fixed invoice exports. Please refresh the page and try again.</div>
           </div>
         </div>
       </article>
       <article class="row" id="share">
         <div class="copy">
           <h2>Build once.<br><em>Share with everyone.</em></h2>
-          <p>Connect your tools and docs. Your whole team can use them through chat.</p>
+          <p>Connect your tools and docs once. The same AI analyst can list renewals for Sales and chart signups for Product.</p>
           <a class="more" href="./guide/quickstart">Set up your first teammate <span aria-hidden="true">→</span></a>
         </div>
-        <div class="drawing shared" aria-hidden="true">
+        <div class="drawing shared" role="img" aria-label="Sales, Support, and Product share one AI analyst.">
           <div class="name-tag">
             <svg viewBox="0 0 76 76" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-              <rect width="76" height="76" rx="16" stroke="none" fill="#ffdfc8"/>
-              <path d="M18 44 48 14Q51 11 54 14L63 23Q65 26 62 29L32 59 14 63Z" fill="#ffca4a"/>
-              <path d="M18 44 32 59 14 63Z" fill="#fff9ea"/>
-              <path d="m16 55 6 6-8 2z" fill="currentColor"/>
-              <path d="m42 20 6-6q3-3 6 0l9 9q2 3-1 6l-6 6Z" fill="#ef754c"/>
-              <path d="m38 24 14 15m-27 12 20-20"/>
+              <rect width="76" height="76" rx="16" fill="#dbebfc" stroke="none"/>
+              <path d="M13 58h50"/>
+              <rect x="17" y="37" width="10" height="21" rx="2" fill="#a8e5c5"/>
+              <rect x="33" y="27" width="10" height="31" rx="2" fill="#ffda6a"/>
+              <rect x="49" y="16" width="10" height="42" rx="2" fill="#ff9162"/>
             </svg>
-            <span>Designer<small>AI teammate</small></span>
+            <span>Analyst<small>AI teammate</small></span>
           </div>
           <svg class="branches" viewBox="0 0 400 90" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
             <path d="M200 0v86M200 0C200 56 46 14 46 86M200 0c0 56 154 14 154 86"/>
@@ -209,7 +221,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
                 <path d="M33 40v5m18-5v5M34 57q9 9 18 0M14 19q14 1 20-14m-6 15q15-5 19-16"/>
                 <circle cx="32" cy="42" r="9"/><circle cx="53" cy="42" r="9"/><path d="M41 40h3"/>
               </svg>
-              Engineering
+              Sales
             </span>
             <span>
               <svg viewBox="0 0 86 86" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -217,7 +229,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
                 <path d="M34 37v5m19-5v5M29 53q14 16 28-1M42 6Q34 24 9 22M42 6q6 13 30 15"/>
                 <path d="M21 49h5m35 0h5" stroke="#c44328"/>
               </svg>
-              Design
+              Support
             </span>
             <span>
               <svg viewBox="0 0 86 86" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
@@ -255,7 +267,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
     <section class="start" id="setup" aria-labelledby="start-title">
       <div class="container install">
         <h2 id="start-title">Start with <em>one.</em></h2>
-        <p>Run Anima on your machine with a coding agent like Claude Code or Codex.</p>
+        <p>Run Anima on your Mac or Linux machine.</p>
         <div class="command">
           <code>curl -fsSL https://<wbr>anima.meetquinn.ai/<wbr>install.sh | sh</code>
           <button type="button" data-command="curl -fsSL https://anima.meetquinn.ai/install.sh | sh" aria-live="polite">Copy</button>
@@ -265,12 +277,14 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
           <details>
             <summary>Requirements</summary>
             <ul>
-              <li>macOS or Linux with Node.js 24+ or 22.x starting at 22.13.</li>
-              <li>A <a href="./guide/providers">supported agent</a>, installed and signed in.</li>
+              <li>Node.js 24+ or 22.x starting at 22.13.</li>
+              <li>A <a href="./guide/providers">supported coding agent</a>, installed and signed in.</li>
               <li>Permission to add an app to Slack or Feishu.</li>
+              <li>If you <a href="./guide/connect-linear">add Linear</a>, you’ll need a public HTTPS address and one OAuth app per connected AI teammate.</li>
             </ul>
           </details>
         </div>
+        <p class="data-note">Anima stores memory and files on your machine. <span>Your AI provider processes requests.</span> <a href="./security-and-data">Security and data</a></p>
       </div>
     </section>
   </main>
