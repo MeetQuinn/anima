@@ -2,6 +2,7 @@ import { dateKey } from '@/lib/format';
 import { buildActivityFeed, buildMessageFeed, type ActivityFeedItem, type SurfaceChip } from '@/lib/activity-feed';
 import { isNarrativeStep } from '@/lib/activities';
 import { isMessageItem } from '@/lib/message-model';
+import type { ZoomGroup } from './zoom-activity';
 import type { Activity as ActivityRecord, AgentActivityFeedPage } from '@shared/activity';
 import type { AgentMessageHistoryPage, AgentMessageRecord } from '@shared/messages';
 
@@ -10,11 +11,13 @@ export type Step = Extract<ActivityFeedItem, { kind: 'step' }>;
 export type DayBlock = { type: 'msgs' | 'steps' | 'system'; items: ActivityFeedItem[] };
 
 export type TimelineEntry =
+  | { type: 'zoom'; ts: number; timestamp: string; group: ZoomGroup }
   | { type: 'conv'; ts: number; timestamp: string; item: ActivityFeedItem }
   | { type: 'lifecycle'; ts: number; timestamp: string; step: Step }
   | { type: 'fold'; ts: number; timestamp: string; id: string; steps: Step[] };
 
 type TimelineAtom =
+  | { ts: number; timestamp: string; kind: 'zoom'; group: ZoomGroup }
   | { ts: number; timestamp: string; kind: 'conv'; item: ActivityFeedItem }
   | { ts: number; timestamp: string; kind: 'lifecycle'; step: Step }
   | { ts: number; timestamp: string; kind: 'fold'; step: Step };
@@ -158,8 +161,13 @@ export function buildBlocks(items: ActivityFeedItem[]): DayBlock[] {
 export function buildTimelineByDay(
   conversationItems: ActivityFeedItem[],
   stepItems: Step[],
+  zoom: ZoomGroup[] = [],
 ): [string, TimelineEntry[]][] {
   const atoms: TimelineAtom[] = [];
+  for (const group of zoom) {
+    const timestamp = group.meeting.startedAt;
+    atoms.push({ ts: Date.parse(timestamp), timestamp, kind: 'zoom', group });
+  }
   for (const item of conversationItems) {
     const ts = Date.parse(item.timestamp);
     if (Number.isFinite(ts)) atoms.push({ ts, timestamp: item.timestamp, kind: 'conv', item });
@@ -178,7 +186,7 @@ export function buildTimelineByDay(
     if (atom.kind === 'conv') {
       return atomRank(atom.item.kind === 'message-in' ? 'conv-in' : 'conv-out', false);
     }
-    if (atom.kind === 'lifecycle') return atomRank('lifecycle', false);
+    if (atom.kind === 'lifecycle' || atom.kind === 'zoom') return atomRank('lifecycle', false);
     return atomRank('fold', atom.step.activity.type === 'runtime.completed');
   };
 
@@ -215,6 +223,8 @@ export function buildTimelineByDay(
       flush();
       if (atom.kind === 'conv') {
         entries.push({ type: 'conv', ts: atom.ts, timestamp: atom.timestamp, item: atom.item });
+      } else if (atom.kind === 'zoom') {
+        entries.push({ type: 'zoom', ts: atom.ts, timestamp: atom.timestamp, group: atom.group });
       } else {
         entries.push({ type: 'lifecycle', ts: atom.ts, timestamp: atom.timestamp, step: atom.step });
       }
@@ -233,6 +243,7 @@ export function buildLinearIssueHeadings(days: [string, TimelineEntry[]][]): Map
   for (const [, entries] of days) {
     let current: SurfaceChip | undefined;
     for (const entry of entries) {
+      if (entry.type === 'zoom') current = undefined;
       if (entry.type !== 'conv') continue;
       const item = entry.item;
       if (item.kind === 'system-event') continue;

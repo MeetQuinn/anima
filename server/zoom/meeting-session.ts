@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import type { LiveQuery, LiveTranscript, MeetingStart, MeetingUpdate, TranscriptFragment } from '../../shared/meeting.js';
+import type { LiveQuery, LiveTranscript, MeetingActivityRequest, MeetingStart, MeetingUpdate, TranscriptFragment } from '../../shared/meeting.js';
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { segments } from '../meetings/meeting.service.js';
 import { ZoomError } from './invite.js';
@@ -11,6 +11,11 @@ type Voice = Awaited<ReturnType<typeof openLive>>;
 type Pending = { delegationId: string; sending: boolean };
 const windowMs = 120_000;
 const maxChars = 6000;
+const maxActivityCharacters = 480;
+
+function shortText(text: string) {
+  return Array.from(text.trim()).slice(0, maxActivityCharacters).join('');
+}
 
 function queued(id: string) {
   const now = new Date().toISOString();
@@ -22,15 +27,16 @@ export class MeetingSession {
   private readonly queue;
   private readonly seen = new Set<string>();
   private readonly pending = new Map<string, Pending>();
+  private readonly activities = new Map<string, MeetingActivityRequest>();
   private readonly archive?: TranscriptFragment[];
   private readonly started = performance.now();
   private recent: TranscriptFragment[] = [];
   private chars = 0;
   private truncated = false;
   private closed = false;
-  private announced = false;
   private writing = Promise.resolve();
   private voice?: Voice;
+  private voiceConnectedAt?: string;
 
   constructor(agentId: string, readonly meeting: MeetingStart) {
     this.queue = wakeQueueServiceForAgent(agentId);
@@ -43,8 +49,8 @@ export class MeetingSession {
   }
 
   joined() {
-    if (this.closed || this.announced) return;
-    this.announced = true;
+    if (this.closed || this.voiceConnectedAt) return;
+    this.voiceConnectedAt = new Date().toISOString();
     this.writing = this.writing.then(async () => {
       await this.queue.enqueue({
         ...queued('meeting-joined:' + this.meeting.id), kind: 'meeting_joined', meeting: this.meeting,
@@ -70,6 +76,13 @@ export class MeetingSession {
 
   get requests() {
     return [...this.pending.keys()];
+  }
+
+  activity() {
+    return {
+      requests: [...this.activities.values()].map((request) => ({ ...request })),
+      ...(this.voiceConnectedAt ? { voiceConnectedAt: this.voiceConnectedAt } : {}),
+    };
   }
 
   private takeExcerpt(offsetMs?: number) {
@@ -101,12 +114,19 @@ export class MeetingSession {
         excerpt = this.takeExcerpt(offsetMs);
       }
       if (!excerpt) throw new Error('No recent room speech');
+      const question = excerpt.segments.filter(part => part.speaker === 'room' && part.text.trim()).at(-1)?.text;
       this.pending.set(requestId, { delegationId, sending: false });
+      this.activities.set(requestId, {
+        id: requestId, createdAt: new Date().toISOString(), state: 'pending',
+        ...(question ? { question: shortText(question) } : {}),
+      });
       await this.queue.enqueue({
         ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, ...excerpt,
       });
     }).catch(() => {
       this.pending.delete(requestId);
+      const activity = this.activities.get(requestId);
+      if (activity) activity.state = 'unanswered';
       if (!this.closed) void this.voice?.update('result', 'I missed the question. Ask for clarification in the room’s language.', delegationId)
         .catch(() => { console.warn('Could not deliver a Zoom clarification.'); });
     });
@@ -125,6 +145,8 @@ export class MeetingSession {
       if (this.closed || !this.voice) return;
       if (!request || request.sending || active.has('zoom:' + id)) continue;
       // Use the same sending guard as a normal reply. Never repeat a possible side effect.
+      const activity = this.activities.get(id);
+      if (activity) activity.state = 'unanswered';
       void this.context({
         meetingId: this.meeting.id, requestId: id, kind: 'result',
         text: 'I could not confirm a result for this request. Say so briefly in the room’s language.',
@@ -145,6 +167,11 @@ export class MeetingSession {
     request.sending = true;
     try {
       await this.voice.update(kind, text, request.delegationId);
+      const activity = this.activities.get(requestId);
+      if (activity && activity.state !== 'unanswered') {
+        activity.state = kind;
+        if (kind === 'result') activity.reply = shortText(text);
+      }
       if (kind !== 'progress') this.pending.delete(requestId);
     } finally {
       request.sending = false;
@@ -171,6 +198,13 @@ export class MeetingSession {
     this.recent.length = 0;
     if (this.archive) this.archive.length = 0;
     await this.writing;
+    for (const activity of this.activities.values()) {
+      if (activity.state === 'pending' || activity.state === 'progress') activity.state = 'unanswered';
+      if (!this.meeting.saveTranscript) {
+        delete activity.question;
+        delete activity.reply;
+      }
+    }
     this.pending.clear();
   }
 }

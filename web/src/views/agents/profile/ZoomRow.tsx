@@ -1,6 +1,6 @@
 import { useCallback, useId, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AlertTriangle, Clock, Mic, Square, Volume2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Clock, Mic, Square, Video, Volume2 } from 'lucide-react';
 import type { ZoomStatus } from '@shared/zoom';
 import type { MeetingOptions } from '@shared/zoom';
 import { Button } from '@/components/ui/button';
@@ -32,15 +32,8 @@ function meetingCopy(state: NonNullable<ZoomStatus['meeting']>['state']) {
 }
 
 export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; agentName?: string }) {
-  const status = useQuery({
-    queryKey: zoomStatusKey(agentId),
-    queryFn: () => fetchZoomStatus(agentId),
-    refetchInterval: (query) => query.state.data?.meeting ? 1500 : query.state.data?.enabled ? 5000 : false,
-    retry: false,
-  });
+  const { status, busy, error, setBusy, setError, refresh, leave } = useZoomMeeting(agentId);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
   const data = status.data;
   const active = Boolean(data?.meeting);
   const notes: ConnectionNote[] = [];
@@ -51,25 +44,7 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
     if (busy) return;
     setError('');
     setOpen(false);
-  }, [busy]);
-
-  async function refresh() {
-    await status.refetch();
-    refreshAgentData(agentId);
-  }
-
-  async function leave() {
-    setBusy(true);
-    setError('');
-    try {
-      await leaveZoomMeeting(agentId);
-      await refresh();
-    } catch {
-      setError('Could not confirm that the agent left. Check the Zoom meeting, then try again.');
-    } finally {
-      setBusy(false);
-    }
-  }
+  }, [busy, setError]);
 
   return (
     <>
@@ -110,6 +85,87 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
               setError={setError}
             />
           )}
+        </ConnectionDialog>
+      )}
+    </>
+  );
+}
+
+function useZoomMeeting(agentId: string) {
+  const status = useQuery({
+    queryKey: zoomStatusKey(agentId),
+    queryFn: () => fetchZoomStatus(agentId),
+    refetchInterval: (query) => query.state.data?.meeting ? 1500 : query.state.data?.enabled ? 5000 : false,
+    retry: false,
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function refresh() {
+    await status.refetch();
+    refreshAgentData(agentId);
+  }
+
+  async function leave() {
+    setBusy(true);
+    setError('');
+    try {
+      await leaveZoomMeeting(agentId);
+      await refresh();
+    } catch {
+      setError('Could not confirm that the agent left. Check the Zoom meeting, then try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return { status, busy, error, setBusy, setError, refresh, leave };
+}
+
+/** A quiet presence control for the agent masthead. It deliberately only starts
+ * polling once the profile already says Zoom is enabled. */
+export function ZoomMeetingHeader({ agentId, agentName = agentId }: { agentId: string; agentName?: string }) {
+  const { status, busy, error, setError, leave } = useZoomMeeting(agentId);
+  const data = status.data;
+  const meeting = data?.meeting;
+
+  if (!meeting) return null;
+
+  return <ZoomMeetingPresence key={meeting.id} agentName={agentName} data={data} busy={busy} error={error} setError={setError} onLeave={leave} />;
+}
+
+function ZoomMeetingPresence({ agentName, data, busy, error, setError, onLeave }: {
+  agentName: string;
+  data: ZoomStatus;
+  busy: boolean;
+  error: string;
+  setError: (value: string) => void;
+  onLeave: () => Promise<void>;
+}) {
+  const meeting = data.meeting!;
+  const [open, setOpen] = useState(false);
+  const now = useNow(1000);
+
+  const seconds = Math.max(0, Math.floor((now.getTime() - Date.parse(meeting.startedAt)) / 1000));
+  const elapsed = [Math.floor(seconds / 60), seconds % 60].map((part) => String(part).padStart(2, '0')).join(':');
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={`${agentName} is On Zoom · ${elapsed}`}
+        onClick={() => setOpen(true)}
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-health-ok-soft px-3 font-sans text-[12px] font-medium text-health-ok transition-colors hover:bg-health-ok-soft/70 focus-visible:outline focus-visible:outline-accent"
+      >
+        <Video className="size-3.5" aria-hidden="true" />
+        <span>On Zoom</span>
+        <span className="border-l border-health-ok/30 pl-1.5 font-mono text-[11px] tabular-nums">{elapsed}</span>
+        <ChevronDown className="size-3.5" aria-hidden="true" />
+      </button>
+      {open && (
+        <ConnectionDialog platform="Zoom" busy={busy} onClose={() => { if (!busy) { setError(''); setOpen(false); } }}>
+          <MeetingCard data={data} busy={busy} onLeave={onLeave} error={error} />
         </ConnectionDialog>
       )}
     </>
@@ -322,7 +378,7 @@ function VoicePicker({ agentId, voice, openAIKey, onVoice }: { agentId: string; 
   );
 }
 
-function MeetingCard({ data, busy, error, onLeave }: { data: ZoomStatus; busy: boolean; error: string; onLeave: () => void }) {
+function MeetingCard({ data, busy, error, onLeave }: { data: ZoomStatus; busy: boolean; error: string; onLeave: () => Promise<void> }) {
   const meeting = data.meeting!;
   const now = useNow(1000);
   const seconds = Math.max(0, Math.floor((now.getTime() - Date.parse(meeting.startedAt)) / 1000));
@@ -383,7 +439,6 @@ type ZoomPanelProps = {
   onChanged: () => Promise<void>;
   setBusy: (value: boolean) => void;
   setError: (value: string) => void;
-  onLeave?: () => Promise<void>;
 };
 
 const inputClass = 'h-10 w-full rounded-sm border border-border bg-surface px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:text-text-subtle focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50';

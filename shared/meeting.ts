@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { ZoomMeetingState } from './zoom.js';
 
 export const MeetingId = z.string().regex(/^mtg_[a-f0-9]{32}$/, 'Use a meeting ID from anima meeting list.');
 const Attendance = z.object({
@@ -15,6 +16,32 @@ export const MeetingSummary = Attendance.extend({
 });
 export type MeetingSummary = z.infer<typeof MeetingSummary>;
 
+export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/, 'Use a pending request ID from anima zoom status.');
+export const MeetingActivityRequest = z.object({
+  id: MeetingRequestId,
+  createdAt: z.iso.datetime(),
+  state: z.enum(['pending', 'progress', 'result', 'cancel', 'unanswered']),
+  question: z.string().optional(),
+  reply: z.string().optional(),
+});
+export type MeetingActivityRequest = z.infer<typeof MeetingActivityRequest>;
+
+export const MeetingActivitySummary = MeetingSummary.extend({
+  requests: z.array(MeetingActivityRequest).optional(),
+  voiceConnectedAt: z.iso.datetime().optional(),
+});
+export type MeetingActivitySummary = z.infer<typeof MeetingActivitySummary>;
+
+export interface ZoomActivity {
+  id: string;
+  startedAt: string;
+  state: ZoomMeetingState;
+  title?: string;
+  saveTranscript?: boolean;
+  voiceConnectedAt?: string;
+  requests: MeetingActivityRequest[];
+}
+
 export const TranscriptFragment = z.object({
   speaker: z.enum(['room', 'agent']),
   startMs: z.number().nonnegative(),
@@ -22,8 +49,6 @@ export const TranscriptFragment = z.object({
   text: z.string(),
 });
 export type TranscriptFragment = z.infer<typeof TranscriptFragment>;
-
-export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/, 'Use a pending request ID from anima zoom status.');
 
 // Anima counts Unicode code points. GPT-Live separately limits the final event to 500 tokens.
 const maxUpdateCharacters = 480;

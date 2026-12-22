@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import type { MeetingStart, MeetingSummary, TranscriptFragment } from '../../shared/meeting.js';
+import { MeetingSummary, type MeetingActivityRequest, type MeetingActivitySummary, type MeetingStart, type TranscriptFragment } from '../../shared/meeting.js';
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { MeetingStore } from '../storage/schema/meeting.store.js';
 
@@ -52,7 +52,7 @@ export class MeetingCapture {
 
   // Publish only after departure is confirmed. A restart can replay this step, so both
   // the index and the wake use the same durable, per-attendance key.
-  async finish(interrupted: boolean) {
+  async finish(interrupted: boolean, activity?: { requests: MeetingActivityRequest[]; voiceConnectedAt?: string }) {
     this.stop();
     await this.writing;
     const { id, startedAt, title, saveTranscript } = this.start;
@@ -61,13 +61,24 @@ export class MeetingCapture {
       const available = await this.store.hasTranscript(id);
       transcript = !available ? 'unavailable' : interrupted || this.failed ? 'partial' : 'saved';
     }
-    const meeting = await this.store.insert({ id, startedAt, title, endedAt: this.stoppedAt!, transcript });
+    // A meeting without transcript consent may retain operational state, but never
+    // the question/reply text heard or spoken during the call.
+    const keepContent = transcript === 'saved' || transcript === 'partial';
+    const requests = (activity?.requests ?? []).map((request) => keepContent ? request : {
+      id: request.id, createdAt: request.createdAt, state: request.state,
+    });
+    const meeting: MeetingActivitySummary = {
+      id, startedAt, title, endedAt: this.stoppedAt!, transcript,
+      requests,
+      ...(activity?.voiceConnectedAt ? { voiceConnectedAt: activity.voiceConnectedAt } : {}),
+    };
+    const saved = await this.store.insert(meeting);
     const now = new Date().toISOString();
     await wakeQueueServiceForAgent(this.agentId).enqueue({
-      kind: 'meeting_ended', id: 'meeting-ended:' + id, receivedAt: now, meeting,
+      kind: 'meeting_ended', id: 'meeting-ended:' + id, receivedAt: now, meeting: MeetingSummary.parse(saved),
       handling: { createdAt: now, updatedAt: now, status: 'queued' },
     });
-    return meeting;
+    return saved;
   }
 }
 
@@ -103,7 +114,8 @@ export class MeetingHistory {
     if (before && position === -1) return undefined;
     const terms = keywords.map((term) => term.toLowerCase());
     const meetings: Array<MeetingSummary & { match?: TranscriptFragment }> = [];
-    for (const row of index.slice(position + 1)) {
+    for (const saved of index.slice(position + 1)) {
+      const row = MeetingSummary.parse(saved);
       if (since !== undefined && Date.parse(row.startedAt) < since) continue;
       const missing = terms.filter((term) => !row.title.toLowerCase().includes(term));
       if (missing.length) {
@@ -127,8 +139,9 @@ export class MeetingHistory {
   }
 
   async read(id: string, offset = 0, limit?: number) {
-    const meeting = (await this.store.list()).find((row) => row.id === id);
-    if (!meeting) return undefined;
+    const saved = (await this.store.list()).find((row) => row.id === id);
+    if (!saved) return undefined;
+    const meeting = MeetingSummary.parse(saved);
     const available = meeting.transcript === 'saved' || meeting.transcript === 'partial';
     const lines = available ? segments(await this.store.read(id)) : [];
     const end = limit === undefined ? lines.length : offset + limit;

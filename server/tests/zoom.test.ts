@@ -175,7 +175,9 @@ test('One meeting per agent even on simultaneous requests, agents can join indep
     assert.equal(result.filter((item) => item.status === 'fulfilled').length, 1);
     assert.equal(calls.joins, 1);
     await assert.rejects(zoom.configure('ash', setup), /all meetings/);
-    await zoom.join('ash', link);
+    await zoom.join('ash', link, { title: 'Standup', saveTranscript: true });
+    assert.equal(zoom.activity('ash')?.title, 'Standup');
+    assert.equal(zoom.activity('ash')?.saveTranscript, true);
     await assert.rejects(zoom.configure('nora', { ...enabled, enabled: false }), /Leave/);
     await zoom.leave('nora');
     assert.ok((await zoom.status('ash')).meeting);
@@ -335,6 +337,8 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
       assert.deepEqual(updates.slice(0, 2), [['progress', '我在查', 'live-1'], ['result', '我查到了', 'live-1']]);
       assert.equal(updates[2]![2], 'live-2');
       assert.match(updates[2]![1], /could not confirm/);
+      assert.equal(zoom.activity('nora')?.requests[1]?.state, 'unanswered');
+      assert.equal(zoom.activity('nora')?.requests[1]?.reply, undefined);
       assert.doesNotMatch(updates[2]![1], /private|tool logs/);
       assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
       assert.equal((await queue.list()).length, 0);
@@ -459,6 +463,49 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
     await assert.rejects(zoom.leave('nora', meetingId), /no longer active/);
     assert.throws(() => zoom.transcript('nora', { meetingId }), /not active/);
     assert.equal(updates.length, 2);
+  }));
+
+test('Zoom activity is live-only without transcript consent and retains short request details with consent', () =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    await until(() => media.published[0]!.canSend());
+    await media.published[0]!.connect('offer');
+    const voice = sessions[0]!;
+    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: '问'.repeat(600) });
+    voice.onDelegate('unsaved');
+    await until(() => zoom.activity('nora')?.requests.length === 1);
+    const current = zoom.activity('nora')!;
+    assert.ok(current.voiceConnectedAt);
+    assert.equal(current.requests[0]?.state, 'pending');
+    assert.equal(Array.from(current.requests[0]?.question ?? '').length, 480);
+    const request = current.requests[0]!;
+    await zoom.context('nora', { meetingId: current.id, requestId: request.id, kind: 'progress', text: 'checking' });
+    assert.deepEqual(zoom.activity('nora')?.requests[0], { ...request, state: 'progress' });
+    await zoom.leave('nora', current.id);
+    const [unsaved] = await new MeetingStore('nora').list();
+    assert.deepEqual(unsaved?.requests, [{ id: request.id, createdAt: request.createdAt, state: 'unanswered' }]);
+    assert.ok(unsaved?.voiceConnectedAt);
+
+    await zoom.join('nora', link, { saveTranscript: true });
+    await until(() => media.published[1]!.canSend());
+    await media.published[1]!.connect('offer');
+    sessions[1]!.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: '已保存的问题' });
+    sessions[1]!.onDelegate('saved');
+    await until(() => zoom.activity('nora')?.requests.length === 1);
+    const savedActivity = zoom.activity('nora')!;
+    const savedRequest = savedActivity.requests[0]!;
+    await zoom.context('nora', { meetingId: savedActivity.id, requestId: savedRequest.id, kind: 'result', text: '已保存的回答' });
+    assert.deepEqual(zoom.activity('nora')?.requests[0], { ...savedRequest, state: 'result', reply: '已保存的回答' });
+    await zoom.leave('nora', savedActivity.id);
+    const [saved] = await new MeetingStore('nora').list();
+    assert.deepEqual(saved?.requests, [{ ...savedRequest, state: 'result', reply: '已保存的回答' }]);
+    const history = new MeetingHistory('nora');
+    const first = (await history.list({ limit: 1 }))!.meetings[0]!;
+    assert.equal(first.id, savedActivity.id);
+    assert.ok(!('requests' in first));
+    assert.ok(!('requests' in (await history.read(first.id))!.meeting));
   }));
 
 test('The real agent CLI can join with a discovered link and observes dashboard changes through the same host', () =>

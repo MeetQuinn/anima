@@ -1,4 +1,4 @@
-import type { LiveQuery, LiveTranscript, MeetingUpdate } from '../../shared/meeting.js';
+import type { LiveQuery, LiveTranscript, MeetingUpdate, ZoomActivity } from '../../shared/meeting.js';
 import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
 import { MeetingCapture, newMeetingId } from '../meetings/meeting.service.js';
@@ -18,6 +18,8 @@ const mediaFailures = new Set(['peer-failed', 'mic-failed', 'audio-failed', 'liv
 interface Meeting {
   agentId: string;
   meetingId: string;
+  title?: string;
+  saveTranscript?: boolean;
   session?: MeetingSession;
   startedAt: string;
   state: ZoomMeetingState;
@@ -89,7 +91,7 @@ export class ZoomService {
       hasRecallKey: !!home.recallKey, hasOpenAIKey: !!home.openAIKey,
       meeting: meeting ? {
         state: meeting.state, startedAt: meeting.startedAt, id: meeting.meetingId,
-        title: meeting.capture?.start.title, saveTranscript: meeting.capture?.start.saveTranscript,
+        title: meeting.capture?.start.title ?? meeting.title, saveTranscript: meeting.capture?.start.saveTranscript ?? meeting.saveTranscript,
         pendingRequests: meeting.session?.requests,
       } : null,
       lastError: this.errors.get(agentId) ?? null,
@@ -163,6 +165,7 @@ export class ZoomService {
     if (this.meetings.has(agentId) || home.bots.some((bot) => bot.agentId === agentId)) throw new ZoomError('Already in a Zoom meeting. Leave it before joining another.', 409);
     const run: Meeting = {
       agentId, meetingId: newMeetingId(), startedAt: new Date().toISOString(), state: 'joining',
+      title: options.title, saveTranscript: options.saveTranscript === true,
       abort: new AbortController(), authorized: false, recall: this.api.createRecall({ apiKey: recallKey, region }),
     };
     this.meetings.set(agentId, run);
@@ -226,7 +229,7 @@ export class ZoomService {
         });
       const id = await run.creating;
       signal.throwIfAborted();
-      void this.watch(run, id, options);
+      void this.watch(run, id);
     } catch {
       if (signal.aborted) throw new ZoomError('Meeting invitation cancelled.', 409);
       const message = run.creating ? 'Could not join Zoom. Check the invitation and Recall account.'
@@ -237,7 +240,7 @@ export class ZoomService {
     return this.status(agentId);
   }
 
-  private async watch(run: Meeting, id: string, options: MeetingOptions) {
+  private async watch(run: Meeting, id: string) {
     const code = await run.recall.status(id).catch(() => undefined);
     if (run.abort.signal.aborted) return;
     if (!code) {
@@ -254,7 +257,7 @@ export class ZoomService {
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
     if (!run.capture && (code === 'in_call_recording' || code === 'in_call_not_recording' || code === 'recording_permission_allowed')) {
-      const capture = MeetingCapture.admitted(run.agentId, options.title, options.saveTranscript === true, run.meetingId);
+      const capture = MeetingCapture.admitted(run.agentId, run.title, run.saveTranscript === true, run.meetingId);
       run.capture = capture;
       try {
         await zoomHomeStore.update((home) => ({
@@ -284,7 +287,7 @@ export class ZoomService {
     }
     // A slow queue read or voice acknowledgment must not delay permission checks.
     void run.session?.checkUnanswered().catch(() => { console.warn('Could not check pending Zoom questions.'); });
-    run.poll = setTimeout(() => void this.watch(run, id, options), this.api.pollMs);
+    run.poll = setTimeout(() => void this.watch(run, id), this.api.pollMs);
   }
 
   private activeSession(agentId: string, meetingId: string) {
@@ -297,6 +300,21 @@ export class ZoomService {
 
   async context(agentId: string, update: MeetingUpdate): Promise<void> {
     await this.activeSession(agentId, update.meetingId).context(update);
+  }
+
+  activity(agentId: string): ZoomActivity | null {
+    const run = this.meetings.get(agentId);
+    if (!run) return null;
+    const activity = run.session?.activity();
+    return {
+      id: run.meetingId,
+      startedAt: run.capture?.start.startedAt ?? run.startedAt,
+      state: run.state,
+      title: run.capture?.start.title ?? run.title,
+      saveTranscript: run.capture?.start.saveTranscript ?? run.saveTranscript,
+      ...(activity?.voiceConnectedAt ? { voiceConnectedAt: activity.voiceConnectedAt } : {}),
+      requests: activity?.requests ?? [],
+    };
   }
 
   transcript(agentId: string, query: LiveQuery): LiveTranscript {
@@ -319,7 +337,8 @@ export class ZoomService {
     run.state = 'leaving';
     run.interrupted ||= Boolean(error);
     run.capture?.stop();
-    const closed = run.session?.close();
+    const session = run.session;
+    const closed = session?.close();
     run.abort.abort();
     clearTimeout(run.deadline);
     clearTimeout(run.timeout);
@@ -343,7 +362,7 @@ export class ZoomService {
       }
       run.departed = true;
       if (run.capture && new AgentService(run.agentId).exists()) {
-        const record = await run.capture.finish(Boolean(run.interrupted));
+        const record = await run.capture.finish(Boolean(run.interrupted), session?.activity());
         if (record.transcript === 'unavailable' && !error) {
           this.errors.set(run.agentId, 'The meeting ended without any transcript text.');
         }

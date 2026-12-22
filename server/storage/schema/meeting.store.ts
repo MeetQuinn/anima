@@ -1,22 +1,22 @@
 import { join } from 'node:path';
 import { z } from 'zod';
 
-import { MeetingId, MeetingSummary, TranscriptFragment } from '../../../shared/meeting.js';
+import { MeetingActivitySummary, MeetingId, TranscriptFragment } from '../../../shared/meeting.js';
 import { cacheDelete } from '../json-file.js';
 import { JsonStore } from '../json-store.js';
 import { JsonlAppendLog } from '../jsonl-log.js';
 import { agentsDir } from './agent.store.js';
 
-const Index = z.array(MeetingSummary);
+const Index = z.array(MeetingActivitySummary);
 const Batch = z.array(TranscriptFragment);
 
 export class MeetingStore {
   private readonly directory: string;
-  private readonly index: JsonStore<MeetingSummary[]>;
+  private readonly index: JsonStore<MeetingActivitySummary[]>;
 
   constructor(agentId: string) {
     this.directory = join(agentsDir(), agentId, 'meetings');
-    this.index = new JsonStore<MeetingSummary[]>({
+    this.index = new JsonStore<MeetingActivitySummary[]>({
       path: () => join(this.directory, 'index.json'),
       empty: () => [],
       mode: 0o600,
@@ -28,7 +28,7 @@ export class MeetingStore {
     return this.index.read();
   }
 
-  async insert(summary: MeetingSummary): Promise<MeetingSummary> {
+  async insert(summary: MeetingActivitySummary): Promise<MeetingActivitySummary> {
     const meetings = await this.index.update((current) =>
       current.some((row) => row.id === summary.id) ? current : [summary, ...current]);
     return meetings.find((row) => row.id === summary.id)!;

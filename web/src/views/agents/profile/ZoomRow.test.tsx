@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ZoomStatus } from '@shared/zoom';
-import { ZoomRow } from './ZoomRow';
+import { ZoomMeetingHeader, ZoomRow } from './ZoomRow';
 
 const api = vi.hoisted(() => ({
   status: vi.fn(),
@@ -38,6 +38,11 @@ const enabled: ZoomStatus = { ...disabled, enabled: true, hasRecallKey: true, ha
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><ZoomRow agentId="nora" agentName="Nora" /></QueryClientProvider>);
+}
+
+function mountHeader() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><ZoomMeetingHeader agentId="nora" agentName="Nora" /></QueryClientProvider>);
 }
 
 beforeEach(() => {
@@ -142,4 +147,18 @@ it('shows the host action and clamps clock skew while waiting for approval', asy
   expect(await screen.findByText(/Ask the host to approve/)).toBeTruthy();
   expect(screen.getByText('00:00 elapsed')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+});
+
+it('opens active meeting details from the masthead presence control', async () => {
+  api.status.mockResolvedValue({
+    ...enabled,
+    meeting: { state: 'waiting_room', startedAt: new Date(Date.now() - 65_000).toISOString() },
+  } satisfies ZoomStatus);
+  mountHeader();
+  const presence = await screen.findByRole('button', { name: /On Zoom/ });
+  expect(presence.textContent).toContain('On Zoom');
+  fireEvent.click(presence);
+  expect(await screen.findByText('Waiting in the lobby')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+  await waitFor(() => expect(api.leave).toHaveBeenCalledWith('nora'));
 });
