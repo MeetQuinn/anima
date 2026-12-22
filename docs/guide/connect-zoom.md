@@ -1,6 +1,6 @@
 ---
 title: Connect an agent to Zoom
-description: Enable voice meetings for an agent and invite it from Slack, Feishu or the dashboard.
+description: Enable voice meetings for an agent and invite it from Slack or Feishu.
 ---
 
 # Connect an agent to Zoom
@@ -19,6 +19,9 @@ doesn't invite the agent.
 1. In **Settings → Server**, save your public HTTPS address. Route
    `/webhooks/probe/` and `/webhooks/zoom/` to the Anima dashboard. Allow WebSocket
    upgrades under `/webhooks/zoom/`. Keep dashboard pages and `/api/` private.
+   If your proxy uses a strict list of paths, include `present` for the one-time
+   viewer and `screen` and `frames` for the video WebSockets under
+   `/webhooks/zoom/<token>/`.
 2. Open **Profile → Connections** for the agent and select **Enable** on the Zoom row.
 3. For the first agent, enter your Recall API key, the region of your Recall account
    and an OpenAI project key with access to GPT Live. These settings apply to all
@@ -35,35 +38,73 @@ can respond conversationally. In a group or when the participant count is
 unknown, it listens by default. Try addressing it by name when you want it to
 speak.
 
-## Run a test
+## Meeting video and sharing
 
-In **Profile → Connections → Zoom → Manage**, paste your link under **Test a meeting**
-and select **Invite**. You may add a title and a short briefing for the agent. Use
-**Manage** to check whether the agent is waiting for admission or permission, see
-elapsed time, or select **Leave**. Once it leaves, you can change its voice or disable
-Zoom. Disabling one agent keeps the shared keys.
+Newly enabled agents receive shared screens and participant cameras by default. Open
+**Profile → Connections → Zoom → Manage** before a meeting to choose **Meeting video**
+for future calls. Existing agents that were already set to receive shared screens keep
+that screen-only setting until you change it.
 
-Get everyone's consent before inviting the agent. Recall processes meeting audio
-with zero media retention configured. Audio goes to OpenAI for real-time conversation.
-Short excerpts sent to the agent for further work can enter its regular history.
-Treat answers spoken in the meeting as visible to everyone there.
+- **Off** does not send meeting visuals to the agent.
+- **Shared screens only** lets the agent discuss a screen shared in Zoom.
+- **Shared screens and cameras** also lets the agent see a relevant participant
+  camera. In a one-to-one meeting it selects the other participant. In a group it
+  selects a camera only while exactly one recognized participant is speaking. When
+  the speaker is uncertain or several people speak, it sends no camera. A shared
+  screen always takes priority. Enlarge small text and pause briefly on details you
+  want to discuss.
 
-### Optional local transcript
+With meeting video enabled and the host’s permission, Recall sends screen and
+camera frames to Anima. Anima forwards only the selected view to GPT Live and
+discards the rest. Anima does not save video.
 
-Expand **Optional meeting details** to save text for that call. The box starts
-unchecked. Select it only when every participant agrees. The agent’s Zoom tile
-shows that Anima saves the transcript locally. The agent is also asked to
-mention this the first time it speaks. Your agent can search
-the transcript during and after the call. Anima does not save meeting audio
-or video. Leaving the box clear keeps full transcript saving and live lookup off.
+- **Present from this Mac** grants access to the Mac running Anima. **Windows only**
+  lets the agent list window titles and show an individual window. **Windows and
+  displays** also allows a whole display, including notifications. Use a dedicated
+  window and keep sensitive content out of it. The Mac needs the Swift toolchain
+  and macOS Screen Recording permission. Disable local access when you no longer
+  need it.
+
+Ask the agent to show a demo, for example “Share the browser window with our
+prototype.” It can also show an embeddable public HTTPS page without Mac access.
+The page opens in an isolated frame without your browser session. If a site
+blocks embedding, share its browser window instead. The Zoom host must allow
+the agent to present.
+
+Select **On Zoom → Stop sharing** or ask the agent to stop. This keeps voice
+connected. Leaving the call stops sharing. Anima does not save the video.
+Get consent for screen sharing before the call, including any sensitive material
+that could appear in the meeting or reach the model.
+
+## Invite the agent and manage a call
+
+Ask the agent in Slack or Feishu to join. Include a link or tell it where to find one.
+You can give it a meeting title and a short briefing safe to share with the room.
+
+Use **Profile → Connections → Zoom → Manage** to check whether the agent is waiting
+for admission or audio permission, see elapsed time, stop sharing, or select **Leave**.
+Once it leaves, you can change its voice or disable Zoom. Disabling one agent keeps the
+shared keys.
+
+Get everyone's consent to live audio and transcription before inviting the agent.
+After host approval, Anima automatically saves a searchable local text transcript
+of participant and agent speech. The agent is prompted to mention this the first
+time it speaks. Recall processes meeting media in memory with zero media retention
+configured. Audio goes to OpenAI for real-time conversation. Anima does not save
+meeting audio or video. Treat
+answers spoken in the meeting as visible to everyone there.
 
 ## Ask about past meetings
 
-Try “Which design reviews did you attend last week?” or “What did we decide about
-navigation?” The agent can find an attended call by title and date. When you saved
-text, it can also [search the words spoken during the call](/agent/reference#find-a-previous-meeting).
-It gets a short notice when the call ends. It won't automatically send a recap.
+Open the meeting in **Conversations** to read the dialogue, or choose **View
+transcript** in **Activity** to review it alongside the agent’s work.
 
-The transcript separates your agent from the rest of the room. Other participants
-share one audio stream. Transcription can miss words, timing is approximate, and
-an interrupted call can have a partial record.
+Try “Which design reviews did you attend last week?” or “What did we decide about
+navigation?” The agent can find an attended call by title and date, then [search the
+words spoken during the call](/agent/reference#find-a-previous-meeting). It gets a
+short notice when the call ends. It won't automatically send a recap.
+
+Activity and Conversations use Zoom display names when the speaking timeline
+matches one participant. Names are meeting labels and do not verify a person's
+identity. Overlapping or uncertain speech appears as **Room**. Timing is
+approximate and a transcript can miss words or attribute them incorrectly.

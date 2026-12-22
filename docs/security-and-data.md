@@ -67,27 +67,36 @@ The provider's retention, training, regional, and enterprise controls are not re
 An enabled Zoom agent joins as a participant. Recall receives the meeting media needed
 for the connection, and real-time conversation audio reaches the configured AI provider.
 The host controls admission and the Zoom recording permission prompt. Review the Zoom,
-Recall, and provider terms and controls for the accounts you use; Anima does not replace
-them.
+Recall, and provider terms and controls for the accounts you use.
 
-Anima records the title, ID, start and end times and transcript status of attended
-calls in `$ANIMA_HOME/agents/<id>/meetings/index.json`. The agent receives this
-information when the meeting ends. Anima does not generate an automatic summary.
+Anima automatically saves the available text from each call in
+`$ANIMA_HOME/agents/<id>/meetings/<meetingId>.jsonl`. The meeting index at
+`$ANIMA_HOME/agents/<id>/meetings/index.json` includes the title, ID, times,
+transcript status and short excerpts of questions and prepared replies. When a
+call ends, the agent receives the meeting details and can look up the transcript.
+Anima does not generate an automatic summary.
 
-To save a transcript, the operator or agent must confirm that everyone agreed for
-that call. Anima relies on that confirmation and does not poll each participant.
-It saves the available text in `$ANIMA_HOME/agents/<id>/meetings/<meetingId>.jsonl`.
+Confirm that everyone agrees to live audio and transcription before the agent joins.
+Anima relies on that confirmation and does not poll each participant.
+
 The index and transcripts use file mode `0600`. The agent's meeting commands search
 its own records. Anyone with access to the same operating system account or its
 backups may also have access to these files. Include them in your retention policy.
 
-Anima does not save meeting audio or video. Saving a searchable local transcript
-requires consent for each call. This also enables live transcript lookup. Even
-with saving off, a question that needs further work can bring a recent excerpt
-(up to two minutes and 6,000 characters) into the agent's regular work history.
+Anima does not save meeting audio or video. With meeting video enabled, Recall
+streams both shared screens and participant cameras to Anima. Anima discards
+unselected frames and forwards only the selected view to the configured AI provider.
+In screen-only mode it discards all camera frames. A shared screen takes priority.
+In a one-to-one call Anima can select
+the other participant's camera. In a group it selects a camera only while exactly one
+recognized participant is speaking. Existing agents configured for shared screens do
+not start forwarding cameras until their setting is changed. A question that needs
+further work can bring a recent excerpt, up to two minutes and 6,000 characters, into
+the agent's regular work history.
 
-Anima counts participants using live join and leave events to decide when to
-speak. It does not store the roster or match voices to named participants.
+Anima uses live participant events to decide when to speak. When one person is
+speaking, the transcript can include their Zoom display name and meeting-specific
+participant ID. These labels are approximate. Anima does not store a full roster.
 
 ## Repositories and connected tools
 

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Check, ChevronDown, ChevronRight, FileText, FileX2, Video, VideoOff } from 'lucide-react';
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, FileText, Video, VideoOff } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { clockHM, dateTimeFull } from '@/lib/format';
 import type { Step } from '@/lib/activity-timeline';
@@ -65,7 +65,6 @@ export function ZoomActivityGroup({ group, agentId, agentName = 'Anima' }: {
   const ended = 'endedAt' in meeting;
   const [expanded, setExpanded] = useState(!ended);
   const label = transcriptLabel(meeting);
-  const TranscriptIcon = label === 'Transcript off' ? FileX2 : FileText;
   const title = meeting.title || 'Zoom meeting';
   const count = turns.length;
   const [params] = useSearchParams();
@@ -90,7 +89,7 @@ export function ZoomActivityGroup({ group, agentId, agentName = 'Anima' }: {
             {ended && <>– <EventTime at={meeting.endedAt} /></>}
           </span>
           <span className="inline-flex items-center gap-1.5 text-[12px] text-text-subtle sm:ml-auto">
-            <TranscriptIcon className="size-3.5" aria-hidden />{label}
+            {label && <><FileText className="size-3.5" aria-hidden />{label}</>}
           </span>
           <ChevronDown className={`size-3.5 text-text-muted transition-transform ${expanded ? '' : '-rotate-90'}`} aria-hidden />
         </button>

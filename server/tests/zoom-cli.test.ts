@@ -3,19 +3,80 @@ import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { Command } from 'commander';
 
 import {
   requestMeetingContext,
   requestMeetingTranscript,
   requestZoomJoin,
   requestZoomLeave,
+  requestZoomShareScreen,
   requestZoomStatus,
   startZoomBridge,
   zoomBridgeSocketPath,
 } from '../zoom/bridge.js';
 import { ZoomError } from '../zoom/invite.js';
+import { registerZoomCommands } from '../tools/zoom-cli.js';
 
 const agentId = 'nora';
+
+test('share-screen defaults to listing sources and only reports an accepted presentation request', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-zoom-share-cli-'));
+  const previousHome = process.env.ANIMA_HOME;
+  const previousAgent = process.env.ANIMA_AGENT_ID;
+  const output: string[] = [];
+  t.mock.method(console, 'log', (line: string) => output.push(line));
+  try {
+    process.env.ANIMA_HOME = home;
+    process.env.ANIMA_AGENT_ID = agentId;
+    const calls: unknown[] = [];
+    const stop = await startZoomBridge({
+      join: async () => undefined,
+      status: async () => ({ enabled: true, meeting: null }),
+      leave: async () => ({ enabled: true, meeting: null }),
+      context: async () => undefined,
+      transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
+      shareScreen: async (_agentId, command) => {
+        calls.push(command);
+        if (command.kind === 'list') return {
+          state: 'idle', windows: [{ id: 42, app: 'Chrome', title: 'Anima dashboard' }], displays: [],
+        };
+        if (command.kind === 'status') return { state: 'sharing', source: 'url' };
+        if (command.kind === 'window' || command.kind === 'display') return { state: 'sharing', source: command.kind, id: command.id };
+        if (command.kind === 'url') return { state: 'sharing', source: 'url' };
+        return { state: 'idle' };
+      },
+    });
+    const run = async (...args: string[]) => {
+      const cli = new Command();
+      registerZoomCommands(cli);
+      await cli.parseAsync(['node', 'anima', 'zoom', 'share-screen', ...args]);
+    };
+    try {
+      await run();
+      assert.deepEqual(calls, [{ kind: 'list' }]);
+      assert.match(output.at(-1)!, /window 42 "Chrome" "Anima dashboard"/);
+
+      await run('status');
+      assert.match(output.at(-1)!, /accepted the request to share webpage/);
+
+      await run('window', '42');
+      assert.deepEqual(calls.at(-1), { kind: 'window', id: 42 });
+      assert.match(output.at(-1)!, /accepted the request to share window/);
+
+      await assert.rejects(() => run('window', 'nope'), /numeric ID/);
+      await assert.rejects(() => run('url', 'http://example.com'), /public HTTPS webpage/);
+      assert.equal(calls.length, 3);
+    } finally {
+      await stop();
+    }
+  } finally {
+    if (previousHome === undefined) delete process.env.ANIMA_HOME; else process.env.ANIMA_HOME = previousHome;
+    if (previousAgent === undefined) delete process.env.ANIMA_AGENT_ID; else process.env.ANIMA_AGENT_ID = previousAgent;
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
 test('the local Zoom bridge is private, validates agent-provided links, and leaves an active dashboard alone', async () => {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-cli-'));
   const previousHome = process.env.ANIMA_HOME;
@@ -29,6 +90,7 @@ test('the local Zoom bridge is private, validates agent-provided links, and leav
         leave: async () => ({ enabled: true, meeting: null }),
         context: async () => undefined,
         transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
+        shareScreen: async () => ({ state: 'idle' }),
       };
       const stop = await startZoomBridge(service);
       const socketPath = zoomBridgeSocketPath();
@@ -65,6 +127,7 @@ test('the local Zoom bridge sends no internal failure detail to the CLI', async 
         leave: async () => ({ enabled: true, meeting: null }),
         context: async () => undefined,
         transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
+        shareScreen: async () => ({ state: 'idle' }),
       });
       await assert.rejects(
         () => requestZoomJoin(agentId, 'https://zoom.us/j/123456789'),
@@ -81,15 +144,16 @@ test('the local Zoom bridge sends no internal failure detail to the CLI', async 
 test('the local Zoom bridge routes bounded live meeting controls only to the current agent', async () => {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-cli-live-'));
   const previousHome = process.env.ANIMA_HOME;
+  let stop: (() => Promise<void>) | undefined;
   try {
     process.env.ANIMA_HOME = home;
     const calls: Array<{ action: string; agentId: string; value: unknown }> = [];
     const meetingId = 'mtg_0123456789abcdef0123456789abcdef';
-    const stop = await startZoomBridge({
+    stop = await startZoomBridge({
       join: async () => undefined,
       status: async () => ({
         enabled: true,
-        meeting: { state: 'speaking', startedAt: '2026-01-01T00:00:00.000Z', id: meetingId, title: 'Weekly', saveTranscript: true, pendingRequests: ['req_0123456789abcdef0123456789abcdef'] },
+        meeting: { state: 'speaking', startedAt: '2026-01-01T00:00:00.000Z', id: meetingId, title: 'Weekly', pendingRequests: ['req_0123456789abcdef0123456789abcdef'] },
       }),
       leave: async (id: string, idToLeave: string) => {
         calls.push({ action: 'leave', agentId: id, value: idToLeave });
@@ -100,12 +164,16 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
         calls.push({ action: 'transcript', agentId: id, value: query });
         return { meetingId, segments: [{ speaker: 'room', startMs: 0, endMs: 300, text: 'hello' }], totalSegments: 1 };
       },
+      shareScreen: async (id: string, command: unknown) => {
+        calls.push({ action: 'share-screen', agentId: id, value: command });
+        return { state: 'sharing', source: 'window', id: 42 };
+      },
     });
 
     const status = await requestZoomStatus(agentId);
     assert.deepEqual(status, {
       enabled: true,
-      meeting: { state: 'speaking', startedAt: '2026-01-01T00:00:00.000Z', id: meetingId, title: 'Weekly', saveTranscript: true, pendingRequests: ['req_0123456789abcdef0123456789abcdef'] },
+      meeting: { state: 'speaking', startedAt: '2026-01-01T00:00:00.000Z', id: meetingId, title: 'Weekly', pendingRequests: ['req_0123456789abcdef0123456789abcdef'] },
     });
     await requestMeetingContext(agentId, {
       meetingId, kind: 'result', requestId: 'req_0123456789abcdef0123456789abcdef', text: 'Done.',
@@ -114,17 +182,23 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
       meetingId, segments: [{ speaker: 'room', startMs: 0, endMs: 300, text: 'hello' }], totalSegments: 1,
     });
     await requestZoomLeave(agentId, meetingId);
+    assert.deepEqual(await requestZoomShareScreen(agentId, { kind: 'window', id: 42 }), {
+      state: 'sharing', source: 'window', id: 42,
+    });
     assert.deepEqual(calls, [
       { action: 'context', agentId, value: { meetingId, kind: 'result', requestId: 'req_0123456789abcdef0123456789abcdef', text: 'Done.' } },
       { action: 'transcript', agentId, value: { meetingId, keywords: ['hello'], limit: 1 } },
       { action: 'leave', agentId, value: meetingId },
+      { action: 'share-screen', agentId, value: { kind: 'window', id: 42 } },
     ]);
     await assert.rejects(() => requestZoomLeave(agentId, 'mtg_not-a-meeting'), ZoomError);
     await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'result', text: 'unscoped' }), ZoomError);
     await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'inform', text: '字'.repeat(481) }), /481 characters.*480 characters/);
-    assert.equal(calls.length, 3);
+    assert.equal(calls.length, 4);
     await stop();
+    stop = undefined;
   } finally {
+    await stop?.();
     if (previousHome === undefined) delete process.env.ANIMA_HOME; else process.env.ANIMA_HOME = previousHome;
     await rm(home, { force: true, recursive: true });
   }

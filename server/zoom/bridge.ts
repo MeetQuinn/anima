@@ -8,6 +8,7 @@ import { PATH_SAFE_ID } from '../../shared/path-ids.js';
 import { LiveQuery, MeetingId, MeetingRequestId, MeetingUpdate, LiveTranscript } from '../../shared/meeting.js';
 import { MeetingOptions, type ZoomStatus } from '../../shared/zoom.js';
 import { meetingLink, ZoomError } from './invite.js';
+import { ScreenCommand, ScreenResult } from './screen-command.js';
 
 const SOCKET_NAME = 'zoom.sock';
 const MAX_SOCKET_PATH_BYTES = 100;
@@ -21,16 +22,18 @@ const BridgeRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('leave'), agentId, meetingId: MeetingId }).strict(),
   z.object({ action: z.literal('context'), agentId, update: MeetingUpdate }).strict(),
   z.object({ action: z.literal('transcript'), agentId, query: LiveQuery }).strict(),
+  z.object({ action: z.literal('share-screen'), agentId, command: ScreenCommand }).strict(),
 ]);
 type BridgeRequest = z.infer<typeof BridgeRequest>;
 type ZoomBridgeStatus = Pick<ZoomStatus, 'enabled' | 'meeting'>;
-type BridgeResponse = { ok: true; status?: ZoomBridgeStatus; transcript?: LiveTranscript } | { ok: false; error: string };
+type BridgeResponse = { ok: true; status?: ZoomBridgeStatus; transcript?: LiveTranscript; screen?: ScreenResult } | { ok: false; error: string };
 interface ZoomBridgeService {
   join(agentId: string, meetingUrl: string, options: MeetingOptions): Promise<unknown>;
   status(agentId: string): Promise<ZoomBridgeStatus>;
   leave(agentId: string, meetingId: string): Promise<ZoomBridgeStatus>;
   context(agentId: string, update: MeetingUpdate): Promise<void>;
   transcript(agentId: string, query: LiveQuery): LiveTranscript;
+  shareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult>;
 }
 
 const SocketStatus = z.object({
@@ -40,7 +43,6 @@ const SocketStatus = z.object({
     startedAt: z.string(),
     id: MeetingId.optional(),
     title: z.string().min(1).max(160).optional(),
-    saveTranscript: z.boolean().optional(),
     pendingRequests: z.array(MeetingRequestId).optional(),
   }).strict().nullable(),
 }).strict();
@@ -126,6 +128,16 @@ export async function requestMeetingTranscript(agentId: string, query: LiveQuery
   return response.transcript;
 }
 
+export async function requestZoomShareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult> {
+  if (!PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom is unavailable for this agent identity.');
+  const parsed = ScreenCommand.safeParse(command);
+  if (!parsed.success) throw new ZoomError('The screen sharing request was invalid.');
+  const response = await request(zoomBridgeSocketPath(), { action: 'share-screen', agentId, command: parsed.data });
+  if (!response.ok) throw new ZoomError(response.error);
+  if (!response.screen) throw new ZoomError('The local Zoom bridge returned an invalid response.');
+  return response.screen;
+}
+
 async function clearStaleSocket(socketPath: string): Promise<void> {
   let entry: Awaited<ReturnType<typeof lstat>>;
   try {
@@ -190,6 +202,7 @@ function handleClient(
       const input = parseRequest(body);
       if (input.action === 'join') failed = 'Zoom could not join the meeting.';
       if (input.action === 'context') failed = 'Voice did not confirm the update. Check the meeting status.';
+      if (input.action === 'share-screen') failed = 'Zoom could not update screen sharing.';
       switch (input.action) {
         case 'join':
           await zoom.join(input.agentId, input.meetingUrl, input.options);
@@ -207,6 +220,9 @@ function handleClient(
           break;
         case 'transcript':
           writeResponse(socket, { ok: true, transcript: zoom.transcript(input.agentId, input.query) });
+          break;
+        case 'share-screen':
+          writeResponse(socket, { ok: true, screen: await zoom.shareScreen(input.agentId, input.command) });
           break;
       }
     } catch (error) {
@@ -244,7 +260,8 @@ function request(socketPath: string, payload: BridgeRequest): Promise<BridgeResp
         if (result.ok === true) {
           const status = SocketStatus.optional().parse(result.status);
           const transcript = LiveTranscript.optional().parse(result.transcript);
-          resolve({ ok: true, ...(status ? { status } : {}), ...(transcript ? { transcript } : {}) });
+          const screen = ScreenResult.optional().parse(result.screen);
+          resolve({ ok: true, ...(status ? { status } : {}), ...(transcript ? { transcript } : {}), ...(screen ? { screen } : {}) });
         }
         else if (result.ok === false && typeof result.error === 'string') resolve({ ok: false, error: result.error });
         else throw new Error();
@@ -266,14 +283,13 @@ function request(socketPath: string, payload: BridgeRequest): Promise<BridgeResp
 
 function redactStatus(status: ZoomBridgeStatus): ZoomBridgeStatus {
   if (!status.meeting) return { enabled: status.enabled, meeting: null };
-  const { state, startedAt, id, title, saveTranscript, pendingRequests } = status.meeting;
+  const { state, startedAt, id, title, pendingRequests } = status.meeting;
   return {
     enabled: status.enabled,
     meeting: {
       state, startedAt,
       ...(id ? { id } : {}),
       ...(title ? { title } : {}),
-      ...(saveTranscript === undefined ? {} : { saveTranscript }),
       ...(pendingRequests ? { pendingRequests: [...pendingRequests] } : {}),
     },
   };

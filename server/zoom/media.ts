@@ -2,19 +2,29 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
 
 import { mixedBridge } from './mixed.js';
-import { meetingPage, meter } from './page.js';
+import { meetingPage, meter, type MeetingPageOptions } from './page.js';
+import { screenInput } from './screen-input.js';
+import { ScreenOutput } from './screen-output.js';
 
 export type ZoomAudience = 'one-on-one' | 'team';
 
-export interface ZoomMediaOptions {
+export interface MeetingSpeakerSignal {
+  id: string;
+  name?: string;
+  active: boolean;
+  atMs: number;
+  receivedAtMs?: number;
+}
+
+export interface ZoomMediaOptions extends MeetingPageOptions {
+  receiveCamera?: boolean;
   signal: AbortSignal;
   publicUrl: string;
-  displayName: string;
-  saveTranscript?: boolean;
   getBotId: () => string | undefined;
   canSend: () => boolean;
   onEvent: (key: string, details?: { ms?: number }) => void;
   onAudience?: (mode: ZoomAudience) => void;
+  onSpeaker?: (signal: MeetingSpeakerSignal) => void;
   connect: (offer: string) => Promise<{ answer: string; close: () => void }>;
 }
 
@@ -22,6 +32,7 @@ interface Page {
   options: ZoomMediaOptions;
   used: boolean;
   bridge: ReturnType<typeof mixedBridge>;
+  screen?: ReturnType<typeof screenInput>;
 }
 
 const mediaPath = '/webhooks/zoom/';
@@ -29,31 +40,50 @@ const token = () => randomBytes(32).toString('base64url');
 type Route = { Params: { token: string } };
 
 export class ZoomMedia {
+  readonly output = new ScreenOutput();
   private pages = new Map<string, Page>();
-  private sockets = new Map<string, Page['bridge']>();
+  private sockets = new Map<string, Pick<Page['bridge'], 'upgrade'>>();
 
   publish(options: ZoomMediaOptions) {
     const { signal, publicUrl } = options;
     signal.throwIfAborted();
     const id = token();
     const mixedPath = mediaPath + token() + '/mixed';
-    const bridge = mixedBridge({ ...options, origin: publicUrl, mixedPath });
-    this.pages.set(id, { options, bridge, used: false });
+    const screen = options.receiveScreen ? screenInput({
+      signal, origin: publicUrl, getBotId: options.getBotId, canReceive: options.canSend,
+    }) : undefined;
+    const bridge = mixedBridge({
+      ...options, origin: publicUrl, mixedPath,
+      onCameraFocus: options.receiveCamera ? screen?.setCameraFocus : undefined,
+      onScreenShare: screen?.setScreenShare,
+    });
+    this.pages.set(id, { options, bridge, screen, used: false });
     this.sockets.set(mixedPath, bridge);
     this.sockets.set(bridge.listenerPath, bridge);
+    if (screen) {
+      this.sockets.set(screen.sourcePath, screen);
+      this.sockets.set(screen.listenerPath, screen);
+    }
     signal.addEventListener('abort', () => {
       this.pages.delete(id);
       this.sockets.delete(mixedPath);
       this.sockets.delete(bridge.listenerPath);
+      if (screen) {
+        this.sockets.delete(screen.sourcePath);
+        this.sockets.delete(screen.listenerPath);
+      }
     }, { once: true });
     return {
       pageUrl: publicUrl + mediaPath + id + '/',
       mixedAudioUrl: publicUrl.replace(/^https:/, 'wss:') + mixedPath,
+      ...(screen ? { screenVideoUrl: publicUrl.replace(/^https:/, 'wss:') + screen.sourcePath } : {}),
     };
   }
 
   register(app: FastifyInstance) {
+    this.output.register(app);
     app.server.on('upgrade', (req, socket, head) => {
+      if (this.output.upgrade(req, socket, head)) return;
       const bridge = this.sockets.get(req.url ?? '');
       if (bridge) bridge.upgrade(req, socket, head);
       else socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
@@ -71,7 +101,7 @@ export class ZoomMedia {
         const page = this.pages.get(params.token);
         if (!page) return reply.code(404).send();
         if (method === 'HEAD') return reply.code(204).send();
-        return reply.type('text/html; charset=utf-8').send(meetingPage(page.options.displayName, page.options.saveTranscript));
+        return reply.type('text/html; charset=utf-8').send(meetingPage(page.options));
       });
       scope.get(path + 'meter.js', async (_, reply) => reply.type('text/javascript').send(meter));
       scope.head<Route>(path + 'offer', async ({ params }, reply) =>
@@ -97,7 +127,9 @@ export class ZoomMedia {
             return reply.code(410).send();
           }
           signal.addEventListener('abort', live.close, { once: true });
-          return reply.header('X-Audio-Path', page.bridge.listenerPath).type('application/sdp').send(live.answer);
+          const headers: Record<string, string> = { 'X-Audio-Path': page.bridge.listenerPath };
+          if (page.screen) headers['X-Screen-Path'] = page.screen.listenerPath;
+          return reply.headers(headers).type('application/sdp').send(live.answer);
         } catch {
           onEvent('live-failed');
           return reply.code(502).send();

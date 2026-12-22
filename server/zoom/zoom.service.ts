@@ -1,3 +1,4 @@
+import { agentAvatarUrl } from '../../shared/agent-transports.js';
 import type { LiveQuery, LiveTranscript, MeetingUpdate, ZoomActivity } from '../../shared/meeting.js';
 import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
@@ -7,7 +8,9 @@ import { zoomHomeStore } from '../storage/schema/zoom.store.js';
 import { MeetingSession, withdrawMeetingNotices } from './meeting-session.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { openLive } from './live.js';
-import { ZoomMedia, type ZoomAudience } from './media.js';
+import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience } from './media.js';
+import { MeetingPresentation } from './presentation.js';
+import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
 import { createRecall } from './recall.js';
 
@@ -19,8 +22,8 @@ interface Meeting {
   agentId: string;
   meetingId: string;
   title?: string;
-  saveTranscript?: boolean;
   session?: MeetingSession;
+  presentation?: MeetingPresentation;
   startedAt: string;
   state: ZoomMeetingState;
   abort: AbortController;
@@ -87,12 +90,16 @@ export class ZoomService {
     const meeting = this.meetings.get(agentId);
     return {
       enabled: agent.zoom?.enabled ?? false, voice: agent.zoom?.voice ?? 'bailin',
+      receiveScreen: agent.zoom?.receiveScreen ?? false,
+      receiveCamera: !!agent.zoom?.receiveScreen && !!agent.zoom.receiveCamera,
+      localPresentation: agent.zoom?.localPresentation ?? 'off',
       publicUrl: publicUrl ?? null, region: home.region,
       hasRecallKey: !!home.recallKey, hasOpenAIKey: !!home.openAIKey,
       meeting: meeting ? {
         state: meeting.state, startedAt: meeting.startedAt, id: meeting.meetingId,
-        title: meeting.capture?.start.title ?? meeting.title, saveTranscript: meeting.capture?.start.saveTranscript ?? meeting.saveTranscript,
+        title: meeting.capture?.start.title ?? meeting.title,
         pendingRequests: meeting.session?.requests,
+        presentation: meeting.presentation?.snapshot,
       } : null,
       lastError: this.errors.get(agentId) ?? null,
     };
@@ -125,9 +132,16 @@ export class ZoomService {
           ...home, region, recallKey: input.recallKey ?? home.recallKey, openAIKey: input.openAIKey ?? home.openAIKey,
         }));
       }
-      await new AgentService(agentId).updateConfig((agent) => ({
-        ...agent, zoom: { enabled: input.enabled, voice: input.voice },
-      }));
+      await new AgentService(agentId).updateConfig((agent) => {
+        const receiveScreen = input.enabled && (input.receiveScreen ?? agent.zoom?.receiveScreen ?? false);
+        return {
+          ...agent, zoom: {
+            enabled: input.enabled, voice: input.voice, receiveScreen,
+            receiveCamera: receiveScreen && (input.receiveCamera ?? agent.zoom?.receiveCamera ?? false),
+            localPresentation: input.enabled ? (input.localPresentation ?? agent.zoom?.localPresentation ?? 'off') : 'off',
+          },
+        };
+      });
       this.errors.delete(agentId);
       return await this.status(agentId);
     } finally {
@@ -165,13 +179,14 @@ export class ZoomService {
     if (this.meetings.has(agentId) || home.bots.some((bot) => bot.agentId === agentId)) throw new ZoomError('Already in a Zoom meeting. Leave it before joining another.', 409);
     const run: Meeting = {
       agentId, meetingId: newMeetingId(), startedAt: new Date().toISOString(), state: 'joining',
-      title: options.title, saveTranscript: options.saveTranscript === true,
+      title: options.title,
       abort: new AbortController(), authorized: false, recall: this.api.createRecall({ apiKey: recallKey, region }),
     };
     this.meetings.set(agentId, run);
     this.errors.delete(agentId);
     const { signal } = run.abort;
     const { displayName, role } = agent.profile;
+    const speakerSignals: MeetingSpeakerSignal[] = [];
     let audience: ZoomAudience = 'team';
     let voice: Awaited<ReturnType<typeof openLive>> | undefined;
     const onEvent = (key: string) => {
@@ -185,8 +200,17 @@ export class ZoomService {
     };
     run.deadline = setTimeout(() => void this.stop(run, 'The 60-minute meeting limit was reached.'), MINUTES * 60_000);
     try {
-      const { pageUrl, mixedAudioUrl } = this.media.publish({
-        signal, displayName, onEvent, publicUrl, saveTranscript: options.saveTranscript,
+      const { pageUrl, mixedAudioUrl, screenVideoUrl } = this.media.publish({
+        signal, displayName, avatarUrl: agentAvatarUrl(agent), onEvent, publicUrl,
+        receiveScreen: settings.receiveScreen, receiveCamera: settings.receiveCamera,
+        onSpeaker: (event) => {
+          if (!run.authorized || signal.aborted) return;
+          if (voice) voice.setSpeakerSignal(event);
+          else {
+            speakerSignals.push(event);
+            if (speakerSignals.length > 64) speakerSignals.shift();
+          }
+        },
         canSend: () => run.authorized && !signal.aborted,
         getBotId: () => run.botId,
         onAudience: (mode) => {
@@ -212,6 +236,7 @@ export class ZoomService {
           });
           if (!signal.aborted) {
             if (initialAudience !== audience) voice.setAudience(audience);
+            for (const event of speakerSignals.splice(0)) voice.setSpeakerSignal(event);
             session.attach(voice);
           }
           return voice;
@@ -219,7 +244,7 @@ export class ZoomService {
       });
       await this.api.checkRoute(pageUrl, signal);
       signal.throwIfAborted();
-      run.creating = run.recall.join({ meetingUrl, pageUrl, mixedAudioUrl, minutes: MINUTES, displayName })
+      run.creating = run.recall.join({ meetingUrl, pageUrl, mixedAudioUrl, screenVideoUrl, minutes: MINUTES, displayName })
         .then(async (id) => {
           run.botId = id;
           await zoomHomeStore.update((current) => ({
@@ -229,6 +254,9 @@ export class ZoomService {
         });
       const id = await run.creating;
       signal.throwIfAborted();
+      run.presentation = new MeetingPresentation({
+        signal, botId: id, recall: run.recall, publicUrl, output: this.media.output, localPresentation: settings.localPresentation,
+      });
       void this.watch(run, id);
     } catch {
       if (signal.aborted) throw new ZoomError('Meeting invitation cancelled.', 409);
@@ -257,7 +285,7 @@ export class ZoomService {
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
     if (!run.capture && (code === 'in_call_recording' || code === 'in_call_not_recording' || code === 'recording_permission_allowed')) {
-      const capture = MeetingCapture.admitted(run.agentId, run.title, run.saveTranscript === true, run.meetingId);
+      const capture = MeetingCapture.admitted(run.agentId, run.title, run.meetingId);
       run.capture = capture;
       try {
         await zoomHomeStore.update((home) => ({
@@ -298,6 +326,14 @@ export class ZoomService {
     return run.session;
   }
 
+  async shareScreen(agentId: string, command: ScreenCommand, meetingId?: string): Promise<ScreenResult> {
+    const run = this.meetings.get(agentId);
+    if (!run?.authorized || run.state !== 'speaking' || !run.presentation || (meetingId && meetingId !== run.meetingId)) {
+      throw new ZoomError('Join a Zoom meeting and wait for voice to connect before sharing.', 409);
+    }
+    return run.presentation.run(command);
+  }
+
   async context(agentId: string, update: MeetingUpdate): Promise<void> {
     await this.activeSession(agentId, update.meetingId).context(update);
   }
@@ -311,7 +347,6 @@ export class ZoomService {
       startedAt: run.capture?.start.startedAt ?? run.startedAt,
       state: run.state,
       title: run.capture?.start.title ?? run.title,
-      saveTranscript: run.capture?.start.saveTranscript ?? run.saveTranscript,
       ...(activity?.voiceConnectedAt ? { voiceConnectedAt: activity.voiceConnectedAt } : {}),
       requests: activity?.requests ?? [],
     };

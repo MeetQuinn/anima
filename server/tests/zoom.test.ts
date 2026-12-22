@@ -58,7 +58,7 @@ function mocks() {
   const sessions: Parameters<typeof import('../zoom/live.js').openLive>[0][] = [];
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
-  const calls = { joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
+  const calls = { presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
   const control = { status: 'in_waiting_room', brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
   const recall = {
     check: async () => true,
@@ -68,6 +68,8 @@ function mocks() {
       return id;
     },
     status: async () => control.status,
+    present: async (id: string) => { calls.presentations.push(id); },
+    stopPresenting: async (id: string) => { calls.stops.push(id); },
     leave: async (id: string) => {
       calls.leaves.push(id);
       if (control.failLeave) throw Error('recall-private');
@@ -87,7 +89,7 @@ function mocks() {
       assert.equal(role, 'Engineer');
       calls.connects++;
       return {
-        answer: 'answer', close() {},
+        answer: 'answer', close() {}, setSpeakerSignal() {},
         setAudience: mode => { audiences.push(mode); },
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
@@ -107,6 +109,20 @@ async function until(fn: () => boolean | Promise<boolean>) {
   }
   assert.fail('Timed out waiting for Zoom state');
 }
+
+test('Zoom publishes the same connected avatar as the web app for each agent', () =>
+  fixture(async ({ zoom, media }) => {
+    for (const id of ['nora', 'ash']) {
+      await new AgentStore(id).update(agent => ({
+        ...agent,
+        slack: { ...agent.slack, botToken: 'xoxb-test', appToken: 'xapp-test', avatarUrl: 'https://example.test/slack.png' },
+        feishu: { ...agent.feishu, appId: 'app', appSecret: id === 'nora' ? 'secret' : '', avatarUrl: 'https://example.test/feishu.png' },
+      }));
+      await zoom.configure(id, id === 'nora' ? setup : enabled);
+      await zoom.join(id, link);
+    }
+    assert.deepEqual(media.published.map(page => page.avatarUrl), ['https://example.test/feishu.png', 'https://example.test/slack.png']);
+  }));
 
 test('Zoom dashboard setup is per agent, home secrets are shared and private, preview is explicit', () =>
   fixture(async ({ zoom, home, calls }) => {
@@ -131,6 +147,7 @@ test('Zoom dashboard setup is per agent, home secrets are shared and private, pr
       assert.equal(preview.body, 'RIFF');
       assert.equal(calls.previews, 1);
       assert.equal((await app.inject({ method: 'POST', url: url + '/join', payload: { meetingUrl: link } })).statusCode, 400);
+      assert.equal((await app.inject({ method: 'POST', url: url + '/join', payload: { meetingUrl: link, consent: true, saveTranscript: false } })).statusCode, 400);
       assert.equal(calls.joins, 0);
       const invited = await app.inject({ method: 'POST', url: url + '/join', payload: { meetingUrl: link, consent: true } });
       assert.equal(invited.statusCode, 200);
@@ -175,9 +192,8 @@ test('One meeting per agent even on simultaneous requests, agents can join indep
     assert.equal(result.filter((item) => item.status === 'fulfilled').length, 1);
     assert.equal(calls.joins, 1);
     await assert.rejects(zoom.configure('ash', setup), /all meetings/);
-    await zoom.join('ash', link, { title: 'Standup', saveTranscript: true });
+    await zoom.join('ash', link, { title: 'Standup' });
     assert.equal(zoom.activity('ash')?.title, 'Standup');
-    assert.equal(zoom.activity('ash')?.saveTranscript, true);
     await assert.rejects(zoom.configure('nora', { ...enabled, enabled: false }), /Leave/);
     await zoom.leave('nora');
     assert.ok((await zoom.status('ash')).meeting);
@@ -323,7 +339,8 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
       assert.ok(prompts.some(text => text.includes('You joined a Zoom meeting')));
       assert.ok(prompts.some(text => text.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId)));
       assert.ok(prompts.some(text => text.includes(requestId) && text.includes('480 characters and 500 GPT-Live tokens')));
-      assert.throws(() => zoom.transcript('nora', { meetingId }), /not enabled/);
+      assert.ok(prompts.some(text => text.includes('anima meeting transcript --meeting ' + meetingId)));
+      assert.equal(zoom.transcript('nora', { meetingId }).segments[0]?.text, '请查一下');
       assert.equal(updates.length, 0);
       await zoom.context('nora', { meetingId, requestId, kind: 'progress', text: '我在查' });
       await zoom.context('nora', { meetingId, requestId, kind: 'result', text: '我查到了' });
@@ -423,7 +440,7 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', setup);
     control.status = 'in_call_recording';
-    await zoom.join('nora', link, { saveTranscript: true });
+    await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
     await media.published[0]!.connect('offer');
     const session = sessions[0]!;
@@ -465,7 +482,7 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
     assert.equal(updates.length, 2);
   }));
 
-test('Live conversation keeps chronological room and agent turns without transcript consent', () =>
+test('Live conversation and saved history show the same chronological room and agent turns', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);
     control.status = 'in_call_recording';
@@ -480,7 +497,8 @@ test('Live conversation keeps chronological room and agent turns without transcr
     voice.onTranscript({ speaker: 'agent', startMs: 21, endMs: 30, text: 'answer' });
     voice.onTranscript({ speaker: 'room', startMs: 31, endMs: 40, text: 'follow-up' });
     await until(() => zoom.activity('nora')?.requests.length === 1);
-    assert.deepEqual(zoom.liveConversation('nora', id)?.segments, [
+    const live = zoom.liveConversation('nora', id);
+    assert.deepEqual(live?.segments, [
       { speaker: 'room', startMs: 0, endMs: 20, text: 'first question' },
       { speaker: 'agent', startMs: 21, endMs: 30, text: 'answer' },
       { speaker: 'room', startMs: 31, endMs: 40, text: 'follow-up' },
@@ -489,9 +507,12 @@ test('Live conversation keeps chronological room and agent turns without transcr
     assert.equal(zoom.liveConversation('nora', 'mtg_' + 'a'.repeat(32)), null);
     await zoom.leave('nora', id);
     assert.equal(zoom.liveConversation('nora', id), null);
+    const history = await new MeetingHistory('nora').read(id);
+    assert.equal(history?.meeting.transcript, 'saved');
+    assert.deepEqual(history?.segments, live?.segments);
   }));
 
-test('Live conversation bounds unconsented in-memory speech by time and size, then clears it on leave', () =>
+test('The full transcript stays searchable beyond the delegation time and size limits', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);
     control.status = 'in_call_recording';
@@ -500,34 +521,36 @@ test('Live conversation bounds unconsented in-memory speech by time and size, th
     await media.published[0]!.connect('offer');
     const voice = sessions[0]!;
     const id = (await zoom.status('nora')).meeting!.id!;
-    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 1, text: 'expired' });
+    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 1, text: 'early' });
     voice.onTranscript({ speaker: 'room', startMs: 120_001, endMs: 120_002, text: 'current' });
-    assert.deepEqual(zoom.liveConversation('nora', id)?.segments.map((part) => part.text), ['current']);
-    voice.onTranscript({ speaker: 'room', startMs: 120_003, endMs: 120_004, text: 'x'.repeat(6_000) });
-    assert.ok((zoom.liveConversation('nora', id)?.segments ?? []).every((part) => part.text !== 'current'));
-    assert.ok((zoom.liveConversation('nora', id)?.segments ?? []).every((part) => part.text.length <= 6_000));
+    const long = 'x'.repeat(7_000);
+    voice.onTranscript({ speaker: 'agent', startMs: 120_003, endMs: 120_004, text: long });
+    assert.deepEqual(zoom.liveConversation('nora', id)?.segments.map(part => part.text), ['early', 'current', long]);
+    assert.equal(zoom.transcript('nora', { meetingId: id, keywords: ['early'] }).totalSegments, 1);
     await zoom.leave('nora', id);
     assert.equal(zoom.liveConversation('nora', id), null);
+    const history = new MeetingHistory('nora');
+    assert.deepEqual((await history.read(id))?.segments.map(part => part.text), ['early', 'current', long]);
+    assert.equal((await history.list({ keywords: ['early', 'current'], limit: 10 }))?.meetings[0]?.id, id);
   }));
 
-test('Live conversation returns the complete saved archive while the meeting is active', () =>
+test('An admitted meeting without speech reports an unavailable transcript', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);
     control.status = 'in_call_recording';
-    await zoom.join('nora', link, { saveTranscript: true });
+    await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
     await media.published[0]!.connect('offer');
     const voice = sessions[0]!;
     const id = (await zoom.status('nora')).meeting!.id!;
-    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'early' });
-    voice.onTranscript({ speaker: 'agent', startMs: 20, endMs: 30, text: 'reply' });
-    assert.deepEqual(zoom.liveConversation('nora', id)?.segments, [
-      { speaker: 'room', startMs: 0, endMs: 10, text: 'early' },
-      { speaker: 'agent', startMs: 20, endMs: 30, text: 'reply' },
-    ]);
+    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: '' });
+    await zoom.leave('nora', id);
+    const record = await new MeetingHistory('nora').read(id);
+    assert.equal(record?.meeting.transcript, 'unavailable');
+    assert.deepEqual(record?.segments, []);
   }));
 
-test('Zoom activity is live-only without transcript consent and retains short request details with consent', () =>
+test('Zoom activity retains short request details for answered and unanswered questions', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);
     control.status = 'in_call_recording';
@@ -536,7 +559,7 @@ test('Zoom activity is live-only without transcript consent and retains short re
     await media.published[0]!.connect('offer');
     const voice = sessions[0]!;
     voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: '问'.repeat(600) });
-    voice.onDelegate('unsaved');
+    voice.onDelegate('unfinished');
     await until(() => zoom.activity('nora')?.requests.length === 1);
     const current = zoom.activity('nora')!;
     assert.ok(current.voiceConnectedAt);
@@ -546,11 +569,11 @@ test('Zoom activity is live-only without transcript consent and retains short re
     await zoom.context('nora', { meetingId: current.id, requestId: request.id, kind: 'progress', text: 'checking' });
     assert.deepEqual(zoom.activity('nora')?.requests[0], { ...request, state: 'progress' });
     await zoom.leave('nora', current.id);
-    const [unsaved] = await new MeetingStore('nora').list();
-    assert.deepEqual(unsaved?.requests, [{ id: request.id, createdAt: request.createdAt, state: 'unanswered' }]);
-    assert.ok(unsaved?.voiceConnectedAt);
+    const [unfinished] = await new MeetingStore('nora').list();
+    assert.deepEqual(unfinished?.requests, [{ ...request, state: 'unanswered' }]);
+    assert.ok(unfinished?.voiceConnectedAt);
 
-    await zoom.join('nora', link, { saveTranscript: true });
+    await zoom.join('nora', link);
     await until(() => media.published[1]!.canSend());
     await media.published[1]!.connect('offer');
     sessions[1]!.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: '已保存的问题' });
@@ -588,15 +611,16 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       assert.match(await cli(['status']), /disabled/);
       await zoom.configure('nora', setup);
       const invite = { meetingUrl: link, title: '产品周会', context: '讨论 Zoom 的首版目标' };
-      await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: true })), /--save-transcript/);
-      assert.match(await cli(['join', '--stdin', '--save-transcript'], JSON.stringify(invite)), /joining/);
+      assert.doesNotMatch(await cli(['join', '--help']), /--save-transcript/);
+      await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /saves a transcript automatically/);
+      assert.match(await cli(['join', '--stdin'], JSON.stringify(invite)), /joining.*local text transcript/);
       assert.match(await cli(['status']), /waiting_room/);
       await assert.rejects(cli(['join', link]), /Already in a Zoom meeting/);
       assert.equal(calls.joins, 1);
       control.status = 'in_call_recording';
       await until(() => media.published[0]!.canSend());
       await media.published[0]!.connect('offer');
-      assert.deepEqual(sessions[0]!.meeting, { title: invite.title, context: invite.context, saveTranscript: true });
+      assert.deepEqual(sessions[0]!.meeting, { title: invite.title, context: invite.context });
       assert.doesNotMatch(await readFile(join(home, 'zoom.json'), 'utf8'), /首版目标|pwd=|12345678901/);
       const id = (await zoom.status('nora')).meeting!.id!;
       sessions[0]!.onTranscript({ speaker: 'room', startMs: 20, endMs: 40, text: '首版目标' });
@@ -617,6 +641,8 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       const [meeting] = await new MeetingStore('nora').list();
       assert.equal(meeting?.title, invite.title);
       assert.equal(meeting?.transcript, 'saved');
+      assert.match(await cli(['meeting', 'search', '首版目标']), /首版目标/);
+      assert.match(await cli(['meeting', 'read', id]), /首版目标/);
       assert.ok(isFirstClassAnimaCliCommand('anima zoom join ' + link));
       const rows = await activityServiceForAgent('nora').readAll();
       assert.ok(rows.some((row) => row.payload?.effect === 'zoom.join'));
@@ -626,18 +652,18 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
     }
   }));
 
-test('Only admitted calls create records. Each invitation needs its own consent even for the same Zoom link', () =>
+test('Only admitted calls create records and rejoining the same Zoom link saves a separate transcript', () =>
   fixture(async ({ zoom, media, sessions, control, home }) => {
     const queue = new WakeQueueService('nora');
     const history = new MeetingHistory('nora');
     await zoom.configure('nora', setup);
-    await zoom.join('nora', link, { title: 'Lobby', saveTranscript: true });
+    await zoom.join('nora', link, { title: 'Lobby' });
     await zoom.leave('nora');
     assert.deepEqual((await history.list({ limit: 10 }))?.meetings, []);
     assert.deepEqual(await queue.list(), []);
 
     control.status = 'in_call_recording';
-    await zoom.join('nora', link, { title: '设计周会', context: 'brief only', saveTranscript: true });
+    await zoom.join('nora', link, { title: '设计周会', context: 'brief only' });
     const stream = media.published[1]!;
     await until(() => stream.canSend());
     await stream.connect('offer');
@@ -677,16 +703,16 @@ test('Only admitted calls create records. Each invitation needs its own consent 
     const second = media.published[2]!;
     await until(() => second.canSend());
     await second.connect('offer');
-    sessions[1]!.onTranscript!({ speaker: 'room', startMs: 0, endMs: 30, text: 'not consented' });
+    sessions[1]!.onTranscript!({ speaker: 'room', startMs: 0, endMs: 30, text: '第二次入会' });
     control.status = 'done';
     await until(async () => !(await zoom.status('nora')).meeting);
     const page = (await history.list({ limit: 10 }))!;
     assert.equal(page.meetings.length, 2);
     const last = page.meetings[0]!;
     assert.notEqual(last.id, id);
-    assert.equal(last.transcript, 'not_saved');
-    assert.deepEqual((await history.read(last.id))!.segments, []);
-    await assert.rejects(stat(join(dir, last.id + '.jsonl')), { code: 'ENOENT' });
+    assert.equal(last.transcript, 'saved');
+    assert.deepEqual((await history.read(last.id))!.segments.map(line => line.text), ['第二次入会']);
+    assert.deepEqual((await history.read(id))!.segments, record?.segments);
     assert.equal((await queue.list()).length, 2);
     assert.deepEqual(await new WakeQueueService('ash').list(), []);
     assert.equal(await new MeetingHistory('ash').read(id), undefined);
@@ -695,7 +721,7 @@ test('Only admitted calls create records. Each invitation needs its own consent 
 test('Restart publishes only recovered speech as partial, with one notification if recovery repeats', () =>
   fixture(async ({ zoom, calls }) => {
     await zoom.configure('nora', setup);
-    const { start } = MeetingCapture.admitted('nora', 'Interrupted', true);
+    const { start } = MeetingCapture.admitted('nora', 'Interrupted');
     const store = new MeetingStore('nora');
     const now = new Date().toISOString();
     await new WakeQueueService('nora').enqueue({
@@ -731,11 +757,77 @@ test('No Zoom instructions for absent or disabled integrations, independent of t
         const enabled = render(true);
         assert.match(enabled, /anima zoom join/);
         assert.match(enabled, /anima zoom leave/);
+        assert.match(enabled, /anima zoom share-screen/);
         assert.match(enabled, /anima meeting context/);
         assert.match(enabled, /480 characters and 500 GPT-Live tokens/);
-        assert.match(enabled, /--save-transcript/);
+        assert.match(enabled, /searchable local text transcript/);
+        assert.doesNotMatch(enabled, /--save-transcript/);
         assert.equal(enabled.includes('### Linear'), linear);
       }
     }
   }
 });
+
+test('Zoom screen access is off until configured and presentation controls never switch meetings', () =>
+  fixture(async ({ zoom, calls, control, media }) => {
+    const app = buildWebApp(undefined, zoom);
+    const page = { kind: 'url', url: 'https://example.org/demo' } as const;
+    try {
+      const status = await zoom.configure('nora', setup);
+      assert.equal(status.receiveScreen, false);
+      assert.equal(status.receiveCamera, false);
+      assert.equal(status.localPresentation, 'off');
+      await assert.rejects(zoom.shareScreen('nora', page), /Join a Zoom/);
+      await zoom.join('nora', link);
+      const stream = media.published[0]!;
+      assert.equal(stream.receiveScreen, false);
+      await assert.rejects(zoom.shareScreen('nora', page), /Join a Zoom/);
+      control.status = 'in_call_recording';
+      await until(() => stream.canSend());
+      await stream.connect('offer');
+      stream.onEvent('peer-ready');
+      await assert.rejects(zoom.shareScreen('ash', page), /Join a Zoom/);
+      await assert.rejects(zoom.shareScreen('nora', { kind: 'window', id: 4 }), /Present from this Mac/);
+      assert.deepEqual(await zoom.shareScreen('nora', page), { state: 'starting', source: 'url' });
+      assert.deepEqual(calls.presentations, ['bot-1']);
+      const current = (await zoom.status('nora')).meeting!;
+      assert.doesNotMatch(JSON.stringify(current), /example.org|webhooks|bot-1/);
+      assert.equal(current.presentation?.source, 'url');
+      const stop = '/api/agents/nora/zoom/meetings/' + current.id + '/stop-sharing';
+      assert.equal((await app.inject({ method: 'POST', url: stop })).statusCode, 200);
+      assert.deepEqual(calls.stops, ['bot-1']);
+      assert.equal((await zoom.status('nora')).meeting?.state, 'speaking');
+      assert.equal(stream.signal.aborted, false);
+      assert.equal(calls.connects, 1);
+      await zoom.leave('nora');
+      await zoom.configure('nora', { ...enabled, receiveScreen: true, localPresentation: 'windows' });
+      await zoom.configure('nora', { enabled: true, voice: 'tanyang' });
+      assert.equal((await zoom.status('nora')).localPresentation, 'windows');
+      await zoom.join('nora', link);
+      const next = media.published[1]!;
+      assert.equal(next.receiveScreen, true);
+      assert.equal(next.receiveCamera, false);
+      await until(() => next.canSend());
+      await next.connect('offer');
+      next.onEvent('peer-ready');
+      await zoom.shareScreen('nora', page);
+      assert.equal((await app.inject({ method: 'POST', url: stop })).statusCode, 409);
+      assert.deepEqual(calls.stops, ['bot-1']);
+      await zoom.leave('nora');
+      assert.equal(next.signal.aborted, true);
+      await zoom.configure('nora', { ...enabled, receiveScreen: true, receiveCamera: true });
+      assert.equal((await zoom.configure('nora', enabled)).receiveCamera, true);
+      await zoom.join('nora', link);
+      assert.equal(media.published[2]!.receiveCamera, true);
+      await zoom.leave('nora');
+      assert.equal((await zoom.configure('nora', { ...enabled, receiveScreen: false })).receiveCamera, false);
+      assert.equal((await zoom.configure('nora', { ...enabled, receiveScreen: true })).receiveCamera, false);
+      await zoom.configure('nora', { ...enabled, enabled: false });
+      const reset = await zoom.configure('nora', enabled);
+      assert.equal(reset.receiveScreen, false);
+      assert.equal(reset.receiveCamera, false);
+      assert.equal(reset.localPresentation, 'off');
+    } finally {
+      await app.close();
+    }
+  }));

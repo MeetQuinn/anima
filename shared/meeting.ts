@@ -2,16 +2,16 @@ import { z } from 'zod';
 import type { ZoomMeetingState } from './zoom.js';
 
 export const MeetingId = z.string().regex(/^mtg_[a-f0-9]{32}$/, 'Use a meeting ID from anima meeting list.');
-const Attendance = z.object({
+export const MeetingStart = z.object({
   id: MeetingId,
   title: z.string().min(1).max(160),
   startedAt: z.iso.datetime(),
 });
-export const MeetingStart = Attendance.extend({ saveTranscript: z.boolean() });
 export type MeetingStart = z.infer<typeof MeetingStart>;
 
-export const MeetingSummary = Attendance.extend({
+export const MeetingSummary = MeetingStart.extend({
   endedAt: z.iso.datetime(),
+  // Older meetings could be attended without saving their transcript.
   transcript: z.enum(['not_saved', 'unavailable', 'partial', 'saved']),
 });
 export type MeetingSummary = z.infer<typeof MeetingSummary>;
@@ -37,7 +37,6 @@ export interface ZoomActivity {
   startedAt: string;
   state: ZoomMeetingState;
   title?: string;
-  saveTranscript?: boolean;
   voiceConnectedAt?: string;
   requests: MeetingActivityRequest[];
 }
@@ -46,6 +45,10 @@ export type ZoomConversation = Omit<ZoomActivity, 'requests'> | MeetingSummary;
 
 export const TranscriptFragment = z.object({
   speaker: z.enum(['room', 'agent']),
+  // Zoom display names are meeting-local labels. They are never a verified
+  // identity and are only present when the active-speaker timeline is clear.
+  speakerId: z.string().min(1).max(160).optional(),
+  speakerName: z.string().min(1).max(160).optional(),
   startMs: z.number().nonnegative(),
   endMs: z.number().nonnegative(),
   text: z.string(),

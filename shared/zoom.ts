@@ -6,9 +6,21 @@ export const ZoomRegion = z.enum(['ap-northeast-1', 'us-east-1', 'us-west-2', 'e
 export type ZoomRegion = z.infer<typeof ZoomRegion>;
 
 const ApiKey = z.string().trim().min(8).max(512).regex(/^\S+$/, 'Check the API key.');
+const LocalPresentation = z.enum(['off', 'windows', 'displays']);
+export const ScreenStatus = z.object({
+  state: z.enum(['idle', 'starting', 'sharing', 'stopping', 'failed']),
+  source: z.enum(['window', 'display', 'url']).optional(),
+  id: z.int().positive().optional(),
+  error: z.string().optional(),
+}).strict();
+export type ScreenStatus = z.infer<typeof ScreenStatus>;
+
 export const ZoomConfig = z.object({
   enabled: z.boolean(),
   voice: ZoomVoice,
+  receiveScreen: z.boolean().optional(),
+  receiveCamera: z.boolean().optional(),
+  localPresentation: LocalPresentation.optional(),
 });
 export const ZoomSettingsRequest = ZoomConfig.extend({
   region: ZoomRegion.optional(),
@@ -22,7 +34,6 @@ export const MeetingOptions = z.object({
     (title) => !/https?:\/\/|[?&]pwd=/i.test(title), 'Use a meeting title without links or passcodes.',
   ).optional(),
   context: z.string().trim().min(1).max(8000).optional(),
-  saveTranscript: z.boolean().optional(),
 }).strict();
 export type MeetingOptions = z.infer<typeof MeetingOptions>;
 
@@ -36,6 +47,9 @@ export type ZoomMeetingState = 'joining' | 'waiting_room' | 'waiting_permission'
 export interface ZoomStatus {
   enabled: boolean;
   voice: ZoomVoice;
+  receiveScreen?: boolean;
+  receiveCamera?: boolean;
+  localPresentation?: z.infer<typeof LocalPresentation>;
   publicUrl: string | null;
   hasRecallKey: boolean;
   hasOpenAIKey: boolean;
@@ -45,8 +59,8 @@ export interface ZoomStatus {
     startedAt: string;
     id?: string;
     title?: string;
-    saveTranscript?: boolean;
     pendingRequests?: string[];
+    presentation?: ScreenStatus;
   } | null;
   lastError: string | null;
 }
