@@ -1,8 +1,12 @@
 import { useEffect, useRef } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { BellOff, ChevronLeft, ExternalLink, Loader2 } from 'lucide-react';
+import { BellOff, ChevronLeft, ExternalLink, Loader2, Video } from 'lucide-react';
 import { fetchAgentChannels, fetchAgentMessages } from '@/api/agents';
+import { fetchZoomConversations, zoomStatusKey } from '@/api/zoom';
+import { zoomConversationId } from '@/lib/zoom-activity';
+import type { ZoomConversation } from '@shared/meeting';
+import { ZoomConversationPane } from './ZoomConversationPane';
 import { buildMessageFeed, type ActivityFeedItem } from '@/lib/activity-feed';
 import { mergeLatestMessagePage } from '@/lib/activity-live-merge';
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
@@ -107,13 +111,32 @@ function DmAvatar({ channel, size = 'sm' }: { channel: SlackChannelSummary; size
 // Master list row
 // ---------------------------------------------------------------------------
 
+type Conversation = AgentChannelSummary | {
+  platform: 'zoom'; id: string; meeting: ZoomConversation; lastActivityAt: string;
+};
+
+function conversations(channels: AgentChannelSummary[], meetings?: ZoomConversation[]): Conversation[] {
+  if (!meetings?.length) return channels;
+  const rows: Conversation[] = [...channels];
+  for (const meeting of meetings) {
+    rows.push({
+      platform: 'zoom', id: zoomConversationId(meeting.id), meeting,
+      lastActivityAt: 'endedAt' in meeting ? meeting.endedAt : meeting.startedAt,
+    });
+  }
+  const recency = (row: Conversation) => row.platform === 'zoom' && 'state' in row.meeting
+    ? Infinity
+    : row.lastActivityAt ? Date.parse(row.lastActivityAt) : 0;
+  return rows.sort((left, right) => recency(right) - recency(left));
+}
+
 function ChannelRow({
   channel,
   active,
   now,
   onSelect,
 }: {
-  channel: AgentChannelSummary;
+  channel: Conversation;
   active: boolean;
   now: Date;
   onSelect: () => void;
@@ -122,6 +145,7 @@ function ChannelRow({
     <button
       type="button"
       onClick={onSelect}
+      aria-current={active ? 'true' : undefined}
       className={[
         'flex w-full items-center gap-2.5 border-l-2 px-4 py-2.5 text-left transition-colors',
         active
@@ -129,12 +153,22 @@ function ChannelRow({
           : 'border-transparent hover:bg-surface-raised/40',
       ].join(' ')}
     >
-      {channel.kind === 'dm' && <DmAvatar channel={channel} />}
+      {channel.platform === 'zoom' ? (
+        <span className="grid size-5 shrink-0 place-items-center rounded bg-[#2876eb] text-white">
+          <Video className="size-3.5 fill-current" aria-hidden />
+        </span>
+      ) : channel.kind === 'dm' && <DmAvatar channel={channel} />}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-sans text-[13px] leading-tight text-text">
-          <ChannelTitle channel={channel} />
+          {channel.platform === 'zoom' ? channel.meeting.title || 'Zoom meeting' : <ChannelTitle channel={channel} />}
         </span>
-        {channel.platform === 'linear' ? (
+        {channel.platform === 'zoom' ? (
+          <span className="block font-sans text-[10px] leading-tight text-text-subtle">
+            {'state' in channel.meeting
+              ? <span className="text-health-ok">On Zoom</span>
+              : <>Zoom · {formatRelativeShort(channel.lastActivityAt, now)}</>}
+          </span>
+        ) : channel.platform === 'linear' ? (
           <span className="block font-sans text-[10px] leading-tight text-text-subtle">
             <LinearState session={channel} /> · {formatRelativeShort(channel.lastActivityAt, now)}
           </span>
@@ -458,6 +492,17 @@ export default function Channels() {
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useNow();
   const selectedId = searchParams.get('c');
+  const directory = useAgents();
+  const agent = directory.data?.find(a => a.id === agentId);
+  const zoomEnabled = !!agentId && agent?.zoom?.enabled === true;
+  const zoom = useQuery({
+    queryKey: [...zoomStatusKey(agentId ?? ''), 'conversations'],
+    queryFn: () => fetchZoomConversations(agentId!),
+    enabled: zoomEnabled,
+    refetchInterval: query => query.state.data?.some(meeting => 'state' in meeting) ? 1500 : 5000,
+    gcTime: 0,
+    retry: false,
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: queryKeys.agentChannels(agentId ?? ''),
@@ -471,9 +516,10 @@ export default function Channels() {
     placeholderData: keepPreviousData,
   });
 
-  const channels = data?.channels ?? [];
+  const channels = conversations(data?.channels ?? [], zoomEnabled ? zoom.data : undefined);
   const selected = channels.find((c) => c.id === selectedId);
-  const firstChannelId = channels[0]?.id;
+  const loading = isLoading || directory.isLoading || zoom.isLoading;
+  const firstChannelId = loading ? undefined : channels[0]?.id;
   // The detail pane may never instruct an action that has no object. The list on
   // the left is the single surface that tells the state story (empty, degraded,
   // failed, still loading); the detail pane only offers "pick one" when there is
@@ -534,13 +580,17 @@ export default function Channels() {
             Couldn’t refresh Slack channels. This list may be incomplete.
           </p>
         ) : null}
-        {error ? (
+        {zoomEnabled && zoom.isError && (
+          <p role="status" className="px-4 py-2 font-sans text-[12px] text-health-warn-ink">Could not refresh Zoom meetings.</p>
+        )}
+        {error && (
           <p className="px-4 py-4 font-mono text-[11px] text-health-error">Could not load channels</p>
-        ) : isLoading ? (
+        )}
+        {!channels.length && loading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="h-4 w-4 animate-spin text-text-subtle" aria-label="Loading channels" />
           </div>
-        ) : channels.length === 0 && !data?.slackMembershipDegraded ? (
+        ) : !hasSelectableRows && !error && !zoom.isError && !data?.slackMembershipDegraded ? (
           <p className="px-4 py-6 font-serif italic text-[13px] text-text-subtle">
             No conversations yet.
           </p>
@@ -564,13 +614,22 @@ export default function Channels() {
           selected ? 'flex' : 'hidden md:flex',
         ].join(' ')}
       >
-        {selected ? (
+        {selected?.platform === 'zoom' ? (
+          <ZoomConversationPane
+            key={selected.id}
+            agentId={agentId}
+            agentName={agent ? agentDisplayName(agent) : agentId}
+            avatarUrl={agentAvatarUrl(agent)}
+            meeting={selected.meeting}
+            onBack={() => select(null)}
+          />
+        ) : selected ? (
           <ConversationPane
             agentId={agentId}
             channel={selected}
             onBack={() => select(null)}
           />
-        ) : selectedId ? (
+        ) : loading ? null : selectedId ? (
           // Deep-linked (e.g. from an Activity surface chip) to a channel that
           // isn't in the membership list — the agent may have left it, or it's a
           // surface with no Channels detail target. Stay honest rather than

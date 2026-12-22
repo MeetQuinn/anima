@@ -465,6 +465,68 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
     assert.equal(updates.length, 2);
   }));
 
+test('Live conversation keeps chronological room and agent turns without transcript consent', () =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    await until(() => media.published[0]!.canSend());
+    await media.published[0]!.connect('offer');
+    const voice = sessions[0]!;
+    const id = (await zoom.status('nora')).meeting!.id!;
+    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'first ' });
+    voice.onTranscript({ speaker: 'room', startMs: 11, endMs: 20, text: 'question' });
+    voice.onDelegate('first');
+    voice.onTranscript({ speaker: 'agent', startMs: 21, endMs: 30, text: 'answer' });
+    voice.onTranscript({ speaker: 'room', startMs: 31, endMs: 40, text: 'follow-up' });
+    await until(() => zoom.activity('nora')?.requests.length === 1);
+    assert.deepEqual(zoom.liveConversation('nora', id)?.segments, [
+      { speaker: 'room', startMs: 0, endMs: 20, text: 'first question' },
+      { speaker: 'agent', startMs: 21, endMs: 30, text: 'answer' },
+      { speaker: 'room', startMs: 31, endMs: 40, text: 'follow-up' },
+    ]);
+    assert.equal(zoom.liveConversation('ash', id), null);
+    assert.equal(zoom.liveConversation('nora', 'mtg_' + 'a'.repeat(32)), null);
+    await zoom.leave('nora', id);
+    assert.equal(zoom.liveConversation('nora', id), null);
+  }));
+
+test('Live conversation bounds unconsented in-memory speech by time and size, then clears it on leave', () =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    await until(() => media.published[0]!.canSend());
+    await media.published[0]!.connect('offer');
+    const voice = sessions[0]!;
+    const id = (await zoom.status('nora')).meeting!.id!;
+    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 1, text: 'expired' });
+    voice.onTranscript({ speaker: 'room', startMs: 120_001, endMs: 120_002, text: 'current' });
+    assert.deepEqual(zoom.liveConversation('nora', id)?.segments.map((part) => part.text), ['current']);
+    voice.onTranscript({ speaker: 'room', startMs: 120_003, endMs: 120_004, text: 'x'.repeat(6_000) });
+    assert.ok((zoom.liveConversation('nora', id)?.segments ?? []).every((part) => part.text !== 'current'));
+    assert.ok((zoom.liveConversation('nora', id)?.segments ?? []).every((part) => part.text.length <= 6_000));
+    await zoom.leave('nora', id);
+    assert.equal(zoom.liveConversation('nora', id), null);
+  }));
+
+test('Live conversation returns the complete saved archive while the meeting is active', () =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link, { saveTranscript: true });
+    await until(() => media.published[0]!.canSend());
+    await media.published[0]!.connect('offer');
+    const voice = sessions[0]!;
+    const id = (await zoom.status('nora')).meeting!.id!;
+    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'early' });
+    voice.onTranscript({ speaker: 'agent', startMs: 20, endMs: 30, text: 'reply' });
+    assert.deepEqual(zoom.liveConversation('nora', id)?.segments, [
+      { speaker: 'room', startMs: 0, endMs: 10, text: 'early' },
+      { speaker: 'agent', startMs: 20, endMs: 30, text: 'reply' },
+    ]);
+  }));
+
 test('Zoom activity is live-only without transcript consent and retains short request details with consent', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);

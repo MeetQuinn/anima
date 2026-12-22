@@ -1,6 +1,6 @@
 import { apiRequest, jsonInit } from './client';
 import type { MeetingOptions, ZoomSettingsRequest, ZoomStatus } from '@shared/zoom';
-import type { MeetingActivitySummary, MeetingSummary, TranscriptFragment, ZoomActivity } from '@shared/meeting';
+import type { LiveTranscript, MeetingActivitySummary, MeetingSummary, TranscriptFragment, ZoomActivity, ZoomConversation } from '@shared/meeting';
 
 const path = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/zoom`;
 
@@ -18,6 +18,14 @@ export interface ZoomActivityFeed {
 export function fetchZoomActivity(agentId: string, since?: string): Promise<ZoomActivityFeed> {
   const query = since ? '?' + new URLSearchParams({ since }) : '';
   return apiRequest(path(agentId) + '/activity' + query);
+}
+
+export function fetchZoomConversations(agentId: string): Promise<ZoomConversation[]> {
+  return apiRequest(path(agentId) + '/conversations');
+}
+
+export function fetchLiveZoomConversation(agentId: string, meetingId: string): Promise<LiveTranscript | null> {
+  return apiRequest(`${path(agentId)}/meetings/${encodeURIComponent(meetingId)}/live`);
 }
 
 export function fetchZoomTranscript(agentId: string, meetingId: string, offset: number) {

@@ -30,6 +30,10 @@ export class MeetingSession {
   private readonly activities = new Map<string, MeetingActivityRequest>();
   private readonly archive?: TranscriptFragment[];
   private readonly started = performance.now();
+  // This copy is deliberately independent from `recent`: delegates consume
+  // `recent`, while the activity view must remain continuous across them.
+  private live: TranscriptFragment[] = [];
+  private liveChars = 0;
   private recent: TranscriptFragment[] = [];
   private chars = 0;
   private truncated = false;
@@ -60,18 +64,27 @@ export class MeetingSession {
 
   hear(fragment: TranscriptFragment) {
     if (this.closed || !fragment.text) return;
-    this.archive?.push(fragment);
-    this.recent.push(fragment);
-    this.chars += fragment.text.length;
-    while (this.recent.length > 1 && (this.chars > maxChars || this.recent[0]!.endMs < fragment.endMs - windowMs)) {
-      this.chars -= this.recent.shift()!.text.length;
-      this.truncated = true;
+    if (this.archive) this.archive.push(fragment);
+    else this.liveChars = this.appendRolling(this.live, this.liveChars, fragment).chars;
+    const recent = this.appendRolling(this.recent, this.chars, fragment);
+    this.chars = recent.chars;
+    this.truncated ||= recent.trimmed;
+  }
+
+  private appendRolling(parts: TranscriptFragment[], chars: number, fragment: TranscriptFragment) {
+    let trimmed = false;
+    parts.push(fragment);
+    chars += fragment.text.length;
+    while (parts.length > 1 && (chars > maxChars || parts[0]!.endMs < fragment.endMs - windowMs)) {
+      chars -= parts.shift()!.text.length;
+      trimmed = true;
     }
-    if (this.chars > maxChars) {
-      this.recent[0] = { ...fragment, text: fragment.text.slice(-maxChars) };
-      this.chars = maxChars;
-      this.truncated = true;
+    if (chars > maxChars) {
+      parts[0] = { ...fragment, text: fragment.text.slice(-maxChars) };
+      chars = maxChars;
+      trimmed = true;
     }
+    return { chars, trimmed };
   }
 
   get requests() {
@@ -192,10 +205,23 @@ export class MeetingSession {
     };
   }
 
+  liveConversation(): LiveTranscript | null {
+    if (this.closed || !this.voice) return null;
+    // Archive is intentionally complete for consented calls. Unconsented calls
+    // expose only the same rolling time window used by the live delegate path,
+    // including when no new audio arrives for a while.
+    const now = performance.now() - this.started;
+    const source = this.archive ?? this.live.filter((part) => part.endMs >= now - windowMs);
+    const turns = segments(source);
+    return { meetingId: this.meeting.id, segments: turns, totalSegments: turns.length };
+  }
+
   async close() {
     this.closed = true;
     this.voice = undefined;
     this.recent.length = 0;
+    this.live.length = 0;
+    this.liveChars = 0;
     if (this.archive) this.archive.length = 0;
     await this.writing;
     for (const activity of this.activities.values()) {

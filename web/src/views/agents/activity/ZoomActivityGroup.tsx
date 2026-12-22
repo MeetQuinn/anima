@@ -1,30 +1,11 @@
 import { useState } from 'react';
-import { AudioLines, Check, ChevronDown, ChevronRight, CornerDownRight, FileText, FileX2, Video, VideoOff } from 'lucide-react';
-import type { MeetingActivitySummary, ZoomActivity } from '@shared/meeting';
-import type { ZoomMeetingState } from '@shared/zoom';
+import { ArrowUpRight, Check, ChevronDown, ChevronRight, FileText, FileX2, Video, VideoOff } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { clockHM, dateTimeFull } from '@/lib/format';
 import type { Step } from '@/lib/activity-timeline';
-import type { ZoomGroup, ZoomTurn } from '@/lib/zoom-activity';
+import { meetingDuration, meetingStates, transcriptLabel, zoomConversationId, type ZoomGroup, type ZoomTurn } from '@/lib/zoom-activity';
 import { StepRow } from './AuditRows';
-import { ZoomTranscript } from './ZoomTranscript';
-
-const states: Record<ZoomMeetingState, string> = {
-  joining: 'Joining Zoom…',
-  waiting_room: 'Waiting in the lobby',
-  waiting_permission: 'Waiting for host permission',
-  connecting: 'Connecting voice…',
-  speaking: 'Joined · Voice connected',
-  leaving: 'Leaving Zoom…',
-  leave_failed: 'Could not confirm exit',
-};
-
-function transcriptLabel(meeting: ZoomActivity | MeetingActivitySummary) {
-  if ('state' in meeting) return meeting.saveTranscript ? 'Transcript on' : 'Transcript off';
-  return {
-    not_saved: 'Transcript off', saved: 'Transcript saved',
-    unavailable: 'Transcript unavailable', partial: 'Partial transcript',
-  }[meeting.transcript];
-}
+import { LiveZoomSpeech, ZoomTranscript } from '../conversation/ZoomTranscript';
 
 function EventTime({ at }: { at: string }) {
   return <time dateTime={at} title={dateTimeFull(at)} className="font-mono text-[11px] text-text-subtle">{clockHM(at)}</time>;
@@ -45,7 +26,7 @@ function Steps({ steps }: { steps: Step[] }) {
   );
 }
 
-function Request({ turn, agentName }: { turn: ZoomTurn; agentName: string }) {
+function WorkItem({ turn }: { turn: ZoomTurn }) {
   const { request, steps } = turn;
   const state = request?.state;
   // When speech isn't available, surface the agent's existing activity note.
@@ -57,49 +38,24 @@ function Request({ turn, agentName }: { turn: ZoomTurn; agentName: string }) {
   const note = typeof text === 'string' ? text.trim() : '';
   const preview = Array.from(note).slice(0, 280).join('');
   return (
-    <div className="relative min-w-0">
-      <AudioLines className="absolute -left-8 top-0.5 size-4 bg-surface text-blue-600 ring-4 ring-surface dark:text-blue-400" aria-hidden />
-      <div className="flex flex-wrap items-center gap-x-2 font-sans text-[12px] text-text-muted">
-        <span className="font-medium">Meeting request</span>
-        <EventTime at={turn.createdAt} />
+    <div className="flex items-start gap-3 py-1">
+      <div className="pt-0.5"><EventTime at={turn.createdAt} /></div>
+      <div className="min-w-0 flex-1">
+        {request?.question && <p className="font-serif text-[14px] leading-relaxed text-text [overflow-wrap:anywhere]">{request.question}</p>}
+        {request?.reply && (
+          <p className="font-serif text-[14px] leading-relaxed text-text-muted [overflow-wrap:anywhere]">
+            <span className="mr-2 font-sans text-[12px]">Prepared response</span>{request.reply}
+          </p>
+        )}
+        {note && <p className="font-serif text-[14px] leading-relaxed text-text [overflow-wrap:anywhere]">{preview}{preview !== note && '…'}</p>}
+        {state === 'result' && !request?.reply && !note && <p className="text-[12px] text-text-muted">Completed</p>}
+        {state === 'unanswered' && <p className="text-[12px] text-health-warn-ink">No reply confirmed</p>}
+        {state === 'cancel' && <p className="text-[12px] text-text-muted">Cancelled</p>}
+        {(state === 'pending' || state === 'progress') && <p className="text-[12px] text-text-muted">In progress</p>}
+        <Steps steps={note && preview === note ? steps.filter(step => step !== output) : steps} />
       </div>
-      {request?.question && <p className="mt-1 whitespace-pre-wrap font-serif text-[15px] leading-relaxed text-text [overflow-wrap:anywhere]">{request.question}</p>}
-      {state === 'result' && (
-        <div className="mt-2 flex items-start gap-2">
-          <CornerDownRight className="mt-0.5 size-4 shrink-0 text-text-subtle" aria-hidden />
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2 font-sans">
-              <strong className="text-[13px] font-semibold text-text [overflow-wrap:anywhere]">{agentName}</strong>
-              <span className="inline-flex items-center gap-1 text-[12px] text-health-ok" title="Delivered to the voice session. Spoken wording may differ.">
-                <Check className="size-3.5" aria-hidden /> Reply ready
-              </span>
-            </div>
-            {request?.reply && <p className="mt-0.5 whitespace-pre-wrap font-serif text-[14px] leading-relaxed text-text-muted [overflow-wrap:anywhere]">{request.reply}</p>}
-          </div>
-        </div>
-      )}
-      {(state === 'pending' || state === 'progress') && (
-        <div className="mt-1 flex items-center gap-2 font-sans text-[12px] font-medium text-health-warn-ink" role="status">
-          <span className="size-2 rounded-full bg-health-warn motion-safe:animate-pulse" />
-          {state === 'progress' ? 'In progress…' : 'Working…'}
-        </div>
-      )}
-      {state === 'unanswered' && <p className="mt-1 font-sans text-[12px] text-health-warn-ink">No reply confirmed</p>}
-      {state === 'cancel' && <p className="mt-1 font-sans text-[12px] text-text-muted">Request cancelled</p>}
-      {note && (
-        <p className="mt-1 font-serif text-[14px] leading-relaxed text-text [overflow-wrap:anywhere]">
-          <span className="mr-2 font-sans text-[12px] text-text-muted">{agentName}’s note</span>
-          {preview}{preview !== note && '…'}
-        </p>
-      )}
-      <Steps steps={note && preview === note ? steps.filter(step => step !== output) : steps} />
     </div>
   );
-}
-
-function duration(start: string, end: string) {
-  const seconds = Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 1000));
-  return seconds < 60 ? `${seconds} sec` : `${Math.floor(seconds / 60)} min ${seconds % 60} sec`;
 }
 
 export function ZoomActivityGroup({ group, agentId, agentName = 'Anima' }: {
@@ -112,6 +68,12 @@ export function ZoomActivityGroup({ group, agentId, agentName = 'Anima' }: {
   const TranscriptIcon = label === 'Transcript off' ? FileX2 : FileText;
   const title = meeting.title || 'Zoom meeting';
   const count = turns.length;
+  const [params] = useSearchParams();
+  const conversation = new URLSearchParams({ c: zoomConversationId(meeting.id) });
+  const team = params.get('team');
+  if (team) conversation.set('team', team);
+  const saved = ended && (meeting.transcript === 'saved' || meeting.transcript === 'partial');
+  const working = turns.some(turn => turn.request?.state === 'pending' || turn.request?.state === 'progress');
   return (
     <section className="my-5 flex gap-2.5 px-1 font-sans" aria-label={title}>
       <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#2876eb] text-white" aria-hidden>
@@ -134,33 +96,51 @@ export function ZoomActivityGroup({ group, agentId, agentName = 'Anima' }: {
         </button>
         {!expanded && (
           <p className="mt-1 text-[12px] text-text-muted">
-            {ended ? duration(meeting.startedAt, meeting.endedAt) : states[meeting.state]}
-            {count > 0 && <> · {count} meeting request{count === 1 ? '' : 's'}</>}
+            {ended ? meetingDuration(meeting.startedAt, meeting.endedAt) : meetingStates[meeting.state]}
+            {count > 0 && <> · {count} task{count === 1 ? '' : 's'}</>}
           </p>
         )}
         {expanded && (
           <div className="mt-1">
             <div className="flex flex-wrap items-center gap-x-2 text-[12px] text-text-muted">
               {meeting.voiceConnectedAt && <Check className="size-4 text-health-ok" aria-hidden />}
-              {ended ? meeting.voiceConnectedAt ? 'Joined · Voice connected' : 'Joined Zoom' : states[meeting.state]}
+              {ended ? meeting.voiceConnectedAt ? 'Joined · Voice connected' : 'Joined Zoom' : meetingStates[meeting.state]}
               {meeting.voiceConnectedAt && <EventTime at={meeting.voiceConnectedAt} />}
             </div>
-            <Steps steps={steps} />
-            {(count > 0 || ended) && (
-              <div className="ml-[7px] space-y-4 border-l border-border-soft pl-[23px] pt-4">
-                {turns.map(turn => <Request key={turn.id} turn={turn} agentName={agentName} />)}
-                {ended && (
-                  <div className="relative flex items-center gap-2 text-[12px] text-text-muted">
-                    <VideoOff className="absolute -left-8 size-4 bg-surface text-text-subtle ring-4 ring-surface" aria-hidden />
-                    Left Zoom <EventTime at={meeting.endedAt} />
-                  </div>
-                )}
+            {!ended && meeting.state === 'speaking' && (
+              <LiveZoomSpeech agentId={agentId} meetingId={meeting.id} agentName={agentName} compact />
+            )}
+            {working && (
+              <p role="status" className="my-2 flex items-center gap-2 text-[12px] text-health-warn-ink">
+                <span className="size-2 rounded-full bg-health-warn motion-safe:animate-pulse" />Working…
+              </p>
+            )}
+            {(count > 0 || steps.length > 0) && (
+              <details className="group/work mt-1" open={ended && !saved}>
+                <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1 text-[12px] text-text-muted hover:text-accent [&::-webkit-details-marker]:hidden">
+                  <ChevronRight className="size-3 group-open/work:rotate-90" aria-hidden />
+                  {agentName}’s work{count > 0 && <> · {count} task{count === 1 ? '' : 's'}</>}
+                </summary>
+                <div className="mb-2 ml-1.5 space-y-1 border-l border-border-soft pl-3">
+                  <Steps steps={steps} />
+                  {turns.map(turn => <WorkItem key={turn.id} turn={turn} />)}
+                </div>
+              </details>
+            )}
+            {ended && (
+              <div className="mt-2 flex items-center gap-2 text-[12px] text-text-muted">
+                <VideoOff className="size-4 text-text-subtle" aria-hidden /> Left Zoom <EventTime at={meeting.endedAt} />
               </div>
             )}
           </div>
         )}
-        {ended && (meeting.transcript === 'saved' || meeting.transcript === 'partial') &&
-          <ZoomTranscript agentId={agentId} agentName={agentName} meeting={meeting} />}
+        {saved && <ZoomTranscript agentId={agentId} agentName={agentName} meeting={meeting} />}
+        {expanded && (
+          <Link to={`/agents/${agentId}/channels?${conversation}`}
+            className="mt-1 inline-flex min-h-8 items-center gap-1 font-sans text-[12px] font-medium text-accent hover:underline">
+            Open conversation <ArrowUpRight className="size-3.5" aria-hidden />
+          </Link>
+        )}
       </div>
     </section>
   );

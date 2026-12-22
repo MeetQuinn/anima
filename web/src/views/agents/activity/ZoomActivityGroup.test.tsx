@@ -1,10 +1,23 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import type { MeetingActivitySummary, ZoomActivity } from '@shared/meeting';
 import { buildTimelineByDay, type Step } from '@/lib/activity-timeline';
 import { groupZoomActivity } from '@/lib/zoom-activity';
 import { ZoomActivityGroup } from './ZoomActivityGroup';
+
+vi.mock('@/api/zoom', () => ({
+  fetchLiveZoomConversation: vi.fn(async () => ({
+    segments: [
+      { speaker: 'room', startMs: 10, endMs: 20, text: 'Earlier speaker' },
+      { speaker: 'agent', startMs: 30, endMs: 40, text: 'One second.' },
+      { speaker: 'room', startMs: 50, endMs: 60, text: '来得及吗？' },
+      { speaker: 'agent', startMs: 70, endMs: 80, text: '我去看看。' },
+      { speaker: 'room', startMs: 90, endMs: 100, text: '还有一个问题。' },
+    ],
+  })),
+}));
 
 vi.stubGlobal('ResizeObserver', class {
   observe() {}
@@ -72,15 +85,15 @@ it('labels an existing agent note separately from speech and keeps the tools col
     },
   };
   const { groups } = groupZoomActivity({ active: null, meetings: [ended] }, [tool, note]);
-  render(<ZoomActivityGroup group={groups[0]!} agentId="nora" agentName="Nora" />);
+  render(<MemoryRouter><ZoomActivityGroup group={groups[0]!} agentId="nora" agentName="Nora" /></MemoryRouter>);
   fireEvent.click(screen.getByRole('button', { name: /Design review/ }));
-  expect(screen.getByText('Nora’s note')).toBeTruthy();
+  expect(screen.getByText(/Nora’s work/)).toBeTruthy();
   expect(screen.getByText('Checked the open channels.')).toBeTruthy();
   expect(screen.queryByText('Reply ready')).toBeNull();
   expect(screen.getByText('1 step').closest('details')!.open).toBe(false);
 });
 
-it('starts open live, keeps requested details across polls and folds on exit without a transcript', () => {
+it('previews actual speech, keeps work separate across polls and folds on exit without a transcript', async () => {
   const client = new QueryClient();
   const view = (live: ZoomActivity | null) => {
     const { groups } = groupZoomActivity({ active: live, meetings: live ? [] : [{
@@ -88,16 +101,24 @@ it('starts open live, keeps requested details across polls and folds on exit wit
     }] }, [step('zoom:' + requestId)]);
     return (
       <QueryClientProvider client={client}>
-        <ZoomActivityGroup group={groups[0]!} key={live ? 'live' : 'ended'} agentId="nora" agentName="Nora" />
+        <MemoryRouter initialEntries={['/agents/nora/activity?team=blue']}>
+          <ZoomActivityGroup group={groups[0]!} key={live ? 'live' : 'ended'} agentId="nora" agentName="Nora" />
+        </MemoryRouter>
       </QueryClientProvider>
     );
   };
   const { rerender } = render(view(active));
   const meeting = () => screen.getByRole('button', { name: /Design review/ });
   expect(meeting().getAttribute('aria-expanded')).toBe('true');
+  expect(await screen.findByText('我去看看。')).toBeTruthy();
+  expect(screen.queryByText('Earlier speaker')).toBeNull();
+  expect(screen.getAllByText('Nora')).toHaveLength(2);
+  expect(screen.getAllByText('Room')).toHaveLength(2);
+  expect(screen.getByRole('link', { name: 'Open conversation' }).getAttribute('href'))
+    .toBe('/agents/nora/channels?c=zoom%3A' + id + '&team=blue');
+  expect(screen.queryByText('Reply ready')).toBeNull();
+  fireEvent.click(screen.getByText(/Nora’s work/));
   expect(screen.getByText('能共享屏幕吗？')).toBeTruthy();
-  expect(screen.getByText('Reply ready')).toBeTruthy();
-  expect(screen.getByText('Nora')).toBeTruthy();
   expect(screen.getByText('Working…')).toBeTruthy();
   const steps = screen.getByText('1 step').closest('details')!;
   fireEvent.click(screen.getByText('1 step'));
@@ -109,6 +130,7 @@ it('starts open live, keeps requested details across polls and folds on exit wit
   expect(meeting().getAttribute('aria-expanded')).toBe('false');
   fireEvent.click(meeting());
   expect(screen.getByText('Left Zoom')).toBeTruthy();
+  expect(screen.queryByText('我去看看。')).toBeNull();
   expect(screen.queryByText('能共享屏幕吗？')).toBeNull();
   expect(screen.queryByText('可以发张截图给我。')).toBeNull();
   expect(screen.queryByText('View transcript')).toBeNull();

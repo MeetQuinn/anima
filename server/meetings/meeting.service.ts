@@ -89,7 +89,11 @@ export function segments(fragments: TranscriptFragment[], maxLength = 500) {
   const latest = new Map<string, TranscriptFragment>();
   for (const fragment of [...fragments].sort((a, b) => a.startMs - b.startMs)) {
     const previous = latest.get(fragment.speaker);
-    if (previous && fragment.startMs - previous.endMs < 1200 && previous.text.length < maxLength) {
+    // A quick reply in between starts a new turn even inside the pause
+    // threshold. Simultaneous speech can still complete an overlapping line.
+    const last = lines.at(-1);
+    const interrupted = last && previous && last !== previous && last.startMs >= previous.endMs && last.endMs <= fragment.startMs;
+    if (previous && !interrupted && fragment.startMs - previous.endMs < 1200 && previous.text.length < maxLength) {
       previous.text += fragment.text;
       previous.endMs = Math.max(previous.endMs, fragment.endMs);
     } else {

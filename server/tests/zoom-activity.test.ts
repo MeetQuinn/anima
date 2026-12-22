@@ -82,3 +82,60 @@ test('Zoom activity lists recent or since-filtered meetings, and reads only save
     await rm(home, { force: true, recursive: true });
   }
 });
+
+test('Zoom conversations expose only metadata and live text is scoped to the active meeting', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-zoom-conversations-'));
+  try {
+    await withAnimaHome(home, async () => {
+      const store = new MeetingStore('nora');
+      await store.insert({
+        id: meetingId(2), title: 'Finished', transcript: 'saved',
+        startedAt: '2026-02-01T10:00:00.000Z', endedAt: '2026-02-01T11:00:00.000Z',
+        requests: [{
+          id: 'req_' + '2'.repeat(32), createdAt: '2026-02-01T10:30:00.000Z', state: 'result',
+          question: 'private question', reply: 'private reply',
+        }],
+      });
+      await store.insert({
+        id: meetingId(3), title: 'Current duplicate', transcript: 'not_saved',
+        startedAt: '2026-02-02T10:00:00.000Z', endedAt: '2026-02-02T11:00:00.000Z',
+      });
+
+      const zoom = new ZoomService();
+      const live = {
+        meetingId: meetingId(3), segments: [{ speaker: 'room' as const, startMs: 1, endMs: 2, text: 'live room text' }], totalSegments: 1,
+      };
+      zoom.activity = (agentId) => agentId === 'nora' ? {
+        id: meetingId(3), startedAt: '2026-02-02T10:00:00.000Z', state: 'speaking', title: 'Current',
+        requests: [{
+          id: 'req_' + '3'.repeat(32), createdAt: '2026-02-02T10:30:00.000Z', state: 'pending', question: 'active private question',
+        }],
+      } : null;
+      zoom.liveConversation = (agentId, id) => agentId === 'nora' && id === meetingId(3) ? live : null;
+      const app = buildWebApp(undefined, zoom);
+      try {
+        const conversations = await app.inject({ method: 'GET', url: '/api/agents/nora/zoom/conversations' });
+        assert.equal(conversations.statusCode, 200, conversations.body);
+        assert.equal(conversations.headers['cache-control'], 'private, no-store');
+        assert.deepEqual(conversations.json().map((conversation: { id: string }) => conversation.id), [meetingId(3), meetingId(2)]);
+        assert.doesNotMatch(conversations.body, /private question|private reply|requests/);
+
+        const current = await app.inject({ method: 'GET', url: `/api/agents/nora/zoom/meetings/${meetingId(3)}/live` });
+        assert.equal(current.statusCode, 200, current.body);
+        assert.equal(current.headers['cache-control'], 'private, no-store');
+        assert.deepEqual(current.json(), live);
+        const unavailable = await app.inject({ method: 'GET', url: `/api/agents/nora/zoom/meetings/${meetingId(2)}/live` });
+        assert.equal(unavailable.statusCode, 200, unavailable.body);
+        assert.equal(unavailable.json(), null);
+        assert.equal((await app.inject({
+          method: 'GET', url: '/api/agents/nora/zoom/meetings/not-a-meeting/live',
+        })).statusCode, 400);
+      } finally {
+        await app.close();
+        await zoom.shutdown();
+      }
+    });
+  } finally {
+    await rm(home, { force: true, recursive: true });
+  }
+});

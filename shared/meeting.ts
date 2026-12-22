@@ -42,6 +42,8 @@ export interface ZoomActivity {
   requests: MeetingActivityRequest[];
 }
 
+export type ZoomConversation = Omit<ZoomActivity, 'requests'> | MeetingSummary;
+
 export const TranscriptFragment = z.object({
   speaker: z.enum(['room', 'agent']),
   startMs: z.number().nonnegative(),

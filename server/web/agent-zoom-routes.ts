@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
-import { MeetingId } from '../../shared/meeting.js';
+import { MeetingId, MeetingSummary, type ZoomConversation } from '../../shared/meeting.js';
 import { ZoomJoinRequest, ZoomPreviewRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
 import { MeetingHistory } from '../meetings/meeting.service.js';
 import { MeetingStore } from '../storage/schema/meeting.store.js';
@@ -26,6 +26,28 @@ export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService)
       active: zoom.activity(params.agentId),
       meetings: since ? meetings : meetings.slice(0, 20),
     };
+  });
+  app.get<AgentRoute>(path + '/conversations', async ({ params }, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    const active = zoom.activity(params.agentId);
+    const conversations: ZoomConversation[] = [];
+    const ids = new Set<string>();
+    if (active) {
+      const { requests: _requests, ...conversation } = active;
+      conversations.push(conversation);
+      ids.add(conversation.id);
+    }
+    for (const meeting of await new MeetingStore(params.agentId).list()) {
+      const conversation = MeetingSummary.parse(meeting);
+      if (ids.has(conversation.id)) continue;
+      ids.add(conversation.id);
+      conversations.push(conversation);
+    }
+    return conversations;
+  });
+  app.get<MeetingRoute>(path + '/meetings/:meetingId/live', async ({ params }, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return zoom.liveConversation(params.agentId, MeetingId.parse(params.meetingId));
   });
   app.get<MeetingRoute>(path + '/meetings/:meetingId/transcript', async ({ params, url }, reply) => {
     reply.header('cache-control', 'no-store');

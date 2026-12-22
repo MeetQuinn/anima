@@ -317,6 +317,12 @@ export class ZoomService {
     };
   }
 
+  liveConversation(agentId: string, meetingId: string): LiveTranscript | null {
+    const run = this.meetings.get(agentId);
+    if (!run?.authorized || run.meetingId !== meetingId || run.state === 'leaving' || run.state === 'leave_failed') return null;
+    return run.session?.liveConversation() ?? null;
+  }
+
   transcript(agentId: string, query: LiveQuery): LiveTranscript {
     return this.activeSession(agentId, query.meetingId).transcript(query);
   }

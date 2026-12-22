@@ -1,6 +1,34 @@
-import type { MeetingActivityRequest, MeetingActivitySummary, ZoomActivity } from '@shared/meeting';
+import type { MeetingActivityRequest, MeetingActivitySummary, ZoomActivity, ZoomConversation } from '@shared/meeting';
 import type { ZoomActivityFeed } from '@/api/zoom';
+import type { ZoomMeetingState } from '@shared/zoom';
 import type { Step } from './activity-timeline';
+
+export const zoomConversationId = (meetingId: string) => 'zoom:' + meetingId;
+
+export const meetingStates: Record<ZoomMeetingState, string> = {
+  joining: 'Joining Zoom…',
+  waiting_room: 'Waiting in the lobby',
+  waiting_permission: 'Waiting for host permission',
+  connecting: 'Connecting voice…',
+  speaking: 'Joined · Voice connected',
+  leaving: 'Leaving Zoom…',
+  leave_failed: 'Could not confirm exit',
+};
+
+export function transcriptLabel(meeting: ZoomConversation) {
+  if ('state' in meeting) return meeting.saveTranscript ? 'Transcript on' : 'Transcript off';
+  return {
+    not_saved: 'Transcript off', saved: 'Transcript saved',
+    unavailable: 'Transcript unavailable', partial: 'Partial transcript',
+  }[meeting.transcript];
+}
+
+export function meetingDuration(start: string, end: string) {
+  const seconds = Math.max(0, Math.round((Date.parse(end) - Date.parse(start)) / 1000));
+  if (seconds < 60) return `${seconds} sec`;
+  const minutes = Math.floor(seconds / 60);
+  return seconds % 60 ? `${minutes} min ${seconds % 60} sec` : `${minutes} min`;
+}
 
 export interface ZoomTurn {
   request?: MeetingActivityRequest;
