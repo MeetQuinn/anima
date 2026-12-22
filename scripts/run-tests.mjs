@@ -156,6 +156,7 @@ const groups = {
   ],
   api: [
     'zoom.test.js',
+    'zoom-activity.test.js',
     'zoom-media.test.js',
     'raw-file-routes.test.js',
     'web-network.test.js',
