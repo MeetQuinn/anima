@@ -42,6 +42,7 @@ body:has(.teammates-home) {
 }
 .teammates {
   --paper: #fbfaf4;
+  --hero-art: url("/home/meeting-pair.webp");
   --ink: #23231f;
   --muted: #51524c;
   --accent: #dc4818;
@@ -224,10 +225,15 @@ body:has(.teammates-home) {
     position: relative;
     container-type: inline-size;
   }
-  & .actor img {
+
+  & .hero-drawing {
     width: 100%;
     display: block;
-    height: auto;
+    aspect-ratio: 4/5;
+    background: var(--hero-art) 4.8% 100% / 227% auto no-repeat;
+  }
+  & .partner .hero-drawing {
+    background-position: 95.2% 100%;
   }
   & .intro {
     position: relative;
@@ -320,17 +326,30 @@ body:has(.teammates-home) {
     border: 1px solid #25251e14;
     border-radius: 25%;
   }
+
+  /* The bottom row of the portrait sheet contains the three chat avatars. */
+  & .portrait-chip {
+    display: block;
+    background-image: url("/home/portraits.webp");
+    background-origin: border-box;
+    background-size: 662.07% auto;
+    background-position: var(--head) 91.24%;
+    background-repeat: no-repeat;
+  }
   & .avatar.jamie {
-    background: #ffdc9c;
+    background-color: #ffdc9c;
+    --head: 13.7%;
   }
   & .avatar.nora {
     background: #dbe7fb;
   }
   & .avatar.sam {
-    background: #f8dccf;
+    background-color: #dbe7fb;
+    --head: 85.9%;
   }
   & .avatar.maya {
-    background: #ffd3d8;
+    background-color: #ffd3d8;
+    --head: 49.98%;
   }
   & .avatar.kai {
     background: #d3f0e2;
@@ -535,18 +554,21 @@ body:has(.teammates-home) {
     overflow: hidden;
     height: 32cqw;
     border-radius: 1.45cqw;
-    background: #ffdfa1;
+
+    background: #ffdfa1 url("/home/call-team.webp") 0 0 / 201% 201% no-repeat;
   }
-  & .call img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: top;
+  & .call .tile-maya {
+    background-position: 100% 0;
+  }
+  & .call .tile-sam {
+    background-position: 0 100%;
+  }
+  & .call .tile-nora {
+    background-position: 100% 100%;
   }
   & .call .speaker {
-    background: #bbe6d2;
-    outline: 0.55cqw solid #248159;
-    outline-offset: -0.55cqw;
+    background-color: #bbe6d2;
+    box-shadow: inset 0 0 0 0.55cqw #248159;
   }
   & .speaker svg {
     position: absolute;
@@ -564,7 +586,7 @@ body:has(.teammates-home) {
   }
   & .captions b {
     display: inline-block;
-    min-width: 10.2cqw;
+    min-width: 13.4cqw;
     font-weight: 680;
   }
   & .linear-scene .mock {
@@ -729,9 +751,63 @@ body:has(.teammates-home) {
     & b {
       font-weight: 640;
     }
-    & .mem-facts b {
-      display: block;
-      margin-bottom: 0.17em;
+
+    & .from-slack .mem-line b {
+      display: flex;
+      align-items: center;
+      gap: 0.45em;
+      margin-bottom: 0.35em;
+    }
+    & .from-slack .avatar {
+      width: 1.58em;
+      height: 1.58em;
+      margin: 0;
+    }
+    & .shipped {
+      display: flex;
+      flex-direction: column;
+    }
+    & .shipped .mem-line {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      flex: 1;
+      gap: 0.65em;
+    }
+    & .shipped .mem-line b {
+      font-size: 1.05em;
+      line-height: 1.3;
+      text-wrap: balance;
+    }
+    & .shipped .mem-bar span {
+      font-family: "Geist Mono", monospace;
+      font-size: max(11px, 0.84em);
+    }
+    & .ownership,
+    & .ownership span {
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      gap: 0.38em;
+    }
+    & .ownership {
+      gap: 1.07em;
+      font-size: 0.88em;
+      font-weight: 540;
+    }
+    & .ownership .avatar {
+      height: 1.47em;
+      width: 1.47em;
+      border-radius: 50%;
+      margin: 0;
+    }
+    & .ownership .progress-dot {
+      height: 1em;
+      width: 1em;
+      margin: 0;
+    }
+    & .ownership .progress-dot::after {
+      border-width: 0 0.11em 0.11em 0;
     }
     & .mem-facts .mem-paper:first-child {
       rotate: -3deg;
@@ -760,7 +836,7 @@ body:has(.teammates-home) {
       clip-path: polygon(0 6%, 98% 1%, 100% 97%, 2% 100%, 3.5% 82%);
       rotate: -1.8deg;
     }
-    & .date::before {
+    & .feature::before {
       background: var(--day);
       rotate: 1deg;
     }
@@ -793,6 +869,13 @@ body:has(.teammates-home) {
       margin-top: 1.3cqw;
     }
     @container (max-width: 450px) {
+      & .ownership {
+        gap: 0.6em;
+        font-size: 0.81em;
+      }
+      & .shipped .mem-line b {
+        font-size: 1em;
+      }
       & .mem-facts {
         gap: 3.6cqw;
       }
@@ -835,11 +918,14 @@ body:has(.teammates-home) {
     }
   }
 
-  /* One sales analyst, three people asking for different work. */
+  /* Three colleagues share one AI engineer. */
   & .shared {
     grid-template-columns: 44% 46%;
-    row-gap: clamp(36px, 4vw, 66px);
-    & .analyst,
+    row-gap: clamp(28px, 2vw, 50px);
+    & .copy {
+      align-self: end;
+    }
+    & .teammate-card,
     & .delivery {
       position: relative;
       background: #fffefa;
@@ -849,12 +935,12 @@ body:has(.teammates-home) {
       box-shadow: 0 6px 0 #4438151a;
       letter-spacing: -0.018em;
     }
-    & .analyst {
+    & .teammate-card {
       width: 92%;
       container-type: inline-size;
       display: grid;
       grid-template-columns: 49% 51%;
-      align-self: end;
+      align-self: center;
       rotate: -1.2deg;
     }
     & .portrait {
@@ -862,12 +948,15 @@ body:has(.teammates-home) {
       overflow: clip;
       border-bottom-left-radius: inherit;
     }
-    & .portrait img {
+
+    & .portrait::before {
+      content: "";
       position: absolute;
-      width: 100%;
-      height: auto;
-      bottom: -5cqw;
-      left: 2cqw;
+      width: 98%;
+      aspect-ratio: 1;
+      bottom: 0;
+      left: 1%;
+      background: var(--hero-art) 95% 100% / 233% auto no-repeat;
     }
     & .identity {
       padding: 3.8cqw 5cqw 4.4cqw 0;
@@ -915,7 +1004,7 @@ body:has(.teammates-home) {
       display: grid;
       align-self: stretch;
       align-content: space-between;
-      gap: clamp(20px, 2.35vw, 40px);
+      gap: clamp(16px, 1.75vw, 30px);
     }
     & .handoff {
       position: absolute;
@@ -928,7 +1017,7 @@ body:has(.teammates-home) {
     & .delivery {
       width: 92%;
       padding: 0.82em 1.15em 0.95em;
-      font-size: clamp(14px, 3.25cqw, 20px);
+      font-size: clamp(14px, 3.04cqw, 19px);
       font-weight: 430;
       line-height: 1.35;
     }
@@ -954,7 +1043,7 @@ body:has(.teammates-home) {
     & .exchange {
       display: grid;
       grid-template-columns: 2em 3.85em minmax(0, 1fr);
-      align-items: center;
+      align-items: start;
       column-gap: 0.6em;
       text-wrap: pretty;
     }
@@ -964,22 +1053,30 @@ body:has(.teammates-home) {
       margin: 0;
     }
     & .exchange + .exchange {
-      margin-top: 0.56em;
+      margin-top: 0.38em;
+    }
+    & .exchange b,
+    & .exchange > span {
+      padding-block: 0.24em;
     }
     & .exchange b {
       font-weight: 660;
       white-space: nowrap;
     }
-    & .artifact-chip {
-      display: inline-flex;
-      margin: 0;
-      font-size: 0.91em;
+
+    & .review-chip {
+      display: flex;
+      margin: 0.44em 0 0;
+      background: #e6f4e8;
+      color: #265538;
+      border-color: #1e633728;
+      font-size: 0.84em;
       gap: 0.43em;
       padding: 0.33em 0.53em;
       border-radius: 0.42em;
       vertical-align: middle;
     }
-    & .artifact-chip svg {
+    & .review-chip svg {
       width: 1.1em;
       height: 1.1em;
     }
@@ -1120,6 +1217,19 @@ body:has(.teammates-home) {
       400 max(16px, 1.7cqw)/1.06 "Instrument Serif",
       serif;
     letter-spacing: -0.03em;
+  }
+
+  & .walk img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  & .walk .wave {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: auto;
+    pointer-events: none;
   }
   & .walk {
     position: absolute;
@@ -1303,12 +1413,13 @@ body:has(.teammates-home) {
     display: block;
   }
 
-  & .vision picture {
+  & .vision .gathering {
     display: block;
     margin: clamp(20px, 2vw, 36px) auto 0;
-    width: min(74%, clamp(560px, 118svh, 1320px));
+    width: min(71%, clamp(650px, 121svh, 1340px));
   }
-  & .vision img {
+  & .gathering svg {
+    overflow: visible;
     display: block;
     width: 100%;
     height: auto;
@@ -1560,7 +1671,7 @@ body:has(.teammates-home) {
     & .colleagues {
       position: relative;
       max-width: 590px;
-      margin: clamp(42px, 10vw, 74px) auto 0;
+      margin: clamp(53px, 11vw, 76px) auto 0;
       padding: 0 1.5% 1.8%;
     }
     & .actor {
@@ -1595,13 +1706,24 @@ body:has(.teammates-home) {
       grid-template-columns: 100%;
       gap: 28px;
     }
-    & .shared .analyst {
+    & .shared .teammate-card {
       width: 100%;
     }
     & .shared .requests {
       grid-column: 1;
       grid-row: auto;
-      gap: clamp(14px, 4vw, 24px);
+      gap: 18px;
+    }
+    & .drawing.recall {
+      padding-inline: 0;
+    }
+    & .shared .delivery,
+    & .shared .delivery:last-child {
+      width: 100%;
+      margin-inline: 0;
+    }
+    & .shared .exchange {
+      grid-template-columns: 2em 3.4em minmax(0, 1fr);
     }
     & .shared .handoff {
       display: none;
@@ -1669,16 +1791,16 @@ body:has(.teammates-home) {
       font-size: max(12px, 2.54cqw);
     }
     & .walk {
-      width: 40%;
-      left: 57%;
+      width: 36.5%;
+      left: 61.1%;
       bottom: 2vw;
     }
     & .vision::before {
       display: block;
     }
-    & .vision picture {
-      margin-top: calc(var(--space) * 0.58);
-      width: 98%;
+    & .vision .gathering {
+      margin-top: 24px;
+      width: 100%;
     }
     & .vision h2 {
       font-size: clamp(41px, 11.3vw, 62px);
@@ -1967,11 +2089,14 @@ body:has(.teammates-home) {
 .teammates.night .repo {
   border-color: #fffaec87;
 }
-.teammates.night .actor > img {
+.teammates.night .vision .gathering {
+  filter: drop-shadow(0 0 1.2px #cccaff88);
+}
+.teammates.night .actor .hero-drawing {
   filter: drop-shadow(1.3px 0 #abbed888) drop-shadow(-1px 0 #ffe6c577)
     drop-shadow(0 -1px 0 #ffe6ca77);
 }
-.teammates.night .actor.partner > img {
+.teammates.night .actor.partner .hero-drawing {
   filter: drop-shadow(1.1px 0 #abbed888) drop-shadow(-1px 0 #c6dbff88)
     drop-shadow(0 -1px 0 #e6e9ff77) drop-shadow(0 1px 20px #4d83ff30);
 }
@@ -2048,7 +2173,7 @@ body:has(.teammates-home) {
   }
 }
 .teammates.night .shared {
-  & .analyst,
+  & .teammate-card,
   & .delivery {
     background: #eee7da;
     border-color: #181b28;
@@ -2117,8 +2242,43 @@ body:has(.teammates-home) {
     top: 31% !important;
   }
 }
+@media (max-width: 590px) and (max-resolution: 1.49dppx) {
+  .teammates .gathering .team-scene {
+    filter: url(#small-paper);
+  }
+  .teammates.night .vision .gathering {
+    filter: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 1040px) {
+  .teammates .town .walk {
+    width: 21.3%;
+    left: 56.7%;
+  }
+  .teammates .human .spoken {
+    left: 8%;
+  }
+  .teammates .partner .spoken {
+    right: 8%;
+  }
+}
 /* The drawings drift with the reader. Text and actions never depend on scroll. */
 @media (prefers-reduced-motion: no-preference) {
+  .teammates .wave {
+    animation: anima-wave 5s ease-in-out infinite;
+  }
+  @keyframes anima-wave {
+    0%,
+    15%,
+    32%,
+    100% {
+      opacity: 0;
+    }
+    6%,
+    23% {
+      opacity: 1;
+    }
+  }
   @supports (animation-timeline: view()) {
     .teammates #continuity::after,
     .teammates .walk {

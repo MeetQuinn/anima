@@ -51,35 +51,50 @@ describe('public site', () => {
     ).toContain('canary')
   })
 
-  it('carries both details from Slack and Linear into the Zoom preview', () => {
+  it('carries the customer request and completed Linear work into the Zoom preview', () => {
     const example = document.querySelector('#continuity [role="group"]')!
     const details = (selector: string) =>
       Array.from(example.querySelectorAll(selector), (mark) => mark.textContent)
-    const facts = details('.mem-facts mark')
-    expect(new Set(facts).size).toBe(2)
-    expect(details('.mem-result mark')).toEqual(facts)
+    expect(example.getAttribute('aria-label')).toContain('Maya shares a customer request')
+    expect(example.getAttribute('aria-label')).toContain('Sam completes the feature in Linear')
+    expect(details('.from-slack mark')).toEqual(['Acme'])
+    expect(details('.shipped mark')).toEqual(['2× speed'])
+    expect(details('.mem-result mark').sort()).toEqual(details('.mem-facts mark').sort())
+    expect(example.querySelector('.shipped .mem-bar span')?.textContent).toBe('VID-218')
+    expect(example.querySelector('.ownership')?.textContent).toContain('Done')
+    expect(example.querySelector('.ownership')?.textContent).toContain('Sam')
     expect(example.querySelector('.mem-result .preview-label')?.textContent).toBe('Preview')
   })
 
-  it('shows one sales analyst serving three colleagues across Slack and Linear', () => {
+  it('shows one AI engineer helping sales, customer success and engineering', () => {
     const share = document.querySelector('#share')!
     const report = document.querySelector('#how .slack-scene .artifact-chip')?.textContent?.trim()
     expect(report).toBe('Renewals.xlsx')
-    expect(share.querySelector('.exchange')?.textContent).toContain('this week’s pipeline report')
-    expect(share.querySelector('.artifact-chip')?.textContent?.trim()).toBe('Pipeline.xlsx')
-    expect(share.querySelector('.resources')?.textContent).toContain('CRM read access')
+    expect(share.querySelector('h3')?.textContent).toBe('Kai')
+    expect(share.querySelector('.identity small')?.textContent).toBe('AI engineer')
+    expect(share.textContent).toContain('Codebase access')
+    expect(share.textContent).toContain('Product guides')
+    expect(share.textContent).toContain('System logs')
     const requests = Array.from(share.querySelectorAll('.delivery'))
     expect(
       requests.map((request) => request.querySelector('.channel img')?.getAttribute('alt')),
-    ).toEqual(['Slack', 'Linear', 'Slack'])
+    ).toEqual(['Slack', 'Slack', 'Slack'])
+    expect(requests.map((request) => request.querySelector('.channel')?.textContent)).toEqual([
+      expect.stringContaining('# sales'),
+      expect.stringContaining('# customer-success'),
+      expect.stringContaining('# engineering'),
+    ])
     expect(requests.map((request) => request.querySelector('.exchange b')?.textContent)).toEqual([
       'Jamie',
-      'Sam',
       'Maya',
+      'Sam',
     ])
     for (const request of requests) {
-      expect(request.querySelector('.exchange:last-child b')?.textContent).toContain('Nora')
+      expect(request.querySelector('.exchange:last-child b')?.textContent).toContain('Kai')
     }
+    expect(requests[0]?.textContent).toContain('SSO')
+    expect(requests[1]?.textContent).toMatch(/sync.*data/i)
+    expect(requests[2]?.textContent).toContain('Fix ready for review')
     expect(share.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
   })
 
@@ -94,8 +109,8 @@ describe('public site', () => {
     expect(video.autoplay).toBe(false)
     const portrait = video.querySelector('source[media]')
     const landscape = video.querySelector('source:not([media])')
-    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4?v=2')
-    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4?v=2')
+    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4?v=3')
+    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4?v=3')
     dialog.showModal = vi.fn()
     dialog.close = vi.fn(() => {
       dialog.dispatchEvent(new Event('close'))
@@ -134,25 +149,30 @@ describe('public site', () => {
     expect(document.querySelector('footer a[href="./security-and-data"]')).toBeTruthy()
   })
 
-  it('lets the visitor try the dark mode example without changing the docs theme', () => {
+  it('keeps the same team in the hero and the final gathering', () => {
+    const hero = document.querySelector('.hero')!
+    expect(hero.querySelector('.human [role=img]')?.getAttribute('aria-label')).toContain('Jamie')
+    expect(hero.querySelector('.partner [role=img]')?.getAttribute('aria-label')).toContain('Kai')
+    const gathering = document.querySelector<SVGElement>('#vision .gathering svg[role="img"]')!
+    expect(gathering.getAttribute('aria-label')).toContain('Sam, Jamie and Maya')
+    expect(gathering.getAttribute('aria-label')).toContain('Nora, Kai, Milo')
+    expect(gathering.querySelector('image#team-at-table')?.getAttribute('href')).toBe(
+      '/home/team-table.webp',
+    )
+  })
+
+  it('lets the visitor try dark mode without changing the docs theme', () => {
     const theme = document.querySelector<HTMLButtonElement>('button[role="switch"]')!
     const root = document.getElementById('home')!
-    const [portrait, nightTable] = root.querySelectorAll<HTMLSourceElement>('#vision source')
-    expect(portrait?.srcset).toBe('/home/colleagues-mobile.svg')
-    expect(nightTable?.srcset).toBe('/home/table-night.svg')
-    expect(nightTable?.media).toBe('not all')
-    expect(root.querySelector('#vision img')?.getAttribute('src')).toBe('/home/table-day.svg')
     const initialTheme = document.documentElement.className
     expect(theme.getAttribute('aria-checked')).toBe('false')
     theme.querySelector('svg')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(root.classList.contains('night')).toBe(true)
-    expect(nightTable?.media).toBe('all')
     expect(theme.getAttribute('aria-checked')).toBe('true')
     expect(theme.textContent).toContain('How’s this?')
     expect(document.documentElement.className).toBe(initialTheme)
     theme.click()
     expect(root.classList.contains('night')).toBe(false)
-    expect(nightTable?.media).toBe('not all')
     expect(theme.getAttribute('aria-checked')).toBe('false')
     expect(theme.textContent).toContain('Done! Try it.')
   })
