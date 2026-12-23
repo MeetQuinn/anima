@@ -271,8 +271,9 @@ export class ZoomService {
       run.creating = run.recall.join({ meetingUrl, pageUrl, mixedAudioUrl, screenVideoUrl, minutes: MINUTES, displayName })
         .then(async (id) => {
           run.botId = id;
+          const pendingJoin = signal.aborted ? undefined : { id: run.meetingId, title: run.title ?? 'Zoom meeting' };
           await zoomHomeStore.update((current) => ({
-            ...current, bots: [...current.bots, { agentId, id, startedAt: run.startedAt }],
+            ...current, bots: [...current.bots, { agentId, id, startedAt: run.startedAt, pendingJoin }],
           }));
           return id;
         });
@@ -316,7 +317,7 @@ export class ZoomService {
       run.capture = capture;
       try {
         await zoomHomeStore.update((home) => ({
-          ...home, bots: home.bots.map((bot) => bot.id === id ? { ...bot, meeting: capture.start } : bot),
+          ...home, bots: home.bots.map((bot) => bot.id === id ? { ...bot, pendingJoin: undefined, meeting: capture.start } : bot),
         }));
       } catch {
         return this.stop(run, 'Could not prepare the meeting record. Check the Anima home.');
@@ -421,6 +422,13 @@ export class ZoomService {
       }
       const id = run.botId;
       if (id && !ended && !run.departed) {
+        // A manual cancellation stays silent even if Recall needs a retry
+        // on the next startup. Keep the bot ID until departure is confirmed.
+        if (!run.capture && !run.interruption) {
+          await zoomHomeStore.update(home => ({
+            ...home, bots: home.bots.map(bot => bot.id === id ? { ...bot, pendingJoin: undefined } : bot),
+          })).catch(() => { console.warn('Could not save Zoom cancellation before leaving.'); });
+        }
         try {
           await run.recall.leave(id);
         } catch {
@@ -431,7 +439,7 @@ export class ZoomService {
       run.departed = true;
       if (new AgentService(run.agentId).exists()) {
         const record = await run.capture?.finish(Boolean(run.interruption), session?.activity());
-        if (run.joinAccepted && run.interruption && !session?.hasJoined && !this.closing) {
+        if (run.joinAccepted && run.interruption && !session?.hasJoined) {
           const meeting = run.capture?.start ?? {
             id: run.meetingId, startedAt: run.startedAt, title: run.title ?? 'Zoom meeting',
           };
@@ -462,19 +470,26 @@ export class ZoomService {
     if (!recallKey) return;
     await this.ensureBridge();
     const recall = this.api.createRecall({ apiKey: recallKey, region });
-    await Promise.all(bots.map(({ id, agentId, startedAt, meeting }) => {
+    await Promise.all(bots.map(({ id, agentId, startedAt, pendingJoin, meeting }) => {
       const run: Meeting = {
-        agentId, meetingId: meeting?.id ?? newMeetingId(), startedAt, state: 'leaving', abort: new AbortController(), authorized: false, recall, botId: id,
+        agentId, meetingId: meeting?.id ?? pendingJoin?.id ?? newMeetingId(), startedAt,
+        title: pendingJoin?.title, joinAccepted: !!pendingJoin && !meeting,
+        state: 'leaving', abort: new AbortController(), authorized: false, recall, botId: id,
       };
       if (meeting) run.capture = new MeetingCapture(agentId, meeting);
       this.meetings.set(agentId, run);
-      return this.stop(run, 'The dashboard restarted. Invite the agent again.');
+      return this.stop(run, run.joinAccepted
+        ? 'The Anima dashboard restarted before you could join.'
+        : 'The dashboard restarted. Invite the agent again.');
     }));
   }
 
   async shutdown() {
     this.closing = true;
-    await Promise.all([...this.meetings.values()].map((run) => this.stop(run)));
+    await Promise.all([...this.meetings.values()].map((run) => {
+      const pending = run.joinAccepted && !run.capture && !run.abort.signal.aborted;
+      return this.stop(run, pending ? 'The Anima dashboard stopped before you could join.' : undefined);
+    }));
     const closeBridge = await this.bridge;
     await closeBridge?.();
   }

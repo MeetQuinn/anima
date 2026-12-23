@@ -380,6 +380,7 @@ test('A terminal Zoom exit after voice connection remains a normal meeting end',
     await zoom.join('nora', link);
     const stream = media.published[0]!;
     await until(() => stream.canSend());
+    assert.equal((await zoomHomeStore.read()).bots[0]?.pendingJoin, undefined);
     await stream.connect('offer');
     stream.onEvent('peer-ready');
     await until(async () => (await new WakeQueueService('nora').list()).some(item => item.kind === 'meeting_joined'));
@@ -391,12 +392,66 @@ test('A terminal Zoom exit after voice connection remains a normal meeting end',
   }));
 
 test('Leaving before admission does not wake the agent about a failed join', () =>
-  fixture(async ({ zoom }) => {
+  fixture(async ({ zoom, control }) => {
     await zoom.configure('nora', setup);
     await zoom.join('nora', link);
     await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    control.failLeave = true;
     await zoom.leave('nora');
+    assert.equal((await zoom.status('nora')).meeting?.state, 'leave_failed');
+    const { bots } = await zoomHomeStore.read();
+    assert.equal(bots[0]?.pendingJoin, undefined);
+    control.failLeave = false;
+    const recovered = mocks();
+    await recovered.zoom.retireInterruptedMeetings();
+    assert.deepEqual(recovered.calls.leaves, ['bot-1']);
+    assert.deepEqual((await zoomHomeStore.read()).bots, []);
     assert.deepEqual(await new WakeQueueService('nora').list(), []);
+  }));
+
+test('A dashboard shutdown interrupts a pending invitation without creating attendance', () =>
+  fixture(async ({ zoom, calls }) => {
+    await zoom.configure('nora', setup);
+    const { meeting } = await zoom.join('nora', link, { title: 'Design review' });
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    await zoom.shutdown();
+    const items = await new WakeQueueService('nora').list();
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.kind, 'meeting_join_failed');
+    assert.equal(items[0].meeting.id, meeting!.id);
+    assert.match(items[0].reason, /dashboard stopped/i);
+    assert.deepEqual(calls.leaves, ['bot-1']);
+    assert.deepEqual((await zoomHomeStore.read()).bots, []);
+    assert.deepEqual(await new MeetingStore('nora').list(), []);
+  }));
+
+test('Recovery of a waiting room invitation notifies once even if cleanup is replayed', () =>
+  fixture(async ({ zoom, control, calls }) => {
+    await zoom.configure('nora', setup);
+    const { meeting } = await zoom.join('nora', link, { title: 'Standup', context: 'Private briefing' });
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    const { bots } = await zoomHomeStore.read();
+    assert.deepEqual(bots[0]?.pendingJoin, { id: meeting!.id, title: 'Standup' });
+    assert.doesNotMatch(JSON.stringify(bots), /Private briefing|12345678901|pwd=/);
+    // Discard the in-memory run, then replay the snapshot from before admission.
+    await zoom.leave('nora');
+    const queue = new WakeQueueService('nora');
+    assert.deepEqual(await queue.list(), []);
+    control.failLeave = true;
+    control.status = 'done';
+    for (let i = 0; i < 2; i++) {
+      await zoomHomeStore.update(home => ({ ...home, bots }));
+      await zoom.retireInterruptedMeetings();
+      assert.deepEqual((await zoomHomeStore.read()).bots, []);
+    }
+    const items = await queue.list();
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.kind, 'meeting_join_failed');
+    assert.equal(items[0].meeting.id, meeting!.id);
+    assert.equal(items[0].meeting.title, 'Standup');
+    assert.match(items[0].reason, /dashboard restarted/i);
+    assert.equal(calls.joins, 1);
+    assert.deepEqual(await new MeetingStore('nora').list(), []);
   }));
 
 test('After a restart, the dashboard retires only the saved bot and never silently rejoins', () =>
