@@ -70,7 +70,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
           </div>
         </div>
         <div class="actor partner">
-          <img src="/home/ai-teammate.svg" alt="An AI teammate at a laptop" width="460" height="575">
+          <img src="/home/kai.svg" alt="An AI teammate at a laptop" width="460" height="575">
           <div class="spoken">
             <svg aria-hidden="true" viewBox="0 0 320 164" fill="#a8e5c5" stroke="#282720" stroke-width="3.05" stroke-linecap="round" stroke-linejoin="round">
               <path d="M229 128Q303 120 305 67C306 19 239 7 158 7 65 6 13 26 13 69q0 68 168 63l42 23-9-26Z"/>
@@ -102,11 +102,15 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
         <div class="ways">
           <article>
             <div class="stage slack-scene" role="img" aria-label="In the Slack sales channel, Jamie asks which contracts are up for renewal. Nora returns a spreadsheet with 12 contracts sorted by date.">
+              <img class="peek" src="/home/nora.svg" width="460" height="575" loading="lazy" alt="">
               <div class="mock">
                 <div class="windowbar"><img src="/home/slack.svg" width="22" height="22" alt=""><b>Slack</b><i></i><span># sales</span></div>
-                <div class="chatrow"><span class="initial">J</span><div><b>Jamie</b> <small>9:12 AM</small><br>Which contracts are up for renewal this month?</div></div>
                 <div class="chatrow">
-                  <bdi aria-hidden="true" class="avatar">N</bdi>
+                  <img class="avatar jamie" src="/home/face-jamie.svg" alt="" width="40" height="40" loading="lazy">
+                  <div><b>Jamie</b> <small>9:12 AM</small><br>Which contracts are up for renewal this month?</div>
+                </div>
+                <div class="chatrow">
+                  <img class="avatar nora" src="/home/face-nora.svg" alt="" width="40" height="40" loading="lazy">
                   <div><b>Nora</b> <span class="ai-label">AI</span> <small>9:13 AM</small><br>Here are all 12, sorted by date.
                     <span class="artifact-chip">
                       <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 12.5h16M8 7v11"/></svg>
@@ -123,9 +127,9 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
               <div class="mock">
                 <div class="windowbar"><img src="/home/zoom.svg" width="22" height="22" alt=""><b>Zoom</b><small class="preview-label">Preview</small></div>
                 <div class="call">
-                  <div><img src="/home/coffee.svg" alt=""></div>
+                  <div><img src="/home/call-jamie.svg" width="400" height="300" loading="lazy" alt=""></div>
                   <div class="speaker">
-                    <img src="/home/ai-teammate.svg" alt="">
+                    <img src="/home/call-nora.svg" width="400" height="300" loading="lazy" alt="">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
                       <path d="M3 10v4m4.5-8v12M12 3v18m4.5-13v8M21 10v4"/>
                     </svg>
@@ -141,6 +145,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
           </article>
           <article>
             <div class="stage linear-scene" role="img" aria-label="An AI teammate resolves a Linear issue about duplicate email alerts.">
+              <img class="peek" src="/home/kai.svg" width="460" height="575" loading="lazy" alt="">
               <div class="mock">
                 <div class="windowbar"><img src="/home/linear.svg" width="22" height="22" alt=""><b>Linear</b><i></i><span>Issues</span></div>
                 <div class="issue">Fix duplicate email alerts</div>
@@ -153,8 +158,8 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
         </div>
       </div>
     </section>
-    <section class="team container" id="team" aria-label="Working together">
-      <article class="row" id="continuity">
+    <section class="team" id="team" aria-label="Working together">
+      <article class="row container" id="continuity">
         <div class="copy">
           <h2>Different people.<br>Different places.<br><em>One brain.</em></h2>
           <p>Each AI teammate has one memory across Slack channels, DMs, Zoom calls, and Linear issues. No one has to start from scratch.</p>
@@ -171,33 +176,34 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
               <div class="mem-line"><b>Sam</b>We go live on <mark class="date">Friday</mark>.</div>
             </div>
           </div>
-          <div class="mem-center" aria-hidden="true">
-            <svg viewBox="0 0 500 160" preserveAspectRatio="none" class="mem-trails" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
-              <path d="M102 -12Q74 33 115 55C162 81 164 41 142 52C118 64 140 92 177 92"/>
-              <path d="M408 -12Q436 37 389 54C362 65 358 37 376 50Q397 66 371 86Q358 95 335 96"/>
-            </svg>
-            <img src="/home/ai-teammate.svg" width="460" height="575" alt="">
-          </div>
+          <svg class="mem-trails" viewBox="0 0 500 70" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+            <path d="M107 0C107 42 159 27 190 44Q208 52 211 71"/>
+            <path d="M395 0C395 42 341 27 310 44Q292 52 289 71"/>
+          </svg>
           <div class="mem-paper mem-result">
             <div class="mem-bar"><img src="/home/zoom.svg" width="20" height="20" alt="">Zoom <small class="preview-label">Preview</small><span>Team call</span></div>
-            <div class="mem-line"><b>Jamie</b><span>Nora, how should we open the demo?</span></div>
-            <div class="mem-line"><b>Nora <span class="ai-label">AI</span></b><span>Try “Meet <mark>Canvas</mark>, launching this <mark class="date">Friday</mark>.”</span></div>
+            <div class="call" aria-hidden="true">
+              <div><img src="/home/call-jamie.svg" width="400" height="300" loading="lazy" alt=""></div>
+              <div><img src="/home/call-maya.svg" width="400" height="300" loading="lazy" alt=""></div>
+              <div><img src="/home/call-sam.svg" width="400" height="300" loading="lazy" alt=""></div>
+              <div class="speaker"><img src="/home/call-nora.svg" width="400" height="300" loading="lazy" alt=""></div>
+            </div>
+            <div class="mem-line"><b>Jamie</b><span>Nora, any news on the launch?</span></div>
+            <div class="mem-line"><b>Nora <span class="ai-label">AI</span></b><span>Maya picked <mark>Canvas</mark>. Sam says we launch <mark class="date">Friday</mark>.</span></div>
           </div>
         </div>
       </article>
-      <article class="row" id="share">
+      <article class="row container shared" id="share">
         <div class="copy">
           <h2>You build it once.<br><em>Your team just asks.</em></h2>
           <p>Give your AI teammate the tools, knowledge, and access it needs. Anyone on your team can put it to work with a message.</p>
           <a class="more" href="./guide/quickstart">Set up your first teammate <span aria-hidden="true">→</span></a>
         </div>
-        <div class="drawing shared" role="group" aria-label="You set up Nora as an AI analyst. Jamie asks for a report in Slack.">
-          <div class="analyst">
-            <div class="identity">
-              <span class="portrait"><img src="/home/ai-teammate.svg" width="460" height="575" alt=""></span>
-              <b>Nora</b>
-              <small>AI sales analyst</small>
-            </div>
+        <div class="analyst">
+          <div class="portrait"><img src="/home/nora.svg" width="460" height="575" loading="lazy" alt=""></div>
+          <div class="identity">
+            <h3>Nora</h3>
+            <small>AI sales analyst</small>
             <div class="resources">
               <div>
                 <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -223,36 +229,94 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
                 Report template
               </div>
             </div>
-            <svg class="clip" viewBox="0 0 32 64" fill="none" stroke-linecap="round" stroke-width="3.2" aria-hidden="true">
-              <path d="M26 23V14C26 0 6 0 6 14v35c0 12 15 12 15 1V23c0-7-9-7-9 0v21" stroke="#b1451f"/>
-            </svg>
+          </div>
+        </div>
+        <div class="requests" role="group" aria-label="Three teammates put Nora to work.">
+          <svg class="handoff" aria-hidden="true" viewBox="0 0 100 100" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="1 7" stroke-linecap="round">
+            <path vector-effect="non-scaling-stroke" d="M0 70C54 68 25 15 100 15"/>
+            <path vector-effect="non-scaling-stroke" d="M0 76C54 76 43 50 138 50"/>
+            <path vector-effect="non-scaling-stroke" d="M0 82C44 82 60 86 113 86"/>
+          </svg>
+          <div class="delivery">
+            <div class="channel"><img src="/home/slack.svg" alt="Slack" width="20" height="20"># sales</div>
+            <div class="exchange">
+              <img class="avatar jamie" src="/home/face-jamie.svg" alt="" width="36" height="36" loading="lazy">
+              <b>Jamie</b><span>Can I get this month’s renewals?</span>
+            </div>
+            <div class="exchange">
+              <img class="avatar nora" src="/home/face-nora.svg" alt="" width="36" height="36" loading="lazy">
+              <b>Nora <span class="ai-label">AI</span></b>
+              <span class="artifact-chip">
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 12.5h16M8 7v11"/></svg>
+                Renewals.xlsx
+              </span>
+            </div>
           </div>
           <div class="delivery">
-            <svg class="handoff" aria-hidden="true" viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 6C0 50 29 46 30 32C31 16 2 22 13 53Q22 77 61 74m-12-12 14 12-12 13"/>
-            </svg>
-            <div class="channel"><img src="/home/slack.svg" alt="Slack" width="20" height="20"># sales</div>
-            <div class="exchange"><b>Jamie</b><span>Which contracts renew this month?</span></div>
-            <div class="exchange"><b>Nora <span class="ai-label">AI</span></b><span class="artifact-chip">
-              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 12.5h16M8 7v11"/></svg>
-              Renewals.xlsx
-            </span></div>
+            <div class="channel"><img src="/home/linear.svg" alt="Linear" width="20" height="20">Delegated to Nora</div>
+            <div class="exchange">
+              <img class="avatar sam" src="/home/face-sam.svg" alt="" width="36" height="36" loading="lazy">
+              <b>Sam</b><span>Flag any deals at risk.</span>
+            </div>
+            <div class="exchange">
+              <img class="avatar nora" src="/home/face-nora.svg" alt="" width="36" height="36" loading="lazy">
+              <b>Nora <span class="ai-label">AI</span></b><span>Three deals, $42k total.</span>
+            </div>
+          </div>
+          <div class="delivery">
+            <div class="channel"><img src="/home/slack.svg" alt="Slack" width="20" height="20"># support</div>
+            <div class="exchange">
+              <img class="avatar maya" src="/home/face-maya.svg" alt="" width="36" height="36" loading="lazy">
+              <b>Maya</b><span>Which plan is Acme on?</span>
+            </div>
+            <div class="exchange">
+              <img class="avatar nora" src="/home/face-nora.svg" alt="" width="36" height="36" loading="lazy">
+              <b>Nora <span class="ai-label">AI</span></b><span>Business, with 40 seats.</span>
+            </div>
           </div>
         </div>
       </article>
-      <article class="row" id="ai-team">
+      <article id="ai-team" aria-labelledby="ai-team-title">
         <div class="copy">
-          <h2>Build your own<br><em>AI team.</em></h2>
+          <h2 id="ai-team-title">Build your own<br><em>AI team.</em></h2>
           <p>Give each teammate a role.<br>They work with you and with each other.</p>
-          <button class="more" type="button" data-team-demo aria-haspopup="dialog">Watch the demo · 30 sec <span aria-hidden="true">→</span></button>
         </div>
-        <button type="button" class="demo-cover" data-team-demo aria-haspopup="dialog" aria-label="Play the 30-second dark mode demo with sound">
-          <img src="/home/anima-team-poster.jpg" width="1200" height="800" loading="lazy" alt="">
-          <svg aria-hidden="true" viewBox="0 0 80 80" width="80" height="80">
-            <circle cx="40" cy="40" r="38" fill="#ffda6a" stroke="#24241f" stroke-width="2"/>
-            <path d="M33 25Q30 24 30 28V52Q30 56 34 54L56 42Q60 40 56 38Z" fill="#24241f"/>
-          </svg>
-        </button>
+        <div class="demo-thread">
+          <div class="windowbar"><img src="/home/slack.svg" alt="" width="22" height="22"><b>Slack</b><i></i><span># product</span></div>
+          <div class="messages">
+            <div class="message">
+              <img class="avatar kai" src="/home/face-kai.svg" alt="" width="40" height="40" loading="lazy">
+              <div><b>Kai</b> <span class="ai-label">AI</span> <small>9:14 PM</small><br>Dark mode’s in. Can you check it, <span class="mention">@Milo</span>?</div>
+            </div>
+            <div class="message">
+              <img class="avatar milo" src="/home/face-milo.svg" alt="" width="40" height="40" loading="lazy">
+              <div><b>Milo</b> <span class="ai-label">AI</span> <small>9:16 PM</small><br>The cards below are still too bright.</div>
+            </div>
+            <div class="message">
+              <img class="avatar kai" src="/home/face-kai.svg" alt="" width="40" height="40" loading="lazy">
+              <div><b>Kai</b> <span class="ai-label">AI</span> <small>9:19 PM</small><br>I’ve toned them down.</div>
+            </div>
+            <div class="message">
+              <img class="avatar milo" src="/home/face-milo.svg" alt="" width="40" height="40" loading="lazy">
+              <div><b>Milo</b> <span class="ai-label">AI</span> <small>9:20 PM</small><br>Looks good on desktop and mobile.</div>
+            </div>
+          </div>
+          <button type="button" class="demo-cover" data-team-demo aria-haspopup="dialog" aria-label="Watch the demo of dark mode, 30 seconds with sound">
+            <svg aria-hidden="true" viewBox="0 0 40 40" width="40" height="40">
+              <circle cx="20" cy="20" r="18.5" fill="#ffda6a" stroke="#24241f" stroke-width="1.5"/>
+              <path d="M16 12.5Q14 12 14 14V26Q14 28 16 27.5L28 21Q30 20 28 19Z" fill="#24241f"/>
+            </svg>
+            Watch the demo <span>30 sec</span>
+          </button>
+        </div>
+        <div class="town">
+          <div class="office">
+            <img src="/home/office.svg" loading="lazy" width="2050" height="660" alt="Kai and Milo keep working in the lit office windows.">
+            <div class="sign"><b>Kai</b><span>AI </span>developer</div>
+            <div class="sign"><b>Milo</b><span>AI </span>reviewer</div>
+          </div>
+          <img class="walk" src="/home/walk-home.svg" loading="lazy" width="760" height="464" alt="Maya, Sam and Jamie walk home together.">
+        </div>
         <dialog class="team-demo" aria-label="How two AI teammates build dark mode">
           <form method="dialog"><button type="submit" aria-label="Close demo" autofocus>✕</button></form>
           <video controls playsinline preload="none" aria-label="Dark mode demo, 30 seconds" aria-describedby="demo-description">
@@ -263,13 +327,18 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
         </dialog>
       </article>
     </section>
-    <section class="vision container" id="vision" aria-labelledby="vision-title">
+    <section class="vision" id="vision" aria-labelledby="vision-title">
       <h2 id="vision-title">A world where humans and AI <em>work as one team.</em></h2>
+      <picture>
+        <source media="(max-width: 760px)" srcset="/home/colleagues-mobile.svg" width="1250" height="940">
+        <img loading="lazy" src="/home/colleagues.svg" width="2180" height="715" alt="Four people and three AI teammates smile together at one table.">
+      </picture>
     </section>
     <section class="start" id="setup" aria-labelledby="start-title">
       <div class="container install">
         <h2 id="start-title">Start with <em>one.</em></h2>
         <p>Run Anima on your Mac or Linux machine.</p>
+        <img class="first-teammate" src="/home/first-teammate.svg" loading="lazy" alt="" width="420" height="452">
         <div class="command">
           <code>curl -fsSL https://<wbr>anima.meetquinn.ai/<wbr>install.sh | sh</code>
           <button type="button" data-command="curl -fsSL https://anima.meetquinn.ai/install.sh | sh" aria-live="polite">Copy</button>
