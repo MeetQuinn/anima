@@ -62,12 +62,24 @@ describe('public site', () => {
     expect(example.querySelector('.mem-result .preview-label')?.textContent).toBe('Preview')
   })
 
-  it('shows the setup behind the renewal report in the sales channel', () => {
+  it('shows one sales analyst serving three colleagues across Slack and Linear', () => {
     const share = document.querySelector('#share')!
     const report = document.querySelector('#how .slack-scene .artifact-chip')?.textContent?.trim()
     expect(report).toBe('Renewals.xlsx')
     expect(share.querySelector('.artifact-chip')?.textContent?.trim()).toBe(report)
     expect(share.querySelector('.resources')?.textContent).toContain('CRM read access')
+    const requests = Array.from(share.querySelectorAll('.delivery'))
+    expect(
+      requests.map((request) => request.querySelector('.channel img')?.getAttribute('alt')),
+    ).toEqual(['Slack', 'Linear', 'Slack'])
+    expect(requests.map((request) => request.querySelector('.exchange b')?.textContent)).toEqual([
+      'Jamie',
+      'Sam',
+      'Maya',
+    ])
+    for (const request of requests) {
+      expect(request.querySelector('.exchange:last-child b')?.textContent).toContain('Nora')
+    }
     expect(share.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
   })
 
@@ -95,14 +107,18 @@ describe('public site', () => {
     video.play = vi.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValue(undefined)
     video.pause = vi.fn()
 
-    document.querySelector<HTMLButtonElement>('button.demo-cover')!.click()
+    const scene = document.querySelector('#ai-team')!
+    const play = scene.querySelector<HTMLButtonElement>('.demo-thread [data-team-demo]')!
+    expect(scene.querySelector('.town')).toBeTruthy()
+    expect(play.textContent).toContain('30 sec')
+    play.click()
     await vi.advanceTimersByTimeAsync(0)
     expect(dialog.showModal).toHaveBeenCalledOnce()
     expect(video.controls).toBe(true)
     dialog.click()
     expect(video.pause).toHaveBeenCalledOnce()
 
-    document.querySelector<HTMLButtonElement>('#ai-team .more')!.click()
+    play.click()
     expect(video.play).toHaveBeenCalledTimes(2)
     dialog.dispatchEvent(new Event('close'))
     expect(video.pause).toHaveBeenCalledTimes(2)
@@ -151,8 +167,10 @@ describe('public site', () => {
     current.click()
     await vi.advanceTimersByTimeAsync(0)
     expect(current.textContent).toBe('Copied')
+    expect(current.hasAttribute('data-copied')).toBe(true)
     await vi.advanceTimersByTimeAsync(1600)
     expect(current.textContent).toBe('Copy')
+    expect(current.hasAttribute('data-copied')).toBe(false)
     expect(current.disabled).toBe(false)
   })
 
@@ -178,6 +196,7 @@ describe('public site', () => {
     button.click()
     await vi.advanceTimersByTimeAsync(0)
     expect(button.textContent).toBe('Copy failed')
+    expect(button.hasAttribute('data-copied')).toBe(false)
     await vi.advanceTimersByTimeAsync(1600)
     expect(button.textContent).toBe(original)
     expect(button.disabled).toBe(false)

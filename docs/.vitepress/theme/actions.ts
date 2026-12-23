@@ -57,11 +57,13 @@ export async function handleDocsClick(event: MouseEvent): Promise<void> {
   button.disabled = true;
   try {
     await copyToClipboard(command);
+    button.dataset.copied = "";
     button.textContent = button.dataset.copiedLabel ?? "Copied";
   } catch {
     button.textContent = "Copy failed";
   } finally {
     window.setTimeout(() => {
+      delete button.dataset.copied;
       button.textContent = label;
       button.disabled = false;
     }, 1600);

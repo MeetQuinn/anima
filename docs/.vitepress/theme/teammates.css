@@ -33,6 +33,10 @@ html:has(.team-demo[open]) {
 body:has(.teammates-home) {
   background: #fbfaf4;
 }
+/* This page renders its own masthead, including before VitePress mounts. */
+.teammates-home {
+  --vp-nav-height: 0px;
+}
 .teammates-home .VPHome {
   margin-bottom: 0;
 }
@@ -43,6 +47,13 @@ body:has(.teammates-home) {
   --accent: #dc4818;
   --line: #2e2e272f;
   --space: clamp(66px, 6.6vw, 108px);
+  --morning: #fff4db;
+  --noon: #daecfa;
+  --afternoon: #fff0d9;
+  --sunset: #ffc38d;
+  --street: #2b2a4c;
+  --first-light: #fff0cd;
+  --daylight-icon: url("/home/sun.svg");
   font:
     400 16px/1.55 Geist,
     sans-serif;
@@ -192,6 +203,12 @@ body:has(.teammates-home) {
     margin-inline: auto;
     padding: clamp(38px, 3.6vw, 65px) 0 clamp(70px, 7.1vw, 121px);
   }
+  & main {
+    background: linear-gradient(
+      var(--paper),
+      var(--morning) clamp(380px, 40vw, 540px)
+    );
+  }
   & .colleagues {
     position: absolute;
     inset: 0;
@@ -294,20 +311,32 @@ body:has(.teammates-home) {
     color: #834114;
   }
 
-  /* Example identities use initials, like teammates without an app image. */
+  /* Keep each teammate recognizable across Slack and Linear. */
   & .avatar {
-    display: inline-grid;
-    place-items: center;
     flex: none;
-    width: 1.6em;
-    aspect-ratio: 1;
-    background: #ffdfc8;
-    color: #ac3a17;
-    border-radius: 20%;
-    border: 1px solid #23231f10;
-    font:
-      600 0.88em/1 Georgia,
-      serif;
+    width: 2.45em;
+    height: 2.45em;
+    margin-top: 0.12em;
+    border: 1px solid #25251e14;
+    border-radius: 25%;
+  }
+  & .avatar.jamie {
+    background: #ffdc9c;
+  }
+  & .avatar.nora {
+    background: #dbe7fb;
+  }
+  & .avatar.sam {
+    background: #f8dccf;
+  }
+  & .avatar.maya {
+    background: #ffd3d8;
+  }
+  & .avatar.kai {
+    background: #d3f0e2;
+  }
+  & .avatar.milo {
+    background: #eae2fb;
   }
 
   & .ai-label {
@@ -324,14 +353,19 @@ body:has(.teammates-home) {
   }
 
   /* The three familiar actions. */
-  & .familiar,
-  & .start {
-    border-block: 1px solid var(--line);
-    background: #f4f2e9;
-  }
   & .familiar {
-    padding-block: var(--space);
+    padding-block: calc(var(--space) * 0.5) var(--space);
     text-align: center;
+    background: linear-gradient(var(--morning), var(--noon));
+  }
+  & .familiar::before,
+  & .vision::before {
+    content: "";
+    display: block;
+    width: clamp(66px, 6.8vw, 114px);
+    aspect-ratio: 1;
+    background: var(--daylight-icon) center / contain no-repeat;
+    margin: auto auto 1.2rem;
   }
   & .familiar h2 {
     font-size: clamp(48px, 4.9vw, 79px);
@@ -353,32 +387,33 @@ body:has(.teammates-home) {
       400 clamp(38px, 3.45vw, 58px)/1.14 "Instrument Serif",
       serif;
     letter-spacing: -0.03em;
-    margin: 25px 0 9px;
+    margin: 32px 0 9px;
+    text-align: center;
   }
-  & .drawing {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: relative;
-    border-radius: 12px;
+  & .ways article {
+    display: grid;
+    grid-template-rows: 1fr auto;
   }
   & .stage {
     container-type: inline-size;
     position: relative;
     display: grid;
-    place-items: center;
-    border-radius: 13px;
-    aspect-ratio: 1.56;
+    justify-items: center;
+    align-content: end;
     color: #262522;
   }
-  & .slack-scene {
-    background: #ebdfe9;
+  /* Let the character sit behind its own window, even when the chat wraps. */
+  & .peek {
+    width: 50%;
+    height: auto;
+    justify-self: end;
+    margin: -13cqw 8cqw -19cqw 0;
+    rotate: 5deg;
   }
-  & .zoom-scene {
-    background: #f2decc;
-  }
-  & .linear-scene {
-    background: #dee6f3;
+  & .linear-scene .peek {
+    width: 60%;
+    margin: -16cqw 20cqw -17cqw 0;
+    rotate: -4deg;
   }
   & .mock {
     font:
@@ -387,7 +422,7 @@ body:has(.teammates-home) {
     letter-spacing: -0.016em;
     overflow: hidden;
     color: #24231f;
-    width: 84cqw;
+    width: 94cqw;
     background: #fffefa;
     border: 1.45px solid #31312c;
     box-shadow: 0 0.96cqw 0 #29251b18;
@@ -433,7 +468,7 @@ body:has(.teammates-home) {
     border-radius: 1.5cqw;
   }
   & .slack-scene .mock {
-    rotate: -3.2deg;
+    rotate: -2.4deg;
     padding-bottom: 2.75cqw;
   }
   & .chatrow {
@@ -445,9 +480,6 @@ body:has(.teammates-home) {
   & .slack-scene .windowbar + .chatrow {
     margin-top: 2.4cqw;
   }
-  & .slack-scene .chatrow div {
-    max-width: calc(100% - 11cqw);
-  }
   & .chatrow b {
     font-weight: 660;
   }
@@ -456,24 +488,6 @@ body:has(.teammates-home) {
     color: #69686a;
     letter-spacing: 0;
     margin-left: 1cqw;
-  }
-  & .chatrow .avatar,
-  & .chatrow .initial {
-    flex: none;
-    width: 8.6cqw;
-    height: 8.6cqw;
-    margin-top: 0.6cqw;
-  }
-  & .chatrow .avatar {
-    font-size: 4.9cqw;
-  }
-  & .initial {
-    display: grid;
-    place-items: center;
-    background: #e5d8ac;
-    font-weight: 620;
-    color: #46372a;
-    border-radius: 1.65cqw;
   }
   & .artifact-chip {
     display: flex;
@@ -502,7 +516,8 @@ body:has(.teammates-home) {
     stroke-linejoin: round;
   }
   & .zoom-scene .mock {
-    rotate: 2.9deg;
+    rotate: 2.1deg;
+    margin-bottom: 7cqw;
   }
   & .zoom-scene .windowbar {
     padding-block: 1.9cqw;
@@ -517,25 +532,20 @@ body:has(.teammates-home) {
     flex: 1;
     position: relative;
     overflow: hidden;
-    height: 26cqw;
+    height: 32cqw;
     border-radius: 1.45cqw;
     background: #ffdfa1;
   }
   & .call img {
-    position: absolute;
-    width: 108%;
-    max-width: none;
-    top: -11.2cqw;
-    left: 13%;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
   }
   & .call .speaker {
     background: #bbe6d2;
     outline: 0.55cqw solid #248159;
     outline-offset: -0.55cqw;
-  }
-  & .speaker img {
-    left: -16%;
-    top: -9cqw;
   }
   & .speaker svg {
     position: absolute;
@@ -602,8 +612,8 @@ body:has(.teammates-home) {
     height: 12cqw;
     width: 12cqw;
     position: absolute;
-    bottom: 7cqw;
-    right: 5cqw;
+    bottom: -2cqw;
+    right: 6cqw;
     border-radius: 100%;
     border: 1.5px solid #2e2e2c;
     rotate: 7deg;
@@ -614,21 +624,43 @@ body:has(.teammates-home) {
 
   /* Shared tools and work. */
   & .row {
+    position: relative;
+    isolation: isolate;
     display: grid;
     grid-template-columns: 45% 48%;
     align-items: center;
     justify-content: space-between;
     padding-block: var(--space);
   }
-  & .row + .row {
-    border-top: 1px solid var(--line);
+  /* Adjacent skies meet at the section edges even when the copy wraps. */
+  & .row::before {
+    content: "";
+    position: absolute;
+    inset: -1px auto -1px 50%;
+    width: 100vw;
+    translate: -50% 0;
+    z-index: -1;
+    pointer-events: none;
   }
-  & .row:nth-child(even) {
-    grid-template-columns: 48% 45%;
+  & #continuity::before {
+    background: linear-gradient(var(--noon) 25%, var(--afternoon));
   }
-  & .row:nth-child(even) .drawing {
-    grid-column: 1;
-    grid-row: 1;
+  & #continuity::after {
+    content: "";
+    position: absolute;
+    width: clamp(80px, 9vw, 150px);
+    aspect-ratio: 172 / 62;
+    background: url("/home/cloud.svg") center / contain no-repeat;
+    left: 30%;
+    top: 6%;
+    opacity: 0.8;
+    z-index: -1;
+  }
+  & #share em {
+    color: color-mix(in srgb, var(--accent) 87%, var(--ink));
+  }
+  & #share::before {
+    background: linear-gradient(var(--afternoon), var(--sunset));
   }
   & .copy p {
     max-width: 26em;
@@ -640,18 +672,14 @@ body:has(.teammates-home) {
     margin-top: 24px;
     font-size: clamp(15px, 1.1vw, 18px);
     font-weight: 560;
-    border-bottom: 1px solid #51524c5c;
+    border-bottom: 1px solid color-mix(in srgb, currentColor 38%, transparent);
     padding-bottom: 3px;
   }
   & .drawing {
-    aspect-ratio: 1.44;
     container-type: inline-size;
   }
   /* Details from Slack and Linear reappear in the Zoom reply. */
   & .drawing.recall {
-    display: block;
-    aspect-ratio: auto;
-    background: #e2ebf4;
     color: #2a2821;
     padding: clamp(22px, 2.6vw, 40px) 4.8% clamp(22px, 2.35vw, 38px);
     --paint: #ffdc70;
@@ -735,32 +763,24 @@ body:has(.teammates-home) {
       background: var(--day);
       rotate: 1deg;
     }
-    & .mem-center {
-      position: relative;
-      height: 33.2cqw;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      overflow: clip;
-      overflow-clip-margin: 2cqw;
-    }
-    & .mem-center img {
-      position: absolute;
-      width: 46cqw;
-      height: auto;
-      top: -10cqw;
-      margin-left: -7cqw;
-    }
     & .mem-trails {
       width: 100%;
-      height: 100%;
+      height: 13cqw;
+      display: block;
       color: #45556c;
+      stroke-dasharray: 2 7;
     }
     & .mem-result {
-      width: 94%;
-      margin: auto;
-      padding: 2.2cqw 3.4cqw 3cqw;
+      padding: 2.2cqw 3cqw 3cqw;
       rotate: -0.8deg;
+    }
+    & .call {
+      gap: 1.15cqw;
+      margin: 2.1cqw 0;
+    }
+    & .call > div {
+      height: auto;
+      aspect-ratio: 4 / 3;
     }
     & .mem-result .mem-line {
       display: grid;
@@ -794,8 +814,8 @@ body:has(.teammates-home) {
       & .mem-facts .mem-line {
         text-wrap: balance;
       }
-      & .mem-result {
-        width: 100%;
+      & .call {
+        margin-block: 3cqw;
       }
       & .mem-result .mem-line:last-child {
         margin-top: 2.4cqw;
@@ -814,111 +834,115 @@ body:has(.teammates-home) {
     }
   }
 
-  /* The analyst behind the renewal report in #sales. */
-  & .drawing.shared {
-    aspect-ratio: auto;
-    flex-direction: column;
-    padding-block: clamp(32px, 3vw, 52px) clamp(26px, 2.5vw, 48px);
-    background: #f3ecda;
-    color: #2a2821;
+  /* One sales analyst, three people asking for different work. */
+  & .shared {
+    grid-template-columns: 44% 46%;
+    row-gap: clamp(36px, 4vw, 66px);
     & .analyst,
     & .delivery {
       position: relative;
-      width: 74%;
+      background: #fffefa;
+      color: #2a2821;
       border: 1.4px solid #38352a;
-      background: #fffef9;
-      border-radius: clamp(9px, 2.2cqw, 15px);
-      box-shadow: 0 0.85cqw 0 #4438151a;
-      font-size: clamp(14px, 2.86cqw, 20px);
-      line-height: 1.35;
+      border-radius: clamp(11px, 1.15vw, 18px);
+      box-shadow: 0 6px 0 #4438151a;
       letter-spacing: -0.018em;
     }
     & .analyst {
+      width: 92%;
+      container-type: inline-size;
       display: grid;
-      grid-template-columns: 38% 1fr;
-      align-items: center;
-      margin-right: 11%;
-      rotate: -3deg;
-      padding-block: 3cqw;
-    }
-    & .identity {
-      display: grid;
-      justify-items: center;
-      padding-inline: 1cqw;
+      grid-template-columns: 49% 51%;
+      align-self: end;
+      rotate: -1.2deg;
     }
     & .portrait {
       position: relative;
-      border-radius: 50%;
-      overflow: hidden;
-      border: 1.2px solid #38352a;
-      background: #ffdf91;
-      width: 14cqw;
-      aspect-ratio: 1;
+      overflow: clip;
+      border-bottom-left-radius: inherit;
     }
     & .portrait img {
       position: absolute;
-      max-width: none;
-      width: 138%;
+      width: 100%;
       height: auto;
-      top: -33%;
-      left: -31%;
+      bottom: -5cqw;
+      left: 2cqw;
     }
-    & .identity b {
-      margin-top: 0.7cqw;
-      font:
-        italic clamp(22px, 6cqw, 44px)/1 "Instrument Serif",
-        serif;
-      letter-spacing: -0.035em;
+    & .identity {
+      padding: 3.8cqw 5cqw 4.4cqw 0;
+      font-size: clamp(13px, 3.6cqw, 20px);
+      line-height: 1.3;
+    }
+    & .identity h3 {
+      font: 400 clamp(30px, 9.3cqw, 56px)/1 "Instrument Serif", serif;
     }
     & .identity small {
-      font-size: clamp(11px, 2.35cqw, 17px);
+      display: block;
+      font-size: 0.92em;
+      margin-top: 0.22em;
       color: #575246;
-      margin-top: 0.6cqw;
     }
     & .resources {
       display: grid;
-      gap: 2.6cqw;
-      border-left: 1.4px dashed #b7ac97;
-      padding: 1cqw 0 1cqw 4.1cqw;
+      gap: 2cqw;
+      margin-top: 2.8cqw;
+      padding-top: 2.8cqw;
+      border-top: 1.4px dashed #b7ac97;
       font-weight: 520;
     }
     & .resources div,
     & .channel {
       display: flex;
       align-items: center;
-      gap: 1.7cqw;
+      gap: 0.6em;
     }
     & .resources svg {
-      width: 4.9cqw;
+      flex: none;
+      width: 1.48em;
       stroke: #2a2821;
       stroke-width: 1.75;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
-    & .clip {
-      position: absolute;
-      width: 5.7cqw;
-      top: -3.9cqw;
-      left: 3cqw;
-      rotate: -9deg;
-    }
-    & .delivery {
-      margin: 5.5cqw 0 0 11%;
-      padding: 2.4cqw 3.4cqw 3cqw;
-      rotate: 1.7deg;
-      font-weight: 440;
+    & .requests {
+      grid-column: 2;
+      grid-row: 1 / 3;
+      position: relative;
+      container-type: inline-size;
+      display: grid;
+      align-self: stretch;
+      align-content: space-between;
+      gap: clamp(20px, 2.35vw, 40px);
     }
     & .handoff {
       position: absolute;
-      width: 11cqw;
-      left: -13cqw;
-      top: -2.4cqw;
+      width: 32%;
+      height: 100%;
+      left: -30%;
+      overflow: visible;
+      color: #6f5031;
+    }
+    & .delivery {
+      width: 92%;
+      padding: 0.82em 1.15em 0.95em;
+      font-size: clamp(14px, 3.25cqw, 20px);
+      font-weight: 430;
+      line-height: 1.35;
+    }
+    & .delivery:nth-of-type(2) {
+      margin-left: auto;
+    }
+    & .delivery:last-child {
+      margin-left: 2%;
     }
     & .channel {
-      gap: 0.5em;
-      font-weight: 660;
-      border-bottom: 1px solid #22231e27;
-      padding-bottom: 1.45cqw;
+      gap: 0.45em;
+      font-size: 0.89em;
+      font-weight: 570;
+      color: #575246;
+      padding-bottom: 0.6em;
+      border-bottom: 1px solid #38352a24;
+      margin-bottom: 0.7em;
     }
     & .channel img {
       width: 1.24em;
@@ -926,98 +950,275 @@ body:has(.teammates-home) {
     }
     & .exchange {
       display: grid;
-      grid-template-columns: 4.35em 1fr;
+      grid-template-columns: 2em 3.85em minmax(0, 1fr);
       align-items: center;
-      margin-top: 1.75cqw;
+      column-gap: 0.6em;
+      text-wrap: pretty;
+    }
+    & .exchange .avatar {
+      width: 2em;
+      height: 2em;
+      margin: 0;
+    }
+    & .exchange + .exchange {
+      margin-top: 0.56em;
     }
     & .exchange b {
-      align-self: baseline;
-      font-weight: 650;
+      font-weight: 660;
+      white-space: nowrap;
     }
     & .artifact-chip {
+      display: inline-flex;
       margin: 0;
       font-size: 0.91em;
       gap: 0.43em;
-      padding: 0.38em 0.62em;
+      padding: 0.33em 0.53em;
       border-radius: 0.42em;
+      vertical-align: middle;
     }
     & .artifact-chip svg {
       width: 1.1em;
       height: 1.1em;
     }
-    @container (max-width:460px) {
-      & .analyst,
+    @container (max-width: 440px) {
       & .delivery {
-        width: 84%;
-      }
-      & .analyst {
-        margin-right: 5%;
-        padding-block: 4cqw;
-      }
-      & .portrait {
-        width: 17cqw;
-      }
-      & .resources {
-        gap: 3cqw;
-        padding-left: 3cqw;
-      }
-      & .resources svg {
-        width: 6cqw;
-      }
-      & .delivery {
-        margin: 6.6cqw 0 0 7%;
-        padding: 3cqw 4cqw 4cqw;
-      }
-      & .channel {
-        padding-bottom: 2.15cqw;
+        width: 96%;
+        padding-inline: 0.9em;
       }
       & .exchange {
-        margin-top: 2.6cqw;
-      }
-      & .handoff {
-        width: 8cqw;
-        left: -9.9cqw;
-        top: -2cqw;
-        stroke-width: 3.5;
+        column-gap: 0.46em;
       }
     }
-    @container (max-width:345px) {
-      & .resources {
-        font-size: 13px;
+    @container (max-width: 330px) {
+      & .identity {
+        padding-right: 2cqw;
       }
-      & .identity small {
-        font-size: 10.5px;
+      & .resources div {
+        gap: 0.34em;
+      }
+      & .resources svg {
+        width: 1.25em;
+      }
+      & .delivery {
+        width: 100%;
+      }
+      & .delivery:last-child {
+        margin-left: 0;
       }
     }
   }
 
-  /* Open the film at a size that keeps the Slack conversation readable. */
-  & #ai-team .copy p {
-    text-wrap: balance;
-  }
-  & .demo-cover {
+  /* The Slack exchange and the people heading home share one night sky. */
+  & #ai-team {
+    --dusk: clamp(110px, 13vw, 190px);
+    --twilight: #df9090;
+    --horizon: #615175;
+    --muted: #dedeea;
+    --accent: #ff986b;
+    margin-top: var(--dusk);
+    padding-top: clamp(36px, 4.3vw, 78px);
+    color: #fffaec;
+    isolation: isolate;
     position: relative;
-    overflow: hidden;
-    border-radius: 13px;
-    background: #1a253e;
-    width: 100%;
-    aspect-ratio: 3 / 2;
+    background: linear-gradient(#171e36, #242b48 55%, #4b4165 88%, var(--street));
     display: grid;
-    place-items: center;
+    grid-template-columns: 1fr min(44%, 720px) min(41.2%, 670px) 1fr;
+    grid-template-rows: auto 1fr;
   }
-  & .demo-cover img {
+  & #ai-team::before,
+  & #ai-team::after {
+    content: "";
+    position: absolute;
+    z-index: -2;
+    pointer-events: none;
+  }
+  & #ai-team::before {
+    inset: calc(-1 * var(--dusk) - 1px) 0 auto;
+    height: calc(var(--dusk) + 2px);
+    background: linear-gradient(
+      var(--sunset),
+      var(--twilight) 22%,
+      var(--horizon) 56%,
+      #171e36
+    );
+  }
+  & #ai-team::after {
+    inset: -3vw 0 0;
+    background: url("/home/stars.svg") center top repeat;
+    opacity: 0.85;
+    mask-image: radial-gradient(ellipse 32% 36% at 23% 23%, transparent 66%, black);
+  }
+  & #ai-team .copy {
+    grid-area: 1 / 2;
+    position: relative;
+    margin-bottom: clamp(24px, 2.6vw, 48px);
+  }
+  & #ai-team .copy::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 2%;
+    width: clamp(70px, 8.8vw, 150px);
+    aspect-ratio: 1;
+    background: url("/home/moon.svg") center / contain no-repeat;
+  }
+  & #ai-team .copy p {
+    max-width: none;
+  }
+  & .town {
+    grid-area: 2 / 1 / 3 / -1;
+    position: relative;
+    align-self: end;
+    z-index: -1;
+  }
+  & .office {
+    position: relative;
+    width: 100%;
+    container-type: inline-size;
+  }
+  & .office img {
+    display: block;
     width: 100%;
     height: auto;
   }
-  & .demo-cover svg {
+  & .sign {
     position: absolute;
-    width: 15%;
+    left: 14.88%;
+    top: 77%;
+    translate: -50% -50%;
+    rotate: -1.7deg;
+    width: max(85px, 8.4cqw);
+    background: #fff7e3;
+    border: 1.6px solid #29271f;
+    border-radius: 0.52cqw;
+    padding: 0.38cqw 0;
+    box-shadow: 0 0.26cqw #14142b45;
+    color: #282433;
+    font-size: max(11px, 1.02cqw);
+    line-height: 1.2;
+    text-align: center;
+  }
+  & .sign:last-child {
+    left: 28.34%;
+    rotate: 1.5deg;
+  }
+  & .sign b {
+    display: block;
+    font: 400 max(16px, 1.7cqw)/1.06 "Instrument Serif", serif;
+    letter-spacing: -0.03em;
+  }
+  & .walk {
+    position: absolute;
+    width: 22.5%;
+    height: auto;
+    left: 55%;
+    bottom: 6%;
+  }
+
+  /* The preview uses the same exchange as the film. */
+  & .demo-thread {
+    position: relative;
+    grid-area: 1 / 3 / 3 / 4;
+    align-self: start;
+    justify-self: end;
+    width: 95%;
+    margin: 0.7vw 0 18vw;
+    rotate: 0.8deg;
+    overflow: hidden;
+    border: 1.5px solid #191522;
+    border-radius: clamp(13px, 1.25vw, 20px);
+    background: #fffdf6;
+    box-shadow: 0 7px #0c112649;
+    color: #262420;
+    font-size: clamp(15px, 1.27vw, 21px);
+    line-height: 1.38;
+    letter-spacing: -0.015em;
+  }
+  & .demo-thread .windowbar {
+    background: #4d204e;
+    color: white;
+    font-size: 1em;
+    gap: 0.5em;
+    padding: 0.66em 1.2em;
+  }
+  & .demo-thread .windowbar img {
+    width: 1.55em;
+    height: 1.55em;
+    background: white;
+    padding: 0.22em;
+    border-radius: 0.35em;
+  }
+  & .demo-thread .windowbar i {
+    margin-inline: 0.15em;
+  }
+  & .demo-thread .windowbar span {
+    font-size: 0.95em;
+    font-weight: 490;
+  }
+  & .messages {
+    display: grid;
+    gap: 0.92em;
+    padding: 1.1em 1.18em;
+  }
+  & .message {
+    display: flex;
+    gap: 0.75em;
+    text-wrap: pretty;
+  }
+  & .message b {
+    font-weight: 660;
+  }
+  & .message small {
+    margin-left: 0.38em;
+    font-size: 0.77em;
+    color: #6b6760;
+  }
+  & .mention {
+    padding: 0 0.13em;
+    background: #dcefff;
+    color: #145787;
+    border-radius: 0.18em;
+  }
+  & .demo-cover {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    border-top: 1px solid #372d221f;
+    background: #f8f2e8;
+    padding: 0.8em 1.32em;
+    font-weight: 610;
+    font-size: 0.95em;
+    gap: 0.65em;
+    letter-spacing: -0.01em;
+  }
+  & .demo-cover::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  & .demo-cover svg {
+    width: 1.94em;
     height: auto;
     transition: transform 0.2s ease;
   }
-  & .demo-cover:is(:hover, :focus-visible) svg {
-    transform: scale(1.09);
+  & .demo-cover span {
+    margin-left: auto;
+    font-size: 0.88em;
+    font-weight: 490;
   }
+  & .demo-cover:is(:hover, :focus-visible) {
+    background: #ffedb3;
+    color: #211e16;
+  }
+  & .demo-cover:is(:hover, :focus-visible) svg {
+    transform: scale(1.1);
+  }
+  & .demo-thread:has(:focus-visible) {
+    outline: 3px solid #ffc36f;
+    outline-offset: 4px;
+  }
+
+  /* Open the film at a size that keeps the Slack conversation readable. */
   & .team-demo {
     position: fixed;
     inset: 0;
@@ -1066,8 +1267,15 @@ body:has(.teammates-home) {
   }
 
   & .vision {
-    border-top: 1px solid var(--line);
-    padding-block: var(--space);
+    --dawn: clamp(144px, 16vw, 260px);
+    background: linear-gradient(
+      var(--street),
+      #766792 calc(var(--dawn) * 0.32),
+      #ffc2a5 calc(var(--dawn) * 0.68),
+      var(--first-light) var(--dawn),
+      var(--paper)
+    );
+    padding-block: var(--dawn) calc(0.65 * var(--space));
     text-align: center;
   }
   & .vision h2 {
@@ -1078,8 +1286,22 @@ body:has(.teammates-home) {
     display: block;
   }
 
+  & .vision picture {
+    display: block;
+    max-width: 1530px;
+    margin: calc(var(--space) * 0.58) auto 0;
+    width: 98%;
+  }
+  & .vision img {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
   /* Installation and links. */
   & .start {
+    border-block: 1px solid var(--line);
+    background: #f4f2e9;
     padding-block: clamp(57px, 5.8vw, 98px);
     text-align: center;
   }
@@ -1091,12 +1313,27 @@ body:has(.teammates-home) {
     text-wrap: balance;
     font-size: clamp(16px, 1.3vw, 21px);
   }
+  & .first-teammate {
+    display: block;
+    width: auto;
+    height: clamp(132px, 12vw, 192px);
+    margin: 1em auto -1px;
+    filter: grayscale(1) brightness(1.22) contrast(1.1) drop-shadow(0 0 0 transparent);
+    transform-origin: bottom;
+    transition:
+      filter 0.38s,
+      transform 0.38s;
+  }
+  & .install:has([data-copied]) .first-teammate {
+    filter: grayscale(0) brightness(1) contrast(1) drop-shadow(0 -5px 16px #ffbe4840);
+    transform: rotate(-4deg);
+  }
   & .command {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin: 26px 0 24px;
+    margin: 0 0 24px;
     padding: 12px 13px 12px 19px;
     text-align: left;
     border: 1px solid var(--line);
@@ -1227,9 +1464,6 @@ body:has(.teammates-home) {
       font-size: 14px;
       gap: 15px;
     }
-    & .drawing {
-      aspect-ratio: 1.18;
-    }
 
     & .row h2 {
       font-size: 5.2vw;
@@ -1277,14 +1511,6 @@ body:has(.teammates-home) {
     & .familiar h2 {
       font-size: 5.45vw;
     }
-  }
-}
-@media (min-width: 761px) and (max-width: 1060px) {
-  .teammates .stage {
-    aspect-ratio: 1.36;
-  }
-  .teammates .mock {
-    scale: 1.1;
   }
 }
 @media (max-width: 760px) {
@@ -1346,16 +1572,80 @@ body:has(.teammates-home) {
     }
 
     & .row,
-    & .row:nth-child(even),
+    & #share,
     & .ways {
       grid-template-columns: 100%;
       gap: 28px;
     }
-    & .row:nth-child(even) .drawing {
+    & .shared .analyst {
+      width: 100%;
+    }
+    & .shared .requests {
+      grid-column: 1;
       grid-row: auto;
+      gap: clamp(14px, 4vw, 24px);
+    }
+    & .shared .handoff {
+      display: none;
     }
     & .row h2 {
       font-size: clamp(39px, 10vw, 62px);
+    }
+    & #continuity::after {
+      left: auto;
+      right: 0;
+      top: 3%;
+      width: min(15vw, 90px);
+    }
+    & #ai-team {
+      grid-template-columns: 1fr min(89.5%, 550px) 1fr;
+      grid-template-rows: auto auto auto;
+    }
+    & #ai-team::after {
+      mask-image: radial-gradient(ellipse 77% 22% at 28% 14%, transparent 61%, black);
+    }
+    & #ai-team h2 {
+      font-size: clamp(41px, 11.3vw, 62px);
+    }
+    & #ai-team .copy::after {
+      width: clamp(60px, 18vw, 92px);
+      right: -1%;
+    }
+    & #ai-team .copy p {
+      margin-top: 12px;
+    }
+    & .demo-thread {
+      grid-area: 2 / 2;
+      width: 100%;
+      margin: 0 0 6vw;
+      font-size: clamp(14px, 3.7vw, 17px);
+    }
+    & .messages {
+      gap: 0.75em;
+      padding: 0.95em;
+    }
+    & .message {
+      gap: 0.64em;
+    }
+    & .town {
+      grid-row: 3;
+    }
+    & .office {
+      width: 134%;
+    }
+    & .sign {
+      width: 12.2%;
+      font-size: max(10px, 1.73cqw);
+      border-width: 1px;
+      padding: 0.4cqw 0;
+    }
+    & .sign b {
+      font-size: max(12px, 2.54cqw);
+    }
+    & .walk {
+      width: 40%;
+      left: 57%;
+      bottom: 2vw;
     }
     & .vision h2 {
       font-size: min(7.5vw, 46px);
@@ -1377,18 +1667,18 @@ body:has(.teammates-home) {
       max-width: 450px;
     }
     & .ways {
-      gap: 30px;
-      margin-top: 32px;
+      gap: 48px;
+      margin-top: 44px;
+    }
+    & .zoom-scene .mock {
+      margin-bottom: 0;
     }
     & .ways h3 {
-      margin: 13px 0 5px;
+      margin: 24px 0 0;
       font-size: 35px;
     }
     & .copy p {
       margin-top: 15px;
-    }
-    & .drawing {
-      aspect-ratio: 1.45;
     }
   }
 }
@@ -1399,7 +1689,7 @@ body:has(.teammates-home) {
     }
     & .command {
       padding: 12px 11px 12px 14px;
-      margin: 22px 0;
+      margin: 0 0 22px;
       gap: 8px;
     }
     & .command code {
@@ -1407,7 +1697,7 @@ body:has(.teammates-home) {
     }
     & .command button {
       padding: 7px 9px;
-      min-width: 58px;
+      min-width: 64px;
     }
     & .install h2 + p {
       margin-top: 12px;
@@ -1440,6 +1730,11 @@ body:has(.teammates-home) {
     & .install .primary {
       padding-inline: 16px;
     }
+  }
+}
+@media (max-width: 440px) {
+  .teammates .sign span {
+    display: none;
   }
 }
 @media (max-width: 410px) {
@@ -1606,14 +1901,17 @@ body:has(.teammates-home) {
 
 .teammates.night {
   --paper: #151d31;
+  --morning: #1a2842;
+  --noon: #1d344e;
+  --afternoon: #313658;
+  --sunset: #503852;
+  --first-light: #393457;
+  --daylight-icon: url("/home/moon.svg");
   --ink: #fffaec;
   --muted: #d6d7df;
   --accent: #ff9667;
   --line: #faf5e32b;
   color-scheme: dark;
-  background:
-    radial-gradient(ellipse 55% 19% at 50% 4%, #252e45, transparent 92%),
-    var(--paper);
 }
 .teammates.night .sky {
   opacity: 1;
@@ -1651,7 +1949,6 @@ body:has(.teammates-home) {
 .teammates.night .spoken > svg > path + path {
   stroke: #ffeba2;
 }
-.teammates.night .familiar,
 .teammates.night .start {
   background: #1c263d;
 }
@@ -1666,21 +1963,33 @@ body:has(.teammates-home) {
 .teammates.night a:not(.primary, .repo):hover {
   color: #ffab83;
 }
+.teammates .install .command button[data-copied] {
+  background: #ffcf5b;
+  color: #282117;
+}
 .teammates.night .primary:hover {
   background: #ffd8a5;
   color: #25231d;
 }
-.teammates.night .familiar {
-  background: #1a263d;
+.teammates.night #continuity::after {
+  opacity: 0.3;
 }
-.teammates.night .slack-scene {
-  background: linear-gradient(145deg, #40334e, #2e354d);
+.teammates.night #ai-team {
+  --twilight: #3d3353;
+  --horizon: #252944;
 }
-.teammates.night .zoom-scene {
-  background: linear-gradient(145deg, #4b3a36, #303448);
+.teammates.night .demo-thread {
+  background: #eee7dc;
 }
-.teammates.night .linear-scene {
-  background: linear-gradient(145deg, #303c58, #273247);
+.teammates.night .demo-cover:not(:hover, :focus-visible) {
+  background: #e8decf;
+}
+.teammates.night .vision {
+  background: linear-gradient(
+    var(--street),
+    var(--first-light) var(--dawn),
+    var(--paper)
+  );
 }
 .teammates.night .stage .mock {
   background: #eee7dc;
@@ -1697,7 +2006,6 @@ body:has(.teammates-home) {
   box-shadow: 0 0.32cqw 0 #1b1b2a22;
 }
 .teammates.night .drawing.recall {
-  background: linear-gradient(145deg, #2b4059, #263047);
   & .mem-paper {
     background: #eee7da;
     border-color: #181b28;
@@ -1708,7 +2016,6 @@ body:has(.teammates-home) {
   }
 }
 .teammates.night .shared {
-  background: linear-gradient(145deg, #413c31, #30394a);
   & .analyst,
   & .delivery {
     background: #eee7da;
@@ -1776,6 +2083,24 @@ body:has(.teammates-home) {
   .teammates .sky i:nth-child(17) {
     left: 94% !important;
     top: 31% !important;
+  }
+}
+/* The drawings drift with the reader. Text and actions never depend on scroll. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .teammates #continuity::after,
+    .teammates .walk {
+      animation: anima-pass linear both;
+      animation-timeline: view();
+    }
+    @keyframes anima-pass {
+      from {
+        translate: -8% 0;
+      }
+      to {
+        translate: 8% 0;
+      }
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
