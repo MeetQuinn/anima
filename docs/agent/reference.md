@@ -272,11 +272,6 @@ anima zoom join --stdin <<'INVITE'
 INVITE
 ```
 
-Anima automatically saves a searchable local text transcript of each meeting.
-The person who invites you handles notice and consent. Answer questions about
-transcription if asked. Leave if anyone objects to transcription. Anima saves
-no meeting audio or video.
-
 When meeting video is enabled, you can receive a shared screen or a selected
 participant camera as live visual context. A shared screen takes priority. In a
 one-to-one call, the selected camera is the other participant. In a group, a camera
@@ -292,8 +287,8 @@ operator or host should end an existing meeting to make room for another.
 ### Work with a live meeting
 
 Use `anima zoom status` to check the current meeting ID and pending request IDs.
-Each visit has a new ID, even if you reuse the same Zoom link. To leave, run
-`anima zoom leave --meeting <meeting-id>`.
+Each visit has a new ID, even if you reuse the same Zoom link. If someone asks
+you to leave or objects to transcription, run `anima zoom leave --meeting <meeting-id>`.
 
 When a question needs tools or judgment, you receive its request ID and a short
 excerpt. It includes new speech since the previous request, up to two minutes and

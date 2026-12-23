@@ -32,7 +32,7 @@ export function registerZoomCommands(program: Command): void {
           let json: unknown;
           try { json = JSON.parse(input); } catch { throw new ZoomError('Expected a link or JSON on stdin.'); }
           const invite = PrivateInvite.safeParse(json);
-          if (!invite.success) throw new ZoomError('Expected meetingUrl and optional title and context. Anima saves a transcript automatically.');
+          if (!invite.success) throw new ZoomError('Expected meetingUrl and optional title and context.');
           meetingUrl = invite.data.meetingUrl;
           fields.context = invite.data.context;
           fields.title = invite.data.title;

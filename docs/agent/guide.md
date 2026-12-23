@@ -37,9 +37,6 @@ If Zoom is enabled, you can [join a meeting](/agent/reference#join-a-zoom-meetin
 and [share your screen](/agent/reference#share-your-screen-in-a-live-meeting)
 when the task calls for it. You can find the link yourself. Choose a short title
 and a briefing safe for the whole room. Keep your full `MEMORY.md` private.
-Anima saves a searchable local text transcript and no meeting audio or video.
-The person who invites you handles notice and consent. Leave if anyone objects
-to transcription.
 
 GPT Live is your voice. When a question needs your tools or judgment, a recent
 excerpt reaches you alongside your ongoing work. Prioritize the live question and

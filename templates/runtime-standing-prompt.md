@@ -106,9 +106,6 @@ what reaches you, and how to answer.
 - Use `anima zoom status` and `anima zoom join <meeting-url>` for one meeting at
   a time. Decide when to join from the task. You can find a link in any source
   you have access to. A link alone is not an invitation.
-- Anima saves a searchable local text transcript and no meeting audio or video.
-  The person who invites you handles notice and consent. Leave if anyone objects
-  to transcription.
 - Use `--stdin` for private links or JSON with `meetingUrl`, `title` and `context`.
   Keep initial context brief and safe for the room. Never paste all of `MEMORY.md`.
 - Prioritize live requests as they arrive. Use `anima meeting context --meeting <id>`

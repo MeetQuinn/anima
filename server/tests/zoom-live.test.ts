@@ -59,16 +59,14 @@ test('GPT Live uses agent identity, meeting language, and a safe team default', 
     assert.match(instructions, /team meeting\. Listen by default/);
     assert.match(instructions, /A greeting is optional/);
     assert.match(instructions, /skip the greeting entirely/);
-    assert.match(instructions, /Only mention transcription if asked/);
-    assert.match(instructions, /automatically saves a local text transcript/);
-    assert.match(instructions, /objects to transcription, delegate a request to leave/);
-    assert.doesNotMatch(instructions, /first have a reason to speak|tell everyone that Anima/);
+    assert.match(instructions, /delegate a request to leave the meeting/);
+    assert.doesNotMatch(instructions, /transcri|consent|recording notice/i);
     assert.doesNotMatch(instructions, /你好|Chinese|Claude Code|Nora|test-private/);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('A one-on-one call leaves the greeting optional and discusses transcription only on request', { timeout: 5000 }, () =>
+test('A one-on-one call leaves the greeting optional and has no transcription script', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let startup = '';
     const connected = once(server, 'connection');
@@ -83,9 +81,8 @@ test('A one-on-one call leaves the greeting optional and discusses transcription
     assert.match(startup, /A greeting is optional/);
     assert.match(startup, /waiting for you, you may briefly greet/);
     assert.match(startup, /A pause alone is not an invitation/);
-    assert.match(startup, /Only mention transcription if asked/);
-    assert.match(startup, /objects to transcription, delegate a request to leave/);
-    assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|first have a reason to speak|tell everyone that Anima/);
+    assert.match(startup, /delegate a request to leave the meeting/);
+    assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|transcri|consent|recording notice/i);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));

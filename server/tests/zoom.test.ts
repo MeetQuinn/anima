@@ -419,6 +419,7 @@ test('A meeting turn accepts chat follow-ups and survives leaving the call', () 
     const queue = new WakeQueueService('nora');
     await until(async () => (await queue.list()).length === 2);
     const joined = (await queue.list()).find(item => item.kind === 'meeting_joined')!;
+    assert.doesNotMatch(buildCodeAgentDeliveryPrompt(joined), /transcri|consent|recording notice/i);
     await queue.withdrawQueued(joined.id);
     const workerId = 'working';
     const active = await queue.takeNextRunnable({
@@ -612,7 +613,7 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       await zoom.configure('nora', setup);
       const invite = { meetingUrl: link, title: '产品周会', context: '讨论 Zoom 的首版目标' };
       assert.doesNotMatch(await cli(['join', '--help']), /--save-transcript/);
-      await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /saves a transcript automatically/);
+      await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /Expected meetingUrl and optional title and context/);
       assert.equal((await cli(['join', '--stdin'], JSON.stringify(invite))).trim(), 'Zoom is joining the meeting.');
       assert.match(await cli(['status']), /waiting_room/);
       await assert.rejects(cli(['join', link]), /Already in a Zoom meeting/);
@@ -760,10 +761,10 @@ test('No Zoom instructions for absent or disabled integrations, independent of t
         assert.match(enabled, /anima zoom share-screen/);
         assert.match(enabled, /anima meeting context/);
         assert.match(enabled, /480 characters and 500 GPT-Live tokens/);
-        assert.match(enabled, /searchable local text transcript/);
-        assert.match(enabled, /person who invites you handles notice and consent/);
-        assert.match(enabled, /Leave if anyone objects\s+to transcription/);
-        assert.doesNotMatch(enabled, /--save-transcript|Get everyone's\s+consent|Confirm that everyone agrees/i);
+        assert.match(enabled, /anima meeting read/);
+        const zoomSection = enabled.split('### Zoom')[1]?.split('### ')[0];
+        assert.ok(zoomSection);
+        assert.doesNotMatch(zoomSection, /transcri|consent|recording notice/i);
         assert.equal(enabled.includes('### Linear'), linear);
       }
     }

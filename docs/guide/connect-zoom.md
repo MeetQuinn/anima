@@ -88,8 +88,8 @@ shared keys.
 
 Before you invite the agent, tell everyone that Anima automatically saves a
 searchable local text transcript of the call. Get everyone's consent to live
-audio and transcription. The agent answers questions about transcription if
-asked and is instructed to leave if anyone objects.
+audio and transcription. If anyone objects, ask the agent to leave or select
+**Leave** in the dashboard.
 
 After host approval, Recall processes meeting media in memory with zero media
 retention configured. Audio goes to OpenAI for real-time conversation. Anima

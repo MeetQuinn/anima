@@ -78,7 +78,8 @@ Anima does not generate an automatic summary.
 
 The person inviting the agent must explain that Anima saves a local text
 transcript and get everyone's consent to live audio and transcription before
-the agent joins. The agent is instructed to leave if anyone objects.
+the agent joins. If anyone objects, ask the agent to leave or select **Leave**
+in the dashboard.
 
 The index and transcripts use file mode `0600`. The agent's meeting commands search
 its own records. Anyone with access to the same operating system account or its
