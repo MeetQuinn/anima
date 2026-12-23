@@ -1,170 +1,106 @@
 ---
-title: Runtime and services
-description: Install and operate a managed Anima runtime without mixing code, runtime state, or agent files.
+title: Commands and services
+description: Install, start, restart, and keep Anima running with animactl, and what each command does to running work.
 ---
 
-# Runtime and services
+# Commands and services
 
-This page is the operator reference for a managed Anima installation. For the normal update task,
-start with [Update Anima](./guide/updating-anima.md). For incident diagnosis, use
-[Recover local services](./service-runbook.md).
+Every command that runs Anima on your computer. To update, use [the dashboard](./guide/updating-anima.md). When something is broken, start with [Fix a problem](./guide/troubleshooting.md) or [Recover the services](./service-runbook.md).
 
-## Keep three roots separate
+Put a command after `npx -y @meetquinn/animactl@latest`, for example:
 
-Anima deliberately separates replaceable software from runtime state and team files:
+```bash
+npx -y @meetquinn/animactl@latest status
+```
 
-| Root                 | Typical path                | Contains                                                           | Replaceable? |
-| -------------------- | --------------------------- | ------------------------------------------------------------------ | ------------ |
-| Managed runtime      | `~/.anima/runtime/current/` | Installed `@meetquinn/animactl` package                            | Yes          |
-| Anima home           | `~/.anima/`                 | Config, agent records, queues, sessions, activity, reminders, logs | No           |
-| Team and agent homes | `~/anima-team/`             | Knowledge bases, memory, notes, skills, work files                 | No           |
+| Command              | What it does                                                                          |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `start`              | Installs Anima if needed, starts it, and opens the dashboard                          |
+| `status`             | Shows the version, whether each service runs, and where the logs are                  |
+| `dashboard`          | Opens the dashboard                                                                   |
+| `restart`            | Restarts both services, and lets current work reach a safe point first                |
+| `stop`               | Stops both services now, without waiting for work                                     |
+| `install-services`   | Starts Anima at login                                                                 |
+| `uninstall-services` | Undoes that, and keeps your data                                                      |
+| `release-track`      | Shows or sets [the updates you follow](./configuration.md#release-track-releasetrack) |
+| `dashboard-auth`     | Sets [the dashboard password](./configuration.md#dashboard-password-dashboardauth)    |
 
-The managed runtime can be reinstalled from npm. Do not put durable files under `runtime/current`.
-The Anima home and team or agent homes require separate backups because they can live at unrelated
-paths.
-
-Managed commands use `ANIMA_HOME` when it is set and `~/.anima` otherwise. A source checkout uses a
-separate development home and must not serve or modify a live managed installation.
-
-The canonical definitions are in [Concepts](./concepts.md#runtime-and-operation).
-
-## Choose a runtime shape
-
-| Shape       | Package or code | Home                        | Use                        |
-| ----------- | --------------- | --------------------------- | -------------------------- |
-| Stable      | npm `latest`    | selected managed Anima home | normal installation        |
-| Canary      | npm `canary`    | selected managed Anima home | explicit canary validation |
-| Development | source checkout | repo-local `.anima-dev`     | contributor testing        |
-
-Stable does not silently switch to canary. The release track is an operator choice stored in the
-Anima home and shown with the runtime version in **Server**.
+All of them use the Anima home in `ANIMA_HOME`, or `~/.anima`. If yours is somewhere else, put `ANIMA_HOME=/absolute/path` before each command.
 
 ## Install and start
-
-The public installer checks the Node and npm prerequisites, installs the current stable runtime, and
-starts the local services:
 
 ```bash
 curl -fsSL https://anima.meetquinn.ai/install.sh | sh
 ```
 
-The equivalent managed command is:
+The installer checks Node and npm, then runs `start` with the current stable version. On a computer without a screen, use `start --no-browser`.
 
-```bash
-npx -y @meetquinn/animactl@latest start
-```
+Anima runs two services: **agent** receives messages and does the work, and **web** serves the dashboard and its API.
 
-`start` installs the selected package into `runtime/current` when needed. On an interactive desktop
-it opens the dashboard; add `--no-browser` for a headless shell.
+## Keep three folders apart
 
-Use `ANIMA_HOME=/absolute/path` on every command when operating a non-default home. Do not rely on
-the current directory to select a managed installation.
+| Folder                              | What's in it                                       | Can you delete it?     |
+| ----------------------------------- | -------------------------------------------------- | ---------------------- |
+| `~/.anima/runtime/current/`         | The installed Anima program                        | Yes. Install it again. |
+| `~/.anima/` (the Anima home)        | Settings, chat connections, queues, activity, logs | No                     |
+| `~/anima-team/` (your team's files) | Knowledge bases, memory, notes, skills, work       | No                     |
 
-## Choose a service supervisor
+Don't keep files of your own under `runtime/current`. [Back up](./guide/backup-and-restore.md) the other two.
 
-Without OS service definitions, Anima can run the agent and web daemons under its detached local
-supervisor. Install operating-system user services when Anima should return after login or reboot:
+## Start at login
 
 ```bash
 npx -y @meetquinn/animactl@latest install-services
 ```
 
-On macOS, this installs launchd LaunchAgents. On Linux, it installs systemd user services. For a
-headless Linux host that must start before interactive login, enable user lingering separately:
+This uses launchd on a Mac and systemd user services on Linux. On a Linux server that should start before anyone logs in, also run `loginctl enable-linger "$USER"`.
 
-```bash
-loginctl enable-linger "$USER"
-```
+- The service has its own `PATH`, because it doesn't read your shell's profile. [Where it looks for coding agents](./reference/providers.md#how-anima-finds-them).
+- It runs the Node you installed it with. For Homebrew, that's the link that survives an upgrade, such as `/opt/homebrew/opt/node/bin/node`. If that Node is gone, the next `restart`, or a `start` of a stopped service, repairs the service with the Node that runs the command.
+- A start or restart fails if a service doesn't stay up for two seconds. An update then goes back to the previous version.
 
-Generated service definitions carry an explicit Anima home and PATH because OS supervisors do not
-load an interactive shell profile. The PATH includes normal system, Homebrew, and supported local
-provider locations; it does not copy temporary turn-specific environment values.
-
-The definitions launch the Node that ran the install. A Homebrew Node is recorded through its
-unversioned `opt` link, such as `/opt/homebrew/opt/node/bin/node`, so a Homebrew upgrade or cleanup
-does not leave the definition pointing at a deleted version. If the recorded Node is missing anyway,
-the next restart, or a start of a stopped service, rewrites the definition with the Node running that
-command; a running service is left as it is until then. A start or restart fails when a service does
-not keep running for two seconds after it starts, so a runtime upgrade reports the failure and rolls
-back instead of reporting success.
-
-Remove the OS definitions without deleting the Anima home:
-
-```bash
-npx -y @meetquinn/animactl@latest uninstall-services
-```
-
-The next start can use the detached supervisor again.
+Without this, Anima keeps running in the background after `start`, but it doesn't come back by itself after the computer restarts.
 
 ## Inspect status and open the dashboard
 
-```bash
-npx -y @meetquinn/animactl@latest status
-npx -y @meetquinn/animactl@latest dashboard
-```
+`status` shows the installed version, both services, the dashboard's address, and the logs. `dashboard` opens that address.
 
-Status reports the installed runtime and the agent and web services. The dashboard command opens the
-URL configured in the selected Anima home without changing service state.
+On the same computer, the address is `http://127.0.0.1:4174`. By default, other devices on your network can open the dashboard too, without a password. To limit that, see [Open it from another device](./guide/remote-access.md).
 
-Each home runs two local daemons:
-
-- **agent** receives transport events, schedules private wakes, and runs the workers
-- **web** serves the local API and dashboard
-
-Managed installs normally serve the dashboard at `http://127.0.0.1:4174` for local access, but the
-listener binds to `0.0.0.0` by default. The dashboard may therefore also be reachable through the
-host's network addresses. Configure `dashboardHost` or use host network controls when you need to
-narrow that exposure. The host and port come from the selected Anima home, so treat the URL reported
-by `npx -y @meetquinn/animactl@latest status` as the local access authority.
-
-## Restart without dropping the queue
-
-Use the top-level managed restart for normal operations:
+## Restart
 
 ```bash
 npx -y @meetquinn/animactl@latest restart
 ```
 
-It installs the selected package when needed, asks running work to reach a provider-safe boundary,
-requeues the affected inbox items, and restarts both services. Queued work remains queued. If a turn
-does not drain before the timeout, Anima continues the restart and leaves that item for startup
-recovery; the completion report does not claim it drained cleanly.
+1. Anima asks each working teammate to pause at a safe point.
+2. That work goes back in the queue, and both services restart.
+3. The work continues. Queued work was never touched.
 
-This is not a distributed exactly-once boundary. A shell command, Git push, chat delivery, or API
-request that completed before the restart cannot be rolled back by requeuing an inbox item.
+If a teammate doesn't pause in time, Anima restarts anyway and picks the work up afterwards. Something that already happened, such as a command or a push, can't be undone and may happen again.
 
-Provider background work that outlived its inbox item, such as Claude background subagents, is not
-drained. The restart lists the agents that have it and stops it with the provider process. After the
-restart, Anima wakes each affected agent with a background-interrupted notice so it can reconcile.
+Background work that a coding agent left running is stopped. Anima lists the teammates it affects, and tells each of them afterwards so that they can check.
 
-Use `--force` only for an explicit incident decision. It bypasses the normal gate and can abort the
-active provider turn.
+- `--only web` restarts just the dashboard. Teammates keep working.
+- `--drain-timeout-ms <ms>` sets how long to wait for teammates to pause.
+- `--force` doesn't wait. Use it only when a normal restart doesn't work.
 
-Without `--force`, `restart` runs the runtime's `services restart --drain-active --resume-running`.
-`--drain-timeout-ms <ms>` sets how long it waits for running agents to reach that boundary.
+An AI teammate can't stop or restart the service it runs in. Run these commands in your own terminal.
 
 ## Select a release target
 
-The package passed to `npx` is the installation authority:
+The version after `@` is the one you get:
 
 ```bash
-npx -y @meetquinn/animactl@latest restart
-npx -y @meetquinn/animactl@canary restart
-npx -y @meetquinn/animactl@<version> restart
+npx -y @meetquinn/animactl@latest restart     # stable
+npx -y @meetquinn/animactl@canary restart     # canary
+npx -y @meetquinn/animactl@<version> restart  # one exact version
 ```
 
-There is no default silent auto-upgrade. The dashboard checks the selected release track and offers
-an explicit update when a newer version is available.
+Anima never updates itself without you. The dashboard checks [the release track](./configuration.md#release-track-releasetrack) and offers **Update**.
 
-## Verify an installation or restart
+## Check that it worked
 
-Verify the result from the selected home, not from the package cache or source checkout you used to
-start the command:
-
-1. `status` reports both services running.
-2. **Server** reports the expected Home, track, version, health, and new start time.
-3. The dashboard serves the expected UI.
-4. Agent provider configuration and connected transports remain present.
-5. One ordinary inbound and outbound message succeeds.
-
-For the files that must survive a machine move, continue to [Back up and restore](./guide/backup-and-restore.md).
+1. `status` shows both services running.
+2. **Settings > Server** shows the right home folder and version, and a new start time.
+3. A teammate answers a message.

@@ -158,6 +158,7 @@ There is no global web SSE stream. Surfaces that need freshness own their own re
 ## Related Docs
 
 - `README.md`: product overview and local setup.
-- `docs/architecture/overview.md`: system map and code ownership.
+- `docs/architecture/overview.md`: system map.
+- `docs/architecture/internals.md`: code ownership and state files.
 - `docs/runtime-providers.md`: provider contract and adapter behavior.
 - `docs/service-runbook.md`: daemon operations and restart safety.

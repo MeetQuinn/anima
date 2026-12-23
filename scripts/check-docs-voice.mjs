@@ -210,10 +210,11 @@ function publishedPages() {
   }
 
   // Sharing the value with VitePress is not sharing its glob semantics. This
-  // matcher understands exactly one shape: a literal directory prefix followed
-  // by /**. Anything else is REFUSED rather than approximated, because the
-  // approximation silently widens the exclusion and a widened exclusion is
-  // invisible: fewer pages are read, the ones left pass, and nothing reds.
+  // matcher understands exactly two shapes: a literal directory prefix followed
+  // by /**, and the literal path of one page. Anything else is REFUSED rather
+  // than approximated, because the approximation silently widens the exclusion
+  // and a widened exclusion is invisible: fewer pages are read, the ones left
+  // pass, and nothing reds.
   //
   // Concretely, "guide/**\/drafts/**" does not exclude guide/quickstart.md from
   // the site, but truncating it to a "guide/" prefix drops all 13 guide pages
@@ -221,20 +222,26 @@ function publishedPages() {
   // they teach both sides at once, instead of the checker quietly disagreeing
   // with the site about what is published.
   const SIMPLE_PREFIX_GLOB = /^([A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*)\/\*\*$/;
-  const prefixes = excluded.map((glob) => {
+  const LITERAL_PAGE = /^[A-Za-z0-9._-]+(?:\/[A-Za-z0-9._-]+)*\.md$/;
+  const prefixes = [];
+  const excludedPages = new Set();
+  for (const glob of excluded) {
     const match = SIMPLE_PREFIX_GLOB.exec(glob);
-    if (!match) {
+    if (match) {
+      prefixes.push(`${match[1]}/`);
+    } else if (LITERAL_PAGE.test(glob)) {
+      excludedPages.add(glob);
+    } else {
       fail(
-        `srcExclude pattern ${JSON.stringify(glob)} is not a literal ` +
-          `"<dir>/**" prefix, and this checker only implements that shape. It ` +
-          `will not guess: an approximated glob excludes more pages than the ` +
-          `site does, and pages that are never read cannot fail. Either teach ` +
-          `this matcher the same glob semantics VitePress uses, or keep ` +
-          `srcExclude to literal directory prefixes.`,
+        `srcExclude pattern ${JSON.stringify(glob)} is neither a literal ` +
+          `"<dir>/**" prefix nor the literal path of one page, and this ` +
+          `checker only implements those shapes. It will not guess: an ` +
+          `approximated glob excludes more pages than the site does, and pages ` +
+          `that are never read cannot fail. Either teach this matcher the same ` +
+          `glob semantics VitePress uses, or keep srcExclude to those shapes.`,
       );
     }
-    return `${match[1]}/`;
-  });
+  }
 
   const pages = [];
   walk(docsRoot);
@@ -251,6 +258,7 @@ function publishedPages() {
       if (!entry.endsWith(".md")) continue;
       const rel = relative(docsRoot, full);
       if (prefixes.some((p) => rel.startsWith(p))) continue;
+      if (excludedPages.has(rel)) continue;
       pages.push(rel);
     }
   }

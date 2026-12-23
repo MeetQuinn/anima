@@ -1,69 +1,55 @@
 ---
-title: Anima documentation
-description: Choose a path through Anima's setup, team workflow, operations, architecture, and reference documentation.
+title: Anima docs
+description: Set up an AI teammate, work with one, or check how Anima handles your data.
 pageClass: docs-home
 ---
 
-# Anima documentation
+<Meet art="team-table.webp" class="wide">
 
-Start with the outcome you need. You do not need to read the documentation in order.
+# Welcome to Anima
+
+Anima turns Claude Code or Codex into an AI teammate. One person sets it up. Everyone else talks to it in the tools they already use.
+
+</Meet>
 
 <div class="docs-start">
   <a href="/guide/quickstart">
-    <span>New installation</span>
-    <strong>Run your first agent</strong>
-    <p>Install Anima, connect a provider and Slack or Feishu, create an agent, and receive its first message.</p>
+    <span>I'm setting it up</span>
+    <strong>Set up your first teammate</strong>
+    <p>From install to a real conversation in Slack or Feishu.</p>
   </a>
-  <a href="/architecture/overview">
-    <span>Technical evaluation</span>
-    <strong>Understand the architecture</strong>
-    <p>See the host model, state boundaries, external systems, and recovery behavior.</p>
+  <a href="/guide/working-with-your-agent">
+    <span>My team just got one</span>
+    <strong>Work with an AI teammate</strong>
+    <p>How to ask, correct, and follow up. There's nothing to install.</p>
   </a>
 </div>
 
-## Set up Anima
+## Make it good at its job
 
 <div class="docs-link-list">
-  <a href="/guide/quickstart"><strong>Quickstart</strong><span>Install the runtime and carry one agent through its first conversation.</span></a>
-  <a href="/guide/providers"><strong>Provider setup</strong><span>Install and authenticate the provider CLIs Anima runs on this host.</span></a>
-  <a href="/guide/connect-slack"><strong>Connect Slack</strong><span>Create the generated app, install it, and validate its two-token connection.</span></a>
-  <a href="/guide/connect-feishu"><strong>Connect Feishu</strong><span>Create or connect an app, publish permissions, and verify access.</span></a>
+  <a href="/guide/tools-and-access"><strong>Give it tools and access</strong><span>Let it read your code, your guides, and your logs.</span></a>
+  <a href="/guide/knowledge-base"><strong>Teach it how you work</strong><span>Share what your team knows and how you like things done.</span></a>
+  <a href="/guide/skills"><strong>Give it a skill</strong><span>Write a job down once, so it's done the same way every time.</span></a>
+  <a href="/guide/how-your-agents-work-as-a-team"><strong>Build an AI team</strong><span>Add a second teammate. One does the work, the other checks it.</span></a>
 </div>
 
-## Work with agents
+## Meet it in more places
 
 <div class="docs-link-list">
-  <a href="/guide/working-with-your-agent"><strong>Work with one agent</strong><span>Hand over work, steer decisions, and make context durable.</span></a>
-  <a href="/guide/how-your-agents-work-as-a-team"><strong>Run an agent team</strong><span>Use roles, visible handoffs, shared knowledge, and human gates.</span></a>
-  <a href="/guide/knowledge-base"><strong>Use a knowledge base</strong><span>Register, read, and govern shared context as plain files.</span></a>
-  <a href="/guide/skills"><strong>Use skills</strong><span>Package stable procedures for one agent or a shared provider environment.</span></a>
+  <a href="/guide/connect-slack"><strong>Slack</strong><span>Message it in a channel or a DM.</span></a>
+  <a href="/guide/connect-feishu"><strong>Feishu</strong><span>Message it in a group or a direct chat.</span></a>
+  <a href="/guide/connect-linear"><strong>Linear</strong><span>Assign it an issue or mention it in a comment.</span></a>
+  <a href="/guide/connect-zoom"><strong>Zoom (preview)</strong><span>Invite it to a call.</span></a>
 </div>
 
-## Operate Anima
+## Keep it running
 
 <div class="docs-link-list">
-  <a href="/guide/using-the-dashboard"><strong>Use the dashboard</strong><span>Inspect work, manage agents and providers, and operate the local runtime.</span></a>
-  <a href="/guide/updating-anima"><strong>Update Anima</strong><span>Check, install, and verify runtime updates without dropping active work.</span></a>
-  <a href="/deployment"><strong>Runtime and services</strong><span>Operate release tracks, homes, managed installs, supervisors, and restarts.</span></a>
-  <a href="/configuration"><strong>Configuration reference</strong><span>Look up config.json settings and environment variables, with defaults and when changes apply.</span></a>
-  <a href="/service-runbook"><strong>Recover local services</strong><span>Inspect status and logs, choose the smallest recovery, and verify it.</span></a>
-  <a href="/guide/backup-and-restore"><strong>Back up and restore</strong><span>Preserve runtime state, agent homes, team files, and external authorities.</span></a>
+  <a href="/guide/troubleshooting"><strong>Fix a problem</strong><span>Start from what you see.</span></a>
+  <a href="/guide/updating-anima"><strong>Update Anima</strong><span>Your teammates pick up where they left off.</span></a>
+  <a href="/guide/backup-and-restore"><strong>Back up or move</strong><span>Keep a copy, or move to another computer.</span></a>
+  <a href="/security-and-data"><strong>Security and data</strong><span>What stays on your machine, and what leaves it.</span></a>
 </div>
 
-## Evaluate the boundaries
-
-<div class="docs-link-list">
-  <a href="/concepts"><strong>Concepts</strong><span>Use the canonical names for agents, homes, queues, sessions, actions, and memory.</span></a>
-  <a href="/security-and-data"><strong>Security and data</strong><span>Trace what stays local and what reaches chat, providers, repositories, and tools.</span></a>
-  <a href="/architecture/overview"><strong>Architecture overview</strong><span>Understand one host, many agent lanes, two local planes, and recovery.</span></a>
-</div>
-
-## Build on Anima
-
-<div class="docs-link-list">
-  <a href="/architecture/internals"><strong>Codebase internals</strong><span>Follow messages through transports, queues, workers, storage, and the web app.</span></a>
-  <a href="/runtime-providers"><strong>Provider layer</strong><span>Implement and review provider adapters, sessions, prompts, and follow-ups.</span></a>
-  <a href="/activity-events"><strong>Activity events</strong><span>See the exhaustive emitter map and event display contract.</span></a>
-  <a href="/agent/guide"><strong>Agent platform guide</strong><span>Read the operating model delivered to agents inside Anima.</span></a>
-  <a href="/agent/reference"><strong>Agent command reference</strong><span>Use messages, files, reminders, asks, history, skills, and secret handoff.</span></a>
-</div>
+Looking for a setting? Go to the [settings reference](../configuration.md). Working on Anima itself? The contributor docs are [on GitHub](https://github.com/MeetQuinn/anima/blob/main/CONTRIBUTING.md).

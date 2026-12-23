@@ -707,8 +707,6 @@ test('resolveAnimaReferencePathsFromRoots finds bundled docs and source checkout
   const root = await mkdtemp(join(tmpdir(), 'anima-reference-root-'));
   t.after(() => rm(root, { force: true, recursive: true }));
   mkdirSync(join(root, 'docs', 'agent'), { recursive: true });
-  mkdirSync(join(root, 'docs', 'guide'), { recursive: true });
-  mkdirSync(join(root, 'docs', 'architecture'), { recursive: true });
   mkdirSync(join(root, '.git'), { recursive: true });
   mkdirSync(join(root, 'server'), { recursive: true });
   mkdirSync(join(root, 'shared'), { recursive: true });
@@ -716,16 +714,13 @@ test('resolveAnimaReferencePathsFromRoots finds bundled docs and source checkout
   writeFileSync(join(root, 'package.json'), JSON.stringify({ name: '@meetquinn/anima' }));
   writeFileSync(join(root, 'docs', 'agent', 'guide.md'), '# Agent guide\n');
   writeFileSync(join(root, 'docs', 'agent', 'reference.md'), '# Agent reference\n');
-  writeFileSync(join(root, 'docs', 'guide', 'how-an-agent-works.md'), '# Agent\n');
-  writeFileSync(join(root, 'docs', 'guide', 'working-with-your-agent.md'), '# Working\n');
-  writeFileSync(join(root, 'docs', 'guide', 'using-the-dashboard.md'), '# Dashboard\n');
-  writeFileSync(join(root, 'docs', 'architecture', 'overview.md'), '# Architecture\n');
-  writeFileSync(join(root, 'docs', 'runtime-providers.md'), '# Providers\n');
 
   assert.deepEqual(resolveAnimaReferencePathsFromRoots([join(root, 'missing'), root]), {
     docsPath: join(root, 'docs'),
     sourcePath: root,
   });
+  // The docs in this repository are the ones that ship.
+  assert.equal(resolveAnimaReferencePathsFromRoots([process.cwd()]).docsPath, join(process.cwd(), 'docs'));
 });
 
 test('buildAnimaRuntimeProfile keeps memory recovery guidance concise', () => {

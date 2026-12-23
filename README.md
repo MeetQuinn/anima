@@ -44,12 +44,12 @@ curl -fsSL https://anima.meetquinn.ai/install.sh | sh
 
 You can [connect Linear](https://anima.meetquinn.ai/guide/connect-linear) later. You’ll need a public HTTPS address and one OAuth app for each AI teammate you connect.
 
-[Full setup guide](https://anima.meetquinn.ai/guide/quickstart) · [Run an AI team](https://anima.meetquinn.ai/guide/how-your-agents-work-as-a-team)
+[Full setup guide](https://anima.meetquinn.ai/guide/quickstart) · [Build an AI team](https://anima.meetquinn.ai/guide/how-your-agents-work-as-a-team)
 
 ## What runs where
 
 Anima stores each AI teammate’s memory and your team’s shared files locally. Your AI provider receives conversation context and tool results when it processes requests.
 
-The dashboard listens on all network interfaces by default. [Limit dashboard access](https://anima.meetquinn.ai/deployment#inspect-status-and-open-the-dashboard) and use [scoped credentials and repository permissions](https://anima.meetquinn.ai/security-and-data) to control what teammates can do.
+The dashboard listens on all network interfaces by default. [Limit dashboard access](https://anima.meetquinn.ai/guide/remote-access) and use [scoped credentials and repository permissions](https://anima.meetquinn.ai/guide/tools-and-access) to control what teammates can do.
 
 [Website](https://anima.meetquinn.ai/) · [npm](https://www.npmjs.com/package/@meetquinn/animactl) · [Contributing](CONTRIBUTING.md) · [Apache 2.0](LICENSE)

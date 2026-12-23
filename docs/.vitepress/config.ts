@@ -23,7 +23,10 @@ export default defineConfig({
   description:
     "Anima turns coding agents like Claude Code and Codex into AI teammates for your whole team.",
   head: [
-    ["link", { rel: "icon", type: "image/svg+xml", href: `${base}favicon.svg` }],
+    [
+      "link",
+      { rel: "icon", type: "image/svg+xml", href: `${base}favicon.svg` },
+    ],
     ["link", { rel: "icon", type: "image/x-icon", href: `${base}favicon.ico` }],
     ["link", { rel: "apple-touch-icon", href: `${base}apple-touch-icon.png` }],
   ],
@@ -69,95 +72,100 @@ export default defineConfig({
       alt: "Anima",
     },
     nav: [
-      { text: "Docs", link: "/guide/" },
+      {
+        text: "Docs",
+        link: "/guide/",
+        activeMatch:
+          "^/(guide|reference|concepts|configuration|deployment|service-runbook|security-and-data)",
+      },
       {
         text: "Use Cases",
-        link: "/use-cases/external-events-via-slack",
+        link: "/use-cases/run-a-software-team",
+        activeMatch: "^/use-cases/",
       },
-      { text: "Architecture", link: "/architecture/overview" },
+      {
+        text: "Architecture",
+        link: "/architecture/overview",
+        activeMatch: "^/architecture/",
+      },
     ],
     search: {
       provider: "local",
     },
+    // One group per reader task. Exact rules live under Reference, so guides
+    // stay short. Pages written for the agents themselves (/agent/) keep their
+    // addresses but are not listed. Contributor pages are on GitHub.
     sidebar: [
       {
-        text: "Start",
+        text: "Get started",
         items: [
-          { text: "Documentation", link: "/guide/" },
-          { text: "Quickstart", link: "/guide/quickstart" },
-          { text: "Connect Slack", link: "/guide/connect-slack" },
-          { text: "Connect Feishu", link: "/guide/connect-feishu" },
-          { text: "Connect Linear", link: "/guide/connect-linear" },
-          { text: "Connect Zoom", link: "/guide/connect-zoom" },
-          { text: "Provider setup", link: "/guide/providers" },
-          { text: "Concepts", link: "/concepts" },
-        ],
-      },
-      {
-        text: "Work with agents",
-        items: [
+          { text: "Welcome", link: "/guide/" },
+          { text: "Set up your first teammate", link: "/guide/quickstart" },
           {
-            text: "Work with one agent",
+            text: "Work with an AI teammate",
             link: "/guide/working-with-your-agent",
           },
+        ],
+      },
+      {
+        text: "Build a teammate",
+        items: [
+          { text: "Give it tools and access", link: "/guide/tools-and-access" },
+          { text: "Teach it how you work", link: "/guide/knowledge-base" },
+          { text: "Give it a skill", link: "/guide/skills" },
           {
-            text: "Run an agent team",
+            text: "Build an AI team",
             link: "/guide/how-your-agents-work-as-a-team",
           },
-          { text: "Use a knowledge base", link: "/guide/knowledge-base" },
-          { text: "Use skills", link: "/guide/skills" },
-        ],
-      },
-      {
-        text: "Operate Anima",
-        items: [
           {
-            text: "Use the dashboard",
-            link: "/guide/using-the-dashboard",
-          },
-          { text: "Update Anima", link: "/guide/updating-anima" },
-          { text: "Runtime and services", link: "/deployment" },
-          { text: "Configuration reference", link: "/configuration" },
-          { text: "Recover local services", link: "/service-runbook" },
-          { text: "Back up and restore", link: "/guide/backup-and-restore" },
-        ],
-      },
-      {
-        text: "Evaluate and understand",
-        items: [
-          { text: "Architecture overview", link: "/architecture/overview" },
-          { text: "Memory and context", link: "/architecture/memory-and-context" },
-          { text: "Security and data", link: "/security-and-data" },
-        ],
-      },
-      {
-        text: "Use cases",
-        items: [
-          {
-            text: "Set up a software team",
+            text: "Example: a software team",
             link: "/use-cases/run-a-software-team",
           },
           {
-            text: "Connect external events through Slack",
+            text: "Example: respond to alerts",
             link: "/use-cases/external-events-via-slack",
           },
         ],
       },
       {
-        text: "Agent runtime reference",
+        text: "Connect",
         items: [
-          { text: "Agent platform guide", link: "/agent/guide" },
-          { text: "Agent command reference", link: "/agent/reference" },
-          { text: "Recipes for common moments", link: "/agent/recipes" },
-          { text: "Feishu runbook", link: "/agent/feishu" },
+          { text: "Slack", link: "/guide/connect-slack" },
+          { text: "Feishu", link: "/guide/connect-feishu" },
+          { text: "Linear", link: "/guide/connect-linear" },
+          { text: "Zoom (preview)", link: "/guide/connect-zoom" },
+          { text: "Claude Code, Codex & more", link: "/guide/providers" },
         ],
       },
       {
-        text: "Contributor reference",
+        text: "Run Anima",
         items: [
-          { text: "Codebase internals", link: "/architecture/internals" },
-          { text: "Provider layer", link: "/runtime-providers" },
-          { text: "Activity events", link: "/activity-events" },
+          { text: "Fix a problem", link: "/guide/troubleshooting" },
+          { text: "Use the dashboard", link: "/guide/using-the-dashboard" },
+          { text: "Open it from another device", link: "/guide/remote-access" },
+          { text: "Update Anima", link: "/guide/updating-anima" },
+          { text: "Back up or move", link: "/guide/backup-and-restore" },
+          { text: "Security and data", link: "/security-and-data" },
+        ],
+      },
+      {
+        text: "Reference",
+        collapsed: true,
+        items: [
+          { text: "Words we use", link: "/concepts" },
+          { text: "Settings", link: "/configuration" },
+          { text: "Commands and services", link: "/deployment" },
+          { text: "Service recovery", link: "/service-runbook" },
+          { text: "Dashboard", link: "/reference/dashboard" },
+          { text: "Coding agents", link: "/reference/providers" },
+          { text: "Linear", link: "/reference/linear" },
+          { text: "Zoom", link: "/reference/zoom" },
+          { text: "Do-not-contact list", link: "/reference/contact-limits" },
+          { text: "Architecture", link: "/architecture/overview" },
+          {
+            text: "Memory and context",
+            link: "/architecture/memory-and-context",
+          },
         ],
       },
     ],

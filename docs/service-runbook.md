@@ -1,170 +1,93 @@
 ---
-title: Recover local services
-description: Diagnose and recover the agent and web daemons for one Anima home.
+title: Recover the services
+description: Find and fix a problem with Anima's two services when the dashboard doesn't open or a restart didn't work.
 ---
 
-# Recover local services
+# Recover the services
 
-Use this runbook when the dashboard is unreachable, the agent daemon is unhealthy, or a normal
-runtime restart did not return cleanly. Most routine operations belong in [Runtime and
-services](./deployment.md).
+For when the dashboard doesn't open, or a restart didn't work. If one AI teammate doesn't answer, start with [Fix a problem](./guide/troubleshooting.md).
 
-Always identify the Anima home before acting. The **Home** row in **Settings > Server** is the easiest
-source when the dashboard still works. In a terminal, set it explicitly for every command:
+If your Anima home isn't `~/.anima`, set it first, in the same terminal:
 
 ```bash
 export ANIMA_HOME=/absolute/path/to/anima-home
 ```
 
-Do not operate a development home when you intend to recover the managed home, or the reverse.
-
-## Start with status
+## Look before you restart
 
 ```bash
 npx -y @meetquinn/animactl@latest status
 ```
 
-Status reports:
+This shows the version, both services (**agent** and **web**), and the logs. Save it: a restart hides what was wrong. Then read the end of the log for the service that has the problem.
 
-- the installed managed runtime and runtime directory
-- the `agent` and `web` service state
-- process IDs when available
-- launchd or systemd ownership when OS services are installed
-- the dashboard URL and log paths
+| Log                          | What's in it                                |
+| ---------------------------- | ------------------------------------------- |
+| `$ANIMA_HOME/logs/agent.log` | Chat connections, queues, and coding agents |
+| `$ANIMA_HOME/logs/web.log`   | The dashboard and its API                   |
 
-Record this output before restarting. A status snapshot distinguishes a service problem from a
-wrong-home or wrong-version problem.
+Logs can contain messages, paths, and other private details. Share only the lines that matter, and read them first.
 
-## Read the logs
+## Do the smallest thing that fixes it
 
-The selected Anima home owns both service logs:
+| What you see                                     | What to do                                                                                         |
+| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| The dashboard doesn't open, but teammates answer | `restart --only web`                                                                               |
+| The dashboard works, but one teammate is stuck   | **Restart agent** in that teammate's menu                                                          |
+| Both services have a problem                     | `restart`                                                                                          |
+| Sign-in, billing, or a usage limit               | Fix it [in the coding agent](./guide/providers.md). A restart won't help.                          |
+| The wrong home folder or version                 | Set `ANIMA_HOME` and choose [the version](./deployment.md#select-a-release-target), then `restart` |
 
-```text
-$ANIMA_HOME/logs/agent.log
-$ANIMA_HOME/logs/web.log
-```
+[What a restart does to running work](./deployment.md#restart).
 
-Use the agent log for transport, scheduler, queue, worker, and provider-child failures. Use the web
-log for dashboard and local API failures.
-
-Both services rotate their logs at 20 MiB: `agent.log` becomes `agent.log.1`, older copies move up
-one, and Anima keeps five old copies (`.1` to `.5`).
-
-- A running service checks its own log every ten minutes. It copies a full log to `.1` and empties
-  the file in place. This needs stdout opened for append, as launchd, systemd, and detached starts
-  open it. Under a plain `> file` redirect, the check writes one warning line into the log and turns
-  itself off.
-- `services start` and `services restart`, which runtime upgrades use, rotate before they start a
-  stopped service. `services install` does not rotate.
-- Rotation is best effort. A failure prints a warning, and the service keeps running or starts with
-  the old log.
-
-Logs can contain message context, paths, provider diagnostics, and errors. Treat them as sensitive
-operator data. Do not paste a full log into a public issue; extract the narrow relevant lines and
-remove secrets or private content.
-
-## Choose the smallest recovery action
-
-| Symptom                                        | First action                                                  | Why                                     |
-| ---------------------------------------------- | ------------------------------------------------------------- | --------------------------------------- |
-| Dashboard unavailable, agents still responding | restart only `web`                                            | avoids touching agent work              |
-| Dashboard works, one agent is hung             | use **Restart agent** after inspecting Activity               | scopes the force-stop to that agent     |
-| Both local services need a clean restart       | top-level `restart`                                           | uses drain and requeue behavior         |
-| Provider login, billing, or quota failure      | repair it in the provider                                     | a restart does not change account state |
-| Wrong Home or runtime version                  | stop and re-run with explicit `ANIMA_HOME` and package target | fixes the authority, not the symptom    |
-
-Restart only the web service:
+### If a normal restart doesn't work
 
 ```bash
-npx -y @meetquinn/animactl@latest restart --only web
+npx -y @meetquinn/animactl@latest restart --force
 ```
 
-Restart both services through the normal continuity path:
+This doesn't wait for anyone. Work is cut off where it is and tried again afterwards, so something that already happened may happen twice.
 
-```bash
-npx -y @meetquinn/animactl@latest restart
-```
+## Stop everything for a backup or a repair
 
-If agents are running, the normal restart asks them to drain, requeues the affected inbox items, and
-recovers interrupted items after the worker returns. It does not make already-completed external
-effects transactional.
-
-## Stop and start manually
-
-Use a manual stop/start when you need a quiet filesystem for backup or repair:
+Wait until your teammates are idle, because `stop` doesn't:
 
 ```bash
 npx -y @meetquinn/animactl@latest stop
 npx -y @meetquinn/animactl@latest start --no-browser
 ```
 
-Wait for agents to become idle before stopping. `stop` is not a graceful drain command.
+## Install the services again
 
-An Anima agent turn cannot stop or restart the agent service for its own Anima home. The CLI refuses
-that self-stop boundary. Run the command from an external human shell. Cross-home control is allowed
-only when the target home is explicit and differs from the caller's runtime home.
-
-## Use force only during an incident
-
-```bash
-npx -y @meetquinn/animactl@latest restart --force
-```
-
-`--force` bypasses idle and drain protection. It can terminate the active provider turn. Use it only
-after you have recorded the running item and accepted that the provider process will be interrupted.
-The durable inbox record can recover, but external effects that already completed may run again when
-the item is retried.
-
-## Inspect the OS supervisor
-
-When OS services are installed, launchd or systemd owns process restart and startup. Use the service
-manager to inspect its view, but keep Anima lifecycle changes in `animactl` so the selected home,
-runtime path, and service pair stay consistent.
-
-macOS:
-
-```bash
-launchctl print gui/"$(id -u)" | grep -i anima
-```
-
-Linux:
-
-```bash
-systemctl --user status | grep -i anima
-```
-
-Homes without OS-managed services use pid files under:
-
-```text
-$ANIMA_HOME/run/agent.pid
-$ANIMA_HOME/run/web.pid
-```
-
-Do not treat a stale pid file as proof that a process is alive. Use `status`, then the operating
-system process table when the two disagree.
-
-## Reinstall service definitions
-
-Use this when a managed runtime moved, the generated PATH is stale, or the OS service files were
-removed:
+Do this when the services disappeared, or still point at an old path:
 
 ```bash
 npx -y @meetquinn/animactl@latest uninstall-services
 npx -y @meetquinn/animactl@latest install-services
 ```
 
-This changes service definitions, not the Anima home. It does not log in to providers or recreate
-chat apps.
+Your data, sign-ins, and chat apps stay as they are.
 
-## Verify recovery
+## Look at the operating system
 
-Close an incident only after checking all relevant layers:
+If you installed the services, launchd or systemd starts them. Look there, but make changes with `animactl`.
 
-1. `status` reports the expected runtime and both intended services running.
-2. **Server** reports the expected Home, version, health, and start time.
-3. The web log shows the dashboard started on the expected host and port.
-4. The agent log no longer repeats the failure that triggered recovery.
-5. Queued work is advancing and no running item remains stranded.
-6. One ordinary inbound and outbound message succeeds.
+```bash
+launchctl print gui/"$(id -u)" | grep -i anima     # Mac
+systemctl --user status | grep -i anima            # Linux
+```
 
-If a filesystem restore or machine move is involved, follow [Back up and restore](./guide/backup-and-restore.md) before starting services.
+Without installed services, the process IDs are in `$ANIMA_HOME/run/agent.pid` and `$ANIMA_HOME/run/web.pid`. A file there doesn't prove that the process is alive.
+
+## How logs rotate
+
+At 20 MB, a log is copied to `.1`, and Anima keeps five old copies. A running service checks every ten minutes. `start`, `restart`, and updates also check before they start a stopped service. If rotation fails, Anima prints a warning and keeps the old log.
+
+If you start a service yourself, open the log for appending (`>>`). With a plain `>`, rotation turns itself off after one warning.
+
+## Check that it's fixed
+
+1. `status` shows both services running, with the version you expect.
+2. **Settings > Server** shows the right home folder and a new start time.
+3. The log no longer repeats the problem.
+4. Queued work moves again, and a teammate answers a message.

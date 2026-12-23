@@ -114,13 +114,22 @@ Tests should not use fixed sleeps for asynchronous effects. Use `waitFor` from `
 
 Docs are VitePress under `docs/`. The public sidebar and nav are in `docs/.vitepress/config.ts`.
 
-User guides live under `docs/guide/`.
+| Where                                                                                                           | Who reads it                             | What goes there                                         |
+| --------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------- |
+| `docs/guide/`, `docs/use-cases/`, `docs/security-and-data.md`                                                   | People who use or run Anima              | What they want to do, what they see, and what to select |
+| `docs/reference/`, `docs/configuration.md`, `docs/deployment.md`, `docs/service-runbook.md`, `docs/concepts.md` | People who need the exact rule           | States, limits, edge cases, settings, and commands      |
+| `docs/agent/`                                                                                                   | Agents                                   | How agents use the `anima` commands                     |
+| `docs/architecture/`                                                                                            | People who want to know how it's built   | The ideas behind the product                            |
+| `docs/architecture/internals.md`, `docs/runtime-providers.md`, `docs/activity-events.md`                        | Contributors. On GitHub, not on the site | Code paths, provider protocols, and event contracts     |
 
-Agent-facing command docs live under `docs/agent/`.
+Keep the guides short. When you add a feature:
 
-Architecture docs live under `docs/architecture/`, with provider-specific details in `docs/runtime-providers.md`.
+- Change a guide only if what a person sees or does changed. Say what to do and what they'll see.
+- Put the exact behavior, such as timeouts, retries, and edge cases, in the reference page.
+- Write **AI teammate** for people. The dashboard and technical pages say **agent**.
+- Add new pages to the sidebar. When you move or remove a page, leave a forwarding page in `docs/public/`, so that old links work.
 
-Run `pnpm docs:build` before sending docs changes that add pages or links.
+Run `pnpm docs:build` and `pnpm check:docs-voice` before you send docs changes.
 
 ## License
 

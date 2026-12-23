@@ -33,6 +33,7 @@
     "docs/agent/*.md",
     "docs/architecture/*.md",
     "docs/guide/*.md",
+    "docs/reference/*.md",
     "templates/",
     "package.json",
     "README.md"
