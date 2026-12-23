@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { handleDocsClick } from '../../../docs/.vitepress/theme/actions'
 import homepage from '../../../docs/index.md?raw'
-import film from '../../../docs/how-it-works.md?raw'
 
 function show(markdown: string) {
   document.body.innerHTML = markdown.replace(/^---[\s\S]+?---/, '')
@@ -84,11 +83,7 @@ describe('public site', () => {
     expect(share.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
   })
 
-  it('distinguishes the examples from the full How it works page', () => {
-    const howItWorks = document.querySelector('header a[href="./how-it-works"]')
-    expect(howItWorks?.textContent).toBe('How it works')
-    expect(document.querySelector('footer a[href="./how-it-works"]')).toBeTruthy()
-    expect(document.querySelector('#continuity a[href="./how-it-works"]')).toBeTruthy()
+  it('leads from the first screen to the examples', () => {
     expect(document.querySelector('.hero a[href="#how"]')?.textContent).toContain('See examples')
   })
 
@@ -166,9 +161,7 @@ describe('public site', () => {
     const first = document.querySelector<HTMLButtonElement>('.command button')!
     first.click()
     expect(writeText).toHaveBeenCalledWith(document.querySelector('code')!.textContent)
-    show(film)
-    document.querySelector<HTMLButtonElement>('[data-command]')!.click()
-    expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('https://anima.meetquinn.ai/'))
+    show('')
     show(homepage)
     const current = document.querySelector<HTMLButtonElement>('.command button')!
     expect(current).not.toBe(first)
@@ -180,21 +173,6 @@ describe('public site', () => {
     expect(current.textContent).toBe('Copy')
     expect(current.hasAttribute('data-copied')).toBe(false)
     expect(current.disabled).toBe(false)
-  })
-
-  it('keeps the film playable after a failed first attempt', async () => {
-    show(film)
-    const video = document.querySelector('video')!
-    const play = document.querySelector<HTMLButtonElement>('[data-play-video]')!
-    video.play = vi.fn().mockRejectedValueOnce(new Error('blocked')).mockResolvedValue(undefined)
-    play.click()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(play.hidden).toBe(false)
-    expect(video.controls).toBe(false)
-    play.click()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(play.hidden).toBe(true)
-    expect(video.controls).toBe(true)
   })
 
   it('recovers from clipboard errors without reporting success', async () => {

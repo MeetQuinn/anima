@@ -12,7 +12,6 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
   <header class="container mast">
     <a href="#home" class="wordmark"><img src="/brand/anima-mark.svg" alt="" width="40" height="40">Anima</a>
     <nav aria-label="Main">
-      <a class="wide" href="./how-it-works">How it works</a>
       <a class="wide" href="#ai-team">AI teams</a>
       <a href="./guide/">Docs <span aria-hidden="true">↗</span></a>
       <a class="repo" aria-label="Open source on GitHub" href="https://github.com/MeetQuinn/anima"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 .25C5.37.25 0 5.62 0 12.25 0 17.55 3.44 22.05 8.2 23.64c.6.11.82-.26.82-.58l-.02-2.28c-3.34.73-4.04-1.41-4.04-1.41-.55-1.39-1.34-1.76-1.34-1.76-1.09-.75.09-.74.09-.74 1.21.09 1.85 1.25 1.85 1.25 1.07 1.84 2.81 1.31 3.49 1 .11-.78.42-1.31.76-1.61-2.66-.31-5.46-1.34-5.46-5.93 0-1.31.47-2.38 1.24-3.22-.12-.3-.54-1.52.12-3.17 0 0 1.01-.32 3.3 1.23a11.56 11.56 0 0 1 6 0c2.29-1.55 3.3-1.23 3.3-1.23.66 1.65.24 2.87.12 3.17.77.84 1.24 1.91 1.24 3.22 0 4.6-2.8 5.62-5.47 5.92.43.37.81 1.11.81 2.24l-.01 3.32c0 .32.21.7.83.58A12 12 0 0 0 24 12.25C24 5.62 18.63.25 12 .25Z"/></svg>Open source</a>
@@ -163,7 +162,6 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
         <div class="copy">
           <h2>Different people.<br>Different places.<br><em>One brain.</em></h2>
           <p>Each AI teammate has one memory across Slack channels, DMs, Zoom calls, and Linear issues. No one has to start from scratch.</p>
-          <a class="more" href="./how-it-works">How we fixed a bug overnight <span aria-hidden="true">→</span></a>
         </div>
         <div class="drawing recall" role="group" aria-label="Nora remembers two details from different conversations and uses both on a call.">
           <div class="mem-facts">
@@ -364,7 +362,6 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
   <footer class="container">
     <span>Open source · Apache 2.0</span>
     <nav aria-label="Footer">
-      <a href="./how-it-works">How it works</a>
       <a href="./guide/">Docs</a>
       <a href="./guide/how-your-agents-work-as-a-team">Team guide</a>
       <a href="./architecture/overview">Architecture</a>
