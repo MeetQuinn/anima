@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { zoomVoices } from './zoom-voices.js';
 
-export const ZoomVoice = z.enum(['bailin', 'tanyang']);
+export const ZoomVoice = z.enum(zoomVoices.map(voice => voice.id));
 export type ZoomVoice = z.infer<typeof ZoomVoice>;
 export const ZoomRegion = z.enum(['ap-northeast-1', 'us-east-1', 'us-west-2', 'eu-central-1']);
 export type ZoomRegion = z.infer<typeof ZoomRegion>;
@@ -23,6 +24,7 @@ export const ZoomConfig = z.object({
   localPresentation: LocalPresentation.optional(),
 });
 export const ZoomSettingsRequest = ZoomConfig.extend({
+  voice: ZoomVoice.optional(),
   region: ZoomRegion.optional(),
   recallKey: ApiKey.optional(),
   openAIKey: ApiKey.optional(),

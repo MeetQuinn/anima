@@ -23,7 +23,7 @@ export interface ZoomMediaOptions extends MeetingPageOptions {
   getBotId: () => string | undefined;
   canSend: () => boolean;
   onEvent: (key: string, details?: { ms?: number }) => void;
-  onAudience?: (mode: ZoomAudience) => void;
+  onAudience?: (mode: ZoomAudience, soleParticipant?: { id: string; name: string }) => void;
   onSpeaker?: (signal: MeetingSpeakerSignal) => void;
   connect: (offer: string) => Promise<{ answer: string; close: () => void }>;
 }

@@ -27,8 +27,10 @@ Both services charge for calls.
 
 1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Enable** on the Zoom row.
 2. Enter your Recall key, its region, and your OpenAI key. You only do this once. Every teammate uses the same keys.
-3. Choose a voice. Playing a sample costs a little.
+3. Choose a voice. Voices are grouped by language. Select **Preview** to hear a short sample for a small charge.
 4. Select **Enable Zoom**.
+
+You can also ask your teammate to choose its own voice. Try “Pick a British voice for your next call.” It keeps that voice until you or your teammate change it.
 
 ## Invite it to a call
 
@@ -44,7 +46,7 @@ Send it the link, or tell it where to look:
 
 It joins as a participant, marked as AI. Let it in, and approve the recording request from Zoom so it can hear you.
 
-In a group, it mostly listens. Say its name when you want an answer. If a question needs real work, it keeps talking with you while it looks things up.
+It may greet you or join quietly if you're already talking. In a group, say its name when you want an answer. If a question needs real work, it keeps talking with you while it looks things up.
 
 It can be in one call at a time, for up to 60 minutes.
 
@@ -75,7 +77,7 @@ Then ask: "Share the browser window with our prototype." Someone in the call has
 
 Ask it what happened: "What did we decide about navigation?" It can find past calls by name, date, or what was said. You can also read the transcript in the dashboard, under **Channels**.
 
-A transcript can miss words or put them under the wrong name, so check before you quote someone. **Partial transcript** means some of it may be missing, for example because Anima restarted. **Transcript unavailable** means there's no text, for example because nobody spoke.
+If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words or put them under the wrong name, so check before you quote someone. **Partial transcript** means some of it may be missing, for example because Anima restarted. **Transcript unavailable** means there's no text, for example because nobody spoke.
 
 ## If something's not right
 

@@ -17,6 +17,8 @@ const ZoomHome = z.object({
     agentId: z.string().regex(AGENT_ID),
     id: z.string().regex(/^[a-zA-Z0-9_-]+$/),
     startedAt: z.string(),
+    // Preserve the notice ID through a restart without recording attendance.
+    pendingJoin: MeetingStart.pick({ id: true, title: true }).optional(),
     meeting: MeetingStart.optional(),
   })).default([]),
 });

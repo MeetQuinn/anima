@@ -46,10 +46,12 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     const connected = once(server, 'connection');
     const live = await openLive(liveOptions(WebSocketImpl, {
       role: 'Designer.',
+      voice: 'meridian',
       meeting: { title: 'Design review', context: 'Ada was invited to lead the review.' },
       fetchImpl: async (_url: unknown, init: RequestInit) => {
         const { session } = JSON.parse(String(init.body));
         assert.deepEqual(session.delegation, { type: 'client' });
+        assert.equal(session.audio.output.voice, 'meridian');
         instructions = session.instructions;
         startup = JSON.stringify(session);
         return Response.json({ session: { id: 'live-brief' }, transport: { sdp: 'answer' } });
@@ -213,7 +215,8 @@ test('Voice preview sends silence only after startup and produces mono PCM WAV f
     server.once('connection', (ws) => ws.on('message', (raw) => {
       const event = JSON.parse(raw.toString());
       if (event.type === 'session.start') {
-        assert.equal(event.session.audio.output.voice, 'bailin');
+        assert.equal(event.session.audio.output.voice, 'sandeul');
+        assert.match(event.session.input[0].content[0].text, /Korean.*안녕하세요/);
         ws.send(JSON.stringify({ type: 'session.started' }));
       } else if (event.type === 'session.input_audio.append') {
         assert.deepEqual(Buffer.from(event.audio, 'base64'), Buffer.alloc(4800));
@@ -222,7 +225,7 @@ test('Voice preview sends silence only after startup and produces mono PCM WAV f
         ws.send(JSON.stringify({ type: 'session.closed' }));
       }
     }));
-    const result = await previewVoice('test-private', 'bailin', Socket);
+    const result = await previewVoice('test-private', 'sandeul', Socket);
     assert.equal(result.subarray(0, 4).toString(), 'RIFF');
     assert.equal(result.readUInt32LE(24), 24_000);
     assert.equal(result.readUInt32LE(40), 4800);

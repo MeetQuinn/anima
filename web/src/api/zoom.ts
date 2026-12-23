@@ -1,5 +1,5 @@
 import { apiRequest, jsonInit } from './client';
-import type { ZoomSettingsRequest, ZoomStatus } from '@shared/zoom';
+import type { ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '@shared/zoom';
 import type { LiveTranscript, MeetingActivitySummary, MeetingSummary, TranscriptFragment, ZoomActivity, ZoomConversation } from '@shared/meeting';
 
 const path = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/zoom`;
@@ -49,7 +49,7 @@ export function leaveZoomMeeting(agentId: string): Promise<ZoomStatus> {
   return apiRequest(`${path(agentId)}/leave`, jsonInit('POST'));
 }
 
-export async function previewZoomVoice(agentId: string, voice: 'bailin' | 'tanyang', openAIKey?: string): Promise<Blob> {
+export async function previewZoomVoice(agentId: string, voice: ZoomVoice, openAIKey?: string): Promise<Blob> {
   const response = await fetch(`${path(agentId)}/preview`, {
     cache: 'no-store',
     ...jsonInit('POST', { voice, ...(openAIKey ? { openAIKey } : {}) }),

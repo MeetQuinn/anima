@@ -5,17 +5,17 @@ import { AgentService } from '../agents/agent.service.js';
 import { MeetingCapture, newMeetingId } from '../meetings/meeting.service.js';
 import { defaultServerSettingsService } from '../settings/settings.service.js';
 import { zoomHomeStore } from '../storage/schema/zoom.store.js';
-import { MeetingSession, withdrawMeetingNotices } from './meeting-session.js';
+import { MeetingSession, notifyMeetingOutcome, withdrawMeetingNotices } from './meeting-session.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { openLive } from './live.js';
 import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience } from './media.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
-import { createRecall } from './recall.js';
+import { createRecall, joinFailureReason } from './recall.js';
 
 const MINUTES = 60;
-const terminal = new Set(['call_ended', 'done', 'fatal']);
+const terminal = new Set(['call_ended', 'done', 'fatal', 'media_expired']);
 const mediaFailures = new Set(['peer-failed', 'mic-failed', 'audio-failed', 'live-failed', 'session-closed', 'sideband-closed']);
 
 interface Meeting {
@@ -30,7 +30,7 @@ interface Meeting {
   authorized: boolean;
   statusLostAt?: number;
   capture?: MeetingCapture;
-  interrupted?: boolean;
+  interruption?: string;
   departed?: boolean;
   recall: ReturnType<typeof createRecall>;
   creating?: Promise<string>;
@@ -39,6 +39,7 @@ interface Meeting {
   timeout?: NodeJS.Timeout;
   deadline?: NodeJS.Timeout;
   stopping?: Promise<void>;
+  joinAccepted?: boolean;
 }
 
 async function checkRoute(pageUrl: string, signal: AbortSignal) {
@@ -136,7 +137,7 @@ export class ZoomService {
         const receiveScreen = input.enabled && (input.receiveScreen ?? agent.zoom?.receiveScreen ?? false);
         return {
           ...agent, zoom: {
-            enabled: input.enabled, voice: input.voice, receiveScreen,
+            enabled: input.enabled, voice: input.voice ?? agent.zoom?.voice ?? 'bailin', receiveScreen,
             receiveCamera: receiveScreen && (input.receiveCamera ?? agent.zoom?.receiveCamera ?? false),
             localPresentation: input.enabled ? (input.localPresentation ?? agent.zoom?.localPresentation ?? 'off') : 'off',
           },
@@ -147,6 +148,19 @@ export class ZoomService {
     } finally {
       this.saving = false;
     }
+  }
+
+  // A join snapshots its voice before calling Recall. A change during a call
+  // only affects the next invitation, even if we're still in the lobby.
+  async setVoice(agentId: string, voice: ZoomVoice): Promise<void> {
+    if (this.saving || this.closing) throw new ZoomError('Zoom setup is changing. Try again shortly.', 409);
+    await new AgentService(agentId).updateConfig((agent) => {
+      if (!agent.enabled || !agent.zoom?.enabled) {
+        throw new ZoomError('Enable this agent and Zoom under Profile → Connections → Zoom first.', 409);
+      }
+      if (agent.zoom.voice === voice) return agent;
+      return { ...agent, zoom: { ...agent.zoom, voice } };
+    });
   }
 
   async preview(agentId: string, voice: ZoomVoice, openAIKey?: string): Promise<Buffer> {
@@ -188,6 +202,7 @@ export class ZoomService {
     const { displayName, role } = agent.profile;
     const speakerSignals: MeetingSpeakerSignal[] = [];
     let audience: ZoomAudience = 'team';
+    let soleParticipant: { id: string; name: string; since: number } | undefined;
     let voice: Awaited<ReturnType<typeof openLive>> | undefined;
     const onEvent = (key: string) => {
       if (signal.aborted) return;
@@ -213,8 +228,10 @@ export class ZoomService {
         },
         canSend: () => run.authorized && !signal.aborted,
         getBotId: () => run.botId,
-        onAudience: (mode) => {
+        onAudience: (mode, participant) => {
           if (signal.aborted) return;
+          soleParticipant = participant && { ...participant, since: performance.now() };
+          if (audience === mode) return;
           audience = mode;
           voice?.setAudience(mode);
         },
@@ -224,11 +241,18 @@ export class ZoomService {
           const session = new MeetingSession(agentId, run.capture.start);
           run.session = session;
           const initialAudience = audience;
+          const voiceStart = performance.now();
           voice = await this.api.openLive({
             apiKey: openAIKey, offer, displayName, role, voice: settings.voice, signal, log: onEvent,
             meeting: options, audience: initialAudience,
             onTranscript: (fragment) => {
               if (!run.authorized || signal.aborted) return;
+              // Keep explicit speaker matches. A delayed group turn must never
+              // inherit the name of someone now alone in the meeting.
+              if (fragment.speaker === 'room' && !fragment.speakerId && !fragment.speakerName &&
+                  soleParticipant && voiceStart + fragment.startMs >= soleParticipant.since) {
+                fragment = { ...fragment, speakerId: soleParticipant.id, speakerName: soleParticipant.name };
+              }
               run.capture?.receive(fragment);
               session.hear(fragment);
             },
@@ -247,8 +271,9 @@ export class ZoomService {
       run.creating = run.recall.join({ meetingUrl, pageUrl, mixedAudioUrl, screenVideoUrl, minutes: MINUTES, displayName })
         .then(async (id) => {
           run.botId = id;
+          const pendingJoin = signal.aborted ? undefined : { id: run.meetingId, title: run.title ?? 'Zoom meeting' };
           await zoomHomeStore.update((current) => ({
-            ...current, bots: [...current.bots, { agentId, id, startedAt: run.startedAt }],
+            ...current, bots: [...current.bots, { agentId, id, startedAt: run.startedAt, pendingJoin }],
           }));
           return id;
         });
@@ -257,6 +282,7 @@ export class ZoomService {
       run.presentation = new MeetingPresentation({
         signal, botId: id, recall: run.recall, publicUrl, output: this.media.output, localPresentation: settings.localPresentation,
       });
+      run.joinAccepted = true;
       void this.watch(run, id);
     } catch {
       if (signal.aborted) throw new ZoomError('Meeting invitation cancelled.', 409);
@@ -269,7 +295,8 @@ export class ZoomService {
   }
 
   private async watch(run: Meeting, id: string) {
-    const code = await run.recall.status(id).catch(() => undefined);
+    const status = await run.recall.status(id).catch(() => undefined);
+    const code = status?.code;
     if (run.abort.signal.aborted) return;
     if (!code) {
       // A short outage is recoverable. A prolonged one leaves us unable to check
@@ -279,8 +306,9 @@ export class ZoomService {
     } else {
       run.statusLostAt = undefined;
     }
-    if (code && terminal.has(code)) {
-      return this.stop(run, code === 'fatal' ? 'Recall could not join or stay in this meeting.' : undefined, true);
+    if (status && terminal.has(status.code)) {
+      if (!run.session?.hasJoined) return this.stop(run, joinFailureReason(status), true);
+      return this.stop(run, code === 'fatal' ? 'Recall could not stay in this meeting.' : undefined, true);
     }
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
@@ -289,14 +317,14 @@ export class ZoomService {
       run.capture = capture;
       try {
         await zoomHomeStore.update((home) => ({
-          ...home, bots: home.bots.map((bot) => bot.id === id ? { ...bot, meeting: capture.start } : bot),
+          ...home, bots: home.bots.map((bot) => bot.id === id ? { ...bot, pendingJoin: undefined, meeting: capture.start } : bot),
         }));
       } catch {
         return this.stop(run, 'Could not prepare the meeting record. Check the Anima home.');
       }
       if (run.abort.signal.aborted) return;
     }
-    if (code === 'recording_permission_denied') return this.stop(run, 'The host declined live audio capture.');
+    if (code === 'recording_permission_denied') return this.stop(run, 'Zoom did not grant permission for live audio capture.');
     if (code === 'in_call_recording' && !run.authorized) {
       run.authorized = true;
       run.state = 'connecting';
@@ -376,7 +404,7 @@ export class ZoomService {
     if (run.stopping) return run.stopping;
     run.authorized = false;
     run.state = 'leaving';
-    run.interrupted ||= Boolean(error);
+    run.interruption ??= error;
     run.capture?.stop();
     const session = run.session;
     const closed = session?.close();
@@ -394,17 +422,32 @@ export class ZoomService {
       }
       const id = run.botId;
       if (id && !ended && !run.departed) {
+        // A manual cancellation stays silent even if Recall needs a retry
+        // on the next startup. Keep the bot ID until departure is confirmed.
+        if (!run.capture && !run.interruption) {
+          await zoomHomeStore.update(home => ({
+            ...home, bots: home.bots.map(bot => bot.id === id ? { ...bot, pendingJoin: undefined } : bot),
+          })).catch(() => { console.warn('Could not save Zoom cancellation before leaving.'); });
+        }
         try {
           await run.recall.leave(id);
         } catch {
-          const code = await run.recall.status(id).catch(() => '');
-          if (!terminal.has(code)) throw new Error('Departure not confirmed');
+          const status = await run.recall.status(id).catch(() => undefined);
+          if (!status || !terminal.has(status.code)) throw new Error('Departure not confirmed');
         }
       }
       run.departed = true;
-      if (run.capture && new AgentService(run.agentId).exists()) {
-        const record = await run.capture.finish(Boolean(run.interrupted), session?.activity());
-        if (record.transcript === 'unavailable' && !error) {
+      if (new AgentService(run.agentId).exists()) {
+        const record = await run.capture?.finish(Boolean(run.interruption), session?.activity());
+        if (run.joinAccepted && run.interruption && !session?.hasJoined) {
+          const meeting = run.capture?.start ?? {
+            id: run.meetingId, startedAt: run.startedAt, title: run.title ?? 'Zoom meeting',
+          };
+          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_join_failed', meeting, reason: run.interruption });
+        } else if (record) {
+          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_ended', meeting: record });
+        }
+        if (record?.transcript === 'unavailable' && !run.interruption) {
           this.errors.set(run.agentId, 'The meeting ended without any transcript text.');
         }
       }
@@ -427,19 +470,26 @@ export class ZoomService {
     if (!recallKey) return;
     await this.ensureBridge();
     const recall = this.api.createRecall({ apiKey: recallKey, region });
-    await Promise.all(bots.map(({ id, agentId, startedAt, meeting }) => {
+    await Promise.all(bots.map(({ id, agentId, startedAt, pendingJoin, meeting }) => {
       const run: Meeting = {
-        agentId, meetingId: meeting?.id ?? newMeetingId(), startedAt, state: 'leaving', abort: new AbortController(), authorized: false, recall, botId: id,
+        agentId, meetingId: meeting?.id ?? pendingJoin?.id ?? newMeetingId(), startedAt,
+        title: pendingJoin?.title, joinAccepted: !!pendingJoin && !meeting,
+        state: 'leaving', abort: new AbortController(), authorized: false, recall, botId: id,
       };
       if (meeting) run.capture = new MeetingCapture(agentId, meeting);
       this.meetings.set(agentId, run);
-      return this.stop(run, 'The dashboard restarted. Invite the agent again.');
+      return this.stop(run, run.joinAccepted
+        ? 'The Anima dashboard restarted before you could join.'
+        : 'The dashboard restarted. Invite the agent again.');
     }));
   }
 
   async shutdown() {
     this.closing = true;
-    await Promise.all([...this.meetings.values()].map((run) => this.stop(run)));
+    await Promise.all([...this.meetings.values()].map((run) => {
+      const pending = run.joinAccepted && !run.capture && !run.abort.signal.aborted;
+      return this.stop(run, pending ? 'The Anima dashboard stopped before you could join.' : undefined);
+    }));
     const closeBridge = await this.bridge;
     await closeBridge?.();
   }

@@ -318,6 +318,12 @@ export const MeetingJoinedInboxItem = InboxItemBase.extend({
   meeting: MeetingStart,
 });
 
+export const MeetingJoinFailedInboxItem = InboxItemBase.extend({
+  kind: z.literal('meeting_join_failed'),
+  meeting: MeetingStart,
+  reason: z.string().min(1).max(480),
+});
+
 export const ZoomConsultInboxItem = InboxItemBase.extend({
   kind: z.literal('zoom_consult'),
   meeting: MeetingStart,
@@ -328,6 +334,7 @@ export const ZoomConsultInboxItem = InboxItemBase.extend({
 
 export const InboxItemSchema = z.discriminatedUnion('kind', [
   ZoomConsultInboxItem,
+  MeetingJoinFailedInboxItem,
   MeetingJoinedInboxItem,
   MeetingEndedInboxItem,
   SlackInboxItem,

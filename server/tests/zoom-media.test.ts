@@ -148,6 +148,33 @@ test('Zoom camera uses the meeting avatar with no referrer and keeps the initial
   }
 });
 
+test('Zoom camera requests a large Slack avatar and can retry the cached thumbnail once', () => {
+  const base = 'https://avatars.slack-edge.com/2026-01-01/123_abc';
+  for (const suffix of ['72.png', '192.jpg']) {
+    const avatarUrl = base + '_' + suffix;
+    const page = meetingPage({ displayName: 'Nora', avatarUrl });
+    const large = base + '_512.' + suffix.split('.')[1];
+    assert.ok(page.includes(`data-src="${large}" data-fallback="${avatarUrl}">N</div>`));
+    assert.match(page, /image\.onerror = null\s+image\.src = avatar\.dataset\.fallback/);
+  }
+});
+
+test('Zoom leaves large, signed, nonstandard and non-Slack avatars untouched', () => {
+  for (const avatarUrl of [
+    'https://avatars.slack-edge.com/bot_512.png',
+    'https://avatars.slack-edge.com/bot_1024.jpg',
+    'https://avatars.slack-edge.com/bot_72.png?signature=keep',
+    'https://avatars.slack-edge.com/bot_72.png#v',
+    'https://avatars.slack-edge.com/bot.png',
+    'https://avatars.slack-edge.com.example.org/bot_72.png',
+    'https://example.org/bot_72.png',
+  ]) {
+    const page = meetingPage({ displayName: 'Nora', avatarUrl });
+    assert.ok(page.includes(`data-src="${avatarUrl}">N</div>`));
+    assert.doesNotMatch(page, /data-fallback=/);
+  }
+});
+
 test('Zoom camera falls back to the first character for missing or unusable avatars', () => {
   for (const avatarUrl of [undefined, 'broken', 'http://example.test/a', 'https://user:pass@example.test/a', 'javascript:alert(1)']) {
     const page = meetingPage({ displayName: '小安', avatarUrl });
@@ -445,6 +472,67 @@ test('Zoom media forwards timed participant speaker signals without treating nam
   }
 });
 
+test('Zoom reuses meeting-local names unless the roster or another speaker makes them ambiguous', async () => {
+  const { app, media } = await mediaApp();
+  const controller = new AbortController();
+  const labels: Array<string | undefined> = [];
+  const signals: Array<[string, string | undefined, boolean]> = [];
+  const stream = media.publish(options({
+    signal: controller.signal,
+    onAudience: (_, sole) => labels.push(sole?.name),
+    onSpeaker: ({ id, name, active }) => signals.push([id, name, active]),
+  }));
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const address = app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const source = await open(`ws://127.0.0.1:${address.port}` + new URL(stream.mixedAudioUrl).pathname);
+  try {
+    const send = (event: string, id: number, name: string | null, relative: number) =>
+      source.send(JSON.stringify({ event: 'participant_events.' + event, data: { bot: { id: 'bot-a' },
+        data: { participant: { id, name }, timestamp: { relative } } } }));
+    send('join', 1, ' Alice ', 0);
+    send('update', 1, null, 0.5);
+    send('speech_on', 1, null, 1);
+    send('update', 1, 'Alice Li', 2);
+    send('speech_on', 2, null, 3);
+    send('join', 2, 'Bob', 4);
+    send('speech_off', 1, null, 5);
+    send('speech_off', 2, null, 6);
+    send('leave', 1, null, 7);
+    send('update', 1, 'stale', 8);
+    send('join', 1, null, 9);
+    send('speech_on', 1, null, 10);
+    const pong = once(source, 'pong'); source.ping(); await pong;
+    assert.deepEqual(labels, [undefined, 'Alice', 'Alice Li', undefined, undefined, 'Bob', undefined]);
+    assert.deepEqual(signals, [
+      ['1', 'Alice', true], ['1', 'Alice Li', true], ['2', undefined, true], ['2', 'Bob', true],
+      ['1', 'Alice Li', false], ['2', 'Bob', false], ['1', undefined, true],
+    ]);
+  } finally {
+    controller.abort();
+    source.terminate();
+    await app.close();
+  }
+});
+
+test('Recall retains the exit reason when cleanup completes between polls', async () => {
+  const changes: Array<{ code: string; sub_code?: string | null }> = [];
+  const recall = createRecall({
+    apiKey: 'recall-private', region: 'ap-northeast-1',
+    fetchImpl: async () => Response.json({ status_changes: changes }),
+  });
+  await assert.rejects(recall.status('bot-1'), /Unknown Recall bot status/);
+  changes.push({ code: 'in_waiting_room' }, { code: 'call_ended', sub_code: 'timeout_exceeded_waiting_room' });
+  const exit = { code: 'call_ended', subCode: 'timeout_exceeded_waiting_room' };
+  assert.deepEqual(await recall.status('bot-1'), exit);
+  changes.push({ code: 'done', sub_code: null });
+  assert.deepEqual(await recall.status('bot-1'), exit);
+  changes.push({ code: 'media_expired' });
+  assert.deepEqual(await recall.status('bot-1'), exit);
+  changes.push({ code: 'in_call_recording' });
+  assert.equal((await recall.status('bot-1')).code, 'in_call_recording');
+});
+
 test('Recall join uses zero-retention mixed raw audio configuration', async () => {
   let request: { url: string; init: RequestInit } | undefined;
   const recall = createRecall({
@@ -465,7 +553,7 @@ test('Recall join uses zero-retention mixed raw audio configuration', async () =
   const body = JSON.parse(String(request!.init.body));
   assert.equal(body.recording_config.retention, null);
   assert.deepEqual(body.recording_config.realtime_endpoints, [{ type: 'websocket', url: 'wss://meet.example.com/webhooks/zoom/mixed', events: [
-    'audio_mixed_raw.data', 'participant_events.join', 'participant_events.leave',
+    'audio_mixed_raw.data', 'participant_events.join', 'participant_events.update', 'participant_events.leave',
     'participant_events.speech_on', 'participant_events.speech_off',
   ] }]);
   assert.deepEqual(body.recording_config.participant_events, {});

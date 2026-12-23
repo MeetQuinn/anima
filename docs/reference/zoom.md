@@ -26,6 +26,12 @@ Previewing a voice makes a short paid request to OpenAI. A call can incur both R
 
 Both Anima services must keep running during a call.
 
+## Voice
+
+**Preview** uses the listed language, or English for voices in **General**. Your teammate can speak other languages with the same voice.
+
+The dashboard lets you change the voice between calls. Your teammate can [choose a voice](../agent/zoom.md#choose-your-voice) at any time. The choice applies to its next invitation. A call already in progress keeps its original voice, even if your teammate is still in the waiting room.
+
 ## Joining
 
 - One call at a time for each teammate, for up to 60 minutes. A second invitation is told it's busy.
@@ -68,5 +74,5 @@ The Zoom host must allow it to share. **Stop sharing** ends the share and keeps 
 - The transcript status is **saved**, **partial** (some may be missing, for example because Anima restarted during the call), **unavailable** (no text was received, for example because nobody spoke), or **not saved** (a call from before Anima kept transcripts).
 - Anima doesn't save sound or video, and doesn't write a summary. Recall is configured to retain no media.
 - When the call ends, the teammate gets a short notice with the details. It can [search past calls](../agent/reference.md#find-a-previous-meeting). It only searches its own.
-- A speaker's Zoom display name is used when the timeline matches one person. It's a label, not proof of who they are. Speech that overlaps or can't be matched appears as **Room**. Anima doesn't keep a list of everyone who was there.
-- Times are approximate, and a transcript can miss words.
+- Anima matches speech to a Zoom display name using the speaker's participant ID for that call. If the call has just one other participant, Anima can use that person's display name when a speaker event is missing. A name doesn't verify identity. Anima discards the participant list after the call.
+- Overlapping or uncertain speech appears as **Room**. A late arrival, departure, or speaker notification can put words under the wrong name. Times are approximate, and a transcript can miss words.

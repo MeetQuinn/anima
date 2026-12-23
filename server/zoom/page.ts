@@ -4,14 +4,25 @@ export interface MeetingPageOptions {
   receiveScreen?: boolean;
 }
 
+// Slack profiles cache a 72px thumbnail, but the camera shows it at about
+// 281px. Try the larger rendition only for unsigned Slack CDN thumbnails.
+function cameraAvatar(url: URL) {
+  if (url.origin !== 'https://avatars.slack-edge.com' || url.search || url.hash) return url.href;
+  return url.href.replace(/_(?:24|32|48|72|192)(\.(?:png|jpe?g|webp))$/i, '_512$1');
+}
+
 // The Recall camera page and its AudioWorklet ship with the server, independent of the dashboard bundle.
 export function meetingPage({ displayName, avatarUrl, receiveScreen = false }: MeetingPageOptions) {
   const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const name = escape(displayName);
   const initial = escape(Array.from(displayName)[0] ?? 'A');
   const url = avatarUrl && URL.parse(avatarUrl);
-  const avatar = url && url.protocol === 'https:' && !url.username && !url.password
-    ? ` data-src="${escape(url.href)}"` : '';
+  let avatar = '';
+  if (url && url.protocol === 'https:' && !url.username && !url.password) {
+    const src = cameraAvatar(url);
+    avatar = ` data-src="${escape(src)}"`;
+    if (src !== url.href) avatar += ` data-fallback="${escape(url.href)}"`;
+  }
   return String.raw`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -34,6 +45,10 @@ if (avatar.dataset.src) {
   const image = new Image()
   image.alt = ''
   image.onload = () => avatar.replaceChildren(image)
+  if (avatar.dataset.fallback) image.onerror = () => {
+    image.onerror = null
+    image.src = avatar.dataset.fallback
+  }
   image.src = avatar.dataset.src
 }
 const label = document.querySelector('small')

@@ -6,6 +6,8 @@ import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 
 import { agentConfigSchema } from '../../shared/agent-config.js';
+import { zoomVoices } from '../../shared/zoom-voices.js';
+import { ZoomPreviewRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { MeetingCapture, MeetingHistory } from '../meetings/meeting.service.js';
 import { buildCodeAgentDeliveryPrompt } from '../runtime/delivery-prompt.js';
@@ -59,7 +61,7 @@ function mocks() {
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
   const calls = { presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
-  const control = { status: 'in_waiting_room', brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
+  const control = { status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
   const recall = {
     check: async () => true,
     join: async () => {
@@ -67,7 +69,7 @@ function mocks() {
       await control.paused;
       return id;
     },
-    status: async () => control.status,
+    status: async () => ({ code: control.status, subCode: control.subCode }),
     present: async (id: string) => { calls.presentations.push(id); },
     stopPresenting: async (id: string) => { calls.stops.push(id); },
     leave: async (id: string) => {
@@ -122,6 +124,35 @@ test('Zoom publishes the same connected avatar as the web app for each agent', (
       await zoom.join(id, link);
     }
     assert.deepEqual(media.published.map(page => page.avatarUrl), ['https://example.test/feishu.png', 'https://example.test/slack.png']);
+  }));
+
+test('Every built-in Zoom voice can be configured and previewed by its API name', () => {
+  assert.equal(new Set(zoomVoices.map(voice => voice.id)).size, 48);
+  for (const { id } of zoomVoices) {
+    assert.equal(ZoomSettingsRequest.parse({ enabled: true, voice: id }).voice, id);
+    assert.equal(ZoomPreviewRequest.parse({ voice: id }).voice, id);
+  }
+  assert.equal(ZoomPreviewRequest.safeParse({ voice: 'unknown' }).success, false);
+  assert.equal(ZoomSettingsRequest.safeParse({ enabled: true, voice: 'unknown' }).success, false);
+});
+
+test('Selecting a voice only edits this enabled agent and leaves shared credentials and permissions alone', () =>
+  fixture(async ({ zoom, calls, home }) => {
+    await zoom.configure('nora', { ...setup, receiveScreen: true, receiveCamera: true, localPresentation: 'windows' });
+    const config = new AgentStore('nora');
+    const before = await config.read();
+    const secrets = await readFile(join(home, 'zoom.json'), 'utf8');
+    await assert.rejects(zoom.setVoice('ash', 'nuri'), /Enable/);
+    await zoom.setVoice('nora', 'luciernaga');
+    assert.deepEqual(await config.read(), { ...before, zoom: { ...before.zoom, voice: 'luciernaga' } });
+    const result = await zoom.configure('nora', { enabled: true, receiveCamera: false });
+    assert.equal(result.voice, 'luciernaga');
+    assert.equal(result.receiveCamera, false);
+    assert.equal((await zoom.status('ash')).enabled, false);
+    assert.equal((await zoom.status('ash')).voice, 'bailin');
+    assert.equal(await readFile(join(home, 'zoom.json'), 'utf8'), secrets);
+    assert.equal(calls.previews, 0);
+    assert.equal(calls.joins, 0);
   }));
 
 test('Zoom dashboard setup is per agent, home secrets are shared and private, preview is explicit', () =>
@@ -246,10 +277,12 @@ test('Cancel during Recall creation leaves the late bot exactly once and revokes
 
 test('Broken media forwarding never creates a bot, terminal states release the slot and failed departures keep it', () =>
   fixture(async ({ zoom, calls, control }) => {
+    const queue = new WakeQueueService('nora');
     await zoom.configure('nora', setup);
     control.brokenRoute = true;
     await assert.rejects(zoom.join('nora', link), /unreachable/);
     assert.equal(calls.joins, 0);
+    assert.deepEqual(await queue.list(), []);
     control.brokenRoute = false;
     control.status = 'done';
     await zoom.join('nora', link);
@@ -263,6 +296,162 @@ test('Broken media forwarding never creates a bot, terminal states release the s
     control.failLeave = false;
     assert.equal((await zoom.leave('nora')).meeting, null);
     assert.deepEqual(calls.leaves, ['bot-2', 'bot-2']);
+    const failed = (await queue.list()).filter(item => item.kind === 'meeting_join_failed');
+    assert.equal(failed.length, 2);
+    assert.ok(failed.some(item => item.reason.includes('permission for live audio')));
+  }));
+
+test('A definitive failure after accepting a Zoom join wakes the agent once', () =>
+  fixture(async ({ zoom, control }) => {
+    await zoom.configure('nora', setup);
+    await zoom.join('nora', link, { title: 'Design review', context: 'Brief for the room only' });
+    const queue = new WakeQueueService('nora');
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    assert.deepEqual(await queue.list(), []);
+
+    control.status = 'fatal';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    const notices = await queue.list();
+    assert.equal(notices.length, 1);
+    assert.doesNotMatch(JSON.stringify(notices), /Brief for the room only|12345678901|pwd=/);
+    const [notice] = notices;
+    assert.equal(notice?.kind, 'meeting_join_failed');
+    assert.equal(notice?.meeting.title, 'Design review');
+    assert.match(notice.reason, /could not join/i);
+    const prompt = buildCodeAgentDeliveryPrompt(notice);
+    assert.match(prompt, /couldn't join this Zoom meeting/i);
+    assert.match(prompt, /let the inviter know/i);
+  }));
+
+for (const [code, subCode, expected] of [
+  ['call_ended', 'timeout_exceeded_waiting_room', /timed out in the Zoom waiting room/i],
+  ['call_ended', 'bot_kicked_from_waiting_room', /host removed you from the Zoom waiting room/i],
+  ['call_ended', 'meeting_not_started', /had not started/i],
+  ['fatal', 'meeting_not_started', /had not started/i],
+  ['call_ended', 'call_ended_by_host', /host ended the Zoom meeting/i],
+  ['call_ended', 'unrecognized-provider-value', /connection closed/i],
+  ['call_ended', undefined, /connection closed/i],
+  ['done', undefined, /connection closed/i],
+] as const) {
+  test(`Zoom explains a failed join for ${code} / ${subCode ?? 'no sub-code'}`, () =>
+    fixture(async ({ zoom, control, calls }) => {
+      await zoom.configure('nora', setup);
+      await zoom.join('nora', link);
+      await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+      control.subCode = subCode;
+      control.status = code;
+      await until(async () => !(await zoom.status('nora')).meeting);
+      const notices = await new WakeQueueService('nora').list();
+      assert.equal(notices.length, 1);
+      const [notice] = notices;
+      assert.equal(notice?.kind, 'meeting_join_failed');
+      assert.match(notice.reason, expected);
+      assert.equal((await zoom.status('nora')).lastError, notice.reason);
+      assert.ok(buildCodeAgentDeliveryPrompt(notice).includes(notice.reason));
+      assert.doesNotMatch(notice.reason, /unrecognized-provider-value/);
+      assert.deepEqual(await new MeetingStore('nora').list(), []);
+      assert.deepEqual(calls.leaves, []);
+    }));
+}
+
+test('A voice connection failure after admission reports joining failure instead of a meeting end', () =>
+  fixture(async ({ zoom, media, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link, { title: 'Architecture review' });
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+
+    control.status = 'in_waiting_room';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    const items = await new WakeQueueService('nora').list();
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.kind, 'meeting_join_failed');
+    assert.match(items[0].reason, /returned to the waiting room/i);
+    const [record] = await new MeetingStore('nora').list();
+    assert.equal(record?.id, items[0].meeting.id);
+  }));
+
+test('A terminal Zoom exit after voice connection remains a normal meeting end', () =>
+  fixture(async ({ zoom, media, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    assert.equal((await zoomHomeStore.read()).bots[0]?.pendingJoin, undefined);
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    await until(async () => (await new WakeQueueService('nora').list()).some(item => item.kind === 'meeting_joined'));
+
+    control.status = 'call_ended';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    assert.deepEqual((await new WakeQueueService('nora').list()).map(item => item.kind), ['meeting_ended']);
+    assert.match((await zoom.status('nora')).lastError ?? '', /without any transcript text/);
+  }));
+
+test('Leaving before admission does not wake the agent about a failed join', () =>
+  fixture(async ({ zoom, control }) => {
+    await zoom.configure('nora', setup);
+    await zoom.join('nora', link);
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    control.failLeave = true;
+    await zoom.leave('nora');
+    assert.equal((await zoom.status('nora')).meeting?.state, 'leave_failed');
+    const { bots } = await zoomHomeStore.read();
+    assert.equal(bots[0]?.pendingJoin, undefined);
+    control.failLeave = false;
+    const recovered = mocks();
+    await recovered.zoom.retireInterruptedMeetings();
+    assert.deepEqual(recovered.calls.leaves, ['bot-1']);
+    assert.deepEqual((await zoomHomeStore.read()).bots, []);
+    assert.deepEqual(await new WakeQueueService('nora').list(), []);
+  }));
+
+test('A dashboard shutdown interrupts a pending invitation without creating attendance', () =>
+  fixture(async ({ zoom, calls }) => {
+    await zoom.configure('nora', setup);
+    const { meeting } = await zoom.join('nora', link, { title: 'Design review' });
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    await zoom.shutdown();
+    const items = await new WakeQueueService('nora').list();
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.kind, 'meeting_join_failed');
+    assert.equal(items[0].meeting.id, meeting!.id);
+    assert.match(items[0].reason, /dashboard stopped/i);
+    assert.deepEqual(calls.leaves, ['bot-1']);
+    assert.deepEqual((await zoomHomeStore.read()).bots, []);
+    assert.deepEqual(await new MeetingStore('nora').list(), []);
+  }));
+
+test('Recovery of a waiting room invitation notifies once even if cleanup is replayed', () =>
+  fixture(async ({ zoom, control, calls }) => {
+    await zoom.configure('nora', setup);
+    const { meeting } = await zoom.join('nora', link, { title: 'Standup', context: 'Private briefing' });
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    const { bots } = await zoomHomeStore.read();
+    assert.deepEqual(bots[0]?.pendingJoin, { id: meeting!.id, title: 'Standup' });
+    assert.doesNotMatch(JSON.stringify(bots), /Private briefing|12345678901|pwd=/);
+    // Discard the in-memory run, then replay the snapshot from before admission.
+    await zoom.leave('nora');
+    const queue = new WakeQueueService('nora');
+    assert.deepEqual(await queue.list(), []);
+    control.failLeave = true;
+    control.status = 'done';
+    for (let i = 0; i < 2; i++) {
+      await zoomHomeStore.update(home => ({ ...home, bots }));
+      await zoom.retireInterruptedMeetings();
+      assert.deepEqual((await zoomHomeStore.read()).bots, []);
+    }
+    const items = await queue.list();
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.kind, 'meeting_join_failed');
+    assert.equal(items[0].meeting.id, meeting!.id);
+    assert.equal(items[0].meeting.title, 'Standup');
+    assert.match(items[0].reason, /dashboard restarted/i);
+    assert.equal(calls.joins, 1);
+    assert.deepEqual(await new MeetingStore('nora').list(), []);
   }));
 
 test('After a restart, the dashboard retires only the saved bot and never silently rejoins', () =>
@@ -517,6 +706,37 @@ test('Live conversation and saved history show the same chronological room and a
     assert.deepEqual(history?.segments, live?.segments);
   }));
 
+test('Zoom labels one-on-one speech without speaker events and keeps delayed group speech anonymous', () =>
+  fixture(async ({ zoom, media, sessions, control, audiences }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    stream.onAudience?.('one-on-one', { id: '1', name: 'Alice' });
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    const id = (await zoom.status('nora')).meeting!.id!;
+    const send = sessions[0]!.onTranscript;
+    send({ speaker: 'room', startMs: 0, endMs: 10, text: 'hi' });
+    send({ speaker: 'agent', startMs: 11, endMs: 20, text: 'hello' });
+    stream.onAudience?.('team');
+    send({ speaker: 'room', startMs: 21, endMs: 30, text: 'group' });
+    stream.onAudience?.('one-on-one', { id: '2', name: 'Bob' });
+    send({ speaker: 'room', startMs: 0, endMs: 5, text: 'delayed' });
+    send({ speaker: 'room', speakerId: '1', speakerName: 'Alice', startMs: 40, endMs: 50, text: 'identified' });
+    send({ speaker: 'room', startMs: 3000, endMs: 3100, text: 'solo' });
+    stream.onAudience?.('one-on-one', { id: '2', name: 'Bob Lee' });
+    send({ speaker: 'room', startMs: 3100, endMs: 3200, text: 'renamed' });
+    assert.deepEqual(audiences, ['team', 'one-on-one']);
+    const live = zoom.liveConversation('nora', id);
+    assert.deepEqual(live?.segments.map(({ text, speakerId, speakerName }) => [text, speakerId, speakerName]), [
+      ['hi', '1', 'Alice'], ['delayed', undefined, undefined], ['hello', undefined, undefined],
+      ['group', undefined, undefined], ['identified', '1', 'Alice'], ['solo', '2', 'Bob'], ['renamed', '2', 'Bob Lee'],
+    ]);
+    await zoom.leave('nora', id);
+    assert.deepEqual((await new MeetingHistory('nora').read(id))?.segments, live?.segments);
+  }));
+
 test('The full transcript stays searchable beyond the delegation time and size limits', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);
@@ -620,11 +840,15 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /Expected meetingUrl and optional title and context/);
       assert.equal((await cli(['join', '--stdin'], JSON.stringify(invite))).trim(), 'Zoom is joining the meeting.');
       assert.match(await cli(['status']), /waiting_room/);
+      await cli(['voice', 'set', 'meridian']);
+      assert.equal((await zoom.status('nora')).voice, 'meridian');
+      assert.ok(isFirstClassAnimaCliCommand('anima zoom voice set meridian'));
       await assert.rejects(cli(['join', link]), /Already in a Zoom meeting/);
       assert.equal(calls.joins, 1);
       control.status = 'in_call_recording';
       await until(() => media.published[0]!.canSend());
       await media.published[0]!.connect('offer');
+      assert.equal(sessions[0]!.voice, 'bailin');
       assert.deepEqual(sessions[0]!.meeting, { title: invite.title, context: invite.context });
       assert.doesNotMatch(await readFile(join(home, 'zoom.json'), 'utf8'), /首版目标|pwd=|12345678901/);
       const id = (await zoom.status('nora')).meeting!.id!;
@@ -651,7 +875,19 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       assert.ok(isFirstClassAnimaCliCommand('anima zoom join ' + link));
       const rows = await activityServiceForAgent('nora').readAll();
       assert.ok(rows.some((row) => row.payload?.effect === 'zoom.join'));
+      assert.ok(rows.some((row) => row.payload?.effect === 'zoom.voice.set'));
       assert.doesNotMatch(JSON.stringify(rows), /12345678901|private|首版目标|产品周会/);
+
+      const context = 'I usually start with one example when discussing designs with this team.';
+      await cli(['join', '--stdin', '--context', context], link);
+      const stream = media.published[1]!;
+      await until(() => stream.canSend());
+      await stream.connect('offer');
+      assert.deepEqual(sessions[1]!.meeting, { context });
+      assert.equal(sessions[1]!.voice, 'meridian');
+      await zoom.leave('nora');
+      await cli(['join', link]);
+      assert.equal(calls.joins, 3);
     } finally {
       await stop();
     }
@@ -749,30 +985,42 @@ test('Restart publishes only recovered speech as partial, with one notification 
     assert.deepEqual((await new WakeQueueService('nora').list()).map(item => item.kind), ['meeting_ended']);
   }));
 
-test('No Zoom instructions for absent or disabled integrations, independent of the other transports', () => {
+test('Only enabled agents get the Zoom guide, independent of the other transports', () => {
   for (const linear of [true, false]) {
     for (const slack of [true, false]) {
       for (const feishu of [true, false]) {
         const transports = { slack, feishu, linear };
         const render = (zoom?: boolean) => buildAnimaRuntimeProfile({
-          displayName: 'Nora', transports: zoom === undefined ? transports : { ...transports, zoom },
+          displayName: 'Nora', referencePaths: { docsPath: '/opt/Anima Docs' },
+          transports: zoom === undefined ? transports : { ...transports, zoom },
         });
         assert.equal(render(), render(false));
-        assert.doesNotMatch(render(), /Zoom|anima meeting|GPT-Live/);
+        assert.doesNotMatch(render(), /zoom|anima meeting|GPT-Live/i);
         const enabled = render(true);
-        assert.match(enabled, /anima zoom join/);
-        assert.match(enabled, /anima zoom leave/);
-        assert.match(enabled, /anima zoom share-screen/);
-        assert.match(enabled, /anima meeting context/);
-        assert.match(enabled, /480 characters and 500 GPT-Live tokens/);
-        assert.match(enabled, /anima meeting read/);
         const zoomSection = enabled.split('### Zoom')[1]?.split('### ')[0];
         assert.ok(zoomSection);
-        assert.doesNotMatch(zoomSection, /transcri|consent|recording notice/i);
+        assert.match(zoomSection, /choose your voice/);
+        assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
+        assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);
       }
     }
   }
+});
+
+test('The Zoom prompt points to the bundled guide with a fallback for installations without local docs', async () => {
+  const profile = { displayName: 'Nora', transports: { slack: false, feishu: false, zoom: true } };
+  const local = buildAnimaRuntimeProfile(profile);
+  const path = local.match(/`([^`]+\/agent\/zoom\.md)`/)?.[1];
+  assert.ok(path);
+  const guide = await readFile(path, 'utf8');
+  assert.match(guide, /anima zoom join/);
+  assert.match(guide, /anima zoom voice set/);
+  assert.match(guide, /--context/);
+  assert.match(guide, /sound like yourself/);
+  assert.doesNotMatch(guide, /--title|meetingUrl/);
+  const fallback = buildAnimaRuntimeProfile({ ...profile, referencePaths: {} });
+  assert.ok(fallback.includes('https://github.com/MeetQuinn/anima/blob/main/docs/agent/zoom.md'));
 });
 
 test('Zoom screen access is off until configured and presentation controls never switch meetings', () =>
