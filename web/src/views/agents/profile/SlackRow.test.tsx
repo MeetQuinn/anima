@@ -103,3 +103,45 @@ it('surfaces a pending app update on the row and opens it expanded', async () =>
   );
   expect(within(dialog).getByText(/one-time Slack app reinstall/)).toBeTruthy();
 });
+
+it('stays open while the new token saves, so a failed save is still shown', async () => {
+  api.manifest.mockResolvedValue({ ...upToDate, agentVersion: 3, needsUpdate: true });
+  let fail: (error: Error) => void = () => undefined;
+  api.upgrade.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Slack' }));
+  fireEvent.change(screen.getByPlaceholderText(/Bot User OAuth Token/), { target: { value: 'xoxb-synthetic' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(api.upgrade).toHaveBeenCalled());
+
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  expect((screen.getByRole('button', { name: 'Close Slack' }) as HTMLButtonElement).disabled).toBe(true);
+
+  fail(new Error('invalid_auth'));
+  expect(await within(screen.getByRole('dialog')).findByText('invalid_auth')).toBeTruthy();
+  // The dialog swaps in its no-longer-busy Escape listener in an effect, a
+  // moment after the error text is on screen, so press until it closes.
+  await waitFor(() => {
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
+it('expands the manifest YAML above the error when copying automatically fails', async () => {
+  api.manifest.mockResolvedValue({
+    ...upToDate,
+    agentVersion: 3,
+    needsUpdate: true,
+    manifestUpdateYaml: 'display_information:\n  name: scout\n',
+  });
+  api.copy.mockRejectedValueOnce(new Error('clipboard denied'));
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Slack' }));
+  const dialog = screen.getByRole('dialog');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Copy manifest' }));
+  const error = await within(dialog).findByText('Couldn’t copy automatically. Copy the manifest YAML above.');
+  const yaml = dialog.querySelector('pre');
+  expect(yaml?.textContent).toContain('display_information:');
+  expect(yaml!.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});

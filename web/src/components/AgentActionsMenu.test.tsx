@@ -3,12 +3,12 @@
  * Exists because the shared-seam claim was unpinned: Milo's gate mutation
  * rewired the menu's running Disable click from `requestDisable()` back to
  * `toggleEnabled(false)` — the forbidden mid-run disable — and the full suite
- * stayed green. The rail's connected test proves the FIRST call site only;
- * this one pins the second:
+ * stayed green. The menu is the only place these actions live now:
  *
  *   - running + Disable click → the "Agent is running" notice (single OK),
  *     zero disableAgent / refreshDashboardData calls;
- *   - idle + Disable click → immediate disableAgent + refresh, no dialog.
+ *   - idle + Disable click → immediate disableAgent + refresh, no dialog;
+ *   - disabled + Enable click → immediate enableAgent + refresh.
  *
  * Real useAgentActions + useConfirm + ConfirmModal; only the API/router/
  * directory seams are mocked, mirroring ActionsRail.test.tsx.
@@ -73,6 +73,7 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
     // Notice, not a decision: exactly one button (OK), no Cancel.
     const buttons = Array.from(dialog.querySelectorAll('button'));
     expect(buttons.map((b) => b.textContent?.trim())).toEqual(['OK']);
+    expect(dialog.textContent).toContain('Wait for the current work to finish, or stop it first, before disabling.');
 
     fireEvent.click(buttons[0]!);
     await waitFor(() => {
@@ -94,6 +95,19 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
       expect(api.refreshDashboardData.mock.calls.length).toBe(1);
     });
     expect(api.enableAgent.mock.calls.length).toBe(0);
+  });
+
+  it('enables immediately from the menu when the agent is disabled', async () => {
+    directory.agents = [{ id: 'agent-1', name: 'Nora', enabled: false }];
+    render(<AgentActionsMenu />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Enable' }));
+    await waitFor(() => {
+      expect(api.enableAgent.mock.calls).toEqual([['agent-1']]);
+      expect(api.refreshDashboardData.mock.calls.length).toBe(1);
+    });
+    expect(api.disableAgent.mock.calls.length).toBe(0);
   });
 
   it('removes the agent only after its own confirmation, then leaves its page', async () => {
