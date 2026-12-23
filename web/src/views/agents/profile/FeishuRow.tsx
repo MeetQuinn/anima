@@ -4,6 +4,7 @@ import { RotateCcw } from 'lucide-react';
 import { fetchAgentFeishuScopeStatus, refreshAgentData, syncAgentFeishuAvatar } from '@/api/agents';
 import { Button } from '@/components/ui/button';
 import { queryKeys } from '@/lib/query-keys';
+import feishuLogo from '@/assets/connections/feishu.svg';
 import { ConnectionDialog, ConnectionHeader, ConnectionRow, Fact } from './Connection';
 import { FeishuScopeStatusCard, feishuScopeNote } from './FeishuScopeStatusCard';
 
@@ -52,6 +53,7 @@ export function FeishuRow({
     <>
       <ConnectionRow
         label="Feishu"
+        logo={feishuLogo}
         connected
         notes={scopeNote ? [scopeNote] : []}
         action="Manage"

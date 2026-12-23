@@ -137,27 +137,13 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={openPicker}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  openPicker();
-                }
-              }}
-              className="group -mx-2 -my-1 flex min-w-0 cursor-pointer items-center gap-2 rounded-sm px-2 py-1 outline-none transition-colors hover:bg-surface-elevated focus-visible:bg-surface-elevated"
-            >
+            <EditAffordance onEdit={openPicker}>
               {value ? (
-                <span className="block break-words font-serif text-[13px] md:text-[15px] text-text">{value}</span>
+                <span className="block break-words font-serif text-[15px] leading-6 text-text">{value}</span>
               ) : (
-                <span className="font-serif italic text-[14px] text-text-subtle">Not configured</span>
+                <span className="font-serif text-[15px] italic leading-6 text-text-subtle">Not configured</span>
               )}
-              <span className="font-sans text-[12px] text-accent opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-50">
-                Change
-              </span>
-            </div>
+            </EditAffordance>
             {saved && <SavedHint />}
             {error && <ErrorHint message={error} />}
           </div>
@@ -256,7 +242,7 @@ export function TeamRow({
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <EditAffordance onEdit={() => setEditing(true)}>
-            <span className="font-serif text-[13px] md:text-[15px] text-text">{currentName}</span>
+            <span className="font-serif text-[15px] leading-6 text-text">{currentName}</span>
           </EditAffordance>
           {saved && <SavedHint />}
         </div>

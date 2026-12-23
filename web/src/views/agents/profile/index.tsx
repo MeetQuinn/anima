@@ -20,7 +20,7 @@ import { providerCatalog } from '@shared/provider-catalog';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { formatRelative, shortIso } from '@/lib/format';
 import { agentAvatarUrl } from '@/lib/agent-avatar';
-import { EditAffordance, Field, ReadonlyValue, Section } from './Primitives';
+import { EditAffordance, Field, ReadonlyValue, Rows, Section } from './Primitives';
 import { HomeRow, TeamRow } from './AgentFields';
 import { RuntimeRow } from './RuntimeField';
 import { ProfileHero } from './ProfileHero';
@@ -213,7 +213,11 @@ export default function Profile() {
           onCommitName={(next) => commitProfile({ displayName: next })}
           onCommitRole={(next) => commitProfile({ role: next })}
         >
-          <div className="flex flex-col gap-y-1 font-sans text-[12px] tracking-wide text-text-subtle md:flex-row md:flex-wrap md:items-center md:gap-x-2">
+          {/* The facts run inline from md up, a dot before each. Every line starts
+              with a dot too, pulled out of the clipped box, so a wrapped line
+              doesn't begin with a stray one. */}
+          <div className="overflow-hidden font-sans text-[13px] text-text-subtle">
+            <div className="flex flex-col gap-y-1 md:-ml-4 md:flex-row md:flex-wrap">
             {[
               createdAt ? (
                 <span key="created" title={new Date(createdAt).toLocaleString()}>
@@ -232,24 +236,21 @@ export default function Profile() {
               ) : null,
             ]
               .filter((node): node is ReactElement => node !== null)
-              .map((node, i) => (
-                <span key={node.key} className="flex items-center gap-x-2">
-                  {/* Dot separators only when the facts run inline; stacked on
-                    small screens a leading dot reads as a stray bullet. */}
-                  {i > 0 && (
-                    <span aria-hidden className="hidden md:inline">
-                      ·
-                    </span>
-                  )}
+              .map((node) => (
+                <span key={node.key} className="flex">
+                  <span aria-hidden className="hidden w-4 text-center md:inline">
+                    ·
+                  </span>
                   {node}
                 </span>
               ))}
+            </div>
           </div>
         </ProfileHero>
 
         {/* ── SETUP ─────────────────────────────────────────────────────────── */}
         <Section title="Setup">
-          <div className="divide-y divide-border-soft">
+          <Rows>
             <HomeRow value={agent.homePath ?? ''} onCommit={commitHomePath} />
             <TeamRow teams={teams} value={agent.teamId ?? DEFAULT_TEAM_ID} onCommit={commitTeam} />
             {teamWarning && (
@@ -271,22 +272,20 @@ export default function Profile() {
             <Field label="Owner">
               {agent.owner ? (
                 (() => {
-                  // Two-line identity cell: avatar spans name (line 1) + @handle (line 2).
-                  // Reveals the edit affordance on hover like the other rows (Change link
-                  // dropped) — click opens the owner picker.
+                  // One line like every other row: face, name, handle.
                   const owner = agent.owner;
                   const cell = (
                     <span className="flex items-center gap-2.5">
                       {owner.avatarUrl ? (
-                        <img src={owner.avatarUrl} alt="" className="h-8 w-8 shrink-0 rounded-full object-cover" />
+                        <img src={owner.avatarUrl} alt="" className="size-5 shrink-0 rounded-full object-cover ring-1 ring-text/10" />
                       ) : (
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted font-sans text-[12px] font-bold text-text-muted">
+                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-sans text-[11px] font-semibold text-text-muted">
                           {owner.displayName.charAt(0).toUpperCase()}
                         </span>
                       )}
-                      <span className="flex min-w-0 flex-col leading-tight">
-                        <span className="font-serif text-[15px] text-text">{owner.displayName}</span>
-                        {owner.handle && <span className="font-sans text-[13px] text-text-muted">@{owner.handle}</span>}
+                      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+                        <span className="font-serif text-[15px] leading-6 text-text">{owner.displayName}</span>
+                        {owner.handle && <span className="font-sans text-[13px] text-text-subtle">@{owner.handle}</span>}
                       </span>
                     </span>
                   );
@@ -300,7 +299,7 @@ export default function Profile() {
                 <button
                   type="button"
                   onClick={() => setOwnerPickerOpen(true)}
-                  className="font-sans text-[13px] text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent transition-colors"
+                  className="font-sans text-[13px] leading-6 text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent transition-colors"
                 >
                   Assign owner
                 </button>
@@ -308,21 +307,20 @@ export default function Profile() {
                 <ReadonlyValue />
               )}
             </Field>
-          </div>
+          </Rows>
         </Section>
 
         {/* ── CONNECTIONS ───────────────────────────────────────────────────── */}
         {/* Where teammates reach this agent. One row per platform, same anatomy;
           details and maintenance open from the row's single action. */}
         <Section title="Connections">
-          <div className="divide-y divide-border-soft">
+          <Rows>
             {slackConnected && (
               <SlackRow
                 agentId={agentId}
                 agentName={agent.profile.displayName || agentId}
                 appId={agent.slack.appId}
                 workspaceName={agent.slack.workspaceName}
-                workspaceIconUrl={agent.slack.workspaceIconUrl}
               />
             )}
             {feishuConnected && (
@@ -345,7 +343,7 @@ export default function Profile() {
               agentId={agentId}
               agentName={agent.profile.displayName || agentId}
             />
-          </div>
+          </Rows>
         </Section>
 
         {/* Owner picker modal */}

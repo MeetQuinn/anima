@@ -85,18 +85,18 @@ function renderSection() {
 }
 
 describe('AgentUsageSection', () => {
-  it('shows Exact since once when coverage starts within the 52-week heatmap range', async () => {
+  it('says once, beside the total, when tracking started within the 52-week range', async () => {
     api.fetchAgentTokenUsage.mockResolvedValueOnce(reportWithCoverage('2026-03-05T12:00:00.000Z'));
     renderSection();
-    expect(await screen.findByText('Tokens · Past 52 weeks')).toBeTruthy();
-    expect(screen.getAllByText(/^Exact since /)).toHaveLength(1);
+    expect(await screen.findByText(/tokens since Mar 5/)).toBeTruthy();
+    expect(screen.queryByText(/^Exact since /)).toBeNull();
     expect(screen.getByText('Provider-reported totals only. Output includes reasoning tokens.')).toBeTruthy();
   });
 
   it('shows formatted Exact since with the year once in the header when coverage started before the 52-week range', async () => {
     api.fetchAgentTokenUsage.mockResolvedValueOnce(reportWithCoverage('2025-01-15T12:00:00.000Z'));
     renderSection();
-    expect(await screen.findByText('Tokens · Past 52 weeks')).toBeTruthy();
+    expect(await screen.findByText(/tokens in the past 52 weeks/)).toBeTruthy();
     const notes = screen.getAllByText(/^Exact since /);
     expect(notes).toHaveLength(1);
     expect(notes[0]?.textContent).toContain('2025');

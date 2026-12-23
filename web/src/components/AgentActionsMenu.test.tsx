@@ -96,6 +96,19 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
     expect(api.enableAgent.mock.calls.length).toBe(0);
   });
 
+  it('removes the agent only after its own confirmation, then leaves its page', async () => {
+    render(<AgentActionsMenu />);
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove agent' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Remove this agent?' });
+    expect(api.removeAgent.mock.calls.length).toBe(0);
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove')!);
+    await waitFor(() => expect(navigateMock.mock.calls).toEqual([['/']]));
+    expect(api.removeAgent.mock.calls).toEqual([['agent-1']]);
+    expect(api.restartAgent.mock.calls.length).toBe(0);
+    expect(api.rotateAgentSession.mock.calls.length).toBe(0);
+  });
+
   it('routes Open Providers to Settings -> Providers with return state for Codex auth failure', () => {
     const previousUrl = `${window.location.pathname}${window.location.search}`;
     window.history.replaceState({}, '', '/agents/agent-1/activity?team=core');

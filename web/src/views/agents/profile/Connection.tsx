@@ -1,112 +1,85 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, Building2, Check, Settings2, X } from 'lucide-react';
+import { AlertTriangle, Check, X } from 'lucide-react';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
-import { Field } from './Primitives';
 
-// Every platform an agent is reachable on (Slack, Feishu, Linear) is one row
-// with the same anatomy: the workspace (icon and name), the notes that need
-// the user, and a single action that opens the platform's dialog. Healthy rows
-// stay quiet (an icon, no words); a connected row with a note always offers
-// Review, so the same situation reads the same on every platform. Handles, IDs
-// and secondary actions live in the dialog.
+// Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
+// row with the same anatomy: the platform's own logo and name, one line on where
+// it is connected, and a single action that opens the platform's dialog. A
+// connected row stays quiet and offers Manage on hover. A row that isn't connected
+// has no line: its button already says so. One that needs the user says why and
+// shows its button, so the same situation reads the same on every platform.
+// Handles, IDs and secondary actions live in the dialog.
 
 export type ConnectionNote = { tone: 'warn' | 'error'; text: string };
 
-/** The workspace's own icon; its initial when there is none to show. */
-function WorkspaceTile({ name, iconUrl, connected }: { name?: string; iconUrl?: string; connected: boolean }) {
-  const [broken, setBroken] = useState(false);
-  const frame = 'flex size-5 shrink-0 items-center justify-center overflow-hidden rounded-[5px]';
-  if (!connected) return <span aria-hidden="true" data-tile="none" className={`${frame} border border-dashed border-border`} />;
-  if (iconUrl && !broken)
-    return (
-      <img
-        src={iconUrl}
-        alt=""
-        data-tile="icon"
-        onError={() => setBroken(true)}
-        className={`${frame} object-cover ring-1 ring-border-soft`}
-      />
-    );
-  const initial = name?.trim().charAt(0).toUpperCase();
-  return (
-    <span aria-hidden="true" data-tile="initial" className={`${frame} bg-muted font-sans text-[11px] font-semibold text-text-muted ring-1 ring-border-soft`}>
-      {initial || <Building2 className="size-3" />}
-    </span>
-  );
-}
-
 export function ConnectionRow({
   label,
+  logo,
+  logoFills = false,
   connected,
   workspace,
-  iconUrl,
   status,
   notes = [],
   action,
+  loading = false,
   onAction,
 }: {
   label: string;
+  /** The platform's own mark. */
+  logo: string;
+  /** The mark is a whole app icon with its own ground, so it fills the tile. */
+  logoFills?: boolean;
   connected: boolean;
   /** The workspace name, when the platform reports one. */
   workspace?: string;
-  iconUrl?: string;
-  /** Shown instead of the workspace when not connected, e.g. "Not connected". */
+  /** Said when not connected and the button alone would mislead, e.g. "Unavailable". */
   status?: string;
   notes?: ConnectionNote[];
   /** What the action is called when nothing needs the user (or to connect). */
   action: string;
+  /** The state is not known yet: no action, rather than one that may be wrong. */
+  loading?: boolean;
   onAction: () => void;
 }) {
   const needsUser = connected && notes.length > 0;
+  const quiet = connected && !needsUser;
   const verb = needsUser ? 'Review' : action;
+  // A note already says how the connection is; only a workspace adds to it.
+  const line = connected ? workspace || (needsUser ? undefined : 'Connected') : status;
   return (
-    <Field label={label}>
-      <div className="flex min-w-0 items-center gap-3">
-        <div className="min-w-0">
-          <p className="flex min-w-0 items-center gap-2.5">
-            <WorkspaceTile name={workspace} iconUrl={iconUrl} connected={connected} />
-            {connected ? (
-              <span className="min-w-0 break-words font-serif text-[15px] text-text">{workspace || 'Connected'}</span>
-            ) : (
-              <span className="font-sans text-[13px] text-text-muted">{status ?? 'Not connected'}</span>
-            )}
-          </p>
+    <div className="group relative flex items-center gap-4 py-3.5">
+      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white ring-1 ring-border-soft">
+        <img src={logo} alt="" className={logoFills ? 'size-full' : 'size-6'} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="font-serif text-[16px] font-medium leading-snug text-text">{label}</p>
+        <p className="flex flex-wrap gap-x-2 break-words font-sans text-[13px] leading-snug text-text-muted">
+          {line && <span>{line}</span>}
           {notes.map((note) => (
-            <p
-              key={note.text}
-              className={`mt-0.5 pl-[30px] font-sans text-[12px] ${note.tone === 'error' ? 'text-health-error' : 'text-health-warn-ink'}`}
-            >
+            <span key={note.text} className={note.tone === 'error' ? 'text-health-error' : 'text-health-warn-ink'}>
               {note.text}
-            </p>
+            </span>
           ))}
-        </div>
-        {/* Quiet when there is nothing to do: a settings icon, like the
-          pencils above. A word only when the row asks for the user. */}
-        {connected && !needsUser ? (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            aria-label={`${verb} ${label}`}
-            title={`${verb} ${label}`}
-            onClick={onAction}
-            className="ml-auto flex size-[44px] shrink-0 items-center justify-center rounded-sm text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-accent md:size-8"
-          >
-            <Settings2 className="size-4" aria-hidden="true" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            aria-haspopup="dialog"
-            aria-label={`${verb} ${label}`}
-            onClick={onAction}
-            className="ml-auto inline-flex min-h-[44px] shrink-0 items-center rounded-sm px-2.5 font-sans text-[12px] font-medium text-accent transition-colors hover:bg-surface-elevated hover:text-accent-hover focus-visible:outline focus-visible:outline-accent md:min-h-8"
-          >
-            {verb}
-          </button>
-        )}
+        </p>
       </div>
-    </Field>
+      {/* The whole row is the button's hit area. */}
+      {!loading && (
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          aria-label={`${verb} ${label}`}
+          onClick={onAction}
+          className={`inline-flex h-8 shrink-0 items-center rounded-md border px-3 font-sans text-[13px] font-medium outline-none transition after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent ${
+            quiet
+              ? 'border-transparent text-text-muted opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
+              : 'border-border bg-surface text-text'
+          }`}
+        >
+          {verb}
+        </button>
+      )}
+    </div>
   );
 }
 

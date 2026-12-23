@@ -46,23 +46,24 @@ function SkillRow({
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="group flex w-full items-baseline gap-2.5 py-2 text-left"
+        className="group flex w-full items-baseline gap-2.5 py-2.5 text-left"
       >
-        <span className="shrink-0 font-serif text-[14px] leading-snug text-text">
+        <span className="shrink-0 font-serif text-[15px] leading-6 text-text">
           {skill.name}
         </span>
-        <span className="min-w-0 flex-1 truncate font-sans text-[12px] text-text-subtle transition-colors group-hover:text-text-muted">
+        <span className="min-w-0 flex-1 truncate font-sans text-[13px] text-text-subtle transition-colors group-hover:text-text-muted">
           {open ? '' : skill.description}
         </span>
         <ChevronDown
-          className={`h-3 w-3 shrink-0 self-center text-text-subtle/50 transition-transform ${open ? 'rotate-180' : ''}`}
+          strokeWidth={1.5}
+          className={`size-3.5 shrink-0 self-center text-text-subtle transition ${open ? 'rotate-180' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-50'}`}
         />
       </button>
       {open && (
-        <div className="space-y-2 pb-3 pr-6">
+        <div className="space-y-2 pb-4 pr-6">
           {skill.description && (
             // A `|` description keeps its line breaks.
-            <p className="max-w-prose whitespace-pre-wrap break-words font-sans text-[12px] leading-relaxed text-text-muted">
+            <p className="max-w-prose whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-text-muted">
               {skill.description}
             </p>
           )}
@@ -138,8 +139,8 @@ function SourceGroup({
         <ChevronDown
           className={`h-3 w-3 shrink-0 self-center text-text-subtle/50 transition-transform ${open ? 'rotate-180' : ''}`}
         />
-        <span className="font-sans text-[12px] font-medium text-text-muted">{source.label}</span>
-        <span className="font-mono text-[11px] text-text-subtle">{source.skills.length}</span>
+        <span className="font-sans text-[13px] text-text-muted">{source.label}</span>
+        <span className="font-sans text-[13px] text-text-subtle">{source.skills.length}</span>
       </button>
       {open && (
         <div className="ml-5">
@@ -176,22 +177,22 @@ function SkillGroup({
   return (
     <div>
       <div
-        className="chrome mb-1 flex items-baseline gap-1.5 text-[10px] uppercase tracking-[0.1em] text-text-subtle"
+        className="mb-1 flex items-baseline gap-1.5 font-sans text-[13px] leading-6 text-text-muted"
         title={path}
       >
         <span>{label}</span>
-        <span className="normal-case tracking-normal text-text-subtle/60">· {skills.length}</span>
+        <span className="text-text-subtle">{skills.length}</span>
       </div>
       {skills.length === 0 ? (
         <div className="py-1">
-          <p className="font-serif text-[13px] italic text-text-subtle">None</p>
+          <p className="font-serif text-[15px] italic leading-6 text-text-subtle">None</p>
           {emptyHint && (
-            <p className="mt-1 break-all font-sans text-[11px] text-text-muted">
+            <p className="break-all font-sans text-[13px] leading-6 text-text-subtle">
               Add skills in{' '}
               {emptyHint.split(', ').map((hintPath, index) => (
                 <Fragment key={`${index}:${hintPath}`}>
                   {index > 0 && ' or '}
-                  <span className="font-mono">{hintPath}</span>
+                  <span className="font-mono text-[12px]">{hintPath}</span>
                 </Fragment>
               ))}
             </p>

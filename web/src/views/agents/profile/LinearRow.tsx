@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { PublicAddressCheck, PublicAddressForm, PublicAddressGuidance } from '@/components/PublicUrlSettings';
 import { useNow } from '@/hooks/useNow';
 import { formatRelativeShort, shortIso } from '@/lib/format';
+import linearLogo from '@/assets/connections/linear.svg';
 import { ConnectionDialog, ConnectionHeader, ConnectionRow, Fact, type ConnectionNote } from './Connection';
 import { LinearClientSecretRequest, LinearReauthorizeRequest, type LinearClientSecretResult, type LinearInstallRequest, type LinearStatus } from '@shared/linear';
 import { inputClass, LinearConnectSteps, notACredentialField } from './LinearConnectSteps';
@@ -193,9 +194,11 @@ export function LinearRow({
     <>
       <ConnectionRow
         label="Linear"
+        logo={linearLogo}
         connected={connected}
         workspace={data?.workspaceName}
-        status={status.isPending ? 'Loading…' : status.isError && !data ? 'Unavailable' : 'Not connected'}
+        loading={status.isPending}
+        status={status.isError && !data ? 'Unavailable' : undefined}
         notes={notes}
         action={rowAction}
         onAction={() => setOpen(true)}
