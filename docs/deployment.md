@@ -57,7 +57,7 @@ This uses launchd on a Mac and systemd user services on Linux. On a Linux server
 
 - The service has its own `PATH`, because it doesn't read your shell's profile. [Where it looks for coding agents](./reference/providers.md#how-anima-finds-them).
 - It runs the Node you installed it with. For Homebrew, that's the link that survives an upgrade, such as `/opt/homebrew/opt/node/bin/node`. If that Node is gone, the next `restart`, or a `start` of a stopped service, repairs the service with the Node that runs the command.
-- A start or restart fails if a service doesn't stay up for two seconds. An update then goes back to the previous version.
+- A start or restart fails if a service doesn't stay up for two seconds. An update then tries to go back to the previous version.
 
 Without this, Anima keeps running in the background after `start`, but it doesn't come back by itself after the computer restarts.
 
@@ -81,7 +81,7 @@ If a teammate doesn't pause in time, Anima restarts anyway and picks the work up
 
 Background work that a coding agent left running is stopped. Anima lists the teammates it affects, and tells each of them afterwards so that they can check.
 
-- `--only web` restarts just the dashboard. Teammates keep working.
+- `--only web` restarts just the dashboard. Teammates keep working, but leave any Zoom call they're in.
 - `--drain-timeout-ms <ms>` sets how long to wait for teammates to pause.
 - `--force` doesn't wait. Use it only when a normal restart doesn't work.
 

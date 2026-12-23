@@ -65,8 +65,8 @@ The dashboard refuses changes sent from other websites, so a page you visit can'
 ## Zoom calls {#zoom}
 
 - Recall connects your teammate to the call, and OpenAI gives it a voice. Both receive sound from the call. With **Meeting video** on, they can also receive what's on screen and the camera of the person speaking.
-- **Anima doesn't save sound or video. It does save a written transcript of every call,** on your computer, in `~/.anima/agents/<id>/meetings/`.
-- The person who invites the teammate must tell everyone about the transcript and get their agreement first. If anyone objects, ask the teammate to leave.
+- **Anima doesn't save sound or video. It does keep a record of every call, with a written transcript of what it heard,** on your computer, in `~/.anima/agents/<id>/meetings/`.
+- The person who invites the teammate must tell everyone about the transcript and get their agreement first, on every call. If anyone objects, ask the teammate to leave.
 
 ## What you can check afterwards {#audit-boundary}
 

@@ -49,7 +49,7 @@ In a group, it mostly listens. Say its name when you want an answer. If a questi
 It can be in one call at a time, for up to 60 minutes.
 
 ::: warning Tell everyone first
-Anima saves a written transcript of every call on your computer. Tell people before your teammate joins, and make sure they agree. If anyone doesn't, ask it to leave.
+Anima writes down what's said in a call and saves it on your computer. Tell people before your teammate joins, and make sure they agree. If anyone doesn't, ask it to leave.
 :::
 
 ## Choose what it can see
@@ -75,7 +75,7 @@ Then ask: "Share the browser window with our prototype." Someone in the call has
 
 Ask it what happened: "What did we decide about navigation?" It can find past calls by name, date, or what was said. You can also read the transcript in the dashboard, under **Channels**.
 
-A transcript can miss words or put them under the wrong name. Check before you quote someone.
+A transcript can miss words or put them under the wrong name, so check before you quote someone. **Partial transcript** means some of it may be missing, for example because Anima restarted. **Transcript unavailable** means there's no text, for example because nobody spoke.
 
 ## If something's not right
 

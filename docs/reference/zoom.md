@@ -63,7 +63,9 @@ The Zoom host must allow it to share. **Stop sharing** ends the share and keeps 
 
 ## Transcripts and records
 
-- Anima saves the text of every call in `$ANIMA_HOME/agents/<id>/meetings/<meetingId>.jsonl`. The index beside it, `index.json`, has the title, ID, times, transcript status, and short excerpts of questions and prepared replies. Both use file mode `0600`.
+- Every call the teammate is let into gets an entry in `$ANIMA_HOME/agents/<id>/meetings/index.json`: the title, ID, times, transcript status, and short excerpts of questions and prepared replies.
+- The text Anima received is saved beside it, in `<meetingId>.jsonl`. Both files use mode `0600`.
+- The transcript status is **saved**, **partial** (some may be missing, for example because Anima restarted during the call), **unavailable** (no text was received, for example because nobody spoke), or **not saved** (a call from before Anima kept transcripts).
 - Anima doesn't save sound or video, and doesn't write a summary. Recall is configured to retain no media.
 - When the call ends, the teammate gets a short notice with the details. It can [search past calls](../agent/reference.md#find-a-previous-meeting). It only searches its own.
 - A speaker's Zoom display name is used when the timeline matches one person. It's a label, not proof of who they are. Speech that overlaps or can't be matched appears as **Room**. Anima doesn't keep a list of everyone who was there.

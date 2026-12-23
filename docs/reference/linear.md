@@ -92,7 +92,7 @@ When a mention arrives as a comment before Linear opens the session for it, the 
 - Anima never changes an issue's status. The teammate does.
 - When Linear shows a session as stale, reply there to wake the teammate, or stop it.
 
-A teammate can also open a session itself, on an issue or a comment. It's already working, so the event Linear sends for it doesn't wake it again. Replies from people do. If the session's ID was never recorded, the event is handled like any other. When a teammate delegates an issue to itself, Anima ends that session with **Received by Anima**, because the teammate is already on it.
+A teammate can also open a session itself, on an issue or a comment. It's already working, so the event Linear sends for it doesn't wake it again. Replies from people do. If the session's ID was never recorded, the event is handled like any other. When a teammate delegates an issue to itself, Anima ends that session with **Received by Anima**, because the teammate is already on it. If another request in the same session still waits for an answer, **Received by Anima** is only progress. The session stays open, and the teammate's answer ends it.
 
 ### Stop
 

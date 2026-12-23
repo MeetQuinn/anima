@@ -5,13 +5,13 @@ description: Install a new version, check that it worked, and go back if you nee
 
 # Update Anima
 
-Your teammates pause for the restart, then pick up where they left off. Their memory, files, and settings stay as they are.
+Your teammates pause for the restart, then pick up where they left off. Their memory, files, and settings stay as they are. A teammate in a Zoom call leaves it, so update between calls.
 
 ## Update from the dashboard
 
 Open **Settings > Server**. When there's a new version, select **Update & restart**. If anyone is working, Anima tells you who before you confirm.
 
-The page reloads when it's done. If something goes wrong, Anima goes back to the version that worked and tells you why.
+The page reloads when it's done. If something goes wrong, Anima tries to go back to the version that worked, and tells you what happened. [If an update didn't work](./troubleshooting.md#an-update-didn-t-work).
 
 ## Update from a terminal
 

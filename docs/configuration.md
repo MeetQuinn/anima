@@ -226,7 +226,7 @@ The list replaces `--host` and `dashboardHost`. Every listener uses the same por
    `npx -y @meetquinn/animactl@latest install-services --only web`. Their command can still contain
    `--host 0.0.0.0`. Otherwise, run `npx -y @meetquinn/animactl@latest restart --only web`.
 
-Later changes need only the web service restarted. Agents keep working.
+Later changes need only the web service restarted. Agents keep working, but leave any Zoom call.
 
 - An invalid file, or an address that can't be used, stops the web service from starting. It never
   opens more widely instead. Wildcards, duplicates, empty lists, and unknown keys are errors.

@@ -54,7 +54,7 @@ Messages sent while Slack was disconnected may not reach your teammate. Mention 
    npx -y @meetquinn/animactl@latest start
    ```
 
-If your teammate still answers and only the dashboard is gone, restart just that part. It doesn't interrupt any work.
+If your teammate still answers and only the dashboard is gone, restart just that part. Work goes on, but a teammate in a Zoom call leaves it. Invite it again afterwards.
 
 ```bash
 npx -y @meetquinn/animactl@latest restart --only web
@@ -80,7 +80,11 @@ On a Linux computer without a screen, also run `loginctl enable-linger "$USER"`.
 
 ## An update didn't work
 
-Anima goes back to the version that worked. Open **Settings > Server** to see what went wrong, and [try again from a terminal](./updating-anima.md#update-from-a-terminal).
+Open **Settings > Server** to see what went wrong.
+
+- **"Update failed. Still on"** and a version: Anima is still running that version, and your teammates keep working. Select **Try again**.
+- **"Update failed and rollback didn't finish":** Anima may not be running properly. [Install a version from a terminal](./updating-anima.md#update-from-a-terminal), either the latest or the one you had, then check that both services run with `npx -y @meetquinn/animactl@latest status`.
+- **The dashboard doesn't open:** do the same from a terminal.
 
 ## Ask for help
 

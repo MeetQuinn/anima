@@ -17,7 +17,7 @@ The exact meaning of what you see in the [dashboard](../guide/using-the-dashboar
 | Red dot                                                                                         | Needs attention, even if it's also working                                       |
 | Gray dot                                                                                        | Queued, starting, trying again, or unknown. Point at it to see why.              |
 | **Off**                                                                                         | Disabled                                                                         |
-| **Not connected**                                                                               | Enabled, but without a connection to Slack or Feishu                             |
+| **Not connected**                                                                               | Enabled, but not connected to Slack, Feishu, Linear, or Zoom                     |
 | **Slack reconnecting**                                                                          | Slack is disconnected, and Anima is trying again                                 |
 | **Slack disconnected**                                                                          | It's been five minutes, or Anima stopped trying                                  |
 | **Slack status unavailable**                                                                    | The status is more than 30 seconds old, or the agent couldn't start              |

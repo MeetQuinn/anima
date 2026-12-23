@@ -21,9 +21,8 @@ The Antigravity desktop app installs its own `agy`, which opens an editor. Anima
 
 | Provider    | Models                                                           | Reasoning                                                                             |
 | ----------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Claude Code | Opus, Sonnet, Fable; Claude Opus 4.8                             | `low`, `medium`, `high`, `xhigh`, `max`                                               |
+| Claude Code | Opus, Sonnet, Haiku, Fable; Claude Opus 4.8                      | `low`, `medium`, `high`, `xhigh`, `max`                                               |
 | Claude Code | Claude Opus 4.6, Claude Sonnet 4.6                               | `low`, `medium`, `high`, `max`                                                        |
-| Claude Code | Haiku                                                            | Can't be changed                                                                      |
 | Codex       | GPT-6.3 Astra                                                    | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`, `persistent`                        |
 | Codex       | GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6.1 Sol           | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`                                      |
 | Codex       | GPT-6 Astra, GPT-6 Sol, GPT-5.6 Sol, GPT-5.6 Terra               | `low`, `medium`, `high`, `xhigh`, `max`, `ultra`                                      |
@@ -38,6 +37,7 @@ The Antigravity desktop app installs its own `agy`, which opens an editor. Anima
 
 The dashboard asks the installed program for its models, so new ones appear without an Anima update. For Codex, Kimi Code, and OpenCode, the rows above are the list it falls back to when that fails.
 
+- An older Claude Code can have a Haiku without reasoning levels. The dashboard then doesn't show the choice.
 - If you switch to a model without reasoning levels, the saved level is cleared.
 - If a model you just picked disappears from the list, **Save** stays off until you pick another. A teammate that already uses it keeps it.
 - **Codex** accepts a model ID that isn't in the list. Set it with `POST /api/agents/<agentId>/provider` and a body such as `{"model": "gpt-7-astra"}`.
@@ -104,6 +104,12 @@ Anima offers **Update** only when it's sure that it can update in place, without
 An update replaces the program for the whole user account. It doesn't sign you out, change settings, MCP servers, plugins, or skills, or interrupt running work. Each teammate uses the new version when its session next starts. One update runs at a time, and new sessions wait for it.
 
 A custom launcher for Claude Code can also be updated, with Claude Code 2.1.207 or later, when `claude doctor` names a version in Claude's own versions folder that matches the launcher. Anima checks the version through your launcher afterwards, and that the launcher hasn't changed. A launcher that sets `CLAUDE_PIN_VERSION`, or that Anima doesn't recognize, stays manual. See [how Claude Code updates custom launchers](https://code.claude.com/docs/en/setup#auto-updates).
+
+## Long sessions in Antigravity
+
+Antigravity shortens a long session by itself. If it doesn't, and the session reaches 700K tokens, Anima starts a fresh one before the next request. The teammate carries on from its memory files.
+
+To choose the limit yourself, set `AGY_CLI_AUTO_COMPACT_OVERRIDE` for the teammate: edit **Profile > Runtime** and add it under **Environment**. It takes a number of tokens, a short form such as `300K`, or a percentage of the model's window, such as `50%`. `0` turns this off.
 
 ## Context limits for Kimi and Grok
 

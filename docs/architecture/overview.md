@@ -119,7 +119,7 @@ They're separate on purpose, and [a backup needs both](../guide/backup-and-resto
 
 | What fails                       | What happens                                                                                                        |
 | -------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| The dashboard stops              | Teammates keep working. Restart it on its own.                                                                      |
+| The dashboard stops              | Teammates keep working, but leave any Zoom call. Restart it on its own.                                             |
 | Anima restarts                   | Queued work, sessions, and reminders are still there. Interrupted work is picked up again.                          |
 | A coding agent crashes           | The work is tried again a limited number of times, then shows as failed. A session that can't continue is replaced. |
 | Slack or Feishu can't be reached | Queued work stays. Anima can't receive messages that the chat system never delivers.                                |

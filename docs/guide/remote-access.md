@@ -36,7 +36,15 @@ npx -y @meetquinn/animactl@latest dashboard-auth disable
    }
    ```
 
-2. Restart Anima:
+2. If there's a `web-network.json` in the same folder, it decides instead. Change its list to this computer only:
+
+   ```json
+   {
+     "listeners": [{ "host": "127.0.0.1" }]
+   }
+   ```
+
+3. Restart Anima:
 
    ```bash
    npx -y @meetquinn/animactl@latest restart
@@ -48,7 +56,9 @@ npx -y @meetquinn/animactl@latest dashboard-auth disable
    npx -y @meetquinn/animactl@latest install-services --only web
    ```
 
-Open <http://127.0.0.1:4174> to check that it still works.
+Open <http://127.0.0.1:4174> to check that it still works, then check that another device can't open it.
+
+A tunnel or proxy on this computer still lets people in. If you have one, [limit what it forwards](#give-anima-a-public-address) or turn it off.
 
 ## Use it from your phone or laptop
 
@@ -68,11 +78,13 @@ You only need this for Linear and Zoom, which have to reach Anima from the inter
    | Linear | `/webhooks/` and `/api/linear/oauth/callback` |
    | Zoom   | `/webhooks/`, with WebSocket connections on   |
 
+   **Connected Linear a while ago?** Look at the webhook URL in each of your Linear apps. If one ends in `/webhook`, forward that exact path too, or change the URL to end in `/webhooks/linear` first. Otherwise that teammate stops hearing from Linear.
+
 3. **Save it.** In the dashboard, open **Settings > Server** and enter it under **Public address**. Anima checks that it works.
 
 ### If you want the whole dashboard there too
 
-Put a sign-in page in front of the address, for example with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/), or set a password as above. Let `/webhooks/` through without signing in, because Linear and Zoom can't sign in.
+Put a sign-in page in front of the address, for example with [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/policies/access/), or set a password as above. Let `/webhooks/` through without signing in, because Linear and Zoom can't sign in. The same goes for `/webhook` if an older Linear app uses it.
 
 Anima warns you if anyone can open the dashboard at that address.
 
