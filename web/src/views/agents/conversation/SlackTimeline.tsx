@@ -4,7 +4,6 @@ import {
   MessageSquareQuote,
   MessageSquareReply,
   SmilePlus,
-  SquarePen,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { renderMrkdwn } from '@/lib/mrkdwn';
@@ -116,16 +115,6 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
           ))}
         </div>
       </>
-    );
-  }
-  if (item.kind === 'linear-api') {
-    // API requests are actions rather than message bodies. Activity uses its
-    // dedicated row; keep a compact rendering for other conversation consumers.
-    return (
-      <span className="inline-flex min-w-0 items-center gap-1.5 font-sans text-[13px] text-text-muted">
-        <SquarePen className="h-3.5 w-3.5 shrink-0 text-text-subtle" aria-hidden />
-        <span className="min-w-0 break-words">{item.api.label}</span>
-      </span>
     );
   }
   if (item.kind !== 'reaction-out') return null;

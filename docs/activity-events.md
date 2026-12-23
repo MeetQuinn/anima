@@ -95,14 +95,19 @@ projection of it.
 | **Audit**        | Persisted only (no UI surface today)             | Diagnostics worth having when inspecting but noise in the narrative: session/usage stats, rate limits, retries, model reroutes, provider warnings, low-level lifecycle. Kept in `activity.jsonl`; the feed builder can expose them (`showHidden`), but since the single-timeline rework no UI control does. |
 | **Hidden**       | Never rendered                                   | Raw streaming/protocol frames, per-token deltas, `*.system.init`, `*.context.stats`, sanitized reasoning, legacy duplicate event names. Most of these are dropped before storage by design; if an old row exists, the UI never draws it.                                                                    |
 
-Linear API requests use compact action rows in the timeline, including reads and failures.
-Their issue heading and result come from recorded metadata, with **Details** for the operation
-and outcome. Only an explicit successful mutation result confirms a change; a completed request
-alone remains unconfirmed. Session message labels preserve the recorded progress, question,
-response or error kind, and older messages keep generic labels. Session activities the runtime
-posted itself (acknowledgements, status updates, Stop and failure notices) are
-`external.effect.completed:linear.activity.create` rows with `postedBy: runtime`; they appear under
-**Anima**, never as the agent. The agent's own `anima history`, `anima inbox`, `anima outbox` and
+Slack, Feishu, Linear and Zoom are sorted by one rule. Words from someone to someone are a
+**message**: a Linear comment, mention or delegation, a question asked in a Zoom meeting, and the
+agent's answers. What the agent looks up or changes is a **step**: every Linear API request joins the
+steps around it. Something that happened without words is one **small line**: an issue's status
+changed, the agent was unassigned, it joined or left a meeting. The line leads to the issue or to the
+meeting in Channels, where the transcript and live captions are.
+
+A Linear step carries its result from recorded metadata, with the operation and outcome on expand.
+Only an explicit successful mutation result confirms a change; a completed request alone remains
+unconfirmed. Session activities the runtime posted itself (acknowledgements, status updates, Stop and
+failure notices) are `external.effect.completed:linear.activity.create` rows with
+`postedBy: runtime`. The timeline shows only the failure notices, under **Anima**, never as the
+agent; Channels shows all of them. The agent's own `anima history`, `anima inbox`, `anima outbox` and
 `anima message search` leave these rows out. So do `anima places` and the check for new messages
 before Dreaming.
 
@@ -235,7 +240,7 @@ Audit or Hidden: these explain _how_ the provider ran, not what the agent did.
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ------------------------------------------------------------ | ------------- |
 | `*.compact.completed`                                                                                                                                                                    | Provider finishes context compaction.                                                                                                                                                         | Conversation (subtle) | `Context compacted` (a memory/continuity beat).              | —             |
 | `*.compact.failed`                                                                                                                                                                       | Context compaction fails.                                                                                                                                                                     | Conversation          | `Context compaction failed` + error.                         | Full error.   |
-| `*.compact.started`                                                                                                                                                                      | Provider begins compaction.                                                                                                                                                                   | Conversation (subtle) | `Compacting context`.                                        | —             |
+| `*.compact.started`                                                                                                                                                                      | Provider begins compaction.                                                                                                                                                                   | Conversation (subtle) | `Compacting context`, once while it repeats.                 | —             |
 | `*.session.stats`                                                                                                                                                                        | Provider reports turn/session usage.                                                                                                                                                          | Audit                 | `Session stats` + model · context · cached · output.         | —             |
 | `claude.rate_limit`                                                                                                                                                                      | Claude reports rate-limit status.                                                                                                                                                             | Audit                 | `Rate limit updated` + status / type / reset when available. | —             |
 | `codex.rate_limits.updated`                                                                                                                                                              | Codex reports updated rate-limit windows.                                                                                                                                                     | Audit                 | `Rate limit updated` + limit label + reset.                  | —             |

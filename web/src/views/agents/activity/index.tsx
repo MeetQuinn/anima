@@ -20,19 +20,20 @@ import {
 } from '@/api/agents';
 import { type ActivityFeedItem } from '@/lib/activity-feed';
 import { fetchZoomActivity, zoomStatusKey } from '@/api/zoom';
-import { groupZoomActivity } from '@/lib/zoom-activity';
+import { zoomTimelineItems } from '@/lib/zoom-activity';
 import { buildActivityAuthorResolvers } from '@/lib/activity-authors';
 import {
   activityCoverageDecision,
   buildBlocks,
-  buildLinearIssueHeadings,
   buildTimelineByDay,
+  combineConversationItems,
   currentTurnHasStep as buildCurrentTurnHasStep,
   latestCurrentItemActivity as buildLatestCurrentItemActivity,
   latestMessageKey as buildLatestMessageKey,
   oldestActivityTimestamp,
   oldestConversationTimestamp,
   sortConversationItems,
+  type LinearStep,
   type Step,
 } from '@/lib/activity-timeline';
 import { activityRow, isNarrativeStep } from '@/lib/activities';
@@ -49,9 +50,7 @@ import { groupByAuthor } from '@/lib/message-model';
 import { EmptyMessage } from '@/components/EmptyMessage';
 import { DayLabelPill, SystemEventRow } from '@/components/TimelineRows';
 import { MessageGroupRow } from '../conversation/SlackTimeline';
-import { LinearActivityGroup } from './LinearActivityGroup';
-import { ZoomActivityGroup } from './ZoomActivityGroup';
-import { StepRow, WorkingIndicator } from './AuditRows';
+import { LinearStepRow, StepRow, WorkingIndicator } from './AuditRows';
 import { BackgroundTasksPanel, type BackgroundTaskSources } from './BackgroundTasks';
 import { useActivityCoverageAutoFetch } from './useActivityCoverageAutoFetch';
 import { useActivityFeeds } from './useActivityFeeds';
@@ -130,10 +129,12 @@ function StepsDisclosure({
   );
 }
 
-function StepList({ steps }: { steps: Extract<ActivityFeedItem, { kind: 'step' }>[] }) {
+function StepList({ steps }: { steps: (Step | LinearStep)[] }) {
   return (
     <StepLane>
-      {steps.map((item, si) => (
+      {steps.map((item, si) => item.kind === 'linear-api' ? (
+        <LinearStepRow key={`${item.timestamp}:${si}`} item={item} time={clockHM(item.timestamp)} />
+      ) : (
         <StepRow key={`${item.activity.activityId}:${si}`} item={item} time={clockHM(item.timestamp)} />
       ))}
     </StepLane>
@@ -150,7 +151,7 @@ function StepFold({
   expanded,
   onToggle,
 }: {
-  steps: Step[];
+  steps: (Step | LinearStep)[];
   expanded: boolean;
   onToggle: () => void;
 }) {
@@ -607,9 +608,9 @@ export default function Activity() {
   const contentRef = useRef<HTMLDivElement>(null);
   const [retryingDeferredId, setRetryingDeferredId] = useState<string | null>(null);
 
-  const { activityQuery, messageQuery, liveError, activitiesData, messagesData, conversationItems, stepItems: rawSteps } =
+  const { activityQuery, messageQuery, liveError, activitiesData, messagesData, conversationItems: messageItems, stepItems } =
     useActivityFeeds(agentId);
-  const oldestMessageTs = useMemo(() => oldestConversationTimestamp(conversationItems), [conversationItems]);
+  const oldestMessageTs = useMemo(() => oldestConversationTimestamp(messageItems), [messageItems]);
   const oldestActivityTs = useMemo(() => oldestActivityTimestamp(activitiesData), [activitiesData]);
   const oldest = Math.min(oldestMessageTs ?? Infinity, oldestActivityTs ?? Infinity);
   // Include meetings that finished just before their first visible wake event.
@@ -625,7 +626,10 @@ export default function Activity() {
     gcTime: 0,
   });
   const zoom = zoomEnabled ? zoomQuery.data : undefined;
-  const { groups, remaining: stepItems, owners } = useMemo(() => groupZoomActivity(zoom, rawSteps), [zoom, rawSteps]);
+  const conversationItems = useMemo(
+    () => combineConversationItems(messageItems, zoomTimelineItems(zoom, stepItems, agentId ?? '')),
+    [messageItems, zoom, stepItems, agentId],
+  );
   const backgroundTaskSources = useMemo(
     () => ({ activities: activitiesData?.events ?? [], messages: messagesData?.entries ?? [] }),
     [activitiesData, messagesData],
@@ -675,20 +679,19 @@ export default function Activity() {
   // that bracket them. Folds never cross a day boundary (atoms bucket by day
   // first), so the day dividers stay honest.
   const timelineByDay = useMemo(
-    () => buildTimelineByDay(conversationItems, stepItems, groups),
-    [conversationItems, stepItems, groups],
+    () => buildTimelineByDay(conversationItems, stepItems),
+    [conversationItems, stepItems],
   );
-  const linearIssueHeadings = useMemo(() => buildLinearIssueHeadings(timelineByDay), [timelineByDay]);
 
   // The live run's trailing steps are the last fold in the latest day. While the
   // run is current we force that fold open (auto-expand); when currentItemId
   // clears it falls back to collapsed and the grid height animates it shut.
   const liveFoldId = useMemo<string | null>(() => {
-    if (!currentItemId || owners.has(currentItemId) || timelineByDay.length === 0) return null;
+    if (!currentItemId || timelineByDay.length === 0) return null;
     const lastDay = timelineByDay[timelineByDay.length - 1]![1];
     const last = lastDay[lastDay.length - 1];
     return last && last.type === 'fold' ? last.id : null;
-  }, [currentItemId, timelineByDay, owners]);
+  }, [currentItemId, timelineByDay]);
 
   // --- Coverage alignment (honesty contract) --------------------------------
   // The conversation feed (messages store) and the step feed (activity store)
@@ -756,7 +759,6 @@ export default function Activity() {
     previewFirstRunHero !== undefined ||
     (!loadingActivities &&
       filteredItems.length === 0 &&
-      groups.length === 0 &&
       stepItems.length === 0 &&
       connectedPlatform !== undefined &&
       (connectedPlatform !== 'slack' || !slackConnection || slackConnection.severity === 'normal'));
@@ -816,9 +818,7 @@ export default function Activity() {
       }
       return (
         <Fragment key={`${keyPrefix}:b:${bi}`}>
-          {groupByAuthor(block.items, resolveAuthor, resolveSurface).map((group, gi) => group.surface?.platform === 'linear' ? (
-            <LinearActivityGroup key={`${keyPrefix}:b:${bi}:${gi}`} group={group} heading={linearIssueHeadings.get(group.items[0]!.item)} agentId={agentId ?? ''} agentName={agent?.profile?.displayName} />
-          ) : (
+          {groupByAuthor(block.items, resolveAuthor, resolveSurface).map((group, gi) => (
             <MessageGroupRow
               key={`${keyPrefix}:b:${bi}:${gi}`}
               group={group}
@@ -883,8 +883,6 @@ export default function Activity() {
   const contentGrowthKey = [
     pageCount,
     latestMessageKey ?? '',
-    groups.length,
-    zoom?.active?.requests.length ?? 0,
     currentItemId ?? '',
     latestCurrentItemActivity?.createdAt ?? '',
     feedSettling ? 1 : 0,
@@ -1001,15 +999,7 @@ export default function Activity() {
                 continue;
               }
               flush();
-              if (entry.type === 'zoom') {
-                const meeting = entry.group.meeting;
-                out.push(
-                  <ZoomActivityGroup
-                    key={`${meeting.id}:${'endedAt' in meeting ? 'ended' : 'live'}`}
-                    group={entry.group} agentId={agentId!} agentName={agent?.profile?.displayName}
-                  />,
-                );
-              } else if (entry.type === 'lifecycle') {
+              if (entry.type === 'lifecycle') {
                 out.push(
                   <LifecycleLineRow
                     key={`${day}:life:${entry.step.activity.activityId}`}
@@ -1062,7 +1052,6 @@ export default function Activity() {
             Either way it carries a timestamp so it reads as a real timeline
             entry. It disappears the moment the run completes. */}
         {currentItemId &&
-          !owners.has(currentItemId) &&
           !loadingActivities &&
           !showFirstRunHero &&
           (currentTurnHasStep ? (

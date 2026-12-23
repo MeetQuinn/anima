@@ -185,10 +185,13 @@ export type ActivityFeedItem =
       kind: 'system-event';
       // `held` = send-hold non-send (not a failure). Neutral system line so it
       // never reads as message-out / file-out / ask.
-      eventKind: 'reminder' | 'onboarding' | 'attention' | 'held';
+      // `linear` / `zoom` = something happened there and nobody said anything:
+      // an issue changed status, a meeting was joined or left.
+      eventKind: 'reminder' | 'onboarding' | 'attention' | 'held' | 'linear' | 'zoom';
       label: string; // small-caps register label ('Reminder' | 'Onboarding')
       body: string; // muted descriptive line (reminder title / onboarding note)
       meta?: string; // optional trailing tag, e.g. recurring 'fire #3'
+      href?: string; // where the body leads: an app path or an outside page
       timestamp: string;
     };
 
