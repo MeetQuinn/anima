@@ -1,145 +1,77 @@
 ---
-title: Back up and restore
-description: Preserve Anima runtime state, agent homes, team files, and external credentials as separate authorities.
+title: Back up or move Anima
+description: Make a complete copy of your AI teammates, and bring them back on the same computer or a new one.
 ---
 
-# Back up and restore
+# Back up or move Anima
 
-An Anima installation has more than one durable root. A useful backup must preserve the selected
-Anima home and every configured team or agent home. Provider credentials and chat-platform apps live
-outside both and need their own recovery plan.
+Two folders hold almost everything. Copy both, and you can bring your teammates back with their memory, files, and settings.
 
-Anima does not currently provide a single backup command. Use ordinary filesystem backup tools and
-keep the copy encrypted.
+## What to copy
 
-## Inventory the authorities
+| What                               | Usually in            | Where to check                                |
+| ---------------------------------- | --------------------- | --------------------------------------------- |
+| Settings, history, and connections | `~/.anima`            | **Settings > Server**, next to **Home**       |
+| Your teammates' memory and files   | `~/anima-team`        | Each teammate's **Profile**, next to **Home** |
+| Shared folders you've added        | Wherever you put them | The sidebar, under **Knowledge bases**        |
 
-Before copying anything, record these paths and systems:
+You don't need `~/.anima/runtime`. It's the program itself, and you can install it again.
 
-| Authority                  | Where to find it                   | What it owns                                                       |
-| -------------------------- | ---------------------------------- | ------------------------------------------------------------------ |
-| Anima home                 | **Settings > Server** -> **Home**  | config, agent records, queues, sessions, activity, reminders, logs |
-| Team homes                 | team switcher edit view            | shared files and default location for future agents                |
-| Agent homes                | each agent **Profile** -> **Home** | `MEMORY.md`, notes, local skills, and working files                |
-| Knowledge bases            | sidebar knowledge-base entries     | registered shared folders, which may live outside the team home    |
-| Provider credential stores | provider-owned host-user config    | provider login, account choice, plugins, MCP, and provider history |
-| Slack or Feishu apps       | platform administration            | app identity, installation, permissions, and availability          |
+Three things aren't in these folders: your sign-in to Claude Code or Codex, the apps in Slack, Feishu, or Linear, and any tool you've installed for your teammates.
 
-The managed package under `$ANIMA_HOME/runtime/current` is reconstructable. The other Anima-home
-records are not. Team, agent, and knowledge-base folders can point anywhere, so do not infer their
-coverage from the Anima home path.
+## Make a backup
 
-## Create a consistent backup
-
-1. Wait for agents to become idle.
-2. Record status and the serving version:
-
-   ```bash
-   export ANIMA_HOME=/absolute/path/from-the-server-panel
-   npx -y @meetquinn/animactl@latest status
-   ```
-
-3. Stop the local services from an external shell:
+1. Wait until nobody is working.
+2. Stop Anima, so nothing changes while you copy:
 
    ```bash
    npx -y @meetquinn/animactl@latest stop
    ```
 
-4. Copy the complete Anima home, excluding `runtime/current` only if your backup tool has an explicit
-   rule to reinstall it later.
-5. Copy every team home, agent home, and knowledge-base folder from the inventory.
-6. Preserve file permissions and symbolic links.
-7. Restart the original installation and verify it before moving the backup elsewhere:
+3. Copy the folders with any backup tool. Keep file permissions.
+4. Start again:
 
    ```bash
-   npx -y @meetquinn/animactl@latest start --no-browser
+   npx -y @meetquinn/animactl@latest start
    ```
 
-Do not copy while the worker is actively changing queues, sessions, or activity files and then call
-the result a consistent snapshot. A filesystem snapshot facility can reduce downtime, but the
-services should still be idle or stopped at the snapshot boundary.
+::: warning Treat the copy like a password
+It contains the keys to your Slack and Feishu apps, and your teammates' messages. Encrypt it, and don't attach it to a support request.
+:::
 
-## Protect the backup
+## Bring it back on the same computer
 
-The Anima home can contain Slack or Feishu tokens, agent env values, message records, asks, and
-provider-related diagnostics. Agent and team homes can contain private source code, memory, and
-secrets stored by the team.
+1. Stop Anima.
+2. Move the damaged folder aside. Don't delete it until everything works.
+3. Put your copies back in the same places.
+4. Start Anima, then send a teammate a message.
 
-- encrypt the archive or backup destination
-- restrict access to the same operator boundary as the live host
-- avoid public cloud links without access controls and retention policy
-- do not attach a complete Anima home to a support issue
-- test restore access without printing secret values
+If you use Anima as a service, also run `npx -y @meetquinn/animactl@latest install-services`.
 
-The managed runtime package is not the sensitive part. The state and working files are.
+## Move to another computer
 
-## Restore on the same machine
-
-1. Stop services for the target Anima home.
-2. Move the damaged directory aside instead of overwriting the only remaining copy.
-3. Restore the Anima home to its original absolute path with permissions intact.
-4. Restore every team, agent, and knowledge-base folder to the paths recorded in config.
-5. Reinstall and start the managed runtime:
+1. **Stop Anima on the old computer, and leave it off.** Two copies answering as the same teammate get in each other's way.
+2. **Get the new one ready.** Install Node.js and your coding agent, and sign in. Install any other tools your teammates use.
+3. **Copy the folders** to the same places as before. If your user name is different, see below.
+4. **Start Anima** and send a teammate a message.
+5. **Install it as a service** if you want it to start with the computer:
 
    ```bash
-   ANIMA_HOME=/restored/anima-home \
-     npx -y @meetquinn/animactl@latest start --no-browser
+   npx -y @meetquinn/animactl@latest install-services
    ```
 
-6. Reinstall OS service definitions if this home previously used them:
+If you use Linear or Zoom, point your [public address](./remote-access.md#give-anima-a-public-address) to the new computer.
 
-   ```bash
-   ANIMA_HOME=/restored/anima-home \
-     npx -y @meetquinn/animactl@latest install-services
-   ```
+### If the folders are in a different place
 
-The npm package can be newer than the backed-up package cache. If version compatibility matters for
-an incident replay, target the exact recorded version first, verify, then perform a normal update.
+Start only the dashboard first, so your teammates don't start working in the wrong folder:
 
-## Move to another machine or host user
+```bash
+npx -y @meetquinn/animactl@latest start --only web
+```
 
-A filesystem copy does not move every dependency. Before starting the restored agent service:
+Change **Home** for each team and each teammate, and add your shared folders again. Then start the rest with `npx -y @meetquinn/animactl@latest start`.
 
-1. Restore team, agent, and knowledge-base folders at the same paths when possible.
-2. If paths must change, start only the web service before installing OS service definitions:
+## Check that everything's there
 
-   ```bash
-   ANIMA_HOME=/restored/anima-home \
-     npx -y @meetquinn/animactl@latest start --only web
-   ```
-
-   Use the dashboard to update each team and agent home to an existing directory. Re-register any
-   knowledge base that cannot keep its previous root, verify the files, then stop the web service.
-
-3. Install each provider CLI under the new host user.
-4. Restore provider-owned configuration according to that provider's supported method or sign in
-   again. Do not assume copying an agent home transfers provider authentication.
-5. Confirm Slack or Feishu app credentials and platform installations are still valid.
-6. Reinstall OS service definitions so they reference the new user, home, runtime, and PATH.
-7. Keep the old host stopped while validating the new one. Two hosts using the same bot credentials
-   can compete for event delivery.
-
-Changing the host user can also change home-relative paths, provider credential stores, and file
-ownership. Treat it as a migration, not as a simple runtime update.
-
-## Verify a restore
-
-Check the restored authorities one by one:
-
-- **Server** shows the intended Anima home and runtime version.
-- Teams, agents, knowledge bases, and sidebar order appear.
-- Agent Profiles point at the expected homes and provider settings.
-- `MEMORY.md`, notes, skills, and shared files open from the dashboard.
-- Queued and past activity records are present.
-- Slack or Feishu connections validate under the intended apps.
-- Each provider starts under the intended host account.
-- One ordinary inbound and outbound message succeeds.
-
-Do not declare the restore complete from a healthy dashboard alone. The dashboard proves the web and
-runtime state loaded; it does not prove external apps, provider accounts, or every filesystem path.
-
-## Related operations
-
-- [Runtime and services](/deployment)
-- [Recover local services](/service-runbook)
-- [Security and data](/security-and-data)
+Open the dashboard. You should see your teammates, their connections, and their memory under **Files**. Then send one of them a message. An answer means the important parts work.

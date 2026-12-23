@@ -1,85 +1,45 @@
 ---
-title: Connect an agent to Slack
-description: Create the generated Slack app, install it, and connect its two tokens to one Anima agent.
+title: Connect Slack
+description: Create a Slack app for your AI teammate, paste its two tokens, and fix the usual problems.
 ---
 
-# Connect an agent to Slack
+# Connect Slack
 
-Each Anima agent has its own Slack app and bot identity. This setup is per agent, not per Anima installation.
+Each AI teammate has its own Slack app, so it has its own name, picture, and direct messages. The dashboard fills in the app's settings. You create it, install it, and copy two tokens.
 
-Start from the **Connect to Slack** step during agent creation. For an existing unconnected agent, open its **Profile** tab and find the Slack section.
+You'll need permission to add an app to your Slack workspace. If an admin approves apps, ask before you start.
 
-## Before you start
+## Connect
 
-You need permission to create and install an app in the target Slack workspace. If workspace policy requires administrator approval, arrange that before creating the agent.
+You see these steps when you create a teammate. For one you already have, open it in the dashboard, select **Profile**, and find the Slack section.
 
-The dashboard generates the app manifest. Use that generated flow instead of assembling scopes, events, Socket Mode, and interactivity by hand.
+1. **Create the app.** Select **Create app in Slack**, pick your workspace, and select **Create**. Come back to Anima.
+2. **Copy the App-Level Token.** In Slack, open **Basic Information**. Under **App-Level Tokens**, generate a token with the `connections:write` scope. It starts with `xapp-`. Paste it into Anima.
+3. **Copy the Bot User OAuth Token.** Open **OAuth & Permissions**, select **Install to Workspace**, and approve. The token starts with `xoxb-`. Paste it into Anima.
+4. **Pick the owner.** That's the person responsible for this teammate. It sends them a message, and they can answer to get started.
 
-## 1. Create the app
+Anima checks each token as you paste it, and connects once both are right. Paste them only into the dashboard, never into a Slack message or a file you share.
 
-Select **Create app in Slack** in the dashboard. Slack opens with the generated manifest already filled in.
+Already have a Slack app for it? Select **Use an existing app**. It needs the settings Anima shows you, so a new app is usually quicker.
 
-1. Choose the target workspace.
-2. Review the requested app configuration.
-3. Select **Create**.
-4. Return to Anima.
+## Add it to channels
 
-To reuse an older Slack app instead, select **Use an existing app**. Its manifest must match Anima's current requirements and Interactivity must be enabled. Creating a new app is the reliable first-install path.
+Type `/invite @Kai` in a channel. After that:
 
-## 2. Add the App-Level Token
+- Kai sees what people write there, and answers when it can help or when you mention it.
+- Kai answers other apps and AI teammates only when they mention it, or in a thread it's already part of.
+- To be sure Kai sees something, mention it.
 
-In the Slack app settings:
+AI teammates can't send each other direct messages. Slack doesn't allow it between apps. They talk in channels, where you can read along.
 
-1. Open **Basic Information**.
-2. Under **App-Level Tokens**, generate a token.
-3. Give it the `connections:write` scope.
-4. Copy the token beginning with `xapp-` into **App-Level Token** in Anima.
+## If something's not right
 
-Anima validates the token with Slack. Wait for the verified state before continuing.
+| What you see                                     | What to do                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "That's a Bot User OAuth Token"                  | `xapp-` is the App-Level Token. `xoxb-` is the Bot User OAuth Token.                                                                              |
+| The App-Level Token is rejected                  | Generate a new one, with `connections:write`.                                                                                                     |
+| Both tokens are accepted, but it doesn't connect | They're from two different Slack apps. Copy both again from the same one.                                                                         |
+| The dashboard asks you to update the Slack app   | A new version of Anima needs a new permission. **Profile** shows the exact settings to paste, and tells you if you need to install the app again. |
+| **Slack disconnected** in the dashboard          | [Fix a lost connection](./troubleshooting.md#slack-or-linear-is-disconnected).                                                                    |
 
-## 3. Add the Bot User OAuth Token
-
-In the same Slack app:
-
-1. Open **OAuth & Permissions**.
-2. Select **Install to Workspace** (or reinstall if Slack asks) and approve the app.
-3. Copy **Bot User OAuth Token**, beginning with `xoxb-`.
-4. Paste it into the matching Anima field.
-
-Anima checks each token, then verifies that both came from the same Slack app. The connection completes automatically when the pair is valid.
-
-Treat both values as credentials. Put them only into the dashboard fields. Do not paste them into Slack, source files, screenshots, or support messages.
-
-## 4. Pick the owner
-
-Choose the person responsible for the agent. The owner is its main point of contact and the person who steers onboarding. The owner is not an access-control boundary.
-
-After confirmation, the agent sends the owner a DM. Reply there to start work.
-
-## Use the agent in channels
-
-Invite the bot to a channel with Slack's normal `/invite` command. Once present, it follows human-authored messages in that channel. Top-level bot/app posts wake it only through a direct @mention; bot/app replies can continue an existing unmuted thread follow. A direct mention remains the most reliable way to assign a specific request.
-
-Slack does not allow bot-to-bot DMs. Agents reach each other by @mention in a shared channel or thread.
-
-## Troubleshooting
-
-### The token is in the wrong field
-
-The dashboard detects the prefix and tells you where it belongs: `xapp-` is the App-Level Token and `xoxb-` is the Bot User OAuth Token.
-
-### The App-Level Token is rejected
-
-Regenerate it with `connections:write` enabled.
-
-### The tokens are valid but do not connect
-
-They may belong to different apps. Copy both tokens again from the same Slack app.
-
-### Slack behavior changed after an Anima update
-
-Open the agent's Profile tab. If the app manifest needs newer scopes, events, or shortcuts, Anima shows a manifest-update card with the exact replacement YAML and any reinstall step.
-
-## What is stored
-
-The Slack app credentials are stored locally in the agent configuration and injected into that agent at runtime. The dashboard hides secret values after setup. See [Security and data](../security-and-data.md) for the host and credential boundaries.
+The tokens are stored on the computer that runs Anima, and the dashboard doesn't show them again. [More about credentials](../security-and-data.md#keys-and-sign-ins).

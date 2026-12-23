@@ -142,6 +142,7 @@ Cross-cutting notes:
 - **`ActivityService.record`** (in `activities/activity.service.ts`, reached through `activityServiceForAgent` or `defaultActivityRecorder`) is called by every write-side concern that produces audit entries — agent tools, runtime events, reminder ops. This is intentional; the audit log is a single channel.
 - **Inbox item types** live in `shared/inbox.ts`; wake queue persistence lives in `storage/schema/wake-queue.store.ts`; inbox business behavior lives in `inbox/` services.
 - **Agent-facing platform docs** live in `docs/agent/guide.md` and `docs/agent/reference.md`. They are shared, code-versioned docs the standing prompt points at; do not materialize per-agent copies in agent homes.
+- **Docs for people** follow the table in `CONTRIBUTING.md` under Docs. A feature changes a guide only where what a person sees or does changed; exact behavior goes in the reference page.
 - Keep the store/service naming boundary explicit. `*.store.ts` is persistence; `*.service.ts` is business orchestration.
 
 ### Home memory

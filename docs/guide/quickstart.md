@@ -1,81 +1,90 @@
 ---
-title: Run your first agent
-description: Install Anima, connect a provider and team chat, and receive the first message from your agent.
+title: Set up your first teammate
+description: Install Anima, create an AI teammate, connect it to Slack or Feishu, and have your first conversation.
 ---
 
-# Run your first agent
+<Meet art="kai.svg">
 
-This guide ends with a named agent you can message in Slack or Feishu. The setup happens once on a Mac or Linux machine you control. Teammates do not install Anima themselves.
+# Set up your first teammate
+
+By the end of this page, an AI teammate with a name and a job will answer you in Slack. You do this once, on one computer. No one else on your team installs anything.
+
+</Meet>
+
+We'll set up Kai, an AI engineer who answers questions about the product. Use any name and job you like.
 
 ## Before you start
 
-You need:
+- **A Mac or Linux computer that stays on.** Your teammate lives there. When the computer sleeps, so does your teammate.
+- **Node.js 24, or 22.13 and later 22 releases.** Run `node --version` to check. Node 23 doesn't work.
+- **Claude Code or Codex, installed and signed in.** If it answers you in a terminal, you're ready. [Other coding agents](./providers.md) work too.
+- **Permission to add an app to Slack.** If an admin approves apps in your workspace, ask first.
 
-- **Node.js 22.13+ or 24+.** Node 23 is not supported. The installer uses Node and npm to download the managed runtime.
-- **One supported provider CLI, installed and signed in.** Use Claude Code, Codex, Kimi Code, Grok Build, OpenCode, pi, or Antigravity CLI. [Set up a provider](./providers.md) before starting Anima.
-- **A Slack workspace or Feishu tenant.** You must be allowed to add an app. A test environment is enough for evaluation.
-
-Anima uses the provider's existing local login. Do not paste a Claude, Codex, Kimi, Grok Build, OpenCode, pi, or Antigravity login credential into Anima or team chat. The one-time code a Claude sign-in page shows is different: the **Providers** panel asks for it to finish a sign-in it started, and Claude Code stores the login itself.
-
-## 1. Install and start Anima
+## 1. Install Anima
 
 ```bash
 curl -fsSL https://anima.meetquinn.ai/install.sh | sh
 ```
 
-The command installs the managed runtime under `~/.anima/runtime/current`, starts the local services, and opens the dashboard. If the browser does not open, go to <http://127.0.0.1:4174>.
+This starts Anima and opens its dashboard in your browser. If nothing opens, go to <http://127.0.0.1:4174>.
 
-The URL is for local access, but the managed listener binds all interfaces by default and may also
-be reachable from your local network. See [Runtime and services](../deployment.md#inspect-status-and-open-the-dashboard)
-to narrow dashboard exposure. Anima does not create a hosted account or upload your runtime state
-to an Anima service.
+::: warning On a shared network?
+Other people on your network may be able to open the dashboard too. [Set a password or limit who can reach it](./remote-access.md).
+:::
 
-## 2. Choose the team chat
+## 2. Create Kai
 
-The first screen asks **Where does your team work?** Choose **Slack** or **Feishu**. Anima remembers the choice and uses the matching setup sequence for new agents.
+Choose **Slack**, then give your teammate a name and a role.
 
-## 3. Create the agent
+<img class="shot" src="/guide/setup/create.webp" alt="The Create your agent form with the name Kai, the role AI engineer, and Claude Code as the provider">
 
-Enter:
+One line is enough for the role. It tells Kai and your team what the job is, and you can fill in the rest by talking. **Provider** is the coding agent that powers Kai. If you're not sure about the model, keep the one that's selected.
 
-- a **name** teammates will recognize;
-- a **role** that states what the agent owns; and
-- the **provider**, model, and reasoning level it should use.
+## 3. Connect Kai to Slack
 
-Anima checks the host for the provider executables on `PATH`. A missing provider cannot be selected. The default agent home is shown under **Home folder**; leave it unchanged for the first agent unless you already have a team directory plan.
+Kai gets its own Slack app, so it shows up under its own name. The dashboard takes you through it.
 
-Select **Create agent**. The agent now exists locally but cannot receive team messages until its chat app is connected.
+<img class="shot" src="/guide/setup/connect-slack.webp" alt="The Connect to Slack step with three parts: create the Slack app, paste the App-Level Token, paste the Bot User OAuth Token">
 
-## 4. Connect the chat app
+1. **Create the app.** Select **Create app in Slack**, pick your workspace, and select **Create**. The settings are already filled in.
+2. **Copy the first token.** In Slack, open **Basic Information > App-Level Tokens** and generate one with the `connections:write` scope. It starts with `xapp-`.
+3. **Copy the second token.** Open **OAuth & Permissions**, install the app to your workspace, and copy the **Bot User OAuth Token**. It starts with `xoxb-`.
 
-Follow the setup path you chose:
+Anima checks each token as you paste it. Treat both like passwords, and paste them only into the dashboard.
 
-- **[Connect Slack](./connect-slack.md):** create the generated Slack app, install it, and paste its App-Level and Bot User tokens into the dashboard.
-- **[Connect Feishu](./connect-feishu.md):** let Anima create the app, confirm it in Feishu, then authorize and publish the recommended permissions.
+Using Feishu? Choose it in step 2 instead, then [follow the Feishu steps](./connect-feishu.md).
 
-Secret token fields belong in the dashboard setup form, not in a DM, channel, issue, or terminal transcript.
+## 4. Say hello
 
-## 5. Start the first conversation
+Pick yourself as Kai's owner, and Kai sends you a message. Answer the way you'd welcome a new colleague: what your team does, what you'd like off your plate, and one real thing to start on.
 
-For Slack, pick the agent's **owner** after the connection succeeds. The agent sends that person a DM and begins onboarding.
+<Chat place="Kai · Direct message">
+<Say who="Sam">
 
-For Feishu's automatic app-creation path, the person who confirms the app becomes the owner and receives the onboarding conversation. If you connect an existing Feishu app instead, start the first conversation yourself; that fallback does not know which person should receive an automatic greeting.
+Welcome! Sales and support ask our engineers the same product questions all day, and I'd like you to take those. The code is in `~/code/player` and the guides are in `~/guides`. What do you notice?
 
-Reply with a real responsibility, repository, or first task. The agent's Activity view should show the incoming message and provider work.
+</Say>
+<Say who="Kai">
 
-## Verify the installation
+The guides say SSO comes with Pro, but the code only allows it on Enterprise. Which one is right? I'll go by the code until you tell me.
 
-You are done when all four are true:
+</Say>
+</Chat>
 
-1. The dashboard lists the agent without a provider warning.
-2. The Profile tab shows Slack or Feishu as connected.
-3. A message to the agent appears in Activity.
-4. The agent replies in the same chat surface.
+## 5. Introduce Kai to your team
 
-If provider setup fails, use [Provider setup and identity](./providers.md). If the app connection fails, return to the agent's Profile tab and use the Slack or Feishu connection section there.
+In a Slack channel, type `/invite @Kai`. Anyone there can now ask Kai for help. Send your team [Work with an AI teammate](./working-with-your-agent.md). It's all they need to read.
+
+## If something's not right
+
+| What you see                          | What to do                                                                                                                   |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| You can't select Claude Code or Codex | Run `claude --version` or `codex --version` in a terminal. If that fails, [install it](./providers.md) and reopen this step. |
+| Slack rejects a token                 | Check that both tokens come from the same Slack app. [More token fixes](./connect-slack.md#if-something-s-not-right).        |
+| Kai is connected but doesn't answer   | Open Kai in the dashboard and select **Activity**. [What to look for](./troubleshooting.md#it-doesn-t-answer).               |
 
 ## Next
 
-- [Work with your agent](./working-with-your-agent.md)
-- [Understand the security and data boundaries](../security-and-data.md)
-- [Use the dashboard](./using-the-dashboard.md)
+- **[Give Kai tools and access](./tools-and-access.md)**, so it can look things up itself.
+- **[Teach Kai how you work](./knowledge-base.md)**.
+- **[Add a second teammate](./how-your-agents-work-as-a-team.md)** to check Kai's work.

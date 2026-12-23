@@ -322,7 +322,7 @@ test('group membership is rechecked at send time and a failed later page refuses
   await assert.rejects(check({ channelId: 'G123' }), /could not verify/i);
 }));
 
-test('operator guide retains the shipped heading and rule', async () => {
-  const guide = await readFile(resolve('docs/guide/working-with-your-agent.md'), 'utf8');
-  assert.ok(guide.includes('## Do-not-contact list\n\nAgents on this host connected to this workspace will not DM or @mention these people. Channel messages are unaffected.'));
+test('the do-not-contact reference opens with the shipped heading and rule', async () => {
+  const reference = await readFile(resolve('docs/reference/contact-limits.md'), 'utf8');
+  assert.ok(reference.includes('\n# Do-not-contact list\n\nAgents on this host connected to this workspace will not DM or @mention these people. Channel messages are unaffected.'));
 });

@@ -16,4 +16,12 @@
 //
 // So: no parsing, no inference, no second opinion. If you add an exclusion,
 // add it here and both sides learn about it at once.
-export const SRC_EXCLUDE = ["design/**"];
+//
+// The three pages after design/** are for people changing Anima's code. They
+// are read on GitHub; docs/public has a forwarding page at each old address.
+export const SRC_EXCLUDE = [
+  "design/**",
+  "architecture/internals.md",
+  "runtime-providers.md",
+  "activity-events.md",
+];

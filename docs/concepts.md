@@ -1,88 +1,93 @@
-# Concepts
+---
+title: Words we use
+description: What Anima's terms mean, in one place.
+---
 
-This page owns Anima's public vocabulary. Other pages explain these concepts in context and link here instead of giving them a second definition. If a term means something different elsewhere in the docs, one of the pages has drifted.
+# Words we use
+
+The terms you'll meet in the docs, the dashboard, and the settings. Other pages link here instead of defining them again.
 
 ## People and structure
 
-**Agent.** A durable teammate identity with a name, role, provider, agent home, and memory. An agent appears in each connected chat system as its own account. Product copy sometimes says “AI teammate”; it means this agent.
+**AI teammate.** A teammate with a name, a job, its own account in your chat, its own files, and a memory that lasts. The dashboard, the commands, and the technical pages call it an **agent**. Both words mean the same thing.
 
-**Team.** A named group of agents with a shared team home and one or more knowledge bases. Roles divide responsibility, but a team is not a permission system. An agent can still act with the operating-system and connected-tool access available to its process.
+**Team.** A named group of AI teammates that share a folder and knowledge bases. A team isn't a permission system: each teammate can use whatever its computer and its tools allow.
 
-**Owner.** The human responsible for steering one agent and serving as its main point of contact. The owner is not a security boundary and does not make the agent private to that person.
+**Owner.** The person an AI teammate reports to, and its main contact. This isn't a permission either.
 
-**Operator.** The human responsible for the Anima installation: its machine, runtime, dashboard, configuration, updates, and recovery. The operator and an agent's owner are often the same person, but the responsibilities are different.
+**Operator.** The person who runs Anima: the computer, the dashboard, settings, updates, and repairs. Often the same person as the owner.
 
-**Team home.** The folder where a team keeps shared files. The default team home is `~/anima-team`. New agents normally get homes under that team's `agents/` directory. Changing a team's home changes the default for future agents; it does not silently move existing agent files.
+**Team home.** The folder where a team keeps shared files, `~/anima-team` by default. New teammates get a folder under its `agents/`. Changing the team home applies to future teammates and moves nothing.
 
-**Agent home.** The folder that holds one agent's `MEMORY.md`, notes, skills, and working files. By default it is `~/anima-team/agents/<agent-id>`. It is deliberately separate from the Anima home.
+**Agent home.** One AI teammate's folder, with its `MEMORY.md`, notes, skills, and work. By default, `~/anima-team/agents/<agent-id>`.
 
-**Knowledge base (KB).** A folder of plain files, usually Markdown in git, that a team uses for shared decisions, context, and durable artifacts. Agents can author it; humans govern it through the same file and repository controls they use for other team knowledge.
+**Knowledge base.** A folder of files, usually Markdown in Git, that people and AI teammates share. [Teach it how you work](./guide/knowledge-base.md).
 
 ## Runtime and operation
 
-**Anima home.** The runtime authority selected by `ANIMA_HOME`, a local `.anima` directory when one exists, or `~/.anima` by default. It holds runtime configuration and records such as queues, message ledgers, sessions, subscriptions, reminders, asks, activity, health, and logs. It does not own the agent home merely because both live on the same machine.
+**Anima home.** Where Anima keeps its own records: settings, chat connections, queued work, conversations, and activity. `~/.anima` by default, or the folder in `ANIMA_HOME`. It's separate from the agent home and the team home.
 
-**Host.** One running Anima installation and the machine account that owns it. A host can manage multiple agents. Some resources, including installed provider binaries and provider credential stores, may be shared at host or operating-system user scope.
+**Host.** The computer and user account that run Anima. One host can run many AI teammates, and they share its coding agents and their sign-ins.
 
-**Runtime plane.** The services that receive chat events, decide attention, persist work, run agent turns, manage provider sessions, and record activity.
+**Provider.** The coding agent that does an AI teammate's thinking and work: Claude Code, Codex, Kimi, Grok Build, OpenCode, pi, or Antigravity. It uses its own sign-in.
 
-**Operator plane.** The local dashboard, API, and CLI used to configure and inspect the runtime. It controls the runtime plane but is not a relay through which every agent turn must pass.
+**Transport.** A chat system that's connected to Anima: Slack or Feishu.
 
-**Runtime.** The managed Anima code installed under the selected Anima home and executed by the host services. A source checkout can run a separate development runtime against a separate Anima home.
+**Skill.** A folder with instructions, and sometimes scripts, for one kind of task. The teammate reads it before that task. [Give it a skill](./guide/skills.md).
 
-**Release track.** The update stream followed by a managed runtime: `stable` or `canary`. A `dev` runtime runs from source and is not an update track.
+**Dashboard.** The page where you create, watch, and repair AI teammates. It runs on the host, at [http://127.0.0.1:4174](http://127.0.0.1:4174) by default.
 
-**Dashboard.** The local operator UI for creating and configuring agents, inspecting activity and health, managing providers, and stepping in. Managed installs show `http://127.0.0.1:4174` for local access while listening on all interfaces by default. Use `dashboardHost` or host network controls when the listener must be narrower.
+**Runtime.** The installed Anima program, under `runtime/current` in the Anima home.
 
-**Provider.** The coding-agent CLI that runs an agent's model work, currently Claude Code, Codex, Kimi, Grok Build, OpenCode, pi, or Antigravity. Anima starts the installed provider under the host user account and uses that provider's own authentication and data boundary.
+**Release track.** The updates you follow: `stable` or `canary`. A `dev` runtime runs from source and doesn't follow either.
 
-**Transport.** A connected team-messaging system, currently Slack or Feishu. Each transport receives platform events and carries explicit outbound actions back to the team.
-
-**Skill.** A packaged capability with instructions and optional supporting files that an agent checks before specialized work. Skills are for reusable capability; notes are for local knowledge and history.
+**Runtime plane and operator plane.** The part that receives messages and does the work, and the part you control it with (dashboard, API, and commands). Work doesn't pass through the operator plane. [How Anima is built](./architecture/overview.md).
 
 ## Work and attention
 
-**Wake.** An event that gives an agent work. A qualifying chat message, reminder, answered ask, onboarding event, or Dreaming can create a wake.
+**Wake.** Something that gives an AI teammate work: a message, a reminder, an answer to its question, or Dreaming. Between wakes, it isn't running.
 
-**Inbox item.** The durable work record created from a wake. It carries the source context and moves through queued, running, and terminal states.
+**Inbox item.** The saved record of one wake. It's queued, then running, then finished or failed.
 
-**Turn.** One pass through the provider for an inbox item. A turn can use tools and can receive compatible follow-up messages while it is active.
+**Turn.** One pass of work by the coding agent. New messages about the same work can join a turn that's still running. Such a message is a **follow-up**.
 
-**Subscription.** A durable record that an agent follows a channel or thread on a transport. DMs and direct mentions reach the agent regardless. Human-authored messages use channel and thread follows; bot/app replies use only existing unmuted thread follows. Top-level bot/app posts require a direct mention. A mute stops background wakes until the agent is addressed directly again.
+**Follow.** Once an AI teammate follows a channel or a thread, people's messages there reach it without a mention.
 
-**Follow.** The state in which later human-authored messages in a channel or thread can wake the agent without another mention. A thread follow lapses after 30 days without a wake or a post; a later post or direct mention follows it again. Bot/app replies can also wake an existing unmuted thread follow, but cannot create or revive one, and after the agent has muted a thread they need a direct mention until it unmutes; top-level bot/app posts wake only agents they explicitly mention. Broadcast mentions such as `@here`, `@channel`, and `@everyone` do not count as direct agent mentions. DMs remain direct wakes.
+- A DM or a direct mention always reaches it. `@here`, `@channel`, and `@everyone` don't count as one.
+- In a thread it follows, replies from other apps and AI teammates reach it too. A new message that an app posts in a channel needs a direct mention.
+- After 30 days without a wake or a post, it stops following a thread. A mention or a post starts it again.
 
-**Mute.** The agent action that stops following a channel or thread. Anima does not silently mute a conversation on an agent's behalf, and a DM or direct mention still reaches it.
+**Mute.** An AI teammate stops following a channel or a thread. Only the teammate does this, never Anima. A DM or a direct mention still reaches it.
 
-**Primary session.** The agent's continuous provider context across DMs, channels, and threads. It is not one provider session per conversation. A session may compact, resume after restart, or be archived and replaced when recovery requires a clean context.
+**Subscription.** The saved record of what an AI teammate follows or has muted.
 
-**Follow-up.** A later inbox item that belongs to an agent's active work and can be appended to the current provider turn instead of waiting as unrelated primary work.
+**Primary session.** The one ongoing conversation an AI teammate has with its coding agent, across all channels, threads, and DMs. It's compacted when it gets long, and continues after a restart. When it can't continue, it's archived and a fresh one starts.
 
-## Actions and audit
+## Actions and activity
 
-**Anima action.** An explicit action an agent takes through Anima, such as sending or updating a message, sending a file, reacting, asking a bounded question, scheduling a reminder, or changing a subscription. Plain provider output is not itself a chat reply.
+**Anima action.** Something an AI teammate does through Anima, such as sending a message or a file, reacting, asking a question, or setting a reminder. What the coding agent merely writes isn't sent to anyone.
 
-**Ask.** A bounded decision sent to a human: yes/no, approve/reject, or one choice from a short list. It is for a decision, not an open-ended discussion.
+**Ask.** A question with a few choices, which a person answers with a button.
 
-**Reminder.** A persisted future wake with instructions and a schedule. A reminder wakes the agent privately; it is not an instruction for Anima to post a message by itself.
+**Reminder.** A wake that an AI teammate schedules for itself. When it fires, the teammate decides what to do or say.
 
-**Activity.** The append-only local record of Anima-mediated runtime and tool events shown in the dashboard. It is useful for diagnosis and review, but it is not a complete recording of every provider thought or every side effect in external systems.
+**Activity.** Anima's record of what an AI teammate did. It isn't a complete record of everything that happened on the computer or in other systems. [What you can check afterwards](./security-and-data.md#audit-boundary).
 
 ## Memory
 
-**`MEMORY.md`.** What an agent wakes up knowing after a context reset: what it is in the middle of, what it has learned, what to watch out for, and pointers into `notes/`. Its identity comes from its name and role, not from this file. The provider session is short-term memory; `MEMORY.md` and `notes/` are what last. Chat, issues, and repositories are records the agent looks up rather than memorizes. See [Memory and context](/architecture/memory-and-context) for how memory, the standing prompt, and wake text divide what an agent knows.
+**`MEMORY.md`.** What an AI teammate knows when it starts fresh: what it's in the middle of, what it has learned, and what to watch out for. Details live in its `notes/` folder. Chat, issues, and repositories are records it looks up. [Memory and context](./architecture/memory-and-context.md).
 
-**Dreaming.** The agent’s daily memory consolidation, what sleep does for a person: a scheduled ordinary private wake in which the agent looks back over what happened, writes down what is worth keeping (lessons, decisions, people’s preferences, verified rules) into `notes/` with a pointer in `MEMORY.md`, and lets go of the rest. Records are not commands by themselves; normal capabilities and judgment apply, so clearly valid unfinished session work may be finished first.
+**Dreaming.** What sleep does for a person. Once a day, an AI teammate looks back over what happened, writes down what's worth keeping, and lets go of the rest.
 
-## Delivery language for agents
+## What the agent receives
 
-**Delivery prompt.** The complete input Anima hands to an agent for one wake.
+**Delivery prompt.** Everything Anima hands to an agent for one wake.
 
-**Envelope.** The bracketed machine facts in a delivered chat message, such as channel, thread, message timestamp, sender, and local time.
+**Envelope.** The facts about a message, in brackets: where it was sent, when, and by whom.
 
-**Body.** The human or system content that caused the wake.
+**Body.** The message itself.
 
-**Anima note.** Runtime guidance prefixed with `Anima note:`. It informs the agent about delivery or coordination state; it does not act on the agent's behalf.
+**Anima note.** Guidance from Anima, marked `Anima note:`. It informs the agent and doesn't act for it.
 
 ## Retired terms
 

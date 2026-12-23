@@ -1,122 +1,91 @@
 ---
-title: Connect an agent to Zoom
-description: Enable voice meetings for an agent and invite it from Slack or Feishu.
+title: Connect Zoom (preview)
+description: Invite an AI teammate to a Zoom call, choose what it can see, and find what was said afterwards.
 ---
 
-# Connect an agent to Zoom
+<Meet art="call-team.webp" class="photo">
 
-**Preview.** Zoom calls are available on the [canary release](../deployment.md#select-a-release-target). The default installer uses the stable release.
+# Connect Zoom
 
-Ask your agent to join a meeting. You can share a link or ask the agent to find it,
-for example “Nora, find today's design review in the team calendar and join it.”
-The agent decides whether joining fits the current work. It appears in Zoom as an AI
-participant. Admit it and approve the recording prompt to start the conversation.
+Invite your AI teammate to a call. It listens, answers when it's asked, and knows what you've talked about in Slack and Linear.
 
-Each agent can attend one meeting at a time, for up to 60 minutes. Someone who sends
-a second invitation will hear that the agent is busy. A shared link on its own
-doesn't invite the agent.
+</Meet>
 
-## Enable Zoom
+::: info Preview
+Zoom is only in the [canary version](./updating-anima.md#try-the-canary-version) of Anima for now.
+:::
 
-1. In **Settings → Server**, save your public HTTPS address. Route
-   `/webhooks/probe/` and `/webhooks/zoom/` to the Anima dashboard. Allow WebSocket
-   upgrades under `/webhooks/zoom/`. Keep dashboard pages and `/api/` private.
-   If your proxy uses a strict list of paths, include `present` for the one-time
-   viewer and `screen` and `frames` for the video WebSockets under
-   `/webhooks/zoom/<token>/`.
-2. Open **Profile → Connections** for the agent and select **Enable** on the Zoom row.
-3. For the first agent, enter your Recall API key, the region of your Recall account
-   and an OpenAI project key with access to GPT Live. These settings apply to all
-   agents in this Anima home. Replacing a key changes it for everyone.
-4. Choose a voice and select **Enable Zoom**. **Preview** plays a short sample
-   in the listed language, or in English for the **General** group. Previews
-   may incur an OpenAI charge. Invitations can incur both Recall and OpenAI charges.
+## Before you start
 
-Leave both Anima services running. The dashboard manages the call. GPT Live keeps
-the conversation going while the agent works on questions that need its tools.
+- **A public web address for Anima.** [How to get one](./remote-access.md#give-anima-a-public-address).
+- **A [Recall](https://www.recall.ai/) account and API key.** Recall connects your teammate to the call.
+- **An OpenAI API key** with access to GPT Live, which gives your teammate its voice.
 
-The agent may greet people or quietly join a discussion already in progress.
-It uses the reason you invited it and the conversation to decide when to speak.
-Try addressing it by name when you want its input.
+Both services charge for calls.
 
-## Meeting video and sharing
+## Connect
 
-Newly enabled agents receive shared screens and participant cameras by default. Open
-**Profile → Connections → Zoom → Manage** before a meeting to choose **Meeting video**
-for future calls. Existing agents that were already set to receive shared screens keep
-that screen-only setting until you change it.
+1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Enable** on the Zoom row.
+2. Enter your Recall key, its region, and your OpenAI key. You only do this once. Every teammate uses the same keys.
+3. Choose a voice. Voices are grouped by language. Select **Preview** to hear a short sample for a small charge.
+4. Select **Enable Zoom**.
 
-- **Off** does not send meeting visuals to the agent.
-- **Shared screens only** lets the agent discuss a screen shared in Zoom.
-- **Shared screens and cameras** also lets the agent see a relevant participant
-  camera. In a one-to-one meeting it selects the other participant. In a group it
-  selects a camera only while exactly one recognized participant is speaking. When
-  the speaker is uncertain or several people speak, it sends no camera. A shared
-  screen always takes priority. Enlarge small text and pause briefly on details you
-  want to discuss.
+You can also ask your teammate to choose its own voice. Try “Pick a British voice for your next call.” It keeps that voice until you or your teammate change it.
 
-With meeting video enabled and the host’s permission, Recall sends screen and
-camera frames to Anima. Anima forwards only the selected view to GPT Live and
-discards the rest. Anima does not save video.
+## Invite it to a call
 
-- **Present from this Mac** grants access to the Mac running Anima. **Windows only**
-  lets the agent list window titles and show an individual window. **Windows and
-  displays** also allows a whole display, including notifications. Use a dedicated
-  window and keep sensitive content out of it. The Mac needs the Swift toolchain
-  and macOS Screen Recording permission. Disable local access when you no longer
-  need it.
+Send it the link, or tell it where to look:
 
-Ask the agent to show a demo, for example “Share the browser window with our
-prototype.” It can also show an embeddable public HTTPS page without Mac access.
-The page opens in an isolated frame without your browser session. If a site
-blocks embedding, share its browser window instead. The Zoom host must allow
-the agent to present.
+<Chat place="# product">
+<Say who="Sam">
 
-Select **On Zoom → Stop sharing** or ask the agent to stop. This keeps voice
-connected. Leaving the call stops sharing. Anima does not save the video.
-Get consent for screen sharing before the call, including any sensitive material
-that could appear in the meeting or reach the model.
+**@Kai** Can you join the design review at 3? The link is in the calendar. We'll be talking about dark mode.
 
-## Invite the agent and manage a call
+</Say>
+</Chat>
 
-Ask the agent in Slack or Feishu to join. Include a link or tell it where to find one.
-If you have a particular task in mind, say so. For example, “Join today's design
-review and help us decide which onboarding flow to test.” For a quick call,
-“Join me” and the link are enough.
+It joins as a participant, marked as AI. Let it in, and approve the recording request from Zoom so it can hear you.
 
-Use **Profile → Connections → Zoom → Manage** to check whether the agent is waiting
-for admission or audio permission, see elapsed time, stop sharing, or select **Leave**.
-Between meetings, you can change the voice here or disable Zoom. Disabling one
-agent keeps the shared keys.
+It may greet you or join quietly if you're already talking. In a group, say its name when you want an answer. If a question needs real work, it keeps talking with you while it looks things up.
 
-You can also ask the agent to pick its own voice. For example, “Choose a British
-voice for your next call.” The choice stays with that agent until you or the agent
-change it. A meeting already in progress, including time in the lobby, keeps its
-original voice. The agent can still speak other languages.
+It can be in one call at a time, for up to 60 minutes.
 
-Before you invite the agent, tell everyone that Anima automatically saves a
-searchable local text transcript of the call. Get everyone's consent to live
-audio and transcription. If anyone objects, ask the agent to leave or select
-**Leave** in the dashboard.
+::: warning Tell everyone first
+Anima writes down what's said in a call and saves it on your computer. Tell people before your teammate joins, and make sure they agree. If anyone doesn't, ask it to leave.
+:::
 
-After host approval, Recall processes meeting media in memory with zero media
-retention configured. Audio goes to OpenAI for real-time conversation. Anima
-does not save meeting audio or video. Everyone in the meeting can hear the
-agent's answers.
+## Choose what it can see
 
-## Ask about past meetings
+Open **Manage** on the Zoom row before the call and set **Meeting video**:
 
-Open the meeting in **Conversations** to read the dialogue, or choose **View
-transcript** in **Activity** to review it alongside the agent’s work.
+- **Off.** It only listens.
+- **Shared screens only.** It can talk about what someone is sharing.
+- **Shared screens and cameras.** It can also see the person who's speaking. This is the default.
 
-Try “Which design reviews did you attend last week?” or “What did we decide about
-navigation?” The agent can find an attended call by title and date, then [search the
-words spoken during the call](/agent/reference#find-a-previous-meeting). It gets a
-short notice when the call ends. It won't automatically send a recap.
+Anima doesn't save video or sound.
 
-Activity and Conversations use Zoom display names when the speaking timeline
-matches one participant. In a one-on-one call, Anima can also use the only
-other participant's Zoom name when a speaker event is missing. Names do not
-verify a person's identity. Overlapping or uncertain speech appears as **Room**.
-The transcript can miss words or show the wrong name if Zoom reports a speaker
-change, arrival, or departure late.
+## Let it share its screen
+
+It can show a public web page in the call without any setup. To let it show windows from the computer that runs Anima, turn on **Present from this Mac**.
+
+- **Windows only** lets it show one window at a time, and see the names of the others.
+- **Windows and displays** also lets it show a whole screen, including your notifications.
+
+Then ask: "Share the browser window with our prototype." Someone in the call has to allow it to share. To stop, ask it, or select **Stop sharing** in the dashboard.
+
+## After the call
+
+Ask it what happened: "What did we decide about navigation?" It can find past calls by name, date, or what was said. You can also read the transcript in the dashboard, under **Channels**.
+
+If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words or put them under the wrong name, so check before you quote someone. **Partial transcript** means some of it may be missing, for example because Anima restarted. **Transcript unavailable** means there's no text, for example because nobody spoke.
+
+## If something's not right
+
+| What you see                 | What to do                                                                |
+| ---------------------------- | ------------------------------------------------------------------------- |
+| It says it's busy            | It's in another call. It can only join one at a time.                     |
+| It joined but doesn't answer | Check that you approved the recording request in Zoom, then say its name. |
+| It can't show a web page     | Some sites don't allow it. Ask it to share the browser window instead.    |
+| You want it out of the call  | Ask it to leave, or open **Manage** on the Zoom row and select **Leave**. |
+
+For the exact routes, permissions, and limits, see the [Zoom reference](../reference/zoom.md).
