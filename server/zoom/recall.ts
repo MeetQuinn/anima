@@ -1,6 +1,33 @@
 import type { ZoomRegion } from '../../shared/zoom.js';
 
 type Join = { meetingUrl: string; displayName: string; minutes: number; pageUrl: string; mixedAudioUrl: string; screenVideoUrl?: string };
+export type RecallStatus = { code: string; subCode?: string };
+
+// A call_ended event describes the bot leaving. Only some reasons mean the
+// meeting itself ended. Never relay arbitrary provider text to the agent.
+export function joinFailureReason({ code, subCode }: RecallStatus): string {
+  switch (subCode) {
+    case 'timeout_exceeded_waiting_room':
+    case 'call_ended_by_platform_waiting_room_timeout':
+      return 'You timed out in the Zoom waiting room before being admitted.';
+    case 'bot_kicked_from_waiting_room':
+      return 'The host removed you from the Zoom waiting room.';
+    case 'bot_kicked_from_call':
+      return 'The host removed you from the Zoom meeting.';
+    case 'meeting_not_started':
+      return 'The Zoom meeting had not started yet when you tried to join.';
+    case 'call_ended_by_host':
+      return 'The host ended the Zoom meeting before you could join.';
+    case 'call_ended_by_platform_idle':
+    case 'call_ended_by_platform_max_length':
+      return 'Zoom ended the meeting before you could join.';
+    case 'timeout_exceeded_in_call_not_recording':
+    case 'timeout_exceeded_recording_permission_denied':
+      return 'Live audio permission was not granted in time.';
+    default:
+      return code === 'fatal' ? 'Recall could not join this Zoom meeting.' : 'The Zoom connection closed before you could join.';
+  }
+}
 
 export function createRecall({ apiKey, region, fetchImpl = fetch }: {
   apiKey: string; region: ZoomRegion; fetchImpl?: typeof fetch;
@@ -66,11 +93,16 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
     async leave(id: string) {
       await request(encodeURIComponent(id) + '/leave_call/', 'POST');
     },
-    async status(id: string): Promise<string> {
+    async status(id: string): Promise<RecallStatus> {
       const data = await request(encodeURIComponent(id) + '/');
-      const status = data?.status_changes?.at(-1)?.code;
-      if (typeof status !== 'string' || !status) throw new Error('Unknown Recall bot status');
-      return status;
+      const changes = data?.status_changes;
+      const latest = Array.isArray(changes) && changes.at(-1);
+      if (typeof latest?.code !== 'string' || !latest.code) throw new Error('Unknown Recall bot status');
+      // Polling can miss the exit event and see only subsequent cleanup.
+      const status = latest.code === 'done' || latest.code === 'media_expired'
+        ? changes.findLast((event: { code?: string }) => event?.code === 'call_ended' || event?.code === 'fatal') ?? latest
+        : latest;
+      return { code: status.code, subCode: typeof status.sub_code === 'string' ? status.sub_code : undefined };
     },
   };
 }

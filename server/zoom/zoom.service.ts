@@ -12,10 +12,10 @@ import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience } from './media
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
-import { createRecall } from './recall.js';
+import { createRecall, joinFailureReason } from './recall.js';
 
 const MINUTES = 60;
-const terminal = new Set(['call_ended', 'done', 'fatal']);
+const terminal = new Set(['call_ended', 'done', 'fatal', 'media_expired']);
 const mediaFailures = new Set(['peer-failed', 'mic-failed', 'audio-failed', 'live-failed', 'session-closed', 'sideband-closed']);
 
 interface Meeting {
@@ -294,7 +294,8 @@ export class ZoomService {
   }
 
   private async watch(run: Meeting, id: string) {
-    const code = await run.recall.status(id).catch(() => undefined);
+    const status = await run.recall.status(id).catch(() => undefined);
+    const code = status?.code;
     if (run.abort.signal.aborted) return;
     if (!code) {
       // A short outage is recoverable. A prolonged one leaves us unable to check
@@ -304,9 +305,9 @@ export class ZoomService {
     } else {
       run.statusLostAt = undefined;
     }
-    if (code && terminal.has(code)) {
-      if (code === 'fatal') return this.stop(run, 'Recall could not join or stay in this meeting.', true);
-      return this.stop(run, run.session?.hasJoined ? undefined : 'The meeting ended before you could join.', true);
+    if (status && terminal.has(status.code)) {
+      if (!run.session?.hasJoined) return this.stop(run, joinFailureReason(status), true);
+      return this.stop(run, code === 'fatal' ? 'Recall could not stay in this meeting.' : undefined, true);
     }
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
@@ -322,7 +323,7 @@ export class ZoomService {
       }
       if (run.abort.signal.aborted) return;
     }
-    if (code === 'recording_permission_denied') return this.stop(run, 'The host declined live audio capture.');
+    if (code === 'recording_permission_denied') return this.stop(run, 'Zoom did not grant permission for live audio capture.');
     if (code === 'in_call_recording' && !run.authorized) {
       run.authorized = true;
       run.state = 'connecting';
@@ -423,8 +424,8 @@ export class ZoomService {
         try {
           await run.recall.leave(id);
         } catch {
-          const code = await run.recall.status(id).catch(() => '');
-          if (!terminal.has(code)) throw new Error('Departure not confirmed');
+          const status = await run.recall.status(id).catch(() => undefined);
+          if (!status || !terminal.has(status.code)) throw new Error('Departure not confirmed');
         }
       }
       run.departed = true;

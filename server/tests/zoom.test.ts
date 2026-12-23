@@ -61,7 +61,7 @@ function mocks() {
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
   const calls = { presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
-  const control = { status: 'in_waiting_room', brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
+  const control = { status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
   const recall = {
     check: async () => true,
     join: async () => {
@@ -69,7 +69,7 @@ function mocks() {
       await control.paused;
       return id;
     },
-    status: async () => control.status,
+    status: async () => ({ code: control.status, subCode: control.subCode }),
     present: async (id: string) => { calls.presentations.push(id); },
     stopPresenting: async (id: string) => { calls.stops.push(id); },
     leave: async (id: string) => {
@@ -298,7 +298,7 @@ test('Broken media forwarding never creates a bot, terminal states release the s
     assert.deepEqual(calls.leaves, ['bot-2', 'bot-2']);
     const failed = (await queue.list()).filter(item => item.kind === 'meeting_join_failed');
     assert.equal(failed.length, 2);
-    assert.ok(failed.some(item => item.reason.includes('host declined')));
+    assert.ok(failed.some(item => item.reason.includes('permission for live audio')));
   }));
 
 test('A definitive failure after accepting a Zoom join wakes the agent once', () =>
@@ -323,18 +323,36 @@ test('A definitive failure after accepting a Zoom join wakes the agent once', ()
     assert.match(prompt, /let the inviter know/i);
   }));
 
-test('A terminal Zoom exit before admission reports that the meeting ended', () =>
-  fixture(async ({ zoom, control }) => {
-    await zoom.configure('nora', setup);
-    await zoom.join('nora', link);
-    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
-    control.status = 'done';
-    await until(async () => !(await zoom.status('nora')).meeting);
-    const [notice] = await new WakeQueueService('nora').list();
-    assert.equal(notice?.kind, 'meeting_join_failed');
-    assert.match(notice.reason, /ended before you could join/i);
-    assert.deepEqual(await new MeetingStore('nora').list(), []);
-  }));
+for (const [code, subCode, expected] of [
+  ['call_ended', 'timeout_exceeded_waiting_room', /timed out in the Zoom waiting room/i],
+  ['call_ended', 'bot_kicked_from_waiting_room', /host removed you from the Zoom waiting room/i],
+  ['call_ended', 'meeting_not_started', /had not started/i],
+  ['fatal', 'meeting_not_started', /had not started/i],
+  ['call_ended', 'call_ended_by_host', /host ended the Zoom meeting/i],
+  ['call_ended', 'unrecognized-provider-value', /connection closed/i],
+  ['call_ended', undefined, /connection closed/i],
+  ['done', undefined, /connection closed/i],
+] as const) {
+  test(`Zoom explains a failed join for ${code} / ${subCode ?? 'no sub-code'}`, () =>
+    fixture(async ({ zoom, control, calls }) => {
+      await zoom.configure('nora', setup);
+      await zoom.join('nora', link);
+      await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+      control.subCode = subCode;
+      control.status = code;
+      await until(async () => !(await zoom.status('nora')).meeting);
+      const notices = await new WakeQueueService('nora').list();
+      assert.equal(notices.length, 1);
+      const [notice] = notices;
+      assert.equal(notice?.kind, 'meeting_join_failed');
+      assert.match(notice.reason, expected);
+      assert.equal((await zoom.status('nora')).lastError, notice.reason);
+      assert.ok(buildCodeAgentDeliveryPrompt(notice).includes(notice.reason));
+      assert.doesNotMatch(notice.reason, /unrecognized-provider-value/);
+      assert.deepEqual(await new MeetingStore('nora').list(), []);
+      assert.deepEqual(calls.leaves, []);
+    }));
+}
 
 test('A voice connection failure after admission reports joining failure instead of a meeting end', () =>
   fixture(async ({ zoom, media, control }) => {

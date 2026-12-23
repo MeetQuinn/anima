@@ -515,6 +515,24 @@ test('Zoom reuses meeting-local names unless the roster or another speaker makes
   }
 });
 
+test('Recall retains the exit reason when cleanup completes between polls', async () => {
+  const changes: Array<{ code: string; sub_code?: string | null }> = [];
+  const recall = createRecall({
+    apiKey: 'recall-private', region: 'ap-northeast-1',
+    fetchImpl: async () => Response.json({ status_changes: changes }),
+  });
+  await assert.rejects(recall.status('bot-1'), /Unknown Recall bot status/);
+  changes.push({ code: 'in_waiting_room' }, { code: 'call_ended', sub_code: 'timeout_exceeded_waiting_room' });
+  const exit = { code: 'call_ended', subCode: 'timeout_exceeded_waiting_room' };
+  assert.deepEqual(await recall.status('bot-1'), exit);
+  changes.push({ code: 'done', sub_code: null });
+  assert.deepEqual(await recall.status('bot-1'), exit);
+  changes.push({ code: 'media_expired' });
+  assert.deepEqual(await recall.status('bot-1'), exit);
+  changes.push({ code: 'in_call_recording' });
+  assert.equal((await recall.status('bot-1')).code, 'in_call_recording');
+});
+
 test('Recall join uses zero-retention mixed raw audio configuration', async () => {
   let request: { url: string; init: RequestInit } | undefined;
   const recall = createRecall({
