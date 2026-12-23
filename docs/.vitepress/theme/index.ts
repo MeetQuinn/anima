@@ -4,7 +4,6 @@ import { handleDocsClick } from "./actions";
 import "./architecture.css";
 import "./docs-home.css";
 import "./teammates.css";
-import "./how-it-works.css";
 
 export default {
   ...DefaultTheme,

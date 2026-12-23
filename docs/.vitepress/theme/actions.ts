@@ -37,20 +37,6 @@ export async function handleDocsClick(event: MouseEvent): Promise<void> {
     return;
   }
 
-  const play = target.closest<HTMLButtonElement>("button[data-play-video]");
-  const film = play?.parentElement?.querySelector("video");
-  if (play && film) {
-    film.controls = true;
-    play.hidden = true;
-    try {
-      await film.play();
-    } catch {
-      play.hidden = false;
-      film.controls = false;
-    }
-    return;
-  }
-
   const button = target.closest<HTMLButtonElement>("button[data-command]");
   const command = button?.dataset.command;
   if (!button || !command || button.disabled) return;

@@ -65,7 +65,6 @@ export default defineConfig({
       alt: "Anima",
     },
     nav: [
-      { text: "How it works", link: "/how-it-works" },
       { text: "Docs", link: "/guide/" },
       {
         text: "Use Cases",
