@@ -337,9 +337,13 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
       const requestId = pendingRequests?.[0];
       assert.ok(meetingId && requestId);
       assert.ok(prompts.some(text => text.includes('You joined a Zoom meeting')));
-      assert.ok(prompts.some(text => text.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId)));
-      assert.ok(prompts.some(text => text.includes(requestId) && text.includes('480 characters and 500 GPT-Live tokens')));
-      assert.ok(prompts.some(text => text.includes('anima meeting transcript --meeting ' + meetingId)));
+      const request = prompts.find(text => text.includes('请查一下'));
+      assert.ok(request);
+      assert.ok(request.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId + ' --kind result --stdin'));
+      assert.ok(request.includes('480 characters and 500 GPT-Live tokens'));
+      assert.ok(request.includes('anima meeting transcript --meeting ' + meetingId));
+      assert.match(request, /--kind progress for background context/);
+      assert.match(request, /--kind cancel .*does not stop the underlying work/);
       assert.equal(zoom.transcript('nora', { meetingId }).segments[0]?.text, '请查一下');
       assert.equal(updates.length, 0);
       await zoom.context('nora', { meetingId, requestId, kind: 'progress', text: '我在查' });

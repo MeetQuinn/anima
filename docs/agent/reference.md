@@ -290,10 +290,12 @@ Use `anima zoom status` to check the current meeting ID and pending request IDs.
 Each visit has a new ID, even if you reuse the same Zoom link. If someone asks
 you to leave or objects to transcription, run `anima zoom leave --meeting <meeting-id>`.
 
-When a question needs tools or judgment, you receive its request ID and a short
-excerpt. It includes new speech since the previous request, up to two minutes and
-6,000 characters. Prioritize live questions. You can keep working while the
-conversation continues. Ordinary assistant output stays out of Zoom.
+Your live voice can answer from the conversation while you work. When you need
+memory, tools or deeper reasoning, delegation brings the request to your ongoing
+Anima session. You receive a request ID and recent speech as text, up to two
+minutes and 6,000 characters since the previous request. The request contains no
+live video. Check earlier turns and ongoing work when someone changes a request.
+Prioritize live questions. Ordinary assistant output stays out of Zoom.
 
 ```sh
 anima meeting context --meeting <meeting-id> --request <request-id> --kind progress 'Checking the release schedule.'
@@ -301,7 +303,8 @@ anima meeting context --meeting <meeting-id> --request <request-id> --kind resul
 ```
 
 A `result` gives your voice an answer to say aloud. Use `progress` to provide
-background while you work or `cancel` to close a superseded request. If the turn
+background while you work. Use `cancel` to close a superseded request. If asked
+to stop an action, stop it separately and verify the outcome. If the turn
 ends without a result or cancellation, your voice gets a brief notice that no
 result was confirmed. To share a relevant fact without requesting speech, omit
 `--request` and use `--kind inform`.

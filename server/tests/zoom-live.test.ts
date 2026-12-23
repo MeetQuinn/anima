@@ -39,7 +39,7 @@ function liveOptions(WebSocketImpl: typeof WebSocket, overrides: Record<string, 
   } as Parameters<typeof openLive>[0];
 }
 
-test('GPT Live establishes the agent’s identity and ongoing role before the meeting', { timeout: 5000 }, () =>
+test('GPT Live starts with the standing identity and delegates to the same agent’s work session', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let instructions = '';
     let startup = '';
@@ -49,17 +49,23 @@ test('GPT Live establishes the agent’s identity and ongoing role before the me
       meeting: { title: 'Design review', context: 'Ada was invited to lead the review.' },
       fetchImpl: async (_url: unknown, init: RequestInit) => {
         const { session } = JSON.parse(String(init.body));
+        assert.deepEqual(session.delegation, { type: 'client' });
         instructions = session.instructions;
         startup = JSON.stringify(session);
         return Response.json({ session: { id: 'live-brief' }, transport: { sdp: 'answer' } });
       },
     }));
     assert.equal(live.answer, 'answer');
-    assert.deepEqual(instructions.split('\n').slice(0, 3), [
-      'You are Ada, an AI teammate.',
-      'Your role on the team is Designer.',
-      'You are joining this Zoom meeting.',
+    assert.deepEqual(instructions.split('\n\n').slice(0, 2), [
+      'You are Ada, Designer.',
+      'You are joining the Zoom meeting.',
     ]);
+    assert.deepEqual(instructions.match(/^\w+ policy$/gm), ['Backchannel policy', 'Interruption policy', 'Delegation policy']);
+    assert.match(instructions, /your own ongoing Anima session/);
+    assert.match(instructions, /recent speech as text/);
+    assert.match(instructions, /Delegate to the backend/);
+    assert.match(instructions, /Do not delegate/);
+    assert.match(instructions, /changes and cancellations/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
     assert.match(startup, /Ada was invited to lead the review/);
@@ -69,7 +75,7 @@ test('GPT Live establishes the agent’s identity and ongoing role before the me
     assert.match(startup, /may be several people/);
     assert.match(startup, /A greeting is optional/);
     assert.match(instructions, /delegate a request to leave the meeting/);
-    assert.doesNotMatch(startup, /one or two short sentences|only when directly addressed|handoff|backend/i);
+    assert.doesNotMatch(startup, /one or two short sentences|only when directly addressed|handoff|anima meeting context/i);
     assert.doesNotMatch(startup, /transcri|consent|recording notice/i);
     assert.doesNotMatch(startup, /你好|Chinese|Claude Code|Nora|test-private/);
     const [peer] = await connected as [WebSocket];
@@ -87,7 +93,7 @@ test('A one-on-one call uses the standing role fallback and leaves the greeting 
         return Response.json({ session: { id: 'live-solo' }, transport: { sdp: 'answer' } });
       },
     }));
-    assert.match(startup, /Your role on the team is general-purpose Anima agent\./);
+    assert.match(startup, /You are Ada, general-purpose Anima agent\./);
     assert.match(startup, /one-on-one conversation/);
     assert.match(startup, /A greeting is optional/);
     assert.match(startup, /delegate a request to leave the meeting/);
