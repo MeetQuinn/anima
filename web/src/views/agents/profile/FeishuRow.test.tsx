@@ -43,7 +43,6 @@ it.each(['granted', 'not_connected'] as const)('stays quiet when permissions are
   mount();
   await waitFor(() => expect(api.scopes).toHaveBeenCalled());
   const manage = await screen.findByRole('button', { name: 'Manage Feishu' });
-  expect(manage.textContent).toBe('');
   expect(screen.queryByText(/permissions/i)).toBeNull();
   fireEvent.click(manage);
   expect(within(screen.getByRole('dialog')).queryByText('Authorize Feishu permissions')).toBeNull();
@@ -85,7 +84,7 @@ it('quiets the row once a recheck in the dialog finds the permissions on', async
   answer(scopeStatus('granted'));
   expect(await screen.findByText('All recommended permissions are enabled.')).toBeTruthy();
   expect(screen.queryByText('Authorize permissions')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Manage Feishu' }).textContent).toBe('');
+  expect(screen.getByRole('button', { name: 'Manage Feishu' })).toBeTruthy();
 });
 
 it.each([

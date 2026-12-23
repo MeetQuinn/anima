@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/useNow';
 import { refreshAgentData } from '@/api/agents';
 import { fetchZoomStatus, leaveZoomMeeting, previewZoomVoice, saveZoomSettings, stopZoomSharing, zoomStatusKey } from '@/api/zoom';
+import zoomLogo from '@/assets/connections/zoom.svg';
 import { ConnectionDialog, ConnectionHeader, ConnectionRow, type ConnectionNote } from './Connection';
 
 const regionNames = {
@@ -58,9 +59,12 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
     <>
       <ConnectionRow
         label="Zoom"
+        logo={zoomLogo}
+        logoFills
         connected={Boolean(data?.enabled)}
         workspace={active ? meetingCopy(data!.meeting!.state) : 'Enabled'}
-        status={status.isPending ? 'Loading…' : status.isError && !data ? 'Unavailable' : 'Not enabled'}
+        loading={status.isPending}
+        status={status.isError && !data ? 'Unavailable' : undefined}
         notes={notes}
         action={data?.enabled ? 'Manage' : 'Enable'}
         onAction={() => setOpen(true)}

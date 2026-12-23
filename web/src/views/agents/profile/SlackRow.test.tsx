@@ -28,7 +28,7 @@ const upToDate: AgentSlackManifestUpdateInfo = {
   needsUpdate: false,
 };
 
-function mount(iconUrl: string | undefined = 'https://avatars.example.com/demo.png') {
+function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
@@ -37,12 +37,10 @@ function mount(iconUrl: string | undefined = 'https://avatars.example.com/demo.p
         agentName="Scout"
         appId="A0SYNTHETIC"
         workspaceName="Demo workspace"
-        workspaceIconUrl={iconUrl}
       />
     </QueryClientProvider>,
   );
 }
-const tile = () => document.querySelector('[data-tile]');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -51,16 +49,14 @@ beforeEach(() => {
   api.copy.mockResolvedValue(undefined);
 });
 
-it('reads like every other connection row: workspace icon and name, one action', async () => {
+it('reads like every other connection row: platform and workspace, one action', async () => {
   mount();
   await waitFor(() => expect(api.manifest).toHaveBeenCalled());
   expect(screen.getByText('Demo workspace')).toBeTruthy();
-  expect(tile()?.getAttribute('src')).toBe('https://avatars.example.com/demo.png');
   // The handle is a detail of the dialog, as it is for Linear.
   expect(screen.queryByText('@scout')).toBeNull();
   expect(screen.getAllByRole('button')).toHaveLength(1);
-  // Nothing to do: an icon, no words.
-  expect(screen.getByRole('button', { name: 'Manage Slack' }).textContent).toBe('');
+  expect(screen.getByRole('button', { name: 'Manage Slack' })).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
 });
 
@@ -106,17 +102,6 @@ it('surfaces a pending app update on the row and opens it expanded', async () =>
     'true',
   );
   expect(within(dialog).getByText(/one-time Slack app reinstall/)).toBeTruthy();
-});
-
-it.each([
-  // The server stores '' when Slack reports no icon.
-  ['no icon', ''],
-  ['an icon that fails to load', 'https://avatars.example.com/gone.png'],
-])('falls back to the workspace initial with %s', async (_, iconUrl) => {
-  mount(iconUrl);
-  if (iconUrl) fireEvent.error(tile()!);
-  await waitFor(() => expect(tile()?.getAttribute('data-tile')).toBe('initial'));
-  expect(tile()?.textContent).toBe('D');
 });
 
 it('stays open while the new token saves, so a failed save is still shown', async () => {

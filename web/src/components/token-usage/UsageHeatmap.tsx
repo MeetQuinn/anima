@@ -9,6 +9,8 @@ interface UsageHeatmapProps {
   days: AgentTokenUsageDay[];
   from: string;
   through: string;
+  /** Start at the first week there is anything to show, not a year ago. */
+  sinceFirstData?: boolean;
 }
 
 /**
@@ -55,15 +57,17 @@ const COVERAGE_RULE = 'var(--color-border-strong)';
 
 const CELL = 11;
 const GAP = 3;
-const PITCH = CELL + GAP;
 const RAIL = 22;
 
-export function UsageHeatmap({ coverageStartedAt, days, from, through }: UsageHeatmapProps) {
+export function UsageHeatmap({ coverageStartedAt, days, from, through, sinceFirstData = false }: UsageHeatmapProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const dayByDate = new Map(days.map((day) => [day.date, day]));
   const coverageDate = coverageStartedAt ? localDate(new Date(coverageStartedAt)) : undefined;
-  const weeks = usageWeeks(from, 52);
+  const year = usageWeeks(from, 52);
+  const firstDate = sinceFirstData ? firstUsageDate(days, coverageStartedAt) : undefined;
+  const weeks = year.slice(Math.max(0, year.findIndex((week) => firstDate !== undefined && week.includes(firstDate))));
   const cuts = usageQuantileCuts(days);
+  const size = sinceFirstData && weeks.length <= 40 ? CELL + 2 : CELL;
   const boundaryWeek = coverageBoundaryWeek(coverageStartedAt, weeks);
 
   // The chart is wider than a phone. Without this the viewport lands on the
@@ -93,12 +97,12 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through }: UsageHe
     <div>
       <div ref={scrollRef} className="overflow-x-auto pb-1">
         <div className="mb-1.5 flex" aria-hidden>
-          <span className="shrink-0" style={{ width: RAIL }} />
+          {!sinceFirstData && <span className="shrink-0" style={{ width: RAIL }} />}
           <div className="flex" style={{ gap: GAP }}>
             {weeks.map((week, index) => (
-              <span key={week[0]} className="relative h-3 shrink-0" style={{ width: CELL }}>
-                {monthLabel(week, weeks[index - 1]) && (
-                  <span className="absolute left-0 top-0 whitespace-nowrap font-sans text-[9px] uppercase tracking-[0.08em] text-text-subtle">
+              <span key={week[0]} className="relative h-4 shrink-0" style={{ width: size }}>
+                {monthLabel(week, weeks[index - 1]) && !crowdedFirstLabel(weeks, index) && (
+                  <span className="absolute left-0 top-0 whitespace-nowrap font-sans text-[11px] leading-4 text-text-subtle">
                     {monthLabel(week, weeks[index - 1])}
                   </span>
                 )}
@@ -108,17 +112,19 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through }: UsageHe
         </div>
 
         <div className="flex items-start">
-          <div
-            className="shrink-0 font-sans text-[8px] leading-none text-text-subtle"
-            style={{ width: RAIL, display: 'grid', gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }}
-            aria-hidden
-          >
-            {['', 'M', '', 'W', '', 'F', ''].map((label, index) => (
-              <span key={index} className="flex items-center">
-                {label}
-              </span>
-            ))}
-          </div>
+          {!sinceFirstData && (
+            <div
+              className="shrink-0 font-sans text-[8px] leading-none text-text-subtle"
+              style={{ width: RAIL, display: 'grid', gridTemplateRows: `repeat(7, ${size}px)`, rowGap: GAP }}
+              aria-hidden
+            >
+              {['', 'M', '', 'W', '', 'F', ''].map((label, index) => (
+                <span key={index} className="flex items-center">
+                  {label}
+                </span>
+              ))}
+            </div>
+          )}
 
           <div
             className="relative flex"
@@ -129,7 +135,7 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through }: UsageHe
             {weeks.map((week) => (
               <div
                 key={week[0]}
-                style={{ display: 'grid', gridTemplateRows: `repeat(7, ${CELL}px)`, rowGap: GAP }}
+                style={{ display: 'grid', gridTemplateRows: `repeat(7, ${size}px)`, rowGap: GAP }}
               >
                 {week.map((date) => {
                   const day = dayByDate.get(date);
@@ -155,7 +161,7 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through }: UsageHe
                       aria-label={title}
                       title={title}
                       className="block shrink-0 rounded-[2px]"
-                      style={{ background, height: CELL, width: CELL }}
+                      style={{ background, height: size, width: size }}
                     />
                   );
                 })}
@@ -168,7 +174,7 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through }: UsageHe
                 className="pointer-events-none absolute bottom-0"
                 style={{
                   borderLeft: `1px dashed ${COVERAGE_RULE}`,
-                  left: boundaryWeek * PITCH - GAP / 2 - 0.5,
+                  left: boundaryWeek * (size + GAP) - GAP / 2 - 0.5,
                   top: -7,
                 }}
               />
@@ -298,6 +304,18 @@ function usageWeeks(from: string, count: number): string[][] {
       return localDate(date);
     }),
   );
+}
+
+/** The first column can be the tail of a month: its name would sit under the next one. */
+function crowdedFirstLabel(weeks: string[][], index: number): boolean {
+  return index === 0 && [1, 2].some((next) => weeks[next] !== undefined && monthLabel(weeks[next], weeks[next - 1]));
+}
+
+/** The first day with anything to show: usage, or the start of exact tracking. */
+export function firstUsageDate(days: AgentTokenUsageDay[], coverageStartedAt: string | undefined): string | undefined {
+  const measured = days.filter((day) => day.totalTokens > 0).map((day) => day.date);
+  if (coverageStartedAt) measured.push(localDate(new Date(coverageStartedAt)));
+  return measured.sort()[0];
 }
 
 function monthLabel(week: string[], previous: string[] | undefined): string | undefined {

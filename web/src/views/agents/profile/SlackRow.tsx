@@ -4,6 +4,7 @@ import { ExternalLink, RotateCcw } from 'lucide-react';
 import { fetchAgentSlackManifestUpdate, refreshAgentData, syncAgentAvatar } from '@/api/agents';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { queryKeys } from '@/lib/query-keys';
+import slackLogo from '@/assets/connections/slack.svg';
 import { ConnectionDialog, ConnectionHeader, ConnectionRow, Fact } from './Connection';
 import { SlackManifestUpdateCard } from './SlackManifestUpdateCard';
 
@@ -12,13 +13,11 @@ export function SlackRow({
   agentName = agentId,
   appId,
   workspaceName,
-  workspaceIconUrl,
 }: {
   agentId: string;
   agentName?: string;
   appId?: string;
   workspaceName?: string;
-  workspaceIconUrl?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
@@ -57,9 +56,9 @@ export function SlackRow({
     <>
       <ConnectionRow
         label="Slack"
+        logo={slackLogo}
         connected
         workspace={workspaceName}
-        iconUrl={workspaceIconUrl}
         notes={updateAvailable ? [{ tone: 'warn', text: 'App update available' }] : []}
         action="Manage"
         onAction={() => setOpen(true)}

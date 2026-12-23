@@ -55,8 +55,7 @@ beforeEach(() => {
 
 it('enables Zoom with blank, shared-key inputs and an explicit region', async () => {
   mount();
-  await screen.findByText('Not enabled');
-  fireEvent.click(screen.getByRole('button', { name: 'Enable Zoom' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Enable Zoom' }));
   expect((screen.getByLabelText(/Recall API key/) as HTMLInputElement).value).toBe('');
   expect((screen.getByLabelText(/OpenAI project API key/) as HTMLInputElement).value).toBe('');
   fireEvent.change(screen.getByLabelText(/Recall API key/), { target: { value: 'recall-private-test-key' } });

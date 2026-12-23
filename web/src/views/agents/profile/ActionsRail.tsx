@@ -1,175 +1,78 @@
 /**
- * ActionsRail — task #185 (totoday): the AgentActionsMenu lifecycle actions
- * surfaced as large, always-visible buttons in the Profile tab's right column
- * (desktop only; mobile and the header keep the ⋯ menu — totoday: 留着吧).
+ * ActionsRail — the two lifecycle actions in regular use, Restart and Rotate, as
+ * visible buttons beside the Profile page (desktop only). Everything else (Copy
+ * diagnostics, Disable, Remove) lives in the header's ⋯ menu, which also carries
+ * these two for the other tabs and for mobile.
  *
- * Style: quiet ledger cards (totoday 08-17: the letterpress plates read too
- * heavy next to the Setup ledger, and the "Actions" rubric was noise — 直接
- * button 就好). One soft-bordered card of rows sharing the page's rule-and-
- * paper language; Remove sits in its own card below so destruction never
- * neighbors routine. Hover raises the paper a shade; disabled rows fade.
- *
- * Logic lives in `useAgentActions` (shared with the ⋯ menu): Disable while
- * running opens a notice instead of acting, a disabled agent blocks Restart,
- * confirms and refresh side effects are identical. `ActionsRail` itself is presentational;
- * `ProfileActionsRail` is the connected surface the Profile page mounts.
+ * Logic lives in `useAgentActions` (shared with the ⋯ menu): a disabled agent
+ * blocks Restart, confirms and refresh side effects are identical. `ActionsRail`
+ * itself is presentational; `ProfileActionsRail` is the connected surface the
+ * Profile page mounts.
  */
-import { ClipboardCheck, ClipboardCopy, Power, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { RefreshCw, RotateCcw, type LucideIcon } from 'lucide-react';
 
 import { useAgentActions } from '@/hooks/useAgentActions';
 
-type RailAction = {
-  key: string;
+function RailButton({
+  label,
+  icon: Icon,
+  onSelect,
+  disabledReason,
+}: {
   label: string;
-  icon: ReactNode;
+  icon: LucideIcon;
   onSelect: () => void;
-  disabled?: boolean;
+  /** Set when the action can't run now; says why on hover. */
   disabledReason?: string;
-  danger?: boolean;
-};
-
-/* Quiet ledger rows: the card carries the border, rows carry only ink. */
-const baseButton =
-  'flex h-11 w-full items-center gap-2.5 px-3.5 text-left font-serif text-[14px] transition-colors disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
-const quietButton = 'text-text hover:bg-surface-elevated';
-const dangerButton = 'text-health-error hover:bg-health-error-soft/60';
-
-function RailButton({ action }: { action: RailAction }) {
+}) {
   return (
     <button
       type="button"
-      disabled={action.disabled}
-      title={action.disabled ? action.disabledReason : undefined}
-      onClick={action.onSelect}
-      className={`${baseButton} ${action.danger ? dangerButton : quietButton}`}
+      disabled={Boolean(disabledReason)}
+      title={disabledReason}
+      onClick={onSelect}
+      className="flex h-9 w-full items-center gap-2.5 rounded-md border border-border bg-surface px-3 text-left font-sans text-[14px] font-medium text-text outline-none transition-colors hover:bg-surface-elevated focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface"
     >
-      <span
-        className={`shrink-0 ${action.danger ? 'text-health-error' : 'text-text-muted'}`}
-        aria-hidden
-      >
-        {action.icon}
-      </span>
-      {action.label}
+      <Icon strokeWidth={1.5} className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+      {label}
     </button>
   );
 }
 
 export function ActionsRail({
   enabled,
-  toggling,
-  copyingDiagnostics,
-  diagnosticsCopied,
   showRestart,
-  onToggleEnabled,
   onRotateSession,
   onRestart,
-  onCopyDiagnostics,
-  onRemove,
 }: {
   enabled: boolean;
-  toggling: boolean;
-  copyingDiagnostics: boolean;
-  diagnosticsCopied: boolean;
+  /**
+   * False when provider health says restart is not the remedy: the page already
+   * shows that remedy, so the rail leaves the button out rather than greying it.
+   */
   showRestart: boolean;
-  onToggleEnabled: (nextEnabled: boolean) => void;
   onRotateSession: () => void;
   onRestart: () => void;
-  onCopyDiagnostics: () => void;
-  onRemove: () => void;
 }) {
-  const iconClass = 'h-4 w-4';
-  // Order (totoday 08-17): routine first, by frequency — Restart, Rotate,
-  // Copy diagnostics — then Disable last, next to the Remove card below:
-  // the two lifecycle-ending actions sit together at the bottom.
-  const actions: RailAction[] = [
-    // Restart is suppressed (not greyed) when provider health says restart is
-    // not the remedy — mirroring the ⋯ menu. The menu swaps in a "go to
-    // provider settings" row there; the rail lives ON the profile page, where
-    // that remedy UI already sits above it, so it shows nothing instead.
-    ...(showRestart
-      ? [
-          {
-            key: 'restart',
-            label: 'Restart agent',
-            icon: <RefreshCw className={iconClass} />,
-            disabled: !enabled,
-            disabledReason: 'Enable this agent before restarting.',
-            onSelect: onRestart,
-          } satisfies RailAction,
-        ]
-      : []),
-    {
-      key: 'rotate',
-      label: 'Rotate session',
-      icon: <RotateCcw className={iconClass} />,
-      onSelect: onRotateSession,
-    },
-    {
-      key: 'diagnostics',
-      label: diagnosticsCopied ? 'Copied' : 'Copy diagnostics',
-      icon: diagnosticsCopied ? (
-        <ClipboardCheck className={`${iconClass} text-health-ok`} />
-      ) : (
-        <ClipboardCopy className={iconClass} />
-      ),
-      disabled: copyingDiagnostics,
-      onSelect: onCopyDiagnostics,
-    },
-    {
-      // Always clickable (totoday 08-17): while the agent runs, selecting
-      // Disable opens a notice dialog instead of disabling — the explanation
-      // lives in useAgentActions.requestDisable, not in a greyed-out row.
-      key: 'toggle',
-      label: toggling ? 'Saving…' : enabled ? 'Disable' : 'Enable',
-      icon: <Power className={iconClass} />,
-      disabled: toggling,
-      onSelect: () => onToggleEnabled(!enabled),
-    },
-  ];
-
   return (
-    <aside aria-label="Agent actions" className="w-60 shrink-0">
-      {/* No rubric (totoday 08-17): the buttons name themselves. */}
-      <div className="divide-y divide-border-soft overflow-hidden rounded-sm border border-border-soft bg-surface">
-        {actions.map((action) => (
-          <RailButton key={action.key} action={action} />
-        ))}
-      </div>
-      {/* Destruction keeps its own card: a rule is not enough distance. */}
-      <div className="mt-3 overflow-hidden rounded-sm border border-health-error/25 bg-surface">
+    <aside aria-label="Agent actions" className="w-48 shrink-0 space-y-2">
+      {showRestart && (
         <RailButton
-          action={{
-            key: 'remove',
-            label: 'Remove agent',
-            icon: <Trash2 className={iconClass} />,
-            danger: true,
-            onSelect: onRemove,
-          }}
+          label="Restart agent"
+          icon={RefreshCw}
+          onSelect={onRestart}
+          disabledReason={enabled ? undefined : 'Enable this agent before restarting.'}
         />
-      </div>
+      )}
+      <RailButton label="Rotate session" icon={RotateCcw} onSelect={onRotateSession} />
     </aside>
   );
 }
 
 /** The connected rail the Profile page mounts (desktop only at the call site). */
 export function ProfileActionsRail() {
-  const {
-    agent,
-    enabled,
-    toggling,
-    copyingDiagnostics,
-    diagnosticsCopied,
-    providerAction,
-    restartBlocked,
-    toggleEnabled,
-    requestDisable,
-    copyDiagnostics,
-    confirmRotateSession,
-    confirmRestart,
-    confirmRemove,
-    modal,
-  } = useAgentActions();
+  const { agent, enabled, providerAction, restartBlocked, confirmRotateSession, confirmRestart, modal } =
+    useAgentActions();
 
   if (!agent) return null;
 
@@ -177,15 +80,9 @@ export function ProfileActionsRail() {
     <>
       <ActionsRail
         enabled={enabled}
-        toggling={toggling}
-        copyingDiagnostics={copyingDiagnostics}
-        diagnosticsCopied={diagnosticsCopied}
         showRestart={!providerAction && !restartBlocked}
-        onToggleEnabled={(next) => (next ? void toggleEnabled(true) : requestDisable())}
         onRotateSession={confirmRotateSession}
         onRestart={confirmRestart}
-        onCopyDiagnostics={() => void copyDiagnostics()}
-        onRemove={confirmRemove}
       />
       {modal}
     </>

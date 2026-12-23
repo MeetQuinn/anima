@@ -101,7 +101,7 @@ beforeEach(() => {
 it('connects in this tab: one click on Authorize goes to the returned Linear link and keeps the dialog busy', async () => {
   api.install.mockResolvedValue({ authorizationUrl });
   mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   await openDialog();
   expect(await screen.findByRole('heading', { name: 'Connect Scout to Linear' })).toBeTruthy();
   await startAuthorizing();
@@ -124,7 +124,7 @@ it('connects in this tab: one click on Authorize goes to the returned Linear lin
 it('coming Back from Linear out of the page cache lets the user act again', async () => {
   api.install.mockResolvedValue({ authorizationUrl });
   mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   await openDialog();
   await startAuthorizing();
   await waitFor(() => expect(api.open).toHaveBeenCalledTimes(1));
@@ -142,7 +142,7 @@ it('coming Back from Linear out of the page cache lets the user act again', asyn
 it('shows whether Linear can reach the public address while connecting', async () => {
   api.check.mockResolvedValueOnce({ publicUrl: setup.publicUrl, reachable: false, failure: 'gateway', status: 302, passwordSet: true, checkedAt: '2026-11-03T00:00:00Z' });
   mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   const dialog = await openDialog();
   const alert = await within(dialog).findByRole('alert');
   expect(alert.textContent).toContain('Not reachable');
@@ -156,7 +156,7 @@ it('shows whether Linear can reach the public address while connecting', async (
 it('warns in the Linear dialog too when the dashboard opens at the public address', async () => {
   api.check.mockResolvedValueOnce({ publicUrl: setup.publicUrl, reachable: true, status: 200, passwordSet: false, dashboard: { open: true, status: 200 }, checkedAt: '2026-11-03T00:00:00Z' });
   mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   const dialog = await openDialog();
   const alert = await within(dialog).findByRole('alert');
   expect(alert.textContent).toContain('Anyone can open the dashboard at this address');
@@ -173,7 +173,7 @@ for (const [reason, expected] of [
   it(`shows only allowlisted reasons when authorization cannot start: ${reason}`, async () => {
     api.install.mockRejectedValueOnce(new Error(reason));
     mount();
-    await screen.findByText('Not connected');
+    await screen.findByRole('button', { name: 'Connect Linear' });
     await openDialog();
     await startAuthorizing();
     const alert = await screen.findByRole('alert');
@@ -191,7 +191,7 @@ it.each(['install', 'remove'] as const)('cannot dismiss a pending %s or lose its
   api[operation].mockReturnValue(new Promise((_, no) => (reject = no)));
   if (operation === 'remove') api.status.mockResolvedValue(connected);
   mount();
-  await screen.findByText(operation === 'remove' ? 'Demo workspace' : 'Not connected');
+  await screen.findByRole('button', { name: operation === 'remove' ? 'Manage Linear' : 'Connect Linear' });
   const dialog = await openDialog(operation === 'remove' ? 'Manage' : 'Connect');
   if (operation === 'remove') {
     fireEvent.click(await screen.findByRole('button', { name: 'Disconnect' }));
@@ -210,7 +210,7 @@ it.each(['install', 'remove'] as const)('cannot dismiss a pending %s or lose its
 
 it('keeps setup behind the row and contains and restores keyboard focus on dismissal', async () => {
   mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   expect(screen.queryByRole('dialog')).toBeNull();
   const opener = screen.getByRole('button', { name: 'Connect Linear' });
   expect(opener.getAttribute('aria-haspopup')).toBe('dialog');
@@ -341,7 +341,7 @@ it('a revoked identity can be disconnected before starting over', async () => {
 it('asks for the public address in place when it is missing, then continues to the steps', async () => {
   api.setup.mockResolvedValue({});
   mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   const dialog = await openDialog();
   expect(await within(dialog).findByRole('heading', { name: 'Give Anima a public address' })).toBeTruthy();
   const input = screen.getByLabelText('Public address');
@@ -461,7 +461,6 @@ it('an unreadable status cannot start an installation and recovers on retry', as
   mount();
   await screen.findByText('Couldn’t check status');
   expect(screen.getByText('Unavailable')).toBeTruthy();
-  expect(screen.queryByText('Not connected')).toBeNull();
   const dialog = await openDialog();
   await within(dialog).findByText(/Couldn’t load Linear status/);
   expect(screen.queryByRole('button', { name: /Authorize in Linear/ })).toBeNull();
@@ -477,7 +476,7 @@ it.each([
   ['server settings', ['linear', 'setup'], 'Couldn’t refresh server settings.'],
 ] as const)('a failed background refresh of %s keeps typed input and focus but pauses Authorize', async (_, key, message) => {
   const client = mount();
-  await screen.findByText('Not connected');
+  await screen.findByRole('button', { name: 'Connect Linear' });
   await openDialog();
   fireEvent.click(await screen.findByRole('button', { name: 'Use an existing app' }));
   fillCredentials();
@@ -722,19 +721,9 @@ it('keeps the connected view for pending or failed reauthorization and removes t
   await refetch(client, ['agent', 'scout', 'linear']);
   await waitFor(() => expect(screen.queryByText('Authorize again for new permissions')).toBeNull());
   // Nothing left to review: the row is quiet again.
-  expect(screen.getByRole('button', { name: 'Manage Linear' }).textContent).toBe('');
+  expect(screen.getByRole('button', { name: 'Manage Linear' })).toBeTruthy();
   expect(within(dialog).queryByRole('alert')).toBeNull();
   expect(
     within(dialog).getByText('Permissions are up to date. Authorizing again keeps Linear task and reply records.'),
   ).toBeTruthy();
-});
-
-it.each([
-  ['initial', connected, 'D'],
-  ['none', base, ''],
-] as const)('shows the workspace as a %s tile like the other connections', async (kind, status, text) => {
-  api.status.mockResolvedValue(status);
-  mount();
-  await waitFor(() => expect(document.querySelector('[data-tile]')?.getAttribute('data-tile')).toBe(kind));
-  expect(document.querySelector('[data-tile]')?.textContent).toBe(text);
 });

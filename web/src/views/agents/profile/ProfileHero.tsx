@@ -134,7 +134,7 @@ export function ProfileHero({
         <img
           src={avatarUrl}
           alt=""
-          className="h-20 w-20 shrink-0 rounded-xl object-cover shadow-deep ring-1 ring-border-soft md:h-24 md:w-24"
+          className="h-20 w-20 shrink-0 rounded-xl object-cover ring-1 ring-text/10 md:h-24 md:w-24"
         />
       ) : (
         <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-muted font-serif text-[32px] font-semibold text-text-muted ring-1 ring-border-soft md:h-24 md:w-24">

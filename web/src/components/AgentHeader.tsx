@@ -65,7 +65,7 @@ export default function AgentHeader() {
   // header is allowed; activity dots and pills don't fight it).
   return (
     <header className="bg-surface">
-      <div className="hidden h-14 items-center gap-3 border-b border-border-soft px-8 md:flex">
+      <div className="hidden h-14 items-center gap-3 border-b border-border-soft px-10 md:flex">
         {avatarUrl ? (
           <img
             src={avatarUrl}
@@ -108,8 +108,8 @@ export default function AgentHeader() {
           <AgentActionsMenu />
         </div>
       </div>
-      <nav className="hidden flex-wrap items-center gap-y-1 border-b border-border-soft px-8 md:flex">
-        <div className="flex flex-1 items-center gap-1">
+      <nav className="hidden flex-wrap items-center gap-y-1 border-b border-border-soft px-10 md:flex">
+        <div className="-ml-3 flex flex-1 items-center gap-1">
           {TABS.map((t) => {
             const active = tab === t.id;
             return (
@@ -117,7 +117,7 @@ export default function AgentHeader() {
                 key={t.id}
                 onClick={() => setTab(t.id)}
                 className={[
-                  'chrome relative -mb-px border-b-2 px-3 py-2.5 text-[11px] font-medium uppercase tracking-[0.12em] transition-colors',
+                  'relative -mb-px border-b-2 px-3 py-2.5 font-sans text-[11px] font-medium uppercase tracking-[0.08em] transition-colors',
                   active
                     ? 'border-accent text-text'
                     : 'border-transparent text-text-muted hover:text-text',

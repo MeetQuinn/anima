@@ -1,5 +1,6 @@
 import { formatTokens, formatUptime, shortIso } from '@/lib/format';
 import type { AgentSessionSummary, ProviderSessionStatsSummary } from '@shared/snapshot';
+import { STAT_GRID, Stat } from './Primitives';
 
 // Context occupancy gauge — % to compact (claude), % to a new session (agy with a
 // limit set, where Anima starts one because agy's ACP server doesn't compact there)
@@ -12,12 +13,9 @@ export function ContextOccupancy({ stats }: { stats?: ProviderSessionStatsSummar
     const hint =
       stats?.autoCompactWindow && stats.autoCompactWindow > 0 ? 'awaiting next turn' : null;
     return (
-      <div className="min-w-0">
-        <span className="font-serif italic text-[14px] text-text-subtle">—</span>
-        {hint && (
-          <div className="font-sans mt-1 text-[11px] tracking-wide text-text-subtle">{hint}</div>
-        )}
-      </div>
+      <Stat label="Context" value="—" className="col-span-2">
+        {hint}
+      </Stat>
     );
   }
   const used = stats.currentContextTokens;
@@ -54,37 +52,18 @@ export function ContextOccupancy({ stats }: { stats?: ProviderSessionStatsSummar
     const pct = Math.min(100, Math.round((used / gauge.denom) * 100));
     const fill = pct >= 90 ? 'bg-health-error' : pct >= 75 ? 'bg-health-warn' : 'bg-accent';
     return (
-      <div className="min-w-0">
-        <div className="flex items-baseline gap-1.5">
-          <span className="font-serif text-[18px] leading-none text-text">{pct}%</span>
-          <span className="font-sans text-[11px] tracking-wide text-text-muted">{gauge.label}</span>
-        </div>
-        <div className="mt-2 h-1 w-44 max-w-full overflow-hidden rounded-full bg-border-soft">
+      <Stat label="Context" value={`${pct}%`} aside={gauge.label} className="col-span-2">
+        <div className="mb-2 mt-1.5 h-[3px] max-w-72 overflow-hidden rounded-full bg-border-soft">
           <span className={`block h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
         </div>
-        <div className="font-sans mt-1.5 text-[11px] tracking-wide text-text-subtle">
-          {gauge.detail}
-        </div>
-      </div>
+        {gauge.detail}
+      </Stat>
     );
   }
-  return (
-    <div className="min-w-0">
-      <div className="font-mono text-[13px] text-text">{formatTokens(used)} tokens</div>
-    </div>
-  );
+  return <Stat label="Context" value={formatTokens(used)} aside="tokens" className="col-span-2" />;
 }
 
 // ── This Session block ───────────────────────────────────────────────────────
-
-// Eyebrow label for one vital in the strip.
-function VitalLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="chrome mb-1.5 text-[10px] uppercase tracking-[0.1em] text-text-subtle">
-      {children}
-    </div>
-  );
-}
 
 // Session vitals as one horizontal strip (wraps on narrow screens): the
 // context gauge is the star, compactions and uptime read alongside it.
@@ -101,36 +80,12 @@ export function SessionSection({
 }) {
   const startedAt = session?.currentStartedAt ?? session?.createdAt;
   return (
-    <div className="flex flex-wrap items-start gap-x-10 gap-y-4 py-1">
-      <div className="min-w-0">
-        <VitalLabel>Context</VitalLabel>
-        <ContextOccupancy stats={stats} />
-      </div>
-      <div>
-        <VitalLabel>Compactions</VitalLabel>
-        {stats?.sessionCompactionCount !== undefined ? (
-          <span className="font-mono text-[15px] leading-none text-text">
-            {stats.sessionCompactionCount}
-          </span>
-        ) : (
-          <span className="font-serif italic text-[14px] text-text-subtle">—</span>
-        )}
-      </div>
-      <div>
-        <VitalLabel>Started</VitalLabel>
-        {startedAt ? (
-          <div className="min-w-0">
-            <span className="font-mono text-[15px] leading-none text-text">
-              {shortIso(startedAt)}
-            </span>
-            <span className="font-sans ml-2 text-[11px] tracking-wide text-text-subtle">
-              up {formatUptime(startedAt, now)}
-            </span>
-          </div>
-        ) : (
-          <span className="font-serif italic text-[14px] text-text-subtle">—</span>
-        )}
-      </div>
+    <div className={`${STAT_GRID} pt-1`}>
+      <ContextOccupancy stats={stats} />
+      <Stat label="Compactions" value={stats?.sessionCompactionCount ?? '—'} />
+      <Stat label="Started" value={startedAt ? shortIso(startedAt) : '—'}>
+        {startedAt && `up ${formatUptime(startedAt, now)}`}
+      </Stat>
     </div>
   );
 }

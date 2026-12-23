@@ -71,11 +71,11 @@ export function RuntimeRow({
       <EditAffordance onEdit={() => setOpen(true)}>
         <span className="flex min-w-0 flex-col gap-y-0.5">
           <span className="flex flex-wrap items-baseline">
-            <span className="font-serif text-[13px] md:text-[15px] text-text-muted">
+            <span className="font-serif text-[15px] leading-6 text-text-muted">
               {providerKindLabel(provider.kind, providerOptions)}
             </span>
             <span className="font-sans mx-1.5 text-[12px] text-text-subtle">·</span>
-            <span className="font-serif text-[13px] md:text-[15px] text-text">
+            <span className="font-serif text-[15px] leading-6 text-text">
               {providerValueLabel(provider.model, currentEntry) || '—'}
             </span>
             {(showEffort || fastMode) && (
@@ -87,7 +87,7 @@ export function RuntimeRow({
                   ·
                 </span>
                 {showEffort && (
-                  <span className="font-serif text-[13px] md:text-[15px] text-text-muted">
+                  <span className="font-serif text-[15px] leading-6 text-text-muted">
                     {providerValueLabel(effort)}
                   </span>
                 )}

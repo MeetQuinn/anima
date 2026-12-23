@@ -6,8 +6,8 @@ import { HomeRow } from './AgentFields';
 // Focus and semantics contract for the profile Home row's workspace picker —
 // the first half of group C, the last adoption cut of the `aria-modal` sweep.
 //
-// It had no focus handling at all: opening it left focus on the Change
-// affordance behind a full-screen backdrop, so the first Tab walked the profile
+// It had no focus handling at all: opening it left focus on the path
+// behind a full-screen backdrop, so the first Tab walked the profile
 // page underneath a dialog covering it.
 //
 // It also had a NAME DRIFT, which is the finding worth the file. The dialog
@@ -42,13 +42,13 @@ vi.mock('@/components/DirectoryPicker', () => ({
   ),
 }));
 
-/** Open the picker the way a user does: focus the Change affordance, then click. */
+/** Open the picker the way a user does: focus the path, then click. */
 function openPicker() {
   // `onCommit` is never reached — nothing here confirms a path. Passed as a
   // rejecting stub so a future case that does confirm fails loudly rather than
   // silently resolving.
   render(<HomeRow value="/tmp/agent-home" onCommit={vi.fn()} />);
-  const opener = screen.getByRole('button', { name: /Change/ });
+  const opener = screen.getByRole('button', { name: '/tmp/agent-home' });
   // Focused first on purpose: a keyboard user reaches it by Tab and presses
   // Enter, and the hook records "focus came from here" from `activeElement`.
   // `fireEvent.click` alone moves no focus in jsdom.
@@ -110,7 +110,7 @@ describe('Profile Home row — workspace picker focus contract', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel picking' }));
   });
 
-  it('returns focus to the Change affordance that opened it', () => {
+  it('returns focus to the path that opened it', () => {
     // The first assertion is what makes the third one mean anything: a dialog
     // with NO focus handling never moves focus off the opener, so "focus is on
     // the opener afterwards" would pass for the opposite reason.
