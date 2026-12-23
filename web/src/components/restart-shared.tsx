@@ -52,7 +52,7 @@ export function ProgressOverlay({
   return createPortal(
     <div
       className={[
-        'fixed inset-0 flex items-center justify-center bg-page/70 p-4 backdrop-blur-sm',
+        'fixed inset-0 flex items-center justify-center scrim p-4',
         above ? 'z-[60]' : 'z-50',
       ].join(' ')}
     >
@@ -119,7 +119,7 @@ export function BusyConfirmModal({
   // centers on the real viewport. (Caught in busy-path canary pass-2.)
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-page/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center scrim p-4"
       onClick={onCancel}
       role="presentation"
     >

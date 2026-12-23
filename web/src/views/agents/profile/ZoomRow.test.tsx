@@ -57,9 +57,9 @@ it('enables Zoom with blank, shared-key inputs and an explicit region', async ()
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Enable Zoom' }));
   expect((screen.getByLabelText(/Recall API key/) as HTMLInputElement).value).toBe('');
-  expect((screen.getByLabelText(/OpenAI project API key/) as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText(/OpenAI API key/) as HTMLInputElement).value).toBe('');
   fireEvent.change(screen.getByLabelText(/Recall API key/), { target: { value: 'recall-private-test-key' } });
-  fireEvent.change(screen.getByLabelText(/OpenAI project API key/), { target: { value: 'openai-private-test-key' } });
+  fireEvent.change(screen.getByLabelText(/OpenAI API key/), { target: { value: 'openai-private-test-key' } });
   fireEvent.change(screen.getByLabelText('Recall region'), { target: { value: 'eu-central-1' } });
   fireEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]')!);
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', {
@@ -71,8 +71,8 @@ it('enables Zoom with blank, shared-key inputs and an explicit region', async ()
     recallKey: 'recall-private-test-key',
     openAIKey: 'openai-private-test-key',
   }));
-  expect(screen.getByText(/Recall processes meeting media in memory/)).toBeTruthy();
-  expect(screen.getByText(/stores the meeting’s text transcript locally/)).toBeTruthy();
+  // Consent is the one thing to know before turning it on.
+  expect(screen.getByText(/get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI\./)).toBeTruthy();
 });
 
 it('keeps a live meeting single-purpose and lets the owner leave it', async () => {
@@ -83,7 +83,7 @@ it('keeps a live meeting single-purpose and lets the owner leave it', async () =
   mount();
   await screen.findByText('In the meeting');
   fireEvent.click(screen.getByRole('button', { name: 'Manage Zoom' }));
-  expect(await screen.findByText(/cannot join another until it leaves/i)).toBeTruthy();
+  expect(await screen.findByText('Anima is saving a transcript.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
   await waitFor(() => expect(api.leave).toHaveBeenCalledWith('nora'));
 });
@@ -92,8 +92,6 @@ it('keeps Zoom management focused on settings and directs invitations to the age
   api.status.mockResolvedValue(enabled);
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
-  expect(screen.getByText(/Before you ask Nora to join a meeting, tell everyone.*get their consent/)).toBeTruthy();
-  expect(screen.getByText(/saves a searchable text transcript locally/)).toBeTruthy();
   expect(screen.getByLabelText('Voice')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Disable Zoom' })).toBeTruthy();
   expect(screen.queryByText('Test a meeting')).toBeNull();
@@ -146,7 +144,7 @@ it('shows the host action and clamps clock skew while waiting for approval', asy
   await screen.findByText('Waiting for host permission');
   fireEvent.click(screen.getByRole('button', { name: 'Manage Zoom' }));
   expect(await screen.findByText(/Ask the host to approve/)).toBeTruthy();
-  expect(screen.getByText('00:00 elapsed')).toBeTruthy();
+  expect(screen.getByText('00:00 of 60 min')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
 });
 
@@ -184,19 +182,6 @@ it('chooses meeting video independently of local presentation, including legacy 
   await waitFor(() => expect(output.closest('fieldset')!.disabled).toBe(false));
   fireEvent.change(output, { target: { value: 'windows' } });
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, localPresentation: 'windows' }));
-});
-
-it('describes the active meeting video setting without implying a specific image was seen', async () => {
-  api.status.mockResolvedValue({
-    ...enabled,
-    receiveScreen: true,
-    receiveCamera: true,
-    meeting: { state: 'speaking', startedAt: new Date().toISOString() },
-  } satisfies ZoomStatus);
-  mount();
-  await screen.findByText('In the meeting');
-  fireEvent.click(screen.getByRole('button', { name: 'Manage Zoom' }));
-  expect(await screen.findByText(/Meeting video is available to this agent: shared screens and participant cameras/)).toBeTruthy();
 });
 
 it('stops the current presentation from the header without leaving the call', async () => {

@@ -5,7 +5,6 @@ import ConfirmModal from '@/components/ConfirmModal';
 export interface ConfirmOptions {
   title: string;
   description: ReactNode;
-  variant?: 'error' | 'warn';
   size?: 'default' | 'large';
   confirmLabel?: string;
   busyLabel?: string;
@@ -79,7 +78,6 @@ export function useConfirm() {
       open={state.open}
       title={state.title}
       description={state.description}
-      variant={state.variant}
       size={state.size}
       busy={state.busy}
       error={state.error}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
-import { X } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
+import { DialogShell } from '@/components/DialogShell';
 import {
   fetchAgent,
   fetchAgentSession,
@@ -20,6 +20,7 @@ import { providerCatalog } from '@shared/provider-catalog';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { formatRelative, shortIso } from '@/lib/format';
 import { agentAvatarUrl } from '@/lib/agent-avatar';
+import { feishuConsoleUrl } from '@/lib/feishu-console';
 import { EditAffordance, Field, ReadonlyValue, Rows, Section } from './Primitives';
 import { HomeRow, TeamRow } from './AgentFields';
 import { RuntimeRow } from './RuntimeField';
@@ -318,18 +319,12 @@ export default function Profile() {
             {slackConnected && (
               <SlackRow
                 agentId={agentId}
-                agentName={agent.profile.displayName || agentId}
                 appId={agent.slack.appId}
                 workspaceName={agent.slack.workspaceName}
               />
             )}
             {feishuConnected && (
-              <FeishuRow
-                agentId={agentId}
-                agentName={agent.profile.displayName || agentId}
-                appId={agent.feishu.appId}
-                botOpenId={agent.feishu.botOpenId}
-              />
+              <FeishuRow agentId={agentId} consoleUrl={feishuConsoleUrl(agent.feishu)} />
             )}
             <LinearRow
               key={agentId}
@@ -348,34 +343,25 @@ export default function Profile() {
 
         {/* Owner picker modal */}
         {ownerPickerOpen && slackConnected && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-page/70 backdrop-blur-sm">
-            <div className="relative mx-4 max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-sm border border-border-soft bg-surface shadow-deep">
-              <div className="flex items-center justify-between border-b border-border-soft px-5 py-4">
-                <span className="font-serif text-[15px] font-semibold text-text">
-                  {agent.owner ? 'Change owner' : 'Assign owner'}
-                </span>
-                <button
-                  onClick={() => setOwnerPickerOpen(false)}
-                  className="flex h-8 w-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface-elevated hover:text-text"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="p-5">
-                <OwnerPickerForm
-                  key={agentId}
-                  agentId={agentId}
-                  onConfirm={() => {
-                    setOwnerPickerOpen(false);
-                    refreshAgentData(agentId);
-                  }}
-                  submitLabel={agent.owner ? 'Change owner' : 'Assign owner'}
-                  autoFocus
-                  showRationale={!agent.owner}
-                />
-              </div>
+          <DialogShell
+            title={agent.owner ? 'Change owner' : 'Assign owner'}
+            size="sm"
+            onClose={() => setOwnerPickerOpen(false)}
+          >
+            <div className="mt-4">
+              <OwnerPickerForm
+                key={agentId}
+                agentId={agentId}
+                onConfirm={() => {
+                  setOwnerPickerOpen(false);
+                  refreshAgentData(agentId);
+                }}
+                submitLabel={agent.owner ? 'Change owner' : 'Assign owner'}
+                autoFocus
+                showRationale={!agent.owner}
+              />
             </div>
-          </div>
+          </DialogShell>
         )}
 
         {/* ── THIS SESSION ──────────────────────────────────────────────────── */}

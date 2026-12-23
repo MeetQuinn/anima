@@ -236,7 +236,6 @@ function WorkspaceBlock({ workspace, platformLabel }: { workspace: ContactWorksp
             ? `Agents on this machine won’t reach out to this person in ${workspace.name} through Anima.`
             : `Agents on this machine can reach out to this person in ${workspace.name} through Anima again.`}
         </>}
-        variant="warn"
         confirmVariant={confirm?.action === 'remove' ? 'destructive' : 'default'}
         confirmLabel={confirm?.action === 'add' ? 'Add' : 'Remove'}
         busy={mutation.isPending}

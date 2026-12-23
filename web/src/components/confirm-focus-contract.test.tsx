@@ -177,7 +177,6 @@ function NoticeHarness() {
         open={open}
         title="Agent is running"
         description="Disabling never interrupts work in progress."
-        variant="warn"
         confirmLabel="OK"
         confirmVariant="default"
         hideCancel

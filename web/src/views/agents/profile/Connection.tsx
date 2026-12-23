@@ -1,7 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
-import { AlertTriangle, Check, X } from 'lucide-react';
-import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { type ComponentProps, type ReactNode, type Ref } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import { DialogHeader, DialogShell } from '@/components/DialogShell';
 
 // Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
 // row with the same anatomy: the platform's own logo and name, one line on where
@@ -10,6 +9,14 @@ import { useDialogFocus } from '@/hooks/useDialogFocus';
 // has no line: its button already says so. One that needs the user says why and
 // shows its button, so the same situation reads the same on every platform.
 // Handles, IDs and secondary actions live in the dialog.
+
+function Logo({ src, fills = false }: { src: string; fills?: boolean }) {
+  return (
+    <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white ring-1 ring-border-soft">
+      <img src={src} alt="" className={fills ? 'size-full' : 'size-6'} />
+    </span>
+  );
+}
 
 export type ConnectionNote = { tone: 'warn' | 'error'; text: string };
 
@@ -49,9 +56,7 @@ export function ConnectionRow({
   const line = connected ? workspace || (needsUser ? undefined : 'Connected') : status;
   return (
     <div className="group relative flex items-center gap-4 py-3.5">
-      <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white ring-1 ring-border-soft">
-        <img src={logo} alt="" className={logoFills ? 'size-full' : 'size-6'} />
-      </span>
+      <Logo src={logo} fills={logoFills} />
       <div className="min-w-0 flex-1">
         <p className="font-serif text-[16px] font-medium leading-snug text-text">{label}</p>
         <p className="flex flex-wrap gap-x-2 break-words font-sans text-[13px] leading-snug text-text-muted">
@@ -83,32 +88,51 @@ export function ConnectionRow({
   );
 }
 
-/** Opening block of a connected platform's dialog. */
-export function ConnectionHeader({ problem = false, title, children }: { problem?: boolean; title: string; children: ReactNode }) {
+/** Opens a platform's dialog with the same mark as its row. */
+export function ConnectionHeader({
+  logo,
+  logoFills = false,
+  problem = false,
+  title,
+  children,
+}: {
+  logo: string;
+  logoFills?: boolean;
+  problem?: boolean;
+  title: string;
+  children?: ReactNode;
+}) {
   return (
-    <header className="flex items-start gap-3.5">
-      {problem ? (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-health-error-soft text-health-error">
-          <AlertTriangle className="size-5" aria-hidden="true" />
+    <DialogHeader>
+      <div className={`flex gap-4 ${children ? 'items-start' : 'items-center'}`}>
+        <span className="relative shrink-0">
+          <Logo src={logo} fills={logoFills} />
+          {problem && (
+            <span className="absolute -bottom-1 -right-1 flex size-5 items-center justify-center rounded-full bg-surface text-health-error">
+              <AlertTriangle className="size-3.5" aria-hidden="true" />
+            </span>
+          )}
         </span>
-      ) : (
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-health-ok-soft text-health-ok">
-          <Check className="size-5" aria-hidden="true" />
-        </span>
-      )}
-      <div className="min-w-0 space-y-1">
-        <h3 className="break-words font-serif text-[20px] font-semibold leading-tight text-text">{title}</h3>
-        <p className="font-serif text-[14px] leading-relaxed text-text-muted">{children}</p>
+        <div className="min-w-0">
+          <h3 className="break-words font-serif text-[20px] font-semibold leading-7 text-text">{title}</h3>
+          {children && <div className="mt-0.5 font-sans text-[13px] leading-5 text-text-muted">{children}</div>}
+        </div>
       </div>
-    </header>
+    </DialogHeader>
   );
+}
+
+/** Label left, value right, the way the page behind the dialog writes them. */
+export const factRow = 'grid grid-cols-[5.5rem_1fr] items-baseline gap-x-2 py-2.5 md:grid-cols-[8rem_1fr] md:gap-x-4';
+
+export function Facts({ children }: { children: ReactNode }) {
+  return <dl className="divide-y divide-border-soft/60 border-y border-border-soft/60">{children}</dl>;
 }
 
 export function Fact({
   label,
   value,
   mono = false,
-  wide = false,
   tone,
   title,
 }: {
@@ -116,21 +140,70 @@ export function Fact({
   value: string;
   title?: string;
   mono?: boolean;
-  wide?: boolean;
   tone?: 'error';
 }) {
   return (
-    <div className={`min-w-0 border-border-soft px-3.5 py-3 ${wide ? 'col-span-2 border-t first:border-t-0' : 'even:border-l'}`}>
-      <dt className="font-sans text-[11px] tracking-wide text-text-subtle">{label}</dt>
+    <div className={factRow}>
+      <dt className="font-sans text-[13px] leading-6 text-text-muted">{label}</dt>
       <dd
         title={title}
-        className={`mt-1 break-all ${mono ? 'font-mono text-[12px]' : 'font-serif text-[14px]'} ${tone === 'error' ? 'text-health-error' : 'text-text'}`}
+        className={`min-w-0 break-all leading-6 ${mono ? 'font-mono text-[12px]' : 'font-serif text-[15px]'} ${tone === 'error' ? 'text-health-error' : 'text-text'}`}
       >
         {value}
       </dd>
     </div>
   );
 }
+
+/** Something the user has to know before the rest of the dialog makes sense. */
+export function Notice({
+  tone = 'error',
+  title,
+  children,
+  ref,
+  ...props
+}: { tone?: 'error' | 'warn'; title?: string; children?: ReactNode; ref?: Ref<HTMLDivElement> } & Omit<ComponentProps<'div'>, 'title'>) {
+  const error = tone === 'error';
+  return (
+    <div
+      ref={ref}
+      role="alert"
+      className={`flex gap-3 rounded-lg px-3.5 py-3 font-sans text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${error ? 'bg-health-error-soft/50' : 'bg-health-warn-soft/70'}`}
+      {...props}
+    >
+      <AlertTriangle
+        className={`mt-0.5 size-4 shrink-0 ${error ? 'text-health-error' : 'text-health-warn-ink'}`}
+        aria-hidden="true"
+      />
+      <div className="min-w-0 space-y-0.5">
+        {title && <p className={`font-medium ${error ? 'text-health-error' : 'text-health-warn-ink'}`}>{title}</p>}
+        {children && <div className="text-text-muted">{children}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** A line of trouble under the control it belongs to. */
+export function InlineError({ children }: { children: ReactNode }) {
+  return (
+    <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+      {children}
+    </p>
+  );
+}
+
+/** What can be done to the connection itself, under everything else. */
+export function ConnectionFooter({ children }: { children: ReactNode }) {
+  return <footer className="flex flex-wrap items-center gap-2">{children}</footer>;
+}
+
+export const dialogButton = 'h-[44px] px-3.5 text-[13px] md:h-9';
+
+export const quietLink =
+  'inline-flex min-h-[44px] items-center font-sans text-[13px] text-text-muted underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted disabled:opacity-50 md:min-h-0';
+
+export const fieldClass =
+  'h-[44px] w-full min-w-0 rounded-lg border border-border bg-surface-raised px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:font-sans placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-9';
 
 export function ConnectionDialog({
   platform,
@@ -143,46 +216,9 @@ export function ConnectionDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const { dialogRef, titleId, isTopmostDialog } = useDialogFocus(true);
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape' && isTopmostDialog()) onClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, isTopmostDialog]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-page/70 backdrop-blur-sm md:items-center md:p-4"
-      onClick={onClose}
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex h-full w-full flex-col border-border bg-surface shadow-deep md:h-auto md:max-h-[88dvh] md:max-w-[34rem] md:rounded-sm md:border"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border-soft px-5 py-2.5 md:px-6">
-          <h2 id={titleId} className="font-sans text-[12px] font-medium uppercase tracking-[0.08em] text-text-muted">
-            {platform}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            aria-label={`Close ${platform}`}
-            className="-mr-2 flex size-11 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-elevated hover:text-text disabled:opacity-40 md:size-8"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-        <div className="min-h-0 overflow-y-auto px-5 py-6 md:px-6">{children}</div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <DialogShell title={platform} hideTitle busy={busy} closeLabel={`Close ${platform}`} onClose={onClose}>
+      {children}
+    </DialogShell>
   );
 }

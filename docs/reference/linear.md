@@ -49,13 +49,13 @@ When you save the address, and each time it's shown, Anima requests a one-time p
 
 It also requests a one-time path under `/api/`, without signing in. If Anima answers that one, the dashboard is open to anyone at this address, and it says so. The warning blocks nothing. Only a `401` or `403` counts as something asking for a sign-in first. A redirect, an error, or no answer leaves it unconfirmed.
 
-A working address doesn't prove that events arrive. For that, look at **Last event** under **Manage**.
+A working address doesn't prove that events arrive. For that, open **Manage**, then **Connection details**, and look at **Last event**.
 
 ### Receiving events
 
 The dashboard passes each event, unchanged, to a receiver in the agent service at `127.0.0.1:14185`, which checks Linear's signature. The receiver runs only while at least one enabled teammate is connected to Linear. It refuses unsigned, wrongly signed, old, and mismatched requests, and serves nothing else. If it isn't running, the dashboard answers `503` and Linear tries again. To change its address, see [`linearWebhook`](../configuration.md#linear-receiver-linearwebhook).
 
-**Manage** shows these facts. They aren't a health check:
+**Connection details** under **Manage** shows these facts. They aren't a health check:
 
 - **Local listener:** **Listening**, **Failed**, or **Stopped**, with a rough reason. **Unknown** means the record is missing, unreadable, more than 90 seconds old, or from another process or address.
 - **Last event:** when the last signed event arrived.

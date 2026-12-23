@@ -87,19 +87,15 @@ export function FeishuScopeStatusCard({ agentId }: Props) {
 
   if (currentRecheckResult === 'granted') {
     return (
-      <div
+      <p
         ref={successRef}
         tabIndex={-1}
         role="status"
-        className="rounded-md border border-health-ok/30 bg-health-ok-soft px-4 py-3 outline-none"
+        className="flex items-center gap-2 font-sans text-[13px] leading-5 text-health-ok outline-none"
       >
-        <div className="flex items-start gap-2">
-          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-health-ok" />
-          <p className="font-serif text-[13px] leading-snug text-text">
-            All recommended permissions are enabled.
-          </p>
-        </div>
-      </div>
+        <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+        All recommended permissions are enabled.
+      </p>
     );
   }
 
@@ -117,12 +113,12 @@ export function FeishuScopeStatusCard({ agentId }: Props) {
       statusLine={
         <>
           {lastCheckMessage && currentRecheckResult !== 'missing' && (
-            <div className="break-words font-sans text-[11px] text-text-subtle">
+            <div className="break-words font-sans text-[12px] leading-[18px] text-text-subtle">
               Last check: {lastCheckMessage}
             </div>
           )}
           {isError && !lastCheckMessage && (
-            <div className="font-sans text-[11px] text-text-subtle">
+            <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
               Couldn’t check Feishu permissions.
             </div>
           )}

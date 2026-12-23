@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, Check, ChevronRight, Loader2, Pencil, ShieldAlert } from 'lucide-react';
 import { PublicUrl, type PublicUrlCheck } from '@shared/public-url';
@@ -198,6 +198,15 @@ function protection(check: PublicUrlCheck) {
   );
 }
 
+function usePublicUrlCheck(publicUrl: string) {
+  return useQuery({
+    queryKey: [...publicUrlCheckKey, publicUrl],
+    queryFn: checkPublicUrl,
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
 /**
  * Whether requests through the saved address arrive at this dashboard, and whether
  * the dashboard opens there without signing in. It does not cover the runtime's
@@ -205,12 +214,7 @@ function protection(check: PublicUrlCheck) {
  * evidence. Runs when shown and after every save.
  */
 export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
-  const check = useQuery({
-    queryKey: [...publicUrlCheckKey, publicUrl],
-    queryFn: checkPublicUrl,
-    retry: false,
-    staleTime: 60_000,
-  });
+  const check = usePublicUrlCheck(publicUrl);
   const again = (
     <button
       type="button"
@@ -259,6 +263,24 @@ export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
         </div>
       )}
       {open && <OpenDashboardWarning />}
+    </div>
+  );
+}
+
+/**
+ * The same check where the address is not the subject: nothing until it finds
+ * something wrong. After that it stays, so checking again shows the answer.
+ */
+export function PublicAddressTrouble({ publicUrl, children }: { publicUrl: string; children: ReactNode }) {
+  const { data, isError } = usePublicUrlCheck(publicUrl);
+  const wrong = isError || Boolean(data && (!data.reachable || data.dashboard?.open));
+  const [shown, setShown] = useState(wrong);
+  if (wrong && !shown) setShown(true);
+  if (!shown) return null;
+  return (
+    <div className="space-y-1 border-t border-border-soft pt-4">
+      {children}
+      <PublicAddressCheck publicUrl={publicUrl} />
     </div>
   );
 }

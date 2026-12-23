@@ -293,7 +293,7 @@ describe('Runtime modal — fast mode', () => {
     // Anthropic organization as the availability condition.
     expect(
       dialog.getByText(
-        /A request, not a guarantee\. Needs fast mode and usage credits enabled for your Anthropic organization, and Claude can still run at standard speed\./,
+        'Needs fast mode and usage credits in your Anthropic organization. Claude can still run at standard speed.',
       ),
     ).toBeTruthy();
     fireEvent.click(box);
@@ -337,9 +337,7 @@ describe('Runtime modal — fast mode', () => {
     const dialog = openModal({ kind: 'codex-cli', model: 'gpt-6.1-sol' }, onCommit);
 
     fireEvent.click(dialog.getByRole('button', { name: 'Advanced' }));
-    expect(dialog.getByText(/Available on supported models and accounts/)).toBeTruthy();
-    expect(dialog.getByText(/extra subscription quota \(2\.5×\), purchased credits \(2×\)/)).toBeTruthy();
-    expect(dialog.getByText(/Priority API pricing/)).toBeTruthy();
+    expect(dialog.getByText('On supported models and accounts. Costs more: 2.5× quota, 2× credits, or Priority API pricing.')).toBeTruthy();
     fireEvent.click(dialog.getByRole('checkbox', { name: 'Request fast mode' }));
     fireEvent.click(dialog.getByRole('button', { name: 'Save' }));
     fireEvent.click(within(confirmDialog()).getByRole('button', { name: 'Save' }));

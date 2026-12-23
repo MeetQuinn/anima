@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, Check, ExternalLink, Loader2 } from 'lucide-react';
+import { useId, useState, type FormEvent } from 'react';
+import { ArrowRight, ExternalLink, Loader2 } from 'lucide-react';
 import { LinearInstallRequest } from '@shared/linear';
 import {
   defaultLinearAppName,
@@ -9,8 +9,9 @@ import {
   type LinearSetup,
 } from '@shared/linear-setup';
 import { Button, buttonVariants } from '@/components/ui/button';
-
-type StepState = 'done' | 'active' | 'upcoming';
+import { cn } from '@/lib/utils';
+import { dialogButton, fieldClass, InlineError, quietLink } from './Connection';
+import { Step, type StepState } from './Steps';
 
 /**
  * Per-agent Linear connection: create (or reuse) an app, paste its three
@@ -55,7 +56,12 @@ export function LinearConnectSteps({
   let creationUrl = '';
   if (setup.webhookUrl && validName) {
     try {
-      creationUrl = linearAppCreationUrl({ name, callbackUrl: callback, webhookUrl: setup.webhookUrl, iconUrl });
+      creationUrl = linearAppCreationUrl({
+        name,
+        callbackUrl: callback,
+        webhookUrl: setup.webhookUrl,
+        iconUrl,
+      });
     } catch {
       /* An invalid name keeps the link hidden; the rename field explains why. */
     }
@@ -91,199 +97,187 @@ export function LinearConnectSteps({
   const step3: StepState = appReady && credentialsReady ? 'active' : 'upcoming';
 
   return (
-    <div className="space-y-6">
-      <header className="space-y-1.5">
-        <h3 className="font-serif text-[20px] font-semibold leading-tight text-text">
-          Connect {agentName} to Linear
-        </h3>
-        <p className="font-serif text-[14px] leading-relaxed text-text-muted">
-          {agentName} gets its own Linear app, so your team can mention it or delegate issues to it.
-        </p>
-      </header>
-
-      <ol aria-label="Connection steps" className="space-y-0">
-        <Step n={1} state={step1} title={reusedApp ? 'Use your Linear app' : 'Create the app in Linear'}>
-          {appReady ? (
-            <p className="font-serif text-[13px] text-text-muted">
-              {reusedApp ? 'Using an app you already created.' : 'Opened in Linear.'}{' '}
+    <ol aria-label="Connection steps">
+      <Step
+        n={1}
+        state={step1}
+        title={reusedApp ? 'Use your Linear app' : 'Create the app in Linear'}
+      >
+        {appReady ? (
+          <p className="font-sans text-[13px] leading-5 text-text-muted">
+            {!reusedApp && 'Opened in Linear. '}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setAppReady(false);
+                setReusedApp(false);
+                clearSecrets();
+              }}
+              className={quietLink}
+            >
+              Change
+            </button>
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              {creationUrl && !disabled ? (
+                <a
+                  href={creationUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  onClick={() => setAppReady(true)}
+                  className={cn(buttonVariants({ className: `${dialogButton} gap-2` }))}
+                >
+                  Create app in Linear <ExternalLink className="size-3.5" aria-hidden="true" />
+                </a>
+              ) : (
+                <span
+                  aria-disabled="true"
+                  className={cn(buttonVariants({ className: `${dialogButton} opacity-50` }))}
+                >
+                  Create app in Linear
+                </span>
+              )}
               <button
                 type="button"
-                disabled={busy}
+                disabled={disabled}
                 onClick={() => {
-                  setAppReady(false);
-                  setReusedApp(false);
-                  clearSecrets();
+                  setReusedApp(true);
+                  setAppReady(true);
                 }}
-                className="inline-flex min-h-[44px] items-center font-sans text-[12px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted md:min-h-0"
+                className={quietLink}
               >
-                Change
+                Use an existing app
               </button>
-            </p>
-          ) : (
-            <div className="space-y-3">
-              <p className="font-serif text-[13px] leading-relaxed text-text-muted">
-                Linear opens with everything filled in. Check it and click <strong className="font-semibold text-text">Create</strong>.
-              </p>
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                {creationUrl && !disabled ? (
-                  <a
-                    href={creationUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => setAppReady(true)}
-                    className={buttonVariants({ className: 'h-[44px] gap-2 px-4 text-[13px] md:h-10' })}
-                  >
-                    Create app in Linear <ExternalLink className="size-3.5" aria-hidden="true" />
-                  </a>
-                ) : (
-                  <span aria-disabled="true" className={buttonVariants({ className: 'h-[44px] px-4 text-[13px] opacity-50 md:h-10' })}>
-                    Create app in Linear
-                  </span>
-                )}
-                <button
-                  type="button"
-                  disabled={disabled}
-                  onClick={() => {
-                    setReusedApp(true);
-                    setAppReady(true);
-                  }}
-                  className="inline-flex min-h-[44px] items-center font-sans text-[13px] text-text-muted underline decoration-text-subtle/50 underline-offset-2 hover:text-text disabled:opacity-50 md:min-h-8"
+            </div>
+            {renaming || !validName ? (
+              <div className="max-w-sm space-y-1">
+                <label
+                  htmlFor={`${ids}-name`}
+                  className="block font-sans text-[13px] text-text-muted"
                 >
-                  Use an existing app
-                </button>
+                  App name in Linear
+                </label>
+                <input
+                  id={`${ids}-name`}
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  aria-invalid={!validName || undefined}
+                  aria-describedby={!validName ? `${ids}-name-error` : undefined}
+                  className={inputClass}
+                />
+                {!validName && (
+                  <p
+                    id={`${ids}-name-error`}
+                    role="alert"
+                    className="font-sans text-[12px] text-health-error"
+                  >
+                    Use 2–80 characters, without “Linear” or a URL.
+                  </p>
+                )}
               </div>
-              {renaming || !validName ? (
-                <div className="max-w-sm space-y-1">
-                  <label htmlFor={`${ids}-name`} className="block font-sans text-[12px] text-text-muted">
-                    App name in Linear
+            ) : (
+              <p className="flex flex-wrap items-center gap-x-1.5 font-sans text-[13px] leading-5 text-text-muted">
+                {iconUrl && (
+                  <img src={iconUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />
+                )}
+                <span className="text-text">{name}</span>
+                <button type="button" onClick={() => setRenaming(true)} className={quietLink}>
+                  Rename
+                </button>
+              </p>
+            )}
+          </div>
+        )}
+      </Step>
+
+      <form id={`${ids}-form`} onSubmit={(event) => void install(event)} className="contents">
+        <Step n={2} state={step2} title="Paste the credentials from its page in Linear">
+          {appReady && (
+            <div className="space-y-3">
+              <div className="space-y-3">
+                <div className="min-w-0 space-y-1">
+                  <label
+                    htmlFor={`${ids}-client`}
+                    className="block font-sans text-[13px] text-text-muted"
+                  >
+                    Client ID
                   </label>
                   <input
-                    id={`${ids}-name`}
-                    value={name}
-                    onChange={(event) => setName(event.target.value)}
-                    aria-invalid={!validName || undefined}
-                    aria-describedby={!validName ? `${ids}-name-error` : undefined}
+                    id={`${ids}-client`}
+                    required
+                    disabled={busy}
+                    value={clientId}
+                    onChange={(event) => setClientId(event.target.value)}
+                    {...notACredentialField}
                     className={inputClass}
                   />
-                  {!validName && (
-                    <p id={`${ids}-name-error`} role="alert" className="font-sans text-[12px] text-health-error">
-                      Use 2–80 characters, without “Linear” or a URL.
-                    </p>
-                  )}
                 </div>
-              ) : (
-                <p className="flex flex-wrap items-center gap-x-1.5 font-sans text-[12px] text-text-subtle">
-                  {iconUrl && <img src={iconUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />}
-                  <span>
-                    Named <span className="text-text-muted">{name}</span> in Linear
-                    {iconUrl ? ', with this avatar.' : '.'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setRenaming(true)}
-                    className="inline-flex min-h-[44px] items-center underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted md:min-h-0"
+                <div className="min-w-0 space-y-1">
+                  <label
+                    htmlFor={`${ids}-client-secret`}
+                    className="block font-sans text-[13px] text-text-muted"
                   >
-                    Rename
-                  </button>
-                </p>
-              )}
+                    Client secret
+                  </label>
+                  <input
+                    id={`${ids}-client-secret`}
+                    required
+                    disabled={busy}
+                    value={clientSecret}
+                    onChange={(event) => setClientSecret(event.target.value)}
+                    {...notACredentialField}
+                    className={inputClass}
+                  />
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <label
+                    htmlFor={`${ids}-secret`}
+                    className="block font-sans text-[13px] text-text-muted"
+                  >
+                    Webhook signing secret
+                  </label>
+                  <input
+                    id={`${ids}-secret`}
+                    required
+                    disabled={busy}
+                    value={signingSecret}
+                    onChange={(event) => setSigningSecret(event.target.value)}
+                    {...notACredentialField}
+                    className={inputClass}
+                  />
+                </div>
+              </div>
             </div>
           )}
         </Step>
 
-        <form id={`${ids}-form`} onSubmit={(event) => void install(event)} className="contents">
-          <Step n={2} state={step2} title="Paste its credentials">
-            {appReady && (
-              <div className="space-y-3">
-                <p className="font-serif text-[13px] leading-relaxed text-text-muted">
-                  {retrying
-                    ? 'Re-enter them from your app’s page in Linear. Secrets aren’t kept after a failed attempt.'
-                    : 'Copy all three from your app’s page in Linear.'}
-                </p>
-                <div className="space-y-3">
-                  <div className="min-w-0 space-y-1">
-                    <label htmlFor={`${ids}-client`} className="block font-sans text-[12px] text-text-muted">
-                      Client ID
-                    </label>
-                    <input
-                      id={`${ids}-client`}
-                      required
-                      disabled={busy}
-                      value={clientId}
-                      onChange={(event) => setClientId(event.target.value)}
-                      {...notACredentialField}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <label htmlFor={`${ids}-client-secret`} className="block font-sans text-[12px] text-text-muted">
-                      Client secret
-                    </label>
-                    <input
-                      id={`${ids}-client-secret`}
-                      required
-                      disabled={busy}
-                      value={clientSecret}
-                      onChange={(event) => setClientSecret(event.target.value)}
-                      {...notACredentialField}
-                      className={inputClass}
-                    />
-                  </div>
-                  <div className="min-w-0 space-y-1">
-                    <label htmlFor={`${ids}-secret`} className="block font-sans text-[12px] text-text-muted">
-                      Webhook signing secret
-                    </label>
-                    <input
-                      id={`${ids}-secret`}
-                      required
-                      disabled={busy}
-                      value={signingSecret}
-                      onChange={(event) => setSigningSecret(event.target.value)}
-                      {...notACredentialField}
-                      className={inputClass}
-                    />
-                  </div>
-                </div>
-                <p className="font-sans text-[11px] text-text-subtle">
-                  Both secrets are stored on this machine and never shown again.
-                </p>
-              </div>
-            )}
-          </Step>
-
-          <Step n={3} state={step3} title="Authorize" last>
-            {appReady && (
-              <div className="space-y-3">
-                <p className="font-serif text-[13px] leading-relaxed text-text-muted">
-                  Linear asks which teams {agentName} can access. Choose all available teams for
-                  workspace-wide work; workspace admins can change this later in Linear.
-                </p>
-                {(error || serverError) && (
-                  <p role="alert" className="font-sans text-[12px] leading-relaxed text-health-error">
-                    {error || serverError}
-                  </p>
+        <Step n={3} state={step3} title="Authorize" last>
+          {appReady && (
+            <div className="space-y-3">
+              {(error || serverError) && <InlineError>{error || serverError}</InlineError>}
+              <Button
+                type="submit"
+                disabled={busy || disabled || !credentialsReady}
+                className={`${dialogButton} gap-2`}
+              >
+                {busy ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Opening Linear…
+                  </>
+                ) : (
+                  <>
+                    Authorize in Linear <ArrowRight className="size-3.5" aria-hidden="true" />
+                  </>
                 )}
-                <Button
-                  type="submit"
-                  disabled={busy || disabled || !credentialsReady}
-                  className="h-[44px] gap-2 px-4 text-[13px] md:h-10"
-                >
-                  {busy ? (
-                    <>
-                      <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Opening Linear…
-                    </>
-                  ) : (
-                    <>
-                      Authorize in Linear <ArrowRight className="size-3.5" aria-hidden="true" />
-                    </>
-                  )}
-                </Button>
-              </div>
-            )}
-          </Step>
-        </form>
-      </ol>
-    </div>
+              </Button>
+            </div>
+          )}
+        </Step>
+      </form>
+    </ol>
   );
 }
 
@@ -304,55 +298,4 @@ export const notACredentialField = {
   'data-form-type': 'other',
 } as const;
 
-export const inputClass =
-  'h-[44px] w-full min-w-0 rounded-sm border border-border-soft bg-surface-raised px-3 font-mono text-[13px] text-text outline-none placeholder:font-sans placeholder:text-text-subtle focus-visible:border-accent aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-10';
-
-function Step({
-  n,
-  state,
-  title,
-  last = false,
-  children,
-}: {
-  n: number;
-  state: StepState;
-  title: string;
-  last?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <li
-      aria-current={state === 'active' ? 'step' : undefined}
-      className={`relative grid grid-cols-[1.5rem_minmax(0,1fr)] gap-x-3.5 ${last ? '' : 'pb-6'}`}
-    >
-      {!last && (
-        <span
-          aria-hidden="true"
-          className={`absolute bottom-0 left-[0.75rem] top-7 w-px -translate-x-1/2 ${state === 'done' ? 'bg-health-ok/40' : 'bg-border-soft'}`}
-        />
-      )}
-      <span
-        aria-hidden="true"
-        className={[
-          'relative mt-px flex size-6 items-center justify-center rounded-full border font-sans text-[11px] font-semibold',
-          state === 'done'
-            ? 'border-health-ok bg-health-ok-soft text-health-ok'
-            : state === 'active'
-              ? 'border-text bg-surface text-text'
-              : 'border-border-soft bg-surface text-text-subtle',
-        ].join(' ')}
-      >
-        {state === 'done' ? <Check className="size-3.5" /> : n}
-      </span>
-      <div className="min-w-0 space-y-2">
-        <h4
-          className={`font-serif text-[15px] font-semibold leading-6 ${state === 'upcoming' ? 'text-text-subtle' : 'text-text'}`}
-        >
-          <span className="sr-only">Step {n}{state === 'done' ? ', done' : ''}: </span>
-          {title}
-        </h4>
-        {children}
-      </div>
-    </li>
-  );
-}
+export const inputClass = `${fieldClass} font-mono`;

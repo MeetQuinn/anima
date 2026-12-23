@@ -27,7 +27,7 @@ it('prefills the app from the machine address, names it after the agent and uses
   expect(manifest.oauth.redirect_uris).toEqual(['https://agents.example.com/api/linear/oauth/callback']);
   expect(manifest.webhook.url).toBe('https://agents.example.com/webhooks/linear');
   expect(manifest.display).toEqual({ iconUrl: avatar });
-  expect(screen.getByText(/with this avatar/)).toBeTruthy();
+  expect(document.querySelector('img')!.getAttribute('src')).toBe(avatar);
   expect(link.getAttribute('target')).toBe('_blank');
   // Machine plumbing lives with the address setting, not in each agent's steps.
   expect(screen.queryByText(/\/webhook/)).toBeNull();
@@ -37,7 +37,6 @@ it('prefills the app from the machine address, names it after the agent and uses
 it('creates the app without an icon when the avatar is not a public HTTPS image', () => {
   mount({ avatarUrl: '/api/agents/milo/avatar' });
   expect(manifestOf(screen.getByRole('link', { name: 'Create app in Linear' })).display).toBeUndefined();
-  expect(screen.queryByText(/with this avatar/)).toBeNull();
   expect(document.querySelector('img')).toBeNull();
 });
 
@@ -60,7 +59,7 @@ it('reveals credentials after the app step, enables Authorize only with all thre
   expect(screen.queryByRole('button', { name: /Authorize in Linear/ })).toBeNull();
 
   fireEvent.click(screen.getByRole('button', { name: 'Use an existing app' }));
-  expect(screen.getByText('Using an app you already created.')).toBeTruthy();
+  expect(screen.getByText('Use your Linear app')).toBeTruthy();
   expect(step(2).getAttribute('aria-current')).toBe('step');
   const authorize = screen.getByRole('button', { name: /Authorize in Linear/ }) as HTMLButtonElement;
   expect(authorize.disabled).toBe(true);
@@ -111,8 +110,8 @@ it('clicking Create marks the app step done so the credentials come next', () =>
 
 it('a retry starts at the credentials of the existing app and shows why the last attempt could not start', () => {
   mount({ retrying: true, error: 'Use a separate Linear app for each agent.' });
-  expect(screen.getByText('Using an app you already created.')).toBeTruthy();
-  expect(screen.getByText(/Re-enter them/)).toBeTruthy();
+  expect(screen.getByText('Use your Linear app')).toBeTruthy();
+  expect(screen.getByLabelText('Client ID')).toBeTruthy();
   expect(screen.getByRole('alert').textContent).toBe('Use a separate Linear app for each agent.');
 });
 
