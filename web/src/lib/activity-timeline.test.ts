@@ -172,7 +172,7 @@ describe('activity timeline builders', () => {
   it('says once that the context is being compacted, however often the runtime repeats it', () => {
     const compact = (id: string, time: string, what = 'started') =>
       activity(id, 'runtime.event', `2026-07-04T10:${time}.000Z`, { eventType: `claude.compact.${what}` });
-    const events = [compact('a', '00:00'), compact('b', '00:30'), compact('c', '01:00'), compact('d', '01:20', 'completed'), compact('e', '20:00')];
+    const events = [compact('a', '00:00'), compact('b', '00:30'), compact('c', '01:00'), compact('d', '01:20', 'completed'), compact('e', '01:40')];
     expect(buildStepItems({ events }).map((item) => item.activity.activityId)).toEqual(['a', 'd', 'e']);
   });
 

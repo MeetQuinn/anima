@@ -251,7 +251,8 @@ export function LinearStepRow({ item, time }: { item: LinearItem; time: string }
             {[text, [api.operation, ...api.fields].join(' '), api.result].join('\n')}
           </pre>
         ),
-        upstreamTruncated: !!trouble,
+        // The one line never shows the operation or its outcome, so there is always more.
+        upstreamTruncated: true,
       }}
       measureKey={text}
     />

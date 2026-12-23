@@ -142,12 +142,14 @@ export function buildStepItems(
   return feed.filter((item): item is Step => {
     if (item.kind !== 'step') return false;
     if (!isNarrativeStep(item.activity)) return false;
-    // The runtime repeats this every half minute until it is done. Say it once.
-    if (String(item.activity.payload?.['eventType']).endsWith('.compact.started')) {
+    // The runtime repeats this every half minute until it is done. Say it once
+    // for each compaction.
+    const [, compaction] = /\.compact\.(started|completed|failed)$/.exec(String(item.activity.payload?.['eventType'])) ?? [];
+    if (compaction === 'started') {
       const repeated = Date.parse(item.timestamp) - compactingAt < 60_000;
       compactingAt = Date.parse(item.timestamp);
       if (repeated) return false;
-    }
+    } else if (compaction) compactingAt = -Infinity;
     if (item.activity.type === 'tool.call.started' && failedProviderToolIds.size > 0) {
       const pid = item.activity.payload?.['providerToolId'];
       if (typeof pid === 'string' && pid && failedProviderToolIds.has(pid)) return false;

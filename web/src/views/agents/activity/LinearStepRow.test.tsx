@@ -25,6 +25,17 @@ it('says on the row that a change was not confirmed, and the rest on demand', ()
   expect(container.textContent).not.toContain('PRIVATE_QUERY');
 });
 
+it.each([
+  ['a confirmed change', 'mutation', { outcome: 'request_completed', summary: { success: true } }, 'Linear confirmed the change'],
+  ['a read', 'query', { outcome: 'request_completed' }, 'Read completed'],
+])('opens to the operation and outcome of %s', (_, operation, payload, outcome) => {
+  const container = row('tool.call.completed', { operation, ...payload });
+  expect(container.textContent).not.toContain(outcome);
+  fireEvent.click(screen.getByRole('button'));
+  expect(container.textContent).toContain(`${operation} issueUpdate`);
+  expect(container.textContent).toContain(outcome);
+});
+
 it('does not claim an outcome it cannot know', () => {
   row('tool.call.failed', { failure: 'network' });
   expect(screen.getByText('Update ANI-30 · Failed, outcome unknown')).toBeTruthy();
