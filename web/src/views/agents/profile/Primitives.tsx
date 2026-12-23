@@ -57,12 +57,14 @@ export function ReadonlyValue({ value, mono = false }: { value?: string; mono?: 
   );
 }
 
-// Used for the "This session" block heading.
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+export function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   return (
     <section className="mt-11 first:mt-0">
       <div className="mb-2 flex items-center gap-4">
-        <h2 className="caps text-text-muted">{title}</h2>
+        <h2 className="caps text-text-muted">
+          {title}
+          {count ? <span className="ml-2 font-sans text-[13px] tracking-normal text-text-subtle">{count}</span> : null}
+        </h2>
         <span className="h-px flex-1 bg-border-soft" />
       </div>
       <div>{children}</div>
