@@ -91,7 +91,7 @@ body:has(.teammates-home) {
   & h2 {
     font-family: "Instrument Serif", serif;
     font-weight: 400;
-    letter-spacing: -0.039em;
+    letter-spacing: -0.028em;
     word-spacing: 0.045em;
     line-height: 1.03;
     font-synthesis: none;
@@ -103,9 +103,8 @@ body:has(.teammates-home) {
   }
   & h1 em {
     display: block;
-    font-size: 0.75em;
+    font-size: 0.72em;
     line-height: 1.1;
-    letter-spacing: -0.039em;
     white-space: nowrap;
   }
   & h2 {
@@ -120,10 +119,11 @@ body:has(.teammates-home) {
   & em {
     color: var(--accent);
     font-style: italic;
-    word-spacing: 0.02em;
+    letter-spacing: -0.022em;
+    word-spacing: 0.045em;
   }
   & p {
-    font-size: clamp(16px, 1.25vw, 21px);
+    font-size: clamp(16px, 1.39vw, 23px);
     line-height: 1.53;
     letter-spacing: -0.013em;
     color: var(--muted);
@@ -240,7 +240,7 @@ body:has(.teammates-home) {
   & .intro p {
     max-width: min(41vw, 28em);
     color: #45463f;
-    font-size: clamp(16px, 1.36vw, 23px);
+    font-size: clamp(16px, 1.46vw, 24px);
     line-height: 1.48;
     margin: clamp(24px, 2.1vw, 38px) auto clamp(23px, 2.15vw, 38px);
     text-wrap: balance;
@@ -303,7 +303,7 @@ body:has(.teammates-home) {
   & .preview-label {
     padding: 0.23em 0.48em;
     border-radius: 0.5em;
-    font-size: 0.73em;
+    font-size: max(11px, 0.73em);
     font-weight: 560;
     line-height: 1.15;
     letter-spacing: 0;
@@ -346,7 +346,7 @@ body:has(.teammates-home) {
     border-radius: 0.25em;
     background: #e1eee5;
     color: #22523e;
-    font-size: 0.74em;
+    font-size: max(11px, 0.74em);
     font-weight: 640;
     line-height: 1.15;
     letter-spacing: 0;
@@ -386,7 +386,8 @@ body:has(.teammates-home) {
     font:
       400 clamp(38px, 3.45vw, 58px)/1.14 "Instrument Serif",
       serif;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.022em;
+    word-spacing: 0.045em;
     margin: 32px 0 9px;
     text-align: center;
   }
@@ -484,7 +485,7 @@ body:has(.teammates-home) {
     font-weight: 660;
   }
   & .chatrow small {
-    font-size: 2.6cqw;
+    font-size: max(11px, 2.6cqw);
     color: #69686a;
     letter-spacing: 0;
     margin-left: 1cqw;
@@ -501,7 +502,7 @@ body:has(.teammates-home) {
     background: #f4eee7;
     box-shadow: 0 0.32cqw 0 #34292314;
     color: #4a342d;
-    font-size: 2.88cqw;
+    font-size: max(11px, 2.88cqw);
     font-weight: 580;
     line-height: 1.1;
     letter-spacing: -0.018em;
@@ -716,7 +717,7 @@ body:has(.teammates-home) {
       height: 1.16em;
     }
     & .mem-bar span {
-      font-size: 0.95em;
+      font-size: max(11px, 0.95em);
       font-weight: 450;
       letter-spacing: -0.014em;
       color: #575750;
@@ -874,7 +875,9 @@ body:has(.teammates-home) {
       line-height: 1.3;
     }
     & .identity h3 {
-      font: 400 clamp(30px, 9.3cqw, 56px)/1 "Instrument Serif", serif;
+      font:
+        400 clamp(30px, 9.3cqw, 56px)/1 "Instrument Serif",
+        serif;
     }
     & .identity small {
       display: block;
@@ -1020,7 +1023,12 @@ body:has(.teammates-home) {
     color: #fffaec;
     isolation: isolate;
     position: relative;
-    background: linear-gradient(#171e36, #242b48 55%, #4b4165 88%, var(--street));
+    background: linear-gradient(
+      #171e36,
+      #242b48 55%,
+      #4b4165 88%,
+      var(--street)
+    );
     display: grid;
     grid-template-columns: 1fr min(44%, 720px) min(41.2%, 670px) 1fr;
     grid-template-rows: auto 1fr;
@@ -1046,7 +1054,11 @@ body:has(.teammates-home) {
     inset: -3vw 0 0;
     background: url("/home/stars.svg") center top repeat;
     opacity: 0.85;
-    mask-image: radial-gradient(ellipse 32% 36% at 23% 23%, transparent 66%, black);
+    mask-image: radial-gradient(
+      ellipse 32% 36% at 23% 23%,
+      transparent 66%,
+      black
+    );
   }
   & #ai-team .copy {
     grid-area: 1 / 2;
@@ -1104,7 +1116,9 @@ body:has(.teammates-home) {
   }
   & .sign b {
     display: block;
-    font: 400 max(16px, 1.7cqw)/1.06 "Instrument Serif", serif;
+    font:
+      400 max(16px, 1.7cqw)/1.06 "Instrument Serif",
+      serif;
     letter-spacing: -0.03em;
   }
   & .walk {
@@ -1313,21 +1327,23 @@ body:has(.teammates-home) {
   & .install h2 + p {
     margin-top: 14px;
     text-wrap: balance;
-    font-size: clamp(16px, 1.3vw, 21px);
+    font-size: clamp(16px, 1.39vw, 23px);
   }
   & .first-teammate {
     display: block;
     width: auto;
     height: clamp(132px, 12vw, 192px);
     margin: 1em auto -1px;
-    filter: grayscale(1) brightness(1.22) contrast(1.1) drop-shadow(0 0 0 transparent);
+    filter: grayscale(1) brightness(1.22) contrast(1.1)
+      drop-shadow(0 0 0 transparent);
     transform-origin: bottom;
     transition:
       filter 0.38s,
       transform 0.38s;
   }
   & .install:has([data-copied]) .first-teammate {
-    filter: grayscale(0) brightness(1) contrast(1) drop-shadow(0 -5px 16px #ffbe4840);
+    filter: grayscale(0) brightness(1) contrast(1)
+      drop-shadow(0 -5px 16px #ffbe4840);
     transform: rotate(-4deg);
   }
   & .command {
@@ -1508,7 +1524,7 @@ body:has(.teammates-home) {
       width: 94%;
     }
     & .ways h3 {
-      font-size: 4.5vw;
+      font-size: 4.2vw;
     }
     & .familiar h2 {
       font-size: 5.45vw;
@@ -1608,7 +1624,9 @@ body:has(.teammates-home) {
       mask-image:
         radial-gradient(ellipse 77% 22% at 28% 14%, transparent 61%, black),
         radial-gradient(circle at 429px 173px, transparent 8px, black 9px);
-      mask-size: 100% 100%, 740px 460px;
+      mask-size:
+        100% 100%,
+        740px 460px;
       mask-position: center top;
       mask-composite: intersect;
     }
@@ -1643,7 +1661,7 @@ body:has(.teammates-home) {
     }
     & .sign {
       width: 12.2%;
-      font-size: max(10px, 1.73cqw);
+      font-size: max(11px, 1.73cqw);
       border-width: 1px;
       padding: 0.4cqw 0;
     }
@@ -1663,10 +1681,9 @@ body:has(.teammates-home) {
       width: 98%;
     }
     & .vision h2 {
-      font-size: min(7.5vw, 46px);
-    }
-    & .vision em {
-      font-size: 1.24em;
+      font-size: clamp(41px, 11.3vw, 62px);
+      line-height: 1.03;
+      text-wrap: balance;
     }
 
     & .familiar h2 {
