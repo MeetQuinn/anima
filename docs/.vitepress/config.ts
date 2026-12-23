@@ -150,6 +150,7 @@ export default defineConfig({
           { text: "Agent command reference", link: "/agent/reference" },
           { text: "Recipes for common moments", link: "/agent/recipes" },
           { text: "Feishu runbook", link: "/agent/feishu" },
+          { text: "Participating in Zoom meetings", link: "/agent/zoom" },
         ],
       },
       {

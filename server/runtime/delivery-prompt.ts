@@ -103,6 +103,13 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
       JSON.stringify(event.meeting),
     ].join('\n');
   }
+  if (event.kind === 'meeting_join_failed') {
+    return [
+      "You couldn't join this Zoom meeting. Decide whether to let the inviter know.",
+      event.reason,
+      JSON.stringify(event.meeting),
+    ].join('\n');
+  }
   if (event.kind === 'zoom_consult') {
     const { meeting, requestId, segments, truncated } = event;
     const reply = `anima meeting context --meeting ${meeting.id} --request ${requestId}`;

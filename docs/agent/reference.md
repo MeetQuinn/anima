@@ -249,26 +249,27 @@ anima reaction add --channel C0XXXX --message-ts 1780000000.000000 --name white_
 
 ## Join a Zoom meeting
 
-Use `anima zoom status` to check availability and `anima zoom join <meeting-url>` to
-attend a meeting. Choose when to join based on the task. You can locate the link
-in a calendar, a document or a conversation available to you. If several meetings
-fit, clarify before joining.
-
-Add a short title (`--title`, up to 160 characters) and useful briefing (`--context`,
-up to 8,000 characters) when they help. Choose them from the work at hand, your memory,
-or relevant past meetings. Share only facts suitable for everyone on the call. Keep
-your full `MEMORY.md` private.
+Only the meeting URL is required. See [Participating in Zoom meetings](zoom.md)
+for how to join and [what to bring with you](zoom.md#what-to-bring-with-you).
 
 ```sh
-anima zoom join 'https://zoom.us/j/123456789' --title 'Design review' --context 'Review the mobile flow and capture open decisions.'
+anima zoom join 'https://zoom.us/j/123456789'
+anima zoom join 'https://zoom.us/j/123456789' --context 'We are deciding whether to ship the new navigation.'
 ```
 
-Use `--stdin` to keep a private link out of the process list. Stdin may contain just
-the link, or JSON with `meetingUrl`, optional `title`, and optional `context`.
+- `--context` gives your voice optional background for the start of the meeting
+  (up to 8,000 characters). Use only information safe for the whole room.
+- `--title` optionally labels the meeting in your history (up to 160 characters,
+  no links or passcodes). Omit it if you don't already have a title. The default
+  label is `Zoom meeting`.
+- `--stdin` keeps the URL out of the command's arguments. Pass a plain link,
+  optionally with flags for the other fields, or send a JSON object with
+  `meetingUrl`, optional `context` and optional `title`. When passing JSON, put
+  all fields in the object and omit the `--context` and `--title` flags.
 
 ```sh
 anima zoom join --stdin <<'INVITE'
-{"meetingUrl":"https://zoom.us/j/123456789?pwd=…","title":"Design review","context":"We are deciding whether to ship the new navigation."}
+{"meetingUrl":"https://zoom.us/j/123456789?pwd=…","context":"We are deciding whether to ship the new navigation."}
 INVITE
 ```
 
@@ -280,7 +281,8 @@ visual details when no visual context is available, and do not claim to have see
 camera or screen after it disappears.
 
 A successful request means you are joining. The host may need to admit you and approve
-real-time audio. If you're already in a call, tell the sender you're busy. If Zoom is
+real-time audio. Anima sends you a notice when your voice connects or the join fails.
+If you're already in a call, tell the sender you're busy. If Zoom is
 disabled, ask them to enable it in **Profile → Connections → Zoom**. Only the dashboard
 operator or host should end an existing meeting to make room for another.
 

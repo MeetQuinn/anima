@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import type { LiveQuery, LiveTranscript, MeetingActivityRequest, MeetingStart, MeetingUpdate, TranscriptFragment } from '../../shared/meeting.js';
+import type { LiveQuery, LiveTranscript, MeetingActivityRequest, MeetingStart, MeetingSummary, MeetingUpdate, TranscriptFragment } from '../../shared/meeting.js';
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { segments } from '../meetings/meeting.service.js';
 import { ZoomError } from './invite.js';
@@ -48,6 +48,10 @@ export class MeetingSession {
     this.voice = voice;
   }
 
+  get hasJoined() {
+    return Boolean(this.voiceConnectedAt);
+  }
+
   joined() {
     if (this.closed || this.voiceConnectedAt) return;
     this.voiceConnectedAt = new Date().toISOString();
@@ -60,6 +64,8 @@ export class MeetingSession {
 
   hear(fragment: TranscriptFragment) {
     if (this.closed || !fragment.text) return;
+    // Speech can arrive before the page reports peer-ready.
+    this.joined();
     this.archive.push(fragment);
     this.recent.push(fragment);
     this.chars += fragment.text.length;
@@ -208,6 +214,17 @@ export class MeetingSession {
     }
     this.pending.clear();
   }
+}
+
+// A retry or restart can replay departure. Both outcomes use the same durable
+// key so one visit can never deliver both a failed join and a normal ending.
+export function notifyMeetingOutcome(agentId: string, outcome:
+  | { kind: 'meeting_ended'; meeting: MeetingSummary }
+  | { kind: 'meeting_join_failed'; meeting: MeetingStart; reason: string }
+) {
+  return wakeQueueServiceForAgent(agentId).enqueue({
+    ...queued('meeting-ended:' + outcome.meeting.id), ...outcome,
+  });
 }
 
 // A restart loses the in-memory request map. Match the durable attendance ID

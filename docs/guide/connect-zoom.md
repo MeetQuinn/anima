@@ -34,11 +34,9 @@ doesn't invite the agent.
 Leave both Anima services running. The dashboard manages the call. GPT Live keeps
 the conversation going while the agent works on questions that need its tools.
 
-The agent listens first. It may greet people who seem to be waiting for it or
-quietly join a discussion already in progress. With one other participant, it
-can respond conversationally. In a group or when the participant count is
-unknown, it listens by default. Try addressing it by name when you want it to
-speak.
+The agent may greet people or quietly join a discussion already in progress.
+It uses the reason you invited it and the conversation to decide when to speak.
+Try addressing it by name when you want its input.
 
 ## Meeting video and sharing
 
@@ -81,7 +79,9 @@ that could appear in the meeting or reach the model.
 ## Invite the agent and manage a call
 
 Ask the agent in Slack or Feishu to join. Include a link or tell it where to find one.
-You can give it a meeting title and a short briefing safe to share with the room.
+If you have a particular task in mind, say so. For example, “Join today's design
+review and help us decide which onboarding flow to test.” For a quick call,
+“Join me” and the link are enough.
 
 Use **Profile → Connections → Zoom → Manage** to check whether the agent is waiting
 for admission or audio permission, see elapsed time, stop sharing, or select **Leave**.

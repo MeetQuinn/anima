@@ -246,10 +246,12 @@ test('Cancel during Recall creation leaves the late bot exactly once and revokes
 
 test('Broken media forwarding never creates a bot, terminal states release the slot and failed departures keep it', () =>
   fixture(async ({ zoom, calls, control }) => {
+    const queue = new WakeQueueService('nora');
     await zoom.configure('nora', setup);
     control.brokenRoute = true;
     await assert.rejects(zoom.join('nora', link), /unreachable/);
     assert.equal(calls.joins, 0);
+    assert.deepEqual(await queue.list(), []);
     control.brokenRoute = false;
     control.status = 'done';
     await zoom.join('nora', link);
@@ -263,6 +265,89 @@ test('Broken media forwarding never creates a bot, terminal states release the s
     control.failLeave = false;
     assert.equal((await zoom.leave('nora')).meeting, null);
     assert.deepEqual(calls.leaves, ['bot-2', 'bot-2']);
+    const failed = (await queue.list()).filter(item => item.kind === 'meeting_join_failed');
+    assert.equal(failed.length, 2);
+    assert.ok(failed.some(item => item.reason.includes('host declined')));
+  }));
+
+test('A definitive failure after accepting a Zoom join wakes the agent once', () =>
+  fixture(async ({ zoom, control }) => {
+    await zoom.configure('nora', setup);
+    await zoom.join('nora', link, { title: 'Design review', context: 'Brief for the room only' });
+    const queue = new WakeQueueService('nora');
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    assert.deepEqual(await queue.list(), []);
+
+    control.status = 'fatal';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    const notices = await queue.list();
+    assert.equal(notices.length, 1);
+    assert.doesNotMatch(JSON.stringify(notices), /Brief for the room only|12345678901|pwd=/);
+    const [notice] = notices;
+    assert.equal(notice?.kind, 'meeting_join_failed');
+    assert.equal(notice?.meeting.title, 'Design review');
+    assert.match(notice.reason, /could not join/i);
+    const prompt = buildCodeAgentDeliveryPrompt(notice);
+    assert.match(prompt, /couldn't join this Zoom meeting/i);
+    assert.match(prompt, /let the inviter know/i);
+  }));
+
+test('A terminal Zoom exit before admission reports that the meeting ended', () =>
+  fixture(async ({ zoom, control }) => {
+    await zoom.configure('nora', setup);
+    await zoom.join('nora', link);
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    control.status = 'done';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    const [notice] = await new WakeQueueService('nora').list();
+    assert.equal(notice?.kind, 'meeting_join_failed');
+    assert.match(notice.reason, /ended before you could join/i);
+    assert.deepEqual(await new MeetingStore('nora').list(), []);
+  }));
+
+test('A voice connection failure after admission reports joining failure instead of a meeting end', () =>
+  fixture(async ({ zoom, media, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link, { title: 'Architecture review' });
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+
+    control.status = 'in_waiting_room';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    const items = await new WakeQueueService('nora').list();
+    assert.equal(items.length, 1);
+    assert.equal(items[0]?.kind, 'meeting_join_failed');
+    assert.match(items[0].reason, /returned to the waiting room/i);
+    const [record] = await new MeetingStore('nora').list();
+    assert.equal(record?.id, items[0].meeting.id);
+  }));
+
+test('A terminal Zoom exit after voice connection remains a normal meeting end', () =>
+  fixture(async ({ zoom, media, control }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    await until(async () => (await new WakeQueueService('nora').list()).some(item => item.kind === 'meeting_joined'));
+
+    control.status = 'call_ended';
+    await until(async () => !(await zoom.status('nora')).meeting);
+    assert.deepEqual((await new WakeQueueService('nora').list()).map(item => item.kind), ['meeting_ended']);
+    assert.match((await zoom.status('nora')).lastError ?? '', /without any transcript text/);
+  }));
+
+test('Leaving before admission does not wake the agent about a failed join', () =>
+  fixture(async ({ zoom }) => {
+    await zoom.configure('nora', setup);
+    await zoom.join('nora', link);
+    await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
+    await zoom.leave('nora');
+    assert.deepEqual(await new WakeQueueService('nora').list(), []);
   }));
 
 test('After a restart, the dashboard retires only the saved bot and never silently rejoins', () =>
@@ -652,6 +737,16 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       const rows = await activityServiceForAgent('nora').readAll();
       assert.ok(rows.some((row) => row.payload?.effect === 'zoom.join'));
       assert.doesNotMatch(JSON.stringify(rows), /12345678901|private|首版目标|产品周会/);
+
+      const context = 'I usually start with one example when discussing designs with this team.';
+      await cli(['join', '--stdin', '--context', context], link);
+      const stream = media.published[1]!;
+      await until(() => stream.canSend());
+      await stream.connect('offer');
+      assert.deepEqual(sessions[1]!.meeting, { context });
+      await zoom.leave('nora');
+      await cli(['join', link]);
+      assert.equal(calls.joins, 3);
     } finally {
       await stop();
     }
@@ -749,30 +844,40 @@ test('Restart publishes only recovered speech as partial, with one notification 
     assert.deepEqual((await new WakeQueueService('nora').list()).map(item => item.kind), ['meeting_ended']);
   }));
 
-test('No Zoom instructions for absent or disabled integrations, independent of the other transports', () => {
+test('Only enabled agents get the Zoom guide, independent of the other transports', () => {
   for (const linear of [true, false]) {
     for (const slack of [true, false]) {
       for (const feishu of [true, false]) {
         const transports = { slack, feishu, linear };
         const render = (zoom?: boolean) => buildAnimaRuntimeProfile({
-          displayName: 'Nora', transports: zoom === undefined ? transports : { ...transports, zoom },
+          displayName: 'Nora', referencePaths: { docsPath: '/opt/Anima Docs' },
+          transports: zoom === undefined ? transports : { ...transports, zoom },
         });
         assert.equal(render(), render(false));
-        assert.doesNotMatch(render(), /Zoom|anima meeting|GPT-Live/);
+        assert.doesNotMatch(render(), /zoom|anima meeting|GPT-Live/i);
         const enabled = render(true);
-        assert.match(enabled, /anima zoom join/);
-        assert.match(enabled, /anima zoom leave/);
-        assert.match(enabled, /anima zoom share-screen/);
-        assert.match(enabled, /anima meeting context/);
-        assert.match(enabled, /480 characters and 500 GPT-Live tokens/);
-        assert.match(enabled, /anima meeting read/);
         const zoomSection = enabled.split('### Zoom')[1]?.split('### ')[0];
         assert.ok(zoomSection);
-        assert.doesNotMatch(zoomSection, /transcri|consent|recording notice/i);
+        assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
+        assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);
       }
     }
   }
+});
+
+test('The Zoom prompt points to the bundled guide with a fallback for installations without local docs', async () => {
+  const profile = { displayName: 'Nora', transports: { slack: false, feishu: false, zoom: true } };
+  const local = buildAnimaRuntimeProfile(profile);
+  const path = local.match(/`([^`]+\/agent\/zoom\.md)`/)?.[1];
+  assert.ok(path);
+  const guide = await readFile(path, 'utf8');
+  assert.match(guide, /anima zoom join/);
+  assert.match(guide, /--context/);
+  assert.match(guide, /sound like yourself/);
+  assert.doesNotMatch(guide, /--title|meetingUrl/);
+  const fallback = buildAnimaRuntimeProfile({ ...profile, referencePaths: {} });
+  assert.ok(fallback.includes('https://github.com/MeetQuinn/anima/blob/main/docs/agent/zoom.md'));
 });
 
 test('Zoom screen access is off until configured and presentation controls never switch meetings', () =>

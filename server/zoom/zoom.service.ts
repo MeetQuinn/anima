@@ -5,7 +5,7 @@ import { AgentService } from '../agents/agent.service.js';
 import { MeetingCapture, newMeetingId } from '../meetings/meeting.service.js';
 import { defaultServerSettingsService } from '../settings/settings.service.js';
 import { zoomHomeStore } from '../storage/schema/zoom.store.js';
-import { MeetingSession, withdrawMeetingNotices } from './meeting-session.js';
+import { MeetingSession, notifyMeetingOutcome, withdrawMeetingNotices } from './meeting-session.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { openLive } from './live.js';
 import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience } from './media.js';
@@ -30,7 +30,7 @@ interface Meeting {
   authorized: boolean;
   statusLostAt?: number;
   capture?: MeetingCapture;
-  interrupted?: boolean;
+  interruption?: string;
   departed?: boolean;
   recall: ReturnType<typeof createRecall>;
   creating?: Promise<string>;
@@ -39,6 +39,7 @@ interface Meeting {
   timeout?: NodeJS.Timeout;
   deadline?: NodeJS.Timeout;
   stopping?: Promise<void>;
+  joinAccepted?: boolean;
 }
 
 async function checkRoute(pageUrl: string, signal: AbortSignal) {
@@ -257,6 +258,7 @@ export class ZoomService {
       run.presentation = new MeetingPresentation({
         signal, botId: id, recall: run.recall, publicUrl, output: this.media.output, localPresentation: settings.localPresentation,
       });
+      run.joinAccepted = true;
       void this.watch(run, id);
     } catch {
       if (signal.aborted) throw new ZoomError('Meeting invitation cancelled.', 409);
@@ -280,7 +282,8 @@ export class ZoomService {
       run.statusLostAt = undefined;
     }
     if (code && terminal.has(code)) {
-      return this.stop(run, code === 'fatal' ? 'Recall could not join or stay in this meeting.' : undefined, true);
+      if (code === 'fatal') return this.stop(run, 'Recall could not join or stay in this meeting.', true);
+      return this.stop(run, run.session?.hasJoined ? undefined : 'The meeting ended before you could join.', true);
     }
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
@@ -376,7 +379,7 @@ export class ZoomService {
     if (run.stopping) return run.stopping;
     run.authorized = false;
     run.state = 'leaving';
-    run.interrupted ||= Boolean(error);
+    run.interruption ??= error;
     run.capture?.stop();
     const session = run.session;
     const closed = session?.close();
@@ -402,9 +405,17 @@ export class ZoomService {
         }
       }
       run.departed = true;
-      if (run.capture && new AgentService(run.agentId).exists()) {
-        const record = await run.capture.finish(Boolean(run.interrupted), session?.activity());
-        if (record.transcript === 'unavailable' && !error) {
+      if (new AgentService(run.agentId).exists()) {
+        const record = await run.capture?.finish(Boolean(run.interruption), session?.activity());
+        if (run.joinAccepted && run.interruption && !session?.hasJoined && !this.closing) {
+          const meeting = run.capture?.start ?? {
+            id: run.meetingId, startedAt: run.startedAt, title: run.title ?? 'Zoom meeting',
+          };
+          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_join_failed', meeting, reason: run.interruption });
+        } else if (record) {
+          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_ended', meeting: record });
+        }
+        if (record?.transcript === 'unavailable' && !run.interruption) {
           this.errors.set(run.agentId, 'The meeting ended without any transcript text.');
         }
       }
