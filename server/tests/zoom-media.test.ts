@@ -148,6 +148,33 @@ test('Zoom camera uses the meeting avatar with no referrer and keeps the initial
   }
 });
 
+test('Zoom camera requests a large Slack avatar and can retry the cached thumbnail once', () => {
+  const base = 'https://avatars.slack-edge.com/2026-01-01/123_abc';
+  for (const suffix of ['72.png', '192.jpg']) {
+    const avatarUrl = base + '_' + suffix;
+    const page = meetingPage({ displayName: 'Nora', avatarUrl });
+    const large = base + '_512.' + suffix.split('.')[1];
+    assert.ok(page.includes(`data-src="${large}" data-fallback="${avatarUrl}">N</div>`));
+    assert.match(page, /image\.onerror = null\s+image\.src = avatar\.dataset\.fallback/);
+  }
+});
+
+test('Zoom leaves large, signed, nonstandard and non-Slack avatars untouched', () => {
+  for (const avatarUrl of [
+    'https://avatars.slack-edge.com/bot_512.png',
+    'https://avatars.slack-edge.com/bot_1024.jpg',
+    'https://avatars.slack-edge.com/bot_72.png?signature=keep',
+    'https://avatars.slack-edge.com/bot_72.png#v',
+    'https://avatars.slack-edge.com/bot.png',
+    'https://avatars.slack-edge.com.example.org/bot_72.png',
+    'https://example.org/bot_72.png',
+  ]) {
+    const page = meetingPage({ displayName: 'Nora', avatarUrl });
+    assert.ok(page.includes(`data-src="${avatarUrl}">N</div>`));
+    assert.doesNotMatch(page, /data-fallback=/);
+  }
+});
+
 test('Zoom camera falls back to the first character for missing or unusable avatars', () => {
   for (const avatarUrl of [undefined, 'broken', 'http://example.test/a', 'https://user:pass@example.test/a', 'javascript:alert(1)']) {
     const page = meetingPage({ displayName: '小安', avatarUrl });
