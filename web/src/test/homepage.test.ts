@@ -62,6 +62,15 @@ describe('public site', () => {
     expect(example.querySelector('.mem-result .preview-label')?.textContent).toBe('Preview')
   })
 
+  it('shows the setup behind the renewal report in the sales channel', () => {
+    const share = document.querySelector('#share')!
+    const report = document.querySelector('#how .slack-scene .artifact-chip')?.textContent?.trim()
+    expect(report).toBe('Renewals.xlsx')
+    expect(share.querySelector('.artifact-chip')?.textContent?.trim()).toBe(report)
+    expect(share.querySelector('.resources')?.textContent).toContain('CRM read access')
+    expect(share.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
+  })
+
   it('distinguishes the examples from the full How it works page', () => {
     const howItWorks = document.querySelector('header a[href="./how-it-works"]')
     expect(howItWorks?.textContent).toBe('How it works')

@@ -12,7 +12,7 @@ Anima runs on your machine with your existing AI provider account.
 
 ## Working as a team
 
-- **Share your agent.** Connect your tools, repositories, and docs. A designer can ask for a homepage change and get a preview in chat.
+- **You build it once. Your team just asks.** Give an AI teammate read access to your CRM, a sales playbook, and a report template. Sales can ask for a renewal report in Slack.
 - **One memory per AI teammate.** On a Zoom call, your teammate can suggest a demo intro using the product name you chose in Slack and the launch date a colleague set in Linear.
 - **Build an AI team.** One AI teammate builds a feature and asks another to review it. You decide when to ship.
 

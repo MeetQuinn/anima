@@ -187,49 +187,56 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
       </article>
       <article class="row" id="share">
         <div class="copy">
-          <h2>Build once.<br><em>Share with everyone.</em></h2>
-          <p>Connect your tools and docs once. The same AI analyst can list renewals for Sales and chart signups for Product.</p>
+          <h2>You build it once.<br><em>Your team just asks.</em></h2>
+          <p>Give your AI teammate the tools, knowledge, and access it needs. Anyone on your team can put it to work with a message.</p>
           <a class="more" href="./guide/quickstart">Set up your first teammate <span aria-hidden="true">→</span></a>
         </div>
-        <div class="drawing shared" role="img" aria-label="Sales, Support, and Product share one AI analyst.">
-          <div class="name-tag">
-            <svg viewBox="0 0 76 76" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
-              <rect width="76" height="76" rx="16" fill="#dbebfc" stroke="none"/>
-              <path d="M13 58h50"/>
-              <rect x="17" y="37" width="10" height="21" rx="2" fill="#a8e5c5"/>
-              <rect x="33" y="27" width="10" height="31" rx="2" fill="#ffda6a"/>
-              <rect x="49" y="16" width="10" height="42" rx="2" fill="#ff9162"/>
+        <div class="drawing shared" role="group" aria-label="You set up Nora as an AI analyst. Jamie asks for a report in Slack.">
+          <div class="analyst">
+            <div class="identity">
+              <span class="portrait"><img src="/home/ai-teammate.svg" width="460" height="575" alt=""></span>
+              <b>Nora</b>
+              <small>AI sales analyst</small>
+            </div>
+            <div class="resources">
+              <div>
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                  <path fill="#ffcb5d" d="M15 13a8 8 0 1 1 5 5L9 29H3v-6l5-5h3v-3z"/>
+                  <circle cx="23" cy="9" r="2.4" fill="#fff9e9"/>
+                </svg>
+                CRM read access
+              </div>
+              <div>
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                  <path fill="#8cb9fb" d="M5 26V7q0-4 4-4h17v20H9q-4 0-4 3Z"/>
+                  <path fill="#fff9e9" d="M26 23q-2 3 0 6H9q-4 0-4-3t4-3z"/>
+                  <path d="M10 4v18m4-12h8m-8 4h5" fill="none"/>
+                </svg>
+                Sales playbook
+              </div>
+              <div>
+                <svg viewBox="0 0 32 32" aria-hidden="true">
+                  <rect x="4" y="3" width="24" height="26" rx="3" fill="#fff9e9"/>
+                  <path fill="#91d7ae" d="M4 10V6q0-3 3-3h18q3 0 3 3v4Z"/>
+                  <path d="M4 16h24M4 22h24M12 10v19" fill="none"/>
+                </svg>
+                Report template
+              </div>
+            </div>
+            <svg class="clip" viewBox="0 0 32 64" fill="none" stroke-linecap="round" stroke-width="3.2" aria-hidden="true">
+              <path d="M26 23V14C26 0 6 0 6 14v35c0 12 15 12 15 1V23c0-7-9-7-9 0v21" stroke="#b1451f"/>
             </svg>
-            <span>Analyst<small>AI teammate</small></span>
           </div>
-          <svg class="branches" viewBox="0 0 400 90" preserveAspectRatio="none" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
-            <path d="M200 0v86M200 0C200 56 46 14 46 86M200 0c0 56 154 14 154 86"/>
-            <g fill="currentColor"><circle cx="46" cy="86" r="3"/><circle cx="200" cy="86" r="3"/><circle cx="354" cy="86" r="3"/></g>
-          </svg>
-          <div class="people">
-            <span>
-              <svg viewBox="0 0 86 86" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <circle cx="43" cy="43" r="39" fill="#ffcd61" stroke="none"/>
-                <path d="M33 40v5m18-5v5M34 57q9 9 18 0M14 19q14 1 20-14m-6 15q15-5 19-16"/>
-                <circle cx="32" cy="42" r="9"/><circle cx="53" cy="42" r="9"/><path d="M41 40h3"/>
-              </svg>
-              Sales
-            </span>
-            <span>
-              <svg viewBox="0 0 86 86" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <circle cx="43" cy="43" r="39" fill="#ffa889" stroke="none"/>
-                <path d="M34 37v5m19-5v5M29 53q14 16 28-1M42 6Q34 24 9 22M42 6q6 13 30 15"/>
-                <path d="M21 49h5m35 0h5" stroke="#c44328"/>
-              </svg>
-              Support
-            </span>
-            <span>
-              <svg viewBox="0 0 86 86" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
-                <circle cx="43" cy="43" r="39" fill="#c3b6f2" stroke="none"/>
-                <path d="M31 39v5m18-5v5M31 54q12 11 21-1M21 13Q11-2 28 4Q33-8 41 6Q53-3 54 10Q42 26 31 14Q26 23 18 18"/>
-              </svg>
-              Product
-            </span>
+          <div class="delivery">
+            <svg class="handoff" aria-hidden="true" viewBox="0 0 72 96" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 6C0 50 29 46 30 32C31 16 2 22 13 53Q22 77 61 74m-12-12 14 12-12 13"/>
+            </svg>
+            <div class="channel"><img src="/home/slack.svg" alt="Slack" width="20" height="20"># sales</div>
+            <div class="exchange"><b>Jamie</b><span>Which contracts renew this month?</span></div>
+            <div class="exchange"><b>Nora <span class="ai-label">AI</span></b><span class="artifact-chip">
+              <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 12.5h16M8 7v11"/></svg>
+              Renewals.xlsx
+            </span></div>
           </div>
         </div>
       </article>

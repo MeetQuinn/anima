@@ -814,71 +814,180 @@ body:has(.teammates-home) {
     }
   }
 
-  & .shared {
-    background: #f3ecda;
+  /* The analyst behind the renewal report in #sales. */
+  & .drawing.shared {
+    aspect-ratio: auto;
     flex-direction: column;
-  }
-  & .name-tag {
-    display: flex;
-    align-items: center;
-    gap: 3.3cqw;
-    border: 1.5px solid;
-    border-radius: 12px;
-    background: #fffef9;
-    padding: 3.3cqw 6.5cqw 3.3cqw 3.7cqw;
-    box-shadow: 0 0.85cqw 0 #4438151a;
-    rotate: -2deg;
-    font:
-      italic 7cqw/1 "Instrument Serif",
-      serif;
-  }
-  & .name-tag svg {
-    width: 12cqw;
-    height: auto;
-  }
-  & .name-tag small {
-    display: block;
-    font:
-      490 clamp(11px, 2.55cqw, 17px)/1.4 Geist,
-      sans-serif;
-    color: var(--muted);
-    margin-top: 0.65cqw;
-  }
-  & .branches {
-    height: 14.5cqw;
-    width: 66%;
-    margin-bottom: 1.2cqw;
-  }
-  & .people {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    width: 76.2%;
-  }
-  & .people span {
-    display: grid;
-    justify-items: center;
-    gap: 1.3cqw;
-    font-size: clamp(12px, 2.8cqw, 19px);
-    font-weight: 520;
-    letter-spacing: -0.015em;
-  }
-  & .people svg {
-    width: 14.7cqw;
-    overflow: visible;
-    height: auto;
-  }
-  & .people span:first-child svg {
-    rotate: -7deg;
-  }
-  & .people span:last-child svg {
-    rotate: 7deg;
-  }
-  @container (max-width:450px) {
-    & .people {
-      width: 90%;
+    padding-block: clamp(32px, 3vw, 52px) clamp(26px, 2.5vw, 48px);
+    background: #f3ecda;
+    color: #2a2821;
+    & .analyst,
+    & .delivery {
+      position: relative;
+      width: 74%;
+      border: 1.4px solid #38352a;
+      background: #fffef9;
+      border-radius: clamp(9px, 2.2cqw, 15px);
+      box-shadow: 0 0.85cqw 0 #4438151a;
+      font-size: clamp(14px, 2.86cqw, 20px);
+      line-height: 1.35;
+      letter-spacing: -0.018em;
     }
-    & .branches {
-      width: 78%;
+    & .analyst {
+      display: grid;
+      grid-template-columns: 38% 1fr;
+      align-items: center;
+      margin-right: 11%;
+      rotate: -3deg;
+      padding-block: 3cqw;
+    }
+    & .identity {
+      display: grid;
+      justify-items: center;
+      padding-inline: 1cqw;
+    }
+    & .portrait {
+      position: relative;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1.2px solid #38352a;
+      background: #ffdf91;
+      width: 14cqw;
+      aspect-ratio: 1;
+    }
+    & .portrait img {
+      position: absolute;
+      max-width: none;
+      width: 138%;
+      height: auto;
+      top: -33%;
+      left: -31%;
+    }
+    & .identity b {
+      margin-top: 0.7cqw;
+      font:
+        italic clamp(22px, 6cqw, 44px)/1 "Instrument Serif",
+        serif;
+      letter-spacing: -0.035em;
+    }
+    & .identity small {
+      font-size: clamp(11px, 2.35cqw, 17px);
+      color: #575246;
+      margin-top: 0.6cqw;
+    }
+    & .resources {
+      display: grid;
+      gap: 2.6cqw;
+      border-left: 1.4px dashed #b7ac97;
+      padding: 1cqw 0 1cqw 4.1cqw;
+      font-weight: 520;
+    }
+    & .resources div,
+    & .channel {
+      display: flex;
+      align-items: center;
+      gap: 1.7cqw;
+    }
+    & .resources svg {
+      width: 4.9cqw;
+      stroke: #2a2821;
+      stroke-width: 1.75;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    & .clip {
+      position: absolute;
+      width: 5.7cqw;
+      top: -3.9cqw;
+      left: 3cqw;
+      rotate: -9deg;
+    }
+    & .delivery {
+      margin: 5.5cqw 0 0 11%;
+      padding: 2.4cqw 3.4cqw 3cqw;
+      rotate: 1.7deg;
+      font-weight: 440;
+    }
+    & .handoff {
+      position: absolute;
+      width: 11cqw;
+      left: -13cqw;
+      top: -2.4cqw;
+    }
+    & .channel {
+      gap: 0.5em;
+      font-weight: 660;
+      border-bottom: 1px solid #22231e27;
+      padding-bottom: 1.45cqw;
+    }
+    & .channel img {
+      width: 1.24em;
+      height: 1.24em;
+    }
+    & .exchange {
+      display: grid;
+      grid-template-columns: 4.35em 1fr;
+      align-items: center;
+      margin-top: 1.75cqw;
+    }
+    & .exchange b {
+      align-self: baseline;
+      font-weight: 650;
+    }
+    & .artifact-chip {
+      margin: 0;
+      font-size: 0.91em;
+      gap: 0.43em;
+      padding: 0.38em 0.62em;
+      border-radius: 0.42em;
+    }
+    & .artifact-chip svg {
+      width: 1.1em;
+      height: 1.1em;
+    }
+    @container (max-width:460px) {
+      & .analyst,
+      & .delivery {
+        width: 84%;
+      }
+      & .analyst {
+        margin-right: 5%;
+        padding-block: 4cqw;
+      }
+      & .portrait {
+        width: 17cqw;
+      }
+      & .resources {
+        gap: 3cqw;
+        padding-left: 3cqw;
+      }
+      & .resources svg {
+        width: 6cqw;
+      }
+      & .delivery {
+        margin: 6.6cqw 0 0 7%;
+        padding: 3cqw 4cqw 4cqw;
+      }
+      & .channel {
+        padding-bottom: 2.15cqw;
+      }
+      & .exchange {
+        margin-top: 2.6cqw;
+      }
+      & .handoff {
+        width: 8cqw;
+        left: -9.9cqw;
+        top: -2cqw;
+        stroke-width: 3.5;
+      }
+    }
+    @container (max-width:345px) {
+      & .resources {
+        font-size: 13px;
+      }
+      & .identity small {
+        font-size: 10.5px;
+      }
     }
   }
 
@@ -1262,10 +1371,6 @@ body:has(.teammates-home) {
     & .drawing {
       aspect-ratio: 1.45;
     }
-    & .shared {
-      padding: 23px 0;
-      aspect-ratio: auto;
-    }
   }
 }
 @media (max-width: 610px) {
@@ -1567,9 +1672,6 @@ body:has(.teammates-home) {
 .teammates.night .slack-scene .windowbar {
   background: #3a1b42;
 }
-.teammates.night .branches {
-  color: #ffe0a0;
-}
 .teammates.night .artifact-chip {
   background: #e4d8ca;
   border-color: #40342d55;
@@ -1588,20 +1690,15 @@ body:has(.teammates-home) {
 }
 .teammates.night .shared {
   background: linear-gradient(145deg, #413c31, #30394a);
-}
-.teammates.night .name-tag {
-  background: #e9e1d1;
-  color: #29281f;
-  box-shadow: 0 0.85cqw 0 #070d183d;
-}
-.teammates.night .name-tag small {
-  color: #5d5a52;
-}
-.teammates.night .people {
-  color: #f5efe0;
-}
-.teammates.night .people svg {
-  color: #292821;
+  & .analyst,
+  & .delivery {
+    background: #eee7da;
+    border-color: #181b28;
+    box-shadow: 0 0.85cqw 0 #060b173d;
+  }
+  & .handoff {
+    color: #ffe0a0;
+  }
 }
 .teammates.night a:focus-visible,
 .teammates.night button:focus-visible {
