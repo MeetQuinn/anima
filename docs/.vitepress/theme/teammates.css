@@ -647,159 +647,169 @@ body:has(.teammates-home) {
     aspect-ratio: 1.44;
     container-type: inline-size;
   }
-  /* A Slack request, a direct message, and a draft in the original thread. */
-
-  & .drawing.example {
-    background: #e2ebf4;
-    flex-direction: column;
+  /* Details from Slack and Linear reappear in the Zoom reply. */
+  & .drawing.recall {
+    display: block;
     aspect-ratio: auto;
-    padding-block: clamp(26px, 2.3vw, 42px);
-    gap: clamp(14px, 3.35vw, 55px);
-    & .paper {
-      border: 1.4px solid #32312d;
-      background: #fffefa;
+    background: #e2ebf4;
+    color: #2a2821;
+    padding: clamp(22px, 2.6vw, 40px) 4.8% clamp(22px, 2.35vw, 38px);
+    --paint: #ffdc70;
+    --day: #9de0bc;
+    & .mem-facts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5cqw;
+    }
+    & .mem-paper {
       position: relative;
-      font-size: clamp(14px, 2.74cqw, 20px);
-      font-weight: 420;
-      line-height: 1.38;
-      letter-spacing: -0.015em;
-      width: 78%;
-      padding: 2cqw 3cqw 2.4cqw;
-      border-radius: clamp(8px, 1.8cqw, 12px);
-      box-shadow: 0 0.8cqw 0 #25345215;
+      z-index: 1;
+      border: 1.4px solid #34332f;
+      border-radius: clamp(8px, 1.9cqw, 13px);
+      padding: 2.3cqw 3cqw 2.8cqw;
+      background: #fffefa;
+      box-shadow: 0 0.85cqw 0 #25345216;
+      font:
+        440 clamp(14px, 3.12cqw, 21px)/1.38 Geist,
+        sans-serif;
+      letter-spacing: -0.02em;
     }
-    & .request {
-      margin-right: 9%;
-      rotate: -1.25deg;
-    }
-    & .origin {
+    & .mem-bar {
       display: flex;
       align-items: center;
-      gap: 0.48em;
-      font-size: 0.96em;
-      line-height: 1.32;
-      letter-spacing: -0.013em;
-      font-weight: 660;
-      padding-bottom: 1.55cqw;
+      gap: 0.45em;
+      font-size: 0.94em;
+      font-weight: 665;
+      padding-bottom: 1.6cqw;
       border-bottom: 1px solid #22231e27;
     }
-    & .origin img {
-      width: 1.14em;
-      height: 1.14em;
+    & .mem-bar img {
+      width: 1.16em;
+      height: 1.16em;
     }
-    & .origin span {
-      display: inline-flex;
-      align-items: center;
-      margin-left: 0.42em;
-      gap: 0.24em;
-      color: #53544d;
-      font-size: 0.94em;
-      padding-left: 0.86em;
-      border-left: 1px solid #98978d66;
+    & .mem-bar span {
+      font-size: 0.95em;
       font-weight: 450;
+      letter-spacing: -0.014em;
+      color: #575750;
+      border-left: 1px solid #98978d75;
+      line-height: 1.1;
+      padding-left: 0.7em;
+      margin-left: 0.26em;
     }
-    & .chat-line {
-      display: flex;
-      align-items: baseline;
-      gap: 0.56em;
-      margin-top: 1.6cqw;
+    & b {
+      font-weight: 640;
     }
-    & .chat-line div {
-      text-wrap: pretty;
+    & .mem-facts b {
+      display: block;
+      margin-bottom: 0.17em;
     }
-    & .chat-line strong {
+    & .mem-facts .mem-paper:first-child {
+      rotate: -3deg;
+    }
+    & .mem-facts .mem-paper:last-child {
+      rotate: 2.3deg;
+      top: 1.4cqw;
+    }
+    & .mem-line {
+      margin-top: 1.7cqw;
+    }
+    & mark {
+      isolation: isolate;
+      position: relative;
+      font-weight: 570;
+      background: none;
+      color: inherit;
       white-space: nowrap;
     }
-    & .chat-line .avatar,
-    & .chat-line .initial {
-      align-self: flex-start;
-      flex: none;
-      width: 1.55em;
-      height: 1.55em;
-      border-radius: 22%;
-      font-size: 0.93em;
-    }
-    & .sam {
-      background: #f6c6a5;
-    }
-    & .replies {
-      margin-left: 9%;
-      rotate: 0.6deg;
-    }
-    & .outcome {
-      margin-right: 7%;
-      rotate: -0.8deg;
-      padding-bottom: 1.9cqw;
-      background: #fdfbf3;
-    }
-    & .jump {
+    & mark::before {
+      content: "";
       position: absolute;
-      width: 8.4cqw;
-      left: -10cqw;
-      top: -2.8cqw;
+      z-index: -1;
+      inset: 0.12em -0.1em 0.01em;
+      background: var(--paint);
+      clip-path: polygon(0 6%, 98% 1%, 100% 97%, 2% 100%, 3.5% 82%);
+      rotate: -1.8deg;
     }
-    & .outcome .jump {
-      left: auto;
-      right: -9cqw;
-      transform: scaleX(-1);
+    & .date::before {
+      background: var(--day);
+      rotate: 1deg;
     }
-    & .reply-draft {
-      margin: 1.7cqw 0 0.55cqw 2.1em;
-      padding: 1.65cqw 2.2cqw;
-      font-size: 0.96em;
-      line-height: 1.42;
-      background: #eeeae0;
-      border-left: 3px solid #e88455;
-      border-radius: 1cqw;
+    & .mem-center {
+      position: relative;
+      height: 33.2cqw;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: clip;
+      overflow-clip-margin: 2cqw;
+    }
+    & .mem-center img {
+      position: absolute;
+      width: 46cqw;
+      height: auto;
+      top: -10cqw;
+      margin-left: -7cqw;
+    }
+    & .mem-trails {
+      width: 100%;
+      height: 100%;
+      color: #45556c;
+    }
+    & .mem-result {
+      width: 94%;
+      margin: auto;
+      padding: 2.2cqw 3.4cqw 3cqw;
+      rotate: -0.8deg;
+    }
+    & .mem-result .mem-line {
+      display: grid;
+      grid-template-columns: 4.4em 1fr;
+      align-items: baseline;
       text-wrap: pretty;
     }
-    @container (max-width:470px) {
-      & .paper {
-        width: 85%;
-        padding: 3cqw 3.5cqw;
+    & .mem-result .mem-line:last-child {
+      margin-top: 1.3cqw;
+    }
+    @container (max-width: 450px) {
+      & .mem-facts {
+        gap: 3.6cqw;
       }
-      & .request,
-      & .outcome {
-        margin-right: 5.3%;
-      }
-      & .replies {
-        margin-left: 5.3%;
-      }
-      & .jump {
-        width: 7cqw;
-        left: -8cqw;
-        top: -3cqw;
-        stroke-width: 3;
-      }
-      & .outcome .jump {
-        right: -8cqw;
-      }
-      & .origin {
-        font-size: 13px;
+      & .mem-bar {
+        font-size: clamp(11.5px, 3.6cqw, 14px);
+        gap: 0.32em;
         flex-wrap: wrap;
-        row-gap: 5px;
+        padding-bottom: 2cqw;
       }
-      & .chat-line {
-        display: grid;
-        grid-template-columns: 1.45em 1fr;
-        gap: 0.1em 0.5em;
+      & .mem-bar span {
+        padding-left: 0.43em;
+        margin-left: 0.1em;
       }
-      & .chat-line div {
-        grid-column: 2;
+      & .mem-paper {
+        padding: 3cqw 3.2cqw 3.6cqw;
       }
-      & .reply-draft {
-        padding: 8px 10px;
+      & .mem-line {
+        margin-top: 2.6cqw;
+      }
+      & .mem-facts .mem-line {
+        text-wrap: balance;
+      }
+      & .mem-result {
+        width: 100%;
+      }
+      & .mem-result .mem-line:last-child {
+        margin-top: 2.4cqw;
+      }
+      & .mem-trails {
+        stroke-width: 2.9;
       }
     }
-    @container (max-width:330px) {
-      & .origin {
-        font-size: 12px;
+    @container (max-width: 305px) {
+      & .mem-facts .mem-bar span {
+        display: none;
       }
-    }
-    @container (max-width:390px) {
-      & .origin span {
-        margin-left: 0;
-        padding-left: 0.55em;
+      & .mem-result .mem-line {
+        grid-template-columns: 4.3em 1fr;
       }
     }
   }
@@ -1557,7 +1567,6 @@ body:has(.teammates-home) {
 .teammates.night .slack-scene .windowbar {
   background: #3a1b42;
 }
-.teammates.night .jump,
 .teammates.night .branches {
   color: #ffe0a0;
 }
@@ -1566,20 +1575,16 @@ body:has(.teammates-home) {
   border-color: #40342d55;
   box-shadow: 0 0.32cqw 0 #1b1b2a22;
 }
-.teammates.night .drawing.example {
+.teammates.night .drawing.recall {
   background: linear-gradient(145deg, #2b4059, #263047);
-}
-.teammates.night .drawing.example .paper {
-  background: #eee7da;
-  color: #282821;
-  border-color: #1a1d29;
-  box-shadow: 0 0.85cqw 0 #060b173d;
-}
-.teammates.night .drawing.example .reply-draft {
-  background: #ded7c9;
-}
-.teammates.night .drawing.example .origin span {
-  color: #5c5952;
+  & .mem-paper {
+    background: #eee7da;
+    border-color: #181b28;
+    box-shadow: 0 0.85cqw 0 #060b173d;
+  }
+  & .mem-trails {
+    color: #ffe0a0;
+  }
 }
 .teammates.night .shared {
   background: linear-gradient(145deg, #413c31, #30394a);

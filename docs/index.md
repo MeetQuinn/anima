@@ -156,42 +156,32 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
     <section class="team container" id="team" aria-label="Working together">
       <article class="row" id="continuity">
         <div class="copy">
-          <h2>Different people.<br>Different places.<br><em>Same AI teammate.</em></h2>
-          <p>Your AI teammate can check with a colleague in a DM and bring a draft back to your thread.</p>
+          <h2>Different people.<br>Different places.<br><em>One brain.</em></h2>
+          <p>Each AI teammate has one memory across Slack channels, DMs, Zoom calls, and Linear issues. No one has to start from scratch.</p>
           <a class="more" href="./how-it-works">How we fixed a bug overnight <span aria-hidden="true">→</span></a>
         </div>
-        <div class="drawing example" role="group" aria-label="Nora checks with Sam and drafts a customer reply for Jamie">
-          <div class="paper request">
-            <div class="origin"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>#support</span></div>
-            <div class="chat-line">
-              <span class="initial" aria-hidden="true">J</span><strong>Jamie</strong>
-              <div>A customer can’t export invoices. Can you check with Sam and draft a reply?</div>
+        <div class="drawing recall" role="group" aria-label="Nora remembers two details from different conversations and uses both on a call.">
+          <div class="mem-facts">
+            <div class="mem-paper">
+              <div class="mem-bar"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>#launch</span></div>
+              <div class="mem-line"><b>Maya</b>We’re calling it <mark>Canvas</mark>.</div>
+            </div>
+            <div class="mem-paper">
+              <div class="mem-bar"><img src="/home/linear.svg" width="20" height="20" alt="">Linear <span>Launch plan</span></div>
+              <div class="mem-line"><b>Sam</b>We go live on <mark class="date">Friday</mark>.</div>
             </div>
           </div>
-          <div class="paper replies">
-            <svg class="jump" aria-hidden="true" viewBox="0 0 60 80" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M11 4Q-6 58 52 68m-10-14 11 14-15 8"/>
+          <div class="mem-center" aria-hidden="true">
+            <svg viewBox="0 0 500 160" preserveAspectRatio="none" class="mem-trails" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+              <path d="M102 -12Q74 33 115 55C162 81 164 41 142 52C118 64 140 92 177 92"/>
+              <path d="M408 -12Q436 37 389 54C362 65 358 37 376 50Q397 66 371 86Q358 95 335 96"/>
             </svg>
-            <div class="origin"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>DM with Sam</span></div>
-            <div class="chat-line">
-              <bdi aria-hidden="true" class="avatar">N</bdi><strong>Nora <span class="ai-label">AI</span></strong>
-              <div>Hey Sam, is the export fix live?</div>
-            </div>
-            <div class="chat-line">
-              <span class="initial sam" aria-hidden="true">S</span><strong>Sam</strong>
-              <div>Yep. They just need to refresh.</div>
-            </div>
+            <img src="/home/ai-teammate.svg" width="460" height="575" alt="">
           </div>
-          <div class="paper outcome">
-            <svg class="jump" aria-hidden="true" viewBox="0 0 60 80" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M11 4Q-6 58 52 68m-10-14 11 14-15 8"/>
-            </svg>
-            <div class="origin"><img src="/home/slack.svg" width="20" height="20" alt="">Slack <span>#support</span></div>
-            <div class="chat-line">
-              <bdi aria-hidden="true" class="avatar">N</bdi><strong>Nora <span class="ai-label">AI</span></strong>
-              <div>Here’s a draft you can send.</div>
-            </div>
-            <div class="reply-draft">We’ve fixed invoice exports. Please refresh the page and try again.</div>
+          <div class="mem-paper mem-result">
+            <div class="mem-bar"><img src="/home/zoom.svg" width="20" height="20" alt="">Zoom <small class="preview-label">Preview</small><span>Team call</span></div>
+            <div class="mem-line"><b>Jamie</b><span>Nora, how should we open the demo?</span></div>
+            <div class="mem-line"><b>Nora <span class="ai-label">AI</span></b><span>Try “Meet <mark>Canvas</mark>, launching this <mark class="date">Friday</mark>.”</span></div>
           </div>
         </div>
       </article>

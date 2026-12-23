@@ -52,6 +52,16 @@ describe('public site', () => {
     ).toContain('canary')
   })
 
+  it('carries both details from Slack and Linear into the Zoom preview', () => {
+    const example = document.querySelector('#continuity [role="group"]')!
+    const details = (selector: string) =>
+      Array.from(example.querySelectorAll(selector), (mark) => mark.textContent)
+    const facts = details('.mem-facts mark')
+    expect(new Set(facts).size).toBe(2)
+    expect(details('.mem-result mark')).toEqual(facts)
+    expect(example.querySelector('.mem-result .preview-label')?.textContent).toBe('Preview')
+  })
+
   it('distinguishes the examples from the full How it works page', () => {
     const howItWorks = document.querySelector('header a[href="./how-it-works"]')
     expect(howItWorks?.textContent).toBe('How it works')
