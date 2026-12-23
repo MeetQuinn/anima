@@ -5,6 +5,8 @@ description: Enable voice meetings for an agent and invite it from Slack, Feishu
 
 # Connect an agent to Zoom
 
+**Preview.** Zoom calls are available on the [canary release](../deployment.md#select-a-release-target). The default installer uses the stable release.
+
 Ask your agent to join a meeting. You can share a link or ask the agent to find it,
 for example “Nora, find today's design review in the team calendar and join it.”
 The agent decides whether joining fits the current work. It appears in Zoom as an AI

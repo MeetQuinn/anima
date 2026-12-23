@@ -84,7 +84,7 @@ description: Watch the team behind Anima ship an overnight bug fix in Slack, the
       <button
         class="howit-button howit-button-secondary"
         type="button"
-        data-command="Anima turns coding agents into AI teammates we can work with in Slack, Feishu, and Linear. Worth a look for us? https://anima.meetquinn.ai/"
+        data-command="Anima lets our whole team work with Claude Code or Codex in Slack and Linear. There’s a preview for Zoom calls too. Worth a look for us? https://anima.meetquinn.ai/"
         data-copied-label="Copied. Send it to your team."
       >Share it with your team</button>
     </div>

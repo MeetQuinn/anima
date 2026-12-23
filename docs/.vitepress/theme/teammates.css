@@ -283,6 +283,17 @@ body:has(.teammates-home) {
     height: 1.35em;
   }
 
+  & .preview-label {
+    padding: 0.23em 0.48em;
+    border-radius: 0.5em;
+    font-size: 0.73em;
+    font-weight: 560;
+    line-height: 1.15;
+    letter-spacing: 0;
+    background: #fae9ca;
+    color: #834114;
+  }
+
   /* Example identities use initials, like teammates without an app image. */
   & .avatar {
     display: inline-grid;
@@ -299,8 +310,7 @@ body:has(.teammates-home) {
       serif;
   }
 
-  & .ai-label,
-  & .windowbar .ai-label {
+  & .ai-label {
     display: inline-block;
     vertical-align: 0.09em;
     padding: 0.13em 0.35em;
@@ -364,7 +374,7 @@ body:has(.teammates-home) {
   & .slack-scene {
     background: #ebdfe9;
   }
-  & .feishu-scene {
+  & .zoom-scene {
     background: #f2decc;
   }
   & .linear-scene {
@@ -491,54 +501,60 @@ body:has(.teammates-home) {
     stroke-linecap: round;
     stroke-linejoin: round;
   }
-  & .feishu-scene .mock {
+  & .zoom-scene .mock {
     rotate: 2.9deg;
-    padding-bottom: 4.65cqw;
   }
-  & .feishu-scene .avatar {
-    font-size: 3.5cqw;
-    width: 5.5cqw;
-    height: 5.5cqw;
+  & .zoom-scene .windowbar {
+    padding-block: 1.9cqw;
+    border: 0;
   }
-  & .outgoing,
-  & .incoming span {
-    border-radius: 1.9cqw;
-    padding: 1.86cqw 2.7cqw;
-    width: fit-content;
-  }
-  & .outgoing {
-    background: #dceafe;
-    margin: 4.6cqw 4cqw 0 auto;
-  }
-  & .incoming {
+  & .call {
     display: flex;
-    align-items: center;
-    gap: 1.9cqw;
-    margin: 2.7cqw 4cqw 0;
+    gap: 1.35cqw;
+    margin: 0 2.1cqw;
   }
-  & .incoming .avatar {
-    font-size: 4.8cqw;
-    height: 8.8cqw;
-    width: 8.8cqw;
+  & .call > div {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    height: 26cqw;
+    border-radius: 1.45cqw;
+    background: #ffdfa1;
   }
-  & .incoming span {
-    background: #f0f0ed;
-    text-wrap: balance;
-  }
-  & .signup-chart {
-    width: 26cqw;
-    padding: 0.65cqw 1cqw;
-    border: 1px solid #4244513b;
-    border-radius: 1.9cqw;
-    background: #fffaf4;
-    box-shadow: 0 0.5cqw 0 #2b322614;
-  }
-  & .plane {
+  & .call img {
     position: absolute;
-    width: 17cqw;
-    right: 4cqw;
-    top: 6cqw;
-    rotate: 4deg;
+    width: 108%;
+    max-width: none;
+    top: -11.2cqw;
+    left: 13%;
+  }
+  & .call .speaker {
+    background: #bbe6d2;
+    outline: 0.55cqw solid #248159;
+    outline-offset: -0.55cqw;
+  }
+  & .speaker img {
+    left: -16%;
+    top: -9cqw;
+  }
+  & .speaker svg {
+    position: absolute;
+    bottom: 1.45cqw;
+    right: 1.45cqw;
+    width: 5.8cqw;
+    background: #156844;
+    color: white;
+    border-radius: 50%;
+    padding: 0.9cqw;
+  }
+  & .captions {
+    padding: 1.9cqw 3.25cqw 2.6cqw;
+    line-height: 1.55;
+  }
+  & .captions b {
+    display: inline-block;
+    min-width: 10.2cqw;
+    font-weight: 680;
   }
   & .linear-scene .mock {
     rotate: -2.6deg;
@@ -1526,7 +1542,7 @@ body:has(.teammates-home) {
 .teammates.night .slack-scene {
   background: linear-gradient(145deg, #40334e, #2e354d);
 }
-.teammates.night .feishu-scene {
+.teammates.night .zoom-scene {
   background: linear-gradient(145deg, #4b3a36, #303448);
 }
 .teammates.night .linear-scene {

@@ -5,7 +5,7 @@ navbar: false
 markdownStyles: false
 title: Anima
 titleTemplate: AI teammates for your whole team
-description: Anima turns coding agents like Claude Code and Codex into AI teammates anyone can work with in Slack, Feishu, and Linear.
+description: Anima turns Claude Code and Codex into AI teammates. Message them in Slack, assign issues in Linear, or talk to them on Zoom (preview).
 ---
 
 <div class="teammates" id="home">
@@ -54,7 +54,7 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
         <div class="platforms">
           <span>Works with</span>
           <a href="./guide/connect-slack"><img src="/home/slack.svg" alt="" width="21" height="21">Slack</a>
-          <a href="./guide/connect-feishu"><img src="/home/feishu.svg" alt="" width="22" height="22">Feishu</a>
+          <a href="./guide/connect-zoom"><img src="/home/zoom.svg" alt="" width="22" height="22">Zoom <small class="preview-label">Preview</small></a>
           <a href="./guide/connect-linear"><img src="/home/linear.svg" alt="" width="20" height="20">Linear</a>
         </div>
       </div>
@@ -119,23 +119,25 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
             <h3>Chat in a channel.</h3>
           </article>
           <article>
-            <div class="stage feishu-scene" role="img" aria-label="In a Feishu direct message, Nora returns a chart of weekly signups and notes a 25% increase this week.">
+            <div class="stage zoom-scene" role="img" aria-label="Zoom preview. On a call, you ask Nora how signups are looking. Your AI teammate says they’re up 25% from last week.">
               <div class="mock">
-                <div class="windowbar"><img src="/home/feishu.svg" width="22" height="22" alt=""><b>Feishu</b><i></i><bdi aria-hidden="true" class="avatar">N</bdi><span>Nora</span><span class="ai-label">AI</span></div>
-                <div class="outgoing">Can you chart signups by week?</div>
-                <div class="incoming">
-                  <bdi aria-hidden="true" class="avatar">N</bdi>
-                  <span>Up 25% this week!</span>
-                  <svg class="signup-chart" aria-hidden="true" viewBox="0 0 96 44" fill="none">
-                    <path d="M3 6h90M3 21h90M3 36h90" stroke="#dcd8cd"/>
-                    <path d="M9 36V25M22 36V19M35 36V24M48 36V14M61 36V19M74 36V12" stroke="#6386ce" stroke-width="7"/>
-                    <path d="M87 36V6" stroke="#eb6930" stroke-width="7"/>
-                  </svg>
+                <div class="windowbar"><img src="/home/zoom.svg" width="22" height="22" alt=""><b>Zoom</b><small class="preview-label">Preview</small></div>
+                <div class="call">
+                  <div><img src="/home/coffee.svg" alt=""></div>
+                  <div class="speaker">
+                    <img src="/home/ai-teammate.svg" alt="">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">
+                      <path d="M3 10v4m4.5-8v12M12 3v18m4.5-13v8M21 10v4"/>
+                    </svg>
+                  </div>
+                </div>
+                <div class="captions">
+                  <div><b>You</b> Nora, how are signups looking?</div>
+                  <div><b>Nora</b> Up 25% from last week.</div>
                 </div>
               </div>
-              <svg class="plane" viewBox="0 0 80 80" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path fill="#ffb450" d="M5 26 74 9 53 72 32 49 18 60 21 39Z"></path><path d="m21 39 53-30-42 40M18 60 74 9"></path></svg>
             </div>
-            <h3>Send a DM.</h3>
+            <h3>Invite them to a call.</h3>
           </article>
           <article>
             <div class="stage linear-scene" role="img" aria-label="An AI teammate resolves a Linear issue about duplicate email alerts.">
@@ -279,8 +281,9 @@ description: Anima turns coding agents like Claude Code and Codex into AI teamma
             <ul>
               <li>Node.js 24+ or 22.x starting at 22.13.</li>
               <li>A <a href="./guide/providers">supported coding agent</a>, installed and signed in.</li>
-              <li>Permission to add an app to Slack or Feishu.</li>
+              <li>Permission to add an app to <a href="./guide/connect-slack">Slack</a> or <a href="./guide/connect-feishu">Feishu</a>.</li>
               <li>If you <a href="./guide/connect-linear">add Linear</a>, you’ll need a public HTTPS address and one OAuth app per connected AI teammate.</li>
+              <li>For the <a href="./guide/connect-zoom">Zoom preview</a>, you’ll need the canary release, a public HTTPS address, and API keys for Recall and OpenAI.</li>
             </ul>
           </details>
         </div>

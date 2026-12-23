@@ -21,7 +21,7 @@ export default defineConfig({
   // rather than its own reading of this file.
   srcExclude: SRC_EXCLUDE,
   description:
-    "AI teammates for your whole team. Work with Anima in Slack, Feishu, and Linear.",
+    "Anima turns coding agents like Claude Code and Codex into AI teammates for your whole team.",
   head: [
     ["link", { rel: "icon", type: "image/svg+xml", href: `${base}favicon.svg` }],
     ["link", { rel: "icon", type: "image/x-icon", href: `${base}favicon.ico` }],
