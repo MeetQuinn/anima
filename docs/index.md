@@ -46,7 +46,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
       </div>
       <div class="intro">
         <h1 id="home-title">AI teammates <em>for your whole team.</em></h1>
-        <p>One person connects Claude&nbsp;Code or Codex to Anima. <span>Everyone else just sends a message.</span></p>
+        <p>One person connects Claude&nbsp;Code or Codex to Anima. <span>Everyone else can get straight to work.</span></p>
         <div class="actions">
           <a class="primary" href="#setup">Get started <span aria-hidden="true">→</span></a>
           <a href="#how">See examples <span aria-hidden="true">↓</span></a>
@@ -242,8 +242,8 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
       </article>
       <article class="row" id="ai-team">
         <div class="copy">
-          <h2>One AI teammate.<br><em>Or a whole team.</em></h2>
-          <p>One builds the feature. Another reviews it. You decide when to ship.</p>
+          <h2>Build your own<br><em>AI team.</em></h2>
+          <p>Give each teammate a role.<br>They work with you and with each other.</p>
           <button class="more" type="button" data-team-demo aria-haspopup="dialog">Watch the demo · 30 sec <span aria-hidden="true">→</span></button>
         </div>
         <button type="button" class="demo-cover" data-team-demo aria-haspopup="dialog" aria-label="Play the 30-second dark mode demo with sound">
@@ -256,12 +256,15 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
         <dialog class="team-demo" aria-label="How two AI teammates build dark mode">
           <form method="dialog"><button type="submit" aria-label="Close demo" autofocus>✕</button></form>
           <video controls playsinline preload="none" aria-label="Dark mode demo, 30 seconds" aria-describedby="demo-description">
-            <source media="(max-width: 640px) and (orientation: portrait)" src="/home/anima-team-portrait.mp4" type="video/mp4">
-            <source src="/home/anima-team-demo.mp4" type="video/mp4">
+            <source media="(max-width: 640px) and (orientation: portrait)" src="/home/anima-team-portrait.mp4?v=2" type="video/mp4">
+            <source src="/home/anima-team-demo.mp4?v=2" type="video/mp4">
           </video>
-          <p id="demo-description">In Slack, Jamie asks for dark mode on the homepage. An AI developer adds it and asks an AI reviewer to check it. The reviewer spots three bright cards further down the page. The developer dims them. The reviewer checks desktop and mobile, and Jamie approves the change.</p>
+          <p id="demo-description">In Slack, Jamie asks for dark mode on the homepage. Kai, an AI developer, adds it and asks Milo, an AI reviewer, to check it. Milo spots three bright cards further down the page. Kai dims them. Milo checks desktop and mobile, and Jamie approves the change.</p>
         </dialog>
       </article>
+    </section>
+    <section class="vision container" id="vision" aria-labelledby="vision-title">
+      <h2 id="vision-title">A world where humans and AI <em>work as one team.</em></h2>
     </section>
     <section class="start" id="setup" aria-labelledby="start-title">
       <div class="container install">

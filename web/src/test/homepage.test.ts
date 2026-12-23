@@ -86,8 +86,8 @@ describe('public site', () => {
     expect(video.autoplay).toBe(false)
     const portrait = video.querySelector('source[media]')
     const landscape = video.querySelector('source:not([media])')
-    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4')
-    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4')
+    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4?v=2')
+    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4?v=2')
     dialog.showModal = vi.fn()
     dialog.close = vi.fn(() => {
       dialog.dispatchEvent(new Event('close'))

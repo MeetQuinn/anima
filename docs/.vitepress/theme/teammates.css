@@ -1065,6 +1065,19 @@ body:has(.teammates-home) {
     overflow: hidden;
   }
 
+  & .vision {
+    border-top: 1px solid var(--line);
+    padding-block: var(--space);
+    text-align: center;
+  }
+  & .vision h2 {
+    font-size: min(5.6vw, 94px);
+    line-height: 1.06;
+  }
+  & .vision em {
+    display: block;
+  }
+
   /* Installation and links. */
   & .start {
     padding-block: clamp(57px, 5.8vw, 98px);
@@ -1343,6 +1356,12 @@ body:has(.teammates-home) {
     }
     & .row h2 {
       font-size: clamp(39px, 10vw, 62px);
+    }
+    & .vision h2 {
+      font-size: min(7.5vw, 46px);
+    }
+    & .vision em {
+      font-size: 1.24em;
     }
 
     & .familiar h2 {
