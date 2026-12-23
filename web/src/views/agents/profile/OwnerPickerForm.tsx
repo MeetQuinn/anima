@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { fetchAgentSlackUsers, setAgentOwner, refreshDashboardData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
 import type { SlackUserCandidate } from '@shared/agent-config';
+import { fieldClass } from './Connection';
 
 // ---------------------------------------------------------------------------
 // Rationale blurb — shown in onboarding step 3 and Profile entry point
@@ -74,6 +75,8 @@ export function OwnerPickerForm({
   const containerRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listboxRef = useRef<HTMLDivElement>(null);
+  // Landing in the field on mount shows the whole form; the list opens on a click or a key.
+  const landing = useRef(false);
 
   // ---------------------------------------------------------------------------
   // Load candidates
@@ -105,7 +108,11 @@ export function OwnerPickerForm({
 
   useEffect(() => {
     if (autoFocus && !loading) {
-      setTimeout(() => inputRef.current?.focus(), 50);
+      setTimeout(() => {
+        landing.current = true;
+        inputRef.current?.focus();
+        landing.current = false;
+      }, 50);
     }
   }, [autoFocus, loading]);
 
@@ -156,7 +163,7 @@ export function OwnerPickerForm({
   }
 
   function handleInputFocus() {
-    setIsOpen(true);
+    if (!landing.current) setIsOpen(true);
     // If there's a selected user, clear the input so they can search
     if (selectedId) {
       setInputValue('');
@@ -273,7 +280,7 @@ export function OwnerPickerForm({
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {showRationale && <Rationale />}
 
       {/* Combobox */}
@@ -290,11 +297,12 @@ export function OwnerPickerForm({
           value={inputValue}
           onChange={handleInputChange}
           onFocus={handleInputFocus}
+          onClick={() => setIsOpen(true)}
           onBlur={handleInputBlur}
           onKeyDown={handleKeyDown}
           placeholder={selectedUser ? selectedUser.displayName : 'Search by name or handle…'}
           disabled={saving}
-          className="w-full rounded-sm border border-border-soft bg-surface px-3 py-2 font-sans text-[13px] text-text placeholder:text-text-subtle focus:border-accent focus:outline-none disabled:opacity-50"
+          className={fieldClass}
         />
         {/* Show selected badge inside the input row when closed + selected */}
         {selectedUser && !isOpen && (
@@ -310,7 +318,7 @@ export function OwnerPickerForm({
             id={listboxId}
             role="listbox"
             aria-label="Slack members"
-            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-sm border border-border-soft bg-surface shadow-deep"
+            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-deep"
           >
             {filtered.length === 0 ? (
               <div role="status" className="px-3 py-2 font-sans text-[12px] text-text-muted">
@@ -341,11 +349,11 @@ export function OwnerPickerForm({
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-serif text-[14px] text-text">
+                      <span className="block truncate font-serif text-[14px] leading-5 text-text">
                         {user.displayName}
                       </span>
                       {user.handle && (
-                        <span className="font-sans text-[11px] text-text-muted">@{user.handle}</span>
+                        <span className="block font-sans text-[12px] leading-4 text-text-muted">@{user.handle}</span>
                       )}
                     </span>
                     {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
@@ -369,29 +377,24 @@ export function OwnerPickerForm({
         <span className="font-sans text-[13px] text-text">
           {selectedUser ? (
             <>
-              Have the agent DM <span className="font-medium">{selectedUser.displayName}</span> to
-              introduce itself
+              Introduce itself to <span className="font-medium">{selectedUser.displayName}</span> in a DM
             </>
           ) : (
-            'Have the agent DM the owner to introduce itself'
+            'Introduce itself to the owner in a DM'
           )}
         </span>
       </label>
 
       {/* Opener textarea — gated on introduce ON */}
       {introduce && (
-        <div>
-          <label className="font-sans mb-1.5 block text-[12px] font-medium text-text-muted">
-            Context for the agent’s intro <span className="font-normal">(optional)</span>
-          </label>
-          <textarea
-            value={openerNote}
-            onChange={(e) => setOpenerNote(e.target.value)}
-            placeholder="e.g. Set up to help with code review and deploys."
-            rows={3}
-            className="w-full resize-none rounded-sm border border-border-soft bg-surface px-3 py-2 font-sans text-[13px] text-text placeholder:text-text-subtle focus:border-accent focus:outline-none"
-          />
-        </div>
+        <textarea
+          value={openerNote}
+          onChange={(e) => setOpenerNote(e.target.value)}
+          aria-label="Context for the agent’s intro (optional)"
+          placeholder="Add context, e.g. here to help with code review"
+          rows={2}
+          className={`${fieldClass} !h-auto resize-none py-2`}
+        />
       )}
 
       {/* Error */}
@@ -402,7 +405,7 @@ export function OwnerPickerForm({
       {/* Actions */}
       <div className="space-y-2">
         <Button
-          className="w-full"
+          className={onSkip ? 'w-full' : 'ml-auto flex px-4 md:h-9'}
           onClick={() => void handleConfirm()}
           disabled={saving || !selectedId}
         >

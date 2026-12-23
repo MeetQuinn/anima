@@ -103,7 +103,7 @@ describe('Profile Home row — workspace picker focus contract', () => {
     // defaultPrevented) and where the boundary wrap put focus.
     const forward = fireEvent.keyDown(dialog, { key: 'Tab' });
     expect(forward).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose /tmp/picked' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
 
     const backward = fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
     expect(backward).toBe(false);

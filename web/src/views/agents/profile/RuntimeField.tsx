@@ -1,15 +1,15 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Check, ChevronRight, Plus, Undo2, X } from 'lucide-react';
+import { useState } from 'react';
+import { ChevronRight, Plus, Undo2, X } from 'lucide-react';
 import {
   providerSupportsFastMode,
   type ProviderAvailability,
   type ProviderCatalogEntry,
 } from '@shared/provider-catalog';
 import type { AgentConfig, AgentUpdateProviderRequest } from '@shared/agent-config';
+import { DialogShell } from '@/components/DialogShell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
-import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { EditAffordance, ErrorHint, Field, extractError } from './Primitives';
 import {
   ConfirmRestartModal,
@@ -203,30 +203,6 @@ function RuntimeModal({
   // The update itself is rebuilt on confirm: a live menu can arrive while it is open.
   const [confirming, setConfirming] = useState<{ sessionBoundaryChanged: boolean } | null>(null);
 
-  // Focus lifecycle: mounted IS open (rendered as `{open && …}`). No
-  // `initialFocusRef` — the first control is an edit, not a safe answer, so
-  // focus rests on the container. `titleId` names the dialog by its heading.
-  const { dialogRef, titleId, isTopmostDialog } = useDialogFocus(true);
-
-  // Every dismissal (Escape, header X, backdrop) is gated on `!busy`: while a
-  // save is pending the editor must stay mounted so a rejection can render
-  // inline with the drafts intact. Cancel/Save are disabled through the same
-  // flag; unmounting mid-flight would drop the error on the floor.
-  const requestClose = useCallback(() => {
-    if (!busy) onClose();
-  }, [busy, onClose]);
-
-  // Escape IS gated on `isTopmostDialog()`: the reload confirm stacks on top
-  // of this dialog while `confirming` is set, and its own Escape must not
-  // also dismiss the editor underneath (drafts would be lost).
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && isTopmostDialog()) requestClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [requestClose, isTopmostDialog]);
-
   const draftEntry = providerOptions.find((option) => option.kind === draftKind);
   const draftModelOptions = draftEntry?.models ?? [];
   const draftEffortOptions = effortOptionsForSelectedModel(
@@ -412,369 +388,328 @@ function RuntimeModal({
     void commit(result.update, !result.launchAffecting);
   }
 
-  // The modal speaks the same ledger language as the Setup section behind it:
-  // a chrome label rail on the left, content on the right, groups divided by
-  // soft rules. Full-screen sheet under md, centered card above.
-  const railLabel = 'chrome pt-1 text-[11px] tracking-wide text-text-muted';
-  const groupRow = 'grid gap-2.5 py-5 md:grid-cols-[6.5rem_1fr] md:gap-6';
+  // Labels and rules as in the Setup section behind the dialog, controls on the right.
+  const railLabel = 'font-sans text-[13px] leading-5 text-text-muted md:leading-9';
+  const railGrid = 'grid gap-x-4 gap-y-2 md:grid-cols-[7rem_1fr]';
+  const control = '!h-[44px] w-full font-sans text-[13px] md:!h-9';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-page/70 backdrop-blur-sm md:items-center md:p-4"
-      onClick={requestClose}
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="flex h-full w-full flex-col overflow-y-auto border-border bg-surface shadow-deep md:h-auto md:max-h-[85vh] md:max-w-2xl md:rounded-sm md:border"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* ── Header ── */}
-        <div className="flex items-start justify-between gap-4 border-b border-border-soft px-6 py-4">
-          <div id={titleId} className="min-w-0 font-serif text-[17px] font-semibold text-text">
-            Runtime
-          </div>
-          <button
-            type="button"
-            onClick={requestClose}
-            disabled={busy}
-            aria-label="Close"
-            className="flex size-[44px] md:size-8 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-elevated hover:text-text disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-muted"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-
-        <div className="flex-1 divide-y divide-border-soft px-6">
-          {/* ── Provider ── */}
-          <div className={groupRow}>
-            <div className={railLabel}>Provider</div>
-            <div className="space-y-2.5">
-              {/* Stack fields on phones so model names and menu arrows stay readable. */}
-              <div className="grid grid-cols-1 items-center gap-2 md:flex md:flex-wrap">
-                <Select value={draftKind} onValueChange={handleKindChange}>
-                  <SelectTrigger
-                    className="!h-[44px] w-full font-sans text-[13px] md:!h-8 md:w-36"
-                    aria-label="Provider"
-                    disabled={busy}
-                  >
-                    {providerKindLabel(draftKind, providerOptions)}
-                  </SelectTrigger>
-                  <SelectContent>
-                    {providerOptions.map((opt) => {
-                      const unavailableLabel = providerAvailability
-                        ? providerUnavailableLabel(opt, providerAvailability)
-                        : undefined;
-                      return (
-                        <SelectItem
-                          key={opt.kind}
-                          value={opt.kind}
-                          disabled={!providerSelectable(opt)}
-                          className="font-sans text-[13px]"
-                        >
-                          {opt.label}
-                          {unavailableLabel ? ` · ${unavailableLabel}` : ''}
-                        </SelectItem>
-                      );
-                    })}
-                  </SelectContent>
-                </Select>
-                <Select value={modelSelectValue} onValueChange={handleModelChange}>
-                  <SelectTrigger
-                    className="!h-[44px] w-full font-sans text-[13px] md:!h-8 md:w-48"
-                    aria-label="Model"
-                    disabled={busy}
-                  >
-                    {draftModelMissing ? (
-                      <span className="text-text-subtle">Pick a model</span>
-                    ) : (
-                      providerValueLabel(draftModel, draftEntry)
-                    )}
-                  </SelectTrigger>
-                  <SelectContent>
-                    {draftModelOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt} className="font-sans text-[13px]">
-                        {providerValueLabel(opt, draftEntry)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {hasDraftEffort && !draftModelMissing && (
-                  <Select
-                    value={effortSelectValue}
-                    onValueChange={(v) => {
-                      if (!v) return;
-                      setDraftEffort(v);
-                      setEffortPicked(true);
-                    }}
-                  >
-                    <SelectTrigger
-                      className="!h-[44px] w-full font-sans text-[13px] md:!h-8 md:w-28"
-                      aria-label="Reasoning effort"
-                      disabled={busy}
-                    >
-                      {selectedEffort ? (
-                        providerValueLabel(selectedEffort)
-                      ) : (
-                        <span className="text-text-subtle">Effort</span>
-                      )}
-                    </SelectTrigger>
-                    <SelectContent>
-                      {draftEffortOptions.map((opt) => (
-                        <SelectItem key={opt} value={opt} className="font-sans text-[13px]">
-                          {providerValueLabel(opt)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-              {draftUnavailableHint && (
-                <div className="font-sans text-[11px] leading-snug text-text-muted">
-                  {renderInlineCode(draftUnavailableHint)}
-                </div>
-              )}
-              {draftModelMissing && !draftUnavailableHint && (
-                <div className="font-sans text-[11px] leading-snug text-health-warn">
-                  {draftModel
-                    ? `${providerValueLabel(draftModel, draftEntry)} is no longer in the model list. Pick another model.`
-                    : 'Pick a model.'}
-                </div>
-              )}
-              {draftAuthority && !draftUnavailableHint && (
-                <div className="font-sans text-[10px] leading-snug text-text-subtle">
-                  {draftAuthority}
-                </div>
-              )}
-              {kindChanged && (
-                <div className="font-sans text-[11px] leading-snug text-text-muted">
-                  Starts a fresh session. Memory, notes, and history stay intact.
-                  {hadCommandOverride ? ' The previous command override was cleared.' : ''}
-                  {currentFastMode ? ' Fast mode was turned off.' : ''}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* ── Environment ── */}
-          <div className={groupRow}>
-            <div className={railLabel}>Environment</div>
-            <div className="space-y-2.5">
-              {envRows.length > 0 && (
-                <div className="space-y-1.5">
-                  {envRows.map((row) => (
-                    <div key={row.id} className={row.deleted ? 'opacity-45' : ''}>
-                      {/* KEY = value reads as the assignment it becomes. */}
-                      <div className="flex items-center gap-2">
-                        <Input
-                          value={row.key}
-                          disabled={busy || row.deleted}
-                          placeholder="KEY"
-                          onChange={(e) => updateEnvRow(row.id, { key: e.currentTarget.value })}
-                          className={`h-[44px] w-36 shrink-0 font-mono text-[12px] sm:w-44 md:h-8 ${row.deleted ? 'line-through' : ''}`}
-                        />
-                        <span
-                          aria-hidden
-                          className="select-none font-mono text-[12px] text-text-subtle"
-                        >
-                          =
-                        </span>
-                        <Input
-                          value={row.value}
-                          disabled={busy || row.deleted}
-                          placeholder={row.originalKey ? 'unchanged' : 'value'}
-                          onChange={(e) => updateEnvRow(row.id, { value: e.currentTarget.value })}
-                          className="h-[44px] min-w-0 flex-1 font-mono text-[12px] md:h-8"
-                        />
-                        <button
-                          type="button"
-                          disabled={busy}
-                          title={
-                            row.deleted
-                              ? 'Keep this variable'
-                              : row.originalKey
-                                ? 'Remove on save'
-                                : 'Discard'
-                          }
-                          onClick={() => {
-                            if (row.originalKey) updateEnvRow(row.id, { deleted: !row.deleted });
-                            else
-                              setEnvRows((current) =>
-                                current.filter((candidate) => candidate.id !== row.id),
-                              );
-                          }}
-                          className="flex size-[44px] md:size-7 shrink-0 items-center justify-center rounded-sm text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text disabled:opacity-40"
-                        >
-                          {row.deleted ? (
-                            <Undo2 className="h-3.5 w-3.5" />
-                          ) : (
-                            <X className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                      {RESERVED_ENV_KEYS.has(row.key.trim()) && !row.deleted && (
-                        <div className="mt-1 font-sans text-[11px] text-health-warn">
-                          {row.key.trim()} is managed by Anima and cannot be set here.
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-              <button
-                type="button"
-                disabled={busy}
-                onClick={addEnvRow}
-                className="inline-flex min-h-[44px] md:min-h-8 items-center gap-1.5 font-sans text-[12px] text-text-muted transition-colors hover:text-text disabled:opacity-40"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Add variable
-              </button>
-              {/* Reserved-key rejection surfaces inline per row. Saved values
-                  never read back (placeholder says "unchanged") — totoday cut
-                  the hint line explaining that; the placeholder carries it. */}
-            </div>
-          </div>
-
-          {/* ── Advanced ── */}
-          <div>
-            <button
-              type="button"
-              aria-expanded={advancedOpen}
-              onClick={() => setAdvancedOpen((open) => !open)}
-              className="chrome flex min-h-[44px] w-full items-center gap-1.5 py-4 text-left text-[11px] tracking-wide text-text-muted transition-colors hover:text-text md:min-h-0"
-            >
-              <ChevronRight
-                aria-hidden
-                className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? 'rotate-90' : ''}`}
-              />
-              Advanced
-            </button>
-            {advancedOpen && (
-              <div className="space-y-5 pb-5">
-                {providerSupportsFastMode(draftKind) && (
-                  <div className="grid gap-2.5 md:grid-cols-[6.5rem_1fr] md:gap-6">
-                    <div className={railLabel}>Fast mode</div>
-                    <div className="space-y-1">
-                      <label className="flex min-h-[44px] w-fit cursor-pointer items-center gap-2.5 md:min-h-0">
-                        <input
-                          type="checkbox"
-                          checked={draftFastMode}
-                          disabled={busy}
-                          onChange={(e) => {
-                            setDraftFastMode(e.currentTarget.checked);
-                            setError(undefined);
-                          }}
-                          className="h-4 w-4 accent-accent"
-                        />
-                        <span className="font-sans text-[13px] text-text">Request fast mode</span>
-                      </label>
-                      {draftKind === 'claude-code' ? (
-                        <p className="font-sans pl-[26px] text-[11px] leading-snug text-text-muted">
-                          A request, not a guarantee. Needs fast mode and usage credits enabled for
-                          your Anthropic organization, and Claude can still run at standard speed.
-                        </p>
-                      ) : (
-                        <p className="font-sans pl-[26px] text-[11px] leading-snug text-text-muted">
-                          Available on supported models and accounts. Uses extra subscription quota
-                          (2.5×), purchased credits (2×), or Priority API pricing.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-                <div className="grid gap-2.5 md:grid-cols-[6.5rem_1fr] md:gap-6">
-                  <div className={railLabel}>Command</div>
-                  <div className="space-y-2">
-                    {/* One quiet terminal card: prompt-prefixed command line, argv
-                      lines below it. The args gutter (pl-7) aligns with the text
-                      after the prompt glyph. */}
-                    <div className="overflow-hidden rounded-sm border border-border-soft bg-surface-elevated/50 transition-colors focus-within:border-border">
-                      <div className="flex items-center gap-2 px-3">
-                        <span
-                          aria-hidden
-                          className="select-none font-mono text-[12px] text-text-subtle"
-                        >
-                          $
-                        </span>
-                        <input
-                          value={draftCommand}
-                          disabled={busy}
-                          autoCapitalize="off"
-                          autoComplete="off"
-                          spellCheck={false}
-                          placeholder={draftEntry?.command ?? draftKind}
-                          onChange={(e) => {
-                            setDraftCommand(e.currentTarget.value);
-                            setError(undefined);
-                          }}
-                          className="h-9 w-full min-w-0 bg-transparent font-mono text-[12.5px] text-text placeholder:text-text-subtle focus:outline-none disabled:cursor-wait disabled:opacity-60"
-                        />
-                      </div>
-                      <textarea
-                        value={draftArgs}
-                        disabled={busy}
-                        autoCapitalize="off"
-                        autoComplete="off"
-                        spellCheck={false}
-                        rows={3}
-                        placeholder={draftKind === 'claude-code' ? '--chrome' : '--flag'}
-                        onChange={(e) => {
-                          setDraftArgs(e.currentTarget.value);
-                          setError(undefined);
-                        }}
-                        className="block min-h-[64px] w-full resize-y border-t border-border-soft/70 bg-transparent py-2 pl-7 pr-3 font-mono text-[12.5px] leading-relaxed text-text placeholder:text-text-subtle focus:outline-none disabled:cursor-wait disabled:opacity-60"
-                      />
-                    </div>
-                    {/* Only the two non-obvious facts; the rest the editor shows. */}
-                    <p className="font-sans text-[11px] leading-snug text-text-muted">
-                      One argument per line. Leave blank to use the defaults in Settings → Providers.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* ── Footer ── */}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-soft px-6 py-3.5">
+    // While a save is pending the editor stays: a rejection renders inline, with the drafts intact.
+    <DialogShell
+      title="Runtime"
+      size="lg"
+      busy={busy}
+      onClose={onClose}
+      footer={
+        <>
           {error && (
             <span className="mr-auto min-w-0 py-1">
               <ErrorHint message={error} />
             </span>
           )}
-          <Button
-            variant="ghost"
-            disabled={busy}
-            onClick={onClose}
-            className="min-h-[44px] md:min-h-0"
-          >
+          <Button variant="outline" disabled={busy} onClick={onClose} className="px-4 md:h-9">
             Cancel
           </Button>
-          <Button
-            disabled={busy || saveBlocked}
-            onClick={handleSave}
-            className="min-h-[44px] md:min-h-0"
-          >
-            <Check />
+          <Button disabled={busy || saveBlocked} onClick={handleSave} className="px-4 md:h-9">
             {busy ? 'Saving…' : 'Save'}
           </Button>
+        </>
+      }
+    >
+      <div className="mt-2 divide-y divide-border-soft/60">
+        {/* ── Provider ── */}
+        <div className={`${railGrid} py-4`}>
+          <div className={railLabel}>Provider</div>
+          <div className="space-y-2.5">
+            {/* Stack fields on phones so model names and menu arrows stay readable. */}
+            <div className="grid grid-cols-1 items-center gap-2 md:flex md:flex-wrap">
+              <Select value={draftKind} onValueChange={handleKindChange}>
+                <SelectTrigger
+                  className={`${control} md:w-36`}
+                  aria-label="Provider"
+                  disabled={busy}
+                >
+                  {providerKindLabel(draftKind, providerOptions)}
+                </SelectTrigger>
+                <SelectContent>
+                  {providerOptions.map((opt) => {
+                    const unavailableLabel = providerAvailability
+                      ? providerUnavailableLabel(opt, providerAvailability)
+                      : undefined;
+                    return (
+                      <SelectItem
+                        key={opt.kind}
+                        value={opt.kind}
+                        disabled={!providerSelectable(opt)}
+                        className="font-sans text-[13px]"
+                      >
+                        {opt.label}
+                        {unavailableLabel ? ` · ${unavailableLabel}` : ''}
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+              <Select value={modelSelectValue} onValueChange={handleModelChange}>
+                <SelectTrigger
+                  className={`${control} md:w-auto md:min-w-48 md:flex-1`}
+                  aria-label="Model"
+                  disabled={busy}
+                >
+                  {draftModelMissing ? (
+                    <span className="text-text-subtle">Pick a model</span>
+                  ) : (
+                    providerValueLabel(draftModel, draftEntry)
+                  )}
+                </SelectTrigger>
+                <SelectContent>
+                  {draftModelOptions.map((opt) => (
+                    <SelectItem key={opt} value={opt} className="font-sans text-[13px]">
+                      {providerValueLabel(opt, draftEntry)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {hasDraftEffort && !draftModelMissing && (
+                <Select
+                  value={effortSelectValue}
+                  onValueChange={(v) => {
+                    if (!v) return;
+                    setDraftEffort(v);
+                    setEffortPicked(true);
+                  }}
+                >
+                  <SelectTrigger
+                    className={`${control} md:w-28`}
+                    aria-label="Reasoning effort"
+                    disabled={busy}
+                  >
+                    {selectedEffort ? (
+                      providerValueLabel(selectedEffort)
+                    ) : (
+                      <span className="text-text-subtle">Effort</span>
+                    )}
+                  </SelectTrigger>
+                  <SelectContent>
+                    {draftEffortOptions.map((opt) => (
+                      <SelectItem key={opt} value={opt} className="font-sans text-[13px]">
+                        {providerValueLabel(opt)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            </div>
+            {draftUnavailableHint && (
+              <div className="font-sans text-[12px] leading-[18px] text-text-muted">
+                {renderInlineCode(draftUnavailableHint)}
+              </div>
+            )}
+            {draftModelMissing && !draftUnavailableHint && (
+              <div className="font-sans text-[12px] leading-[18px] text-health-warn-ink">
+                {draftModel
+                  ? `${providerValueLabel(draftModel, draftEntry)} is no longer in the model list. Pick another model.`
+                  : 'Pick a model.'}
+              </div>
+            )}
+            {draftAuthority && !draftUnavailableHint && (
+              <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
+                {draftAuthority}
+              </div>
+            )}
+            {kindChanged && (
+              <div className="font-sans text-[12px] leading-[18px] text-text-muted">
+                Starts a fresh session. Memory, notes, and history stay intact.
+                {hadCommandOverride ? ' The previous command override was cleared.' : ''}
+                {currentFastMode ? ' Fast mode was turned off.' : ''}
+              </div>
+            )}
+          </div>
         </div>
 
-        {confirming && (
-          <ConfirmRestartModal
-            isActive={isActive}
-            sessionBoundaryChanged={confirming.sessionBoundaryChanged}
-            saving={busy}
-            onConfirm={handleConfirm}
-            onCancel={() => setConfirming(null)}
-          />
-        )}
+        {/* ── Environment ── */}
+        <div className={`${railGrid} py-4`}>
+          <div className={railLabel}>Environment</div>
+          <div className="space-y-2.5">
+            {envRows.length > 0 && (
+              <div className="space-y-1.5">
+                {envRows.map((row) => (
+                  <div key={row.id} className={row.deleted ? 'opacity-45' : ''}>
+                    {/* KEY = value reads as the assignment it becomes. */}
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={row.key}
+                        disabled={busy || row.deleted}
+                        placeholder="KEY"
+                        onChange={(e) => updateEnvRow(row.id, { key: e.currentTarget.value })}
+                        className={`h-[44px] w-36 shrink-0 font-mono text-[12px] sm:w-44 md:h-9 ${row.deleted ? 'line-through' : ''}`}
+                      />
+                      <span
+                        aria-hidden
+                        className="select-none font-mono text-[12px] text-text-subtle"
+                      >
+                        =
+                      </span>
+                      <Input
+                        value={row.value}
+                        disabled={busy || row.deleted}
+                        placeholder={row.originalKey ? 'unchanged' : 'value'}
+                        onChange={(e) => updateEnvRow(row.id, { value: e.currentTarget.value })}
+                        className="h-[44px] min-w-0 flex-1 font-mono text-[12px] md:h-9"
+                      />
+                      <button
+                        type="button"
+                        disabled={busy}
+                        title={
+                          row.deleted
+                            ? 'Keep this variable'
+                            : row.originalKey
+                              ? 'Remove on save'
+                              : 'Discard'
+                        }
+                        onClick={() => {
+                          if (row.originalKey) updateEnvRow(row.id, { deleted: !row.deleted });
+                          else
+                            setEnvRows((current) =>
+                              current.filter((candidate) => candidate.id !== row.id),
+                            );
+                        }}
+                        className="flex size-[44px] md:size-7 shrink-0 items-center justify-center rounded-sm text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text disabled:opacity-40"
+                      >
+                        {row.deleted ? (
+                          <Undo2 className="h-3.5 w-3.5" />
+                        ) : (
+                          <X className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                    {RESERVED_ENV_KEYS.has(row.key.trim()) && !row.deleted && (
+                      <div className="mt-1 font-sans text-[12px] text-health-warn-ink">
+                        {row.key.trim()} is managed by Anima and cannot be set here.
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={addEnvRow}
+              className="inline-flex min-h-[44px] md:min-h-9 items-center gap-1.5 font-sans text-[13px] text-text-muted transition-colors hover:text-text disabled:opacity-40"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add variable
+            </button>
+            {/* Reserved-key rejection surfaces inline per row. Saved values
+                  never read back (placeholder says "unchanged") — totoday cut
+                  the hint line explaining that; the placeholder carries it. */}
+          </div>
+        </div>
+
+        {/* ── Advanced ── */}
+        <div>
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((open) => !open)}
+            className="flex min-h-[44px] w-full items-center gap-1.5 py-4 text-left font-sans text-[13px] leading-5 text-text-muted transition-colors hover:text-text md:min-h-0"
+          >
+            <ChevronRight
+              aria-hidden
+              className={`h-3.5 w-3.5 transition-transform ${advancedOpen ? 'rotate-90' : ''}`}
+            />
+            Advanced
+          </button>
+          {advancedOpen && (
+            <div className="space-y-5 pb-2">
+              {providerSupportsFastMode(draftKind) && (
+                <div className={railGrid}>
+                  <div className={railLabel}>Fast mode</div>
+                  <div className="space-y-1">
+                    <label className="flex min-h-[44px] w-fit cursor-pointer items-center gap-2.5 md:min-h-9">
+                      <input
+                        type="checkbox"
+                        checked={draftFastMode}
+                        disabled={busy}
+                        onChange={(e) => {
+                          setDraftFastMode(e.currentTarget.checked);
+                          setError(undefined);
+                        }}
+                        className="h-4 w-4 accent-accent"
+                      />
+                      <span className="font-sans text-[13px] text-text">Request fast mode</span>
+                    </label>
+                    <p className="font-sans pl-[26px] text-[12px] leading-[18px] text-text-muted">
+                      {draftKind === 'claude-code'
+                        ? 'Needs fast mode and usage credits in your Anthropic organization. Claude can still run at standard speed.'
+                        : 'On supported models and accounts. Costs more: 2.5× quota, 2× credits, or Priority API pricing.'}
+                    </p>
+                  </div>
+                </div>
+              )}
+              <div className={railGrid}>
+                <div className={railLabel}>Command</div>
+                <div className="space-y-2">
+                  {/* One quiet terminal card: prompt-prefixed command line, argv
+                      lines below it. The args gutter (pl-7) aligns with the text
+                      after the prompt glyph. */}
+                  <div className="overflow-hidden rounded-lg border border-border-soft bg-surface-elevated/50 transition-colors focus-within:border-border">
+                    <div className="flex items-center gap-2 px-3">
+                      <span
+                        aria-hidden
+                        className="select-none font-mono text-[12px] text-text-subtle"
+                      >
+                        $
+                      </span>
+                      <input
+                        value={draftCommand}
+                        disabled={busy}
+                        autoCapitalize="off"
+                        autoComplete="off"
+                        spellCheck={false}
+                        placeholder={draftEntry?.command ?? draftKind}
+                        onChange={(e) => {
+                          setDraftCommand(e.currentTarget.value);
+                          setError(undefined);
+                        }}
+                        className="h-9 w-full min-w-0 bg-transparent font-mono text-[12.5px] text-text placeholder:text-text-subtle focus:outline-none disabled:cursor-wait disabled:opacity-60"
+                      />
+                    </div>
+                    <textarea
+                      value={draftArgs}
+                      disabled={busy}
+                      autoCapitalize="off"
+                      autoComplete="off"
+                      spellCheck={false}
+                      rows={3}
+                      placeholder={draftKind === 'claude-code' ? '--chrome' : '--flag'}
+                      onChange={(e) => {
+                        setDraftArgs(e.currentTarget.value);
+                        setError(undefined);
+                      }}
+                      className="block min-h-[64px] w-full resize-y border-t border-border-soft/70 bg-transparent py-2 pl-7 pr-3 font-mono text-[12.5px] leading-relaxed text-text placeholder:text-text-subtle focus:outline-none disabled:cursor-wait disabled:opacity-60"
+                    />
+                  </div>
+                  <p className="font-sans text-[12px] leading-[18px] text-text-muted">
+                    One argument per line. Blank uses the defaults.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
-    </div>
+
+      {confirming && (
+        <ConfirmRestartModal
+          isActive={isActive}
+          sessionBoundaryChanged={confirming.sessionBoundaryChanged}
+          saving={busy}
+          onConfirm={handleConfirm}
+          onCancel={() => setConfirming(null)}
+        />
+      )}
+    </DialogShell>
   );
 }

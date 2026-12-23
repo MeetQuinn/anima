@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, ChevronDown, Clipboard, ExternalLink, Loader2, X } from 'lucide-react';
+import { Check, Clipboard, ExternalLink, Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
 import {
@@ -7,47 +7,43 @@ import {
   refreshAgentData,
   upgradeAgentSlackManifest,
 } from '@/api/agents';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
 import { copyTextToClipboard } from '@/lib/clipboard';
+import { dialogButton, fieldClass, InlineError } from './Connection';
 import { extractError } from './Primitives';
+import { Step } from './Steps';
 
 interface Props {
   agentId: string;
-  /** Start expanded, e.g. inside the Slack dialog the user opened to review it. */
-  defaultOpen?: boolean;
   /** Told while the new token is being saved, so a dialog can hold itself open. */
   onSavingChange?: (saving: boolean) => void;
 }
 
-export function SlackManifestUpdateCard({ agentId, defaultOpen = false, onSavingChange }: Props) {
+export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
   const { data } = useQuery({
     queryKey: queryKeys.agentSlackManifestUpdate(agentId),
     queryFn: () => fetchAgentSlackManifestUpdate(agentId),
   });
   const [botToken, setBotToken] = useState('');
   const [copied, setCopied] = useState(false);
-  const [detailsOpen, setDetailsOpen] = useState(false);
-  const [copyError, setCopyError] = useState<string | null>(null);
+  const [copyFailed, setCopyFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Collapsed unless the user opened it to review: this is a one-time
-  // maintenance action, not a status to shout about.
-  const [open, setOpen] = useState(defaultOpen);
 
   if (!data?.needsUpdate) return null;
 
   async function copyManifestUpdate() {
     if (!data) return;
-    setCopyError(null);
+    setCopyFailed(false);
     try {
       await copyTextToClipboard(data.manifestUpdateYaml);
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      setDetailsOpen(true);
-      setCopyError('Couldn’t copy automatically. Copy the manifest YAML above.');
+      setCopyFailed(true);
     }
   }
 
@@ -70,125 +66,77 @@ export function SlackManifestUpdateCard({ agentId, defaultOpen = false, onSaving
   }
 
   return (
-    <div className="overflow-hidden rounded-sm border border-health-warn/30 bg-health-warn-soft">
-      {/* One-line notice; the whole row toggles the two-step body. */}
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-expanded={open}
-        className="flex w-full items-center gap-3 px-4 py-2.5 text-left"
-      >
-        <span className="min-w-0 flex-1 truncate font-serif text-[14px] font-semibold text-text">
-          Slack app update available
-        </span>
-        <span className="shrink-0 rounded-sm border border-health-warn/30 px-1.5 py-0.5 font-mono text-[10px] text-health-warn">
-          v{data.agentVersion}→v{data.currentVersion}
-        </span>
-        <ChevronDown
-          className={`h-3.5 w-3.5 shrink-0 text-text-muted transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-      </button>
+    <section className="space-y-4 border-y border-border-soft py-5">
+      <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Slack app update available</h4>
 
-      {open && (
-      <div className="space-y-4 px-4 pb-4 pt-1">
-        <div className="font-serif text-[13px] leading-snug text-text-muted">
-          Shortcuts and other new features require a one-time Slack app reinstall.
-        </div>
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
-              Step 1 · Update app manifest
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void copyManifestUpdate()}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-sm border border-border-soft px-2 py-1 font-sans text-[11px] text-text hover:border-border hover:bg-surface md:min-h-0"
-              >
-                {copied ? <Check className="h-3 w-3" /> : <Clipboard className="h-3 w-3" />}
+      <ol>
+        <Step n={1} state="open" title="Replace the app manifest in Slack">
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={() => void copyManifestUpdate()} className={dialogButton}>
+                {copied ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
                 {copied ? 'Copied' : 'Copy manifest'}
-              </button>
+              </Button>
               {data.appManifestUrl && (
                 <a
                   href={data.appManifestUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-[44px] items-center gap-1 font-sans text-[11px] text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent md:min-h-0"
+                  className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
                 >
-                  Open App Manifest <ExternalLink className="h-3 w-3" />
+                  Open in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               )}
             </div>
+            {copyFailed && (
+              <>
+                <InlineError>Couldn’t copy it. Copy it from here:</InlineError>
+                <pre className="max-h-52 overflow-auto rounded-lg bg-surface-elevated px-3 py-2.5 font-mono text-[12px] leading-relaxed text-text-muted">
+                  {data.manifestUpdateYaml}
+                </pre>
+              </>
+            )}
           </div>
-          <div className="font-serif text-[13px] leading-snug text-text-muted">
-            Replace the YAML in Slack’s App Manifest editor with the copied manifest, then save.
-          </div>
-          <button
-            type="button"
-            onClick={() => setDetailsOpen((open) => !open)}
-            className="inline-flex items-center gap-1 font-sans text-[11px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted hover:decoration-text-muted/40"
-          >
-            <ChevronDown className={`h-3 w-3 transition-transform ${detailsOpen ? 'rotate-180' : ''}`} />
-            {detailsOpen ? 'Hide manifest YAML' : 'Show manifest YAML'}
-          </button>
-          {detailsOpen && (
-            <pre className="max-h-52 overflow-auto rounded-sm border border-border-soft bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-text-muted">
-              {data.manifestUpdateYaml}
-            </pre>
-          )}
-          {copyError && (
-            <div className="flex items-start gap-1.5 font-sans text-[12px] text-health-error">
-              <X className="mt-px h-3.5 w-3.5 shrink-0" />
-              <span>{copyError}</span>
-            </div>
-          )}
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-3">
-            <div className="font-sans text-[11px] font-semibold uppercase tracking-wide text-text-subtle">
-              Step 2 · Reinstall and save token
-            </div>
+        </Step>
+        <Step n={2} state="open" title="Reinstall the app and paste its new token" last>
+          <div className="space-y-3">
             {data.reinstallUrl && (
               <a
                 href={data.reinstallUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 font-sans text-[11px] text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+                className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
               >
-                Reinstall <ExternalLink className="h-3 w-3" />
+                Reinstall <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
             )}
-          </div>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              type="text"
-              value={botToken}
-              onChange={(event) => {
-                setBotToken(event.target.value);
-                setError(null);
-              }}
-              placeholder="New Bot User OAuth Token (xoxb-…)"
-              className="min-w-0 flex-1 rounded-sm border border-border bg-muted/30 px-3 py-1.5 font-mono text-[12px] text-text placeholder:font-sans placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-ring"
-            />
-            <Button onClick={() => void saveUpgrade()} disabled={saving || !botToken.trim()}>
-              {saving ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  Saving…
-                </>
-              ) : 'Save'}
-            </Button>
-          </div>
-          {error && (
-            <div className="flex items-start gap-1.5 font-sans text-[12px] text-health-error">
-              <X className="mt-px h-3.5 w-3.5 shrink-0" />
-              <span>{error}</span>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={botToken}
+                onChange={(event) => {
+                  setBotToken(event.target.value);
+                  setError(null);
+                }}
+                aria-label="Bot User OAuth Token"
+                placeholder="Bot User OAuth Token (xoxb-…)"
+                className={`${fieldClass} flex-1 font-mono`}
+              />
+              <Button onClick={() => void saveUpgrade()} disabled={saving || !botToken.trim()} className={dialogButton}>
+                {saving ? (
+                  <>
+                    <Loader2 className="size-3.5 animate-spin" />
+                    Saving…
+                  </>
+                ) : (
+                  'Save'
+                )}
+              </Button>
             </div>
-          )}
-        </div>
-      </div>
-      )}
-    </div>
+            {error && <InlineError>{error}</InlineError>}
+          </div>
+        </Step>
+      </ol>
+    </section>
   );
 }

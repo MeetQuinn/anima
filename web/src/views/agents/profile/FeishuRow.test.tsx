@@ -28,7 +28,7 @@ function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <FeishuRow agentId="scout" agentName="Scout" appId="cli_synthetic" botOpenId="ou_synthetic" />
+      <FeishuRow agentId="scout" consoleUrl="https://open.feishu.cn/app/cli_synthetic" />
     </QueryClientProvider>,
   );
 }
@@ -57,11 +57,6 @@ it('puts missing permissions on the row and the checklist in the dialog, from on
   fireEvent.click(review);
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByText('Authorize Feishu permissions')).toBeTruthy();
-  expect(
-    within(dialog).getByText(
-      'Lets your Feishu bot show teammate names, find people by email or phone, work fully in group chats with people and other bots, and use Feishu Drive and Docs.',
-    ),
-  ).toBeTruthy();
   expect(within(dialog).getByRole('button', { name: 'Check permissions' })).toBeTruthy();
   // The card in the dialog reads the row's answer, it does not ask again.
   await new Promise((resolve) => setTimeout(resolve, 50));
@@ -136,14 +131,13 @@ it('keeps the card, the note and the focus while a failed check is asked again',
   expect(screen.getByRole('dialog').contains(done)).toBe(true);
 });
 
-it('gives each Feishu ID a full row in the dialog', async () => {
+it('links to the app in the Feishu console instead of listing its IDs', async () => {
   api.scopes.mockResolvedValue(scopeStatus('granted'));
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Feishu' }));
   const dialog = screen.getByRole('dialog');
-  for (const label of ['App ID', 'Bot Open ID']) {
-    expect(within(dialog).getByText(label).parentElement!.className).toMatch(/\bcol-span-2\b/);
-  }
-  expect(within(dialog).queryByText('Credentials')).toBeNull();
-  expect(within(dialog).queryByText('Delivery')).toBeNull();
+  expect(within(dialog).getByRole('link', { name: /Feishu app settings/ }).getAttribute('href')).toBe(
+    'https://open.feishu.cn/app/cli_synthetic',
+  );
+  expect(dialog.textContent).not.toContain('cli_synthetic');
 });

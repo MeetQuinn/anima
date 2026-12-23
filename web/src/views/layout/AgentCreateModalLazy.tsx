@@ -22,7 +22,7 @@ export function AgentCreateModal(props: {
     <Suspense
       // Backdrop-only fallback: the modal's own overlay chrome, so the click
       // reads as instant while the onboarding chunk loads.
-      fallback={<div className="fixed inset-0 z-50 bg-page/70 backdrop-blur-sm" />}
+      fallback={<div className="fixed inset-0 z-50 scrim" />}
     >
       <AgentCreateModalInner {...props} />
     </Suspense>

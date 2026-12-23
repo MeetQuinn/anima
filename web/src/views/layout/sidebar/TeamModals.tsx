@@ -96,7 +96,7 @@ function TeamModal({
     <>
       {createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-page/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center scrim p-4"
       onClick={() => {
         if (!busy) onClose();
       }}
@@ -239,7 +239,7 @@ function HomeFolderPickerDialog({
   // first and the modal second — the hook deliberately owns focus only.
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-page/70 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-[60] flex items-center justify-center scrim p-4"
       onClick={onClose}
       role="presentation"
     >

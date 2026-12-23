@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { type ProviderAvailability, type ProviderCatalogEntry } from '@shared/provider-catalog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import ConfirmModal from '@/components/ConfirmModal';
+import { DialogShell } from '@/components/DialogShell';
 import DirectoryPicker from '@/components/DirectoryPicker';
-import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { EditAffordance, ErrorHint, Field, SavedHint } from './Primitives';
 import { ANIMA_MANAGED_PROVIDER_ENV_KEYS } from '@shared/agent-config';
 import type { TeamConfig } from '@shared/server-settings';
@@ -13,7 +13,8 @@ export const RESERVED_ENV_KEYS = new Set<string>(ANIMA_MANAGED_PROVIDER_ENV_KEYS
 
 // ── WorkspacePickerModal ──────────────────────────────────────────────────────
 
-// Full-screen backdrop modal wrapping DirectoryPicker. Esc closes.
+// Named by its visible title. Focus rests on the panel, not on a first control:
+// the picker asks nothing, so nothing in it is a safe answer.
 function WorkspacePickerModal({
   startPath,
   onChoose,
@@ -23,55 +24,12 @@ function WorkspacePickerModal({
   onChoose: (path: string) => void;
   onClose: () => void;
 }) {
-  // Focus lifecycle. `HomeRow` renders this as `{showPicker && …}` and there is
-  // no early return, so "mounted" already IS the open state.
-  //
-  // No `initialFocusRef`: the picker asks nothing, so its first control is not a
-  // safe ANSWER the way a confirm's Cancel is — it is undo. Focus lands on the
-  // container, which the hook keeps as a real resting place and Tab leaves at
-  // once. Same reading as the team dialog's `HomeFolderPickerDialog`, which is
-  // the same widget one screen over.
-  //
-  // No `descriptionId`: the body is a file tree, not prose.
-  //
-  // `titleId` replaces `aria-label="Choose workspace"`, which is the reason this
-  // one is worth its own note. The visible title reads "Choose home folder", so
-  // a screen reader announced a DIFFERENT name than the one on screen, and the
-  // announced one used a word the product does not use anywhere else. Pointing
-  // the name at the heading makes the two impossible to drift apart again.
-  const { dialogRef, titleId } = useDialogFocus(true);
-
-  // Escape is NOT gated on `isTopmostDialog()`, deliberately. Nothing can layer
-  // over this dialog: `DirectoryPicker` declares no dialog of its own, so this
-  // is always the top of the stack while it is open. The Server panel needed
-  // the gate because it hosts `BusyConfirmModal`; adding one here would be a
-  // rule with no case behind it. If a nested dialog ever appears under this
-  // subtree, the predicate is the one-line answer.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-page/70 backdrop-blur-sm" onClick={onClose}>
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="mx-4 max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-sm border border-border-soft bg-surface p-5 shadow-deep"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div id={titleId} className="mb-4 font-serif text-[16px] font-semibold text-text">
-          Choose home folder
-        </div>
+    <DialogShell title="Choose home folder" size="lg" onClose={onClose}>
+      <div className="mt-4">
         <DirectoryPicker startPath={startPath} onChoose={onChoose} onCancel={onClose} confirmLabel="Choose" />
       </div>
-    </div>
+    </DialogShell>
   );
 }
 
@@ -290,7 +248,7 @@ export function ConfirmRestartModal({
   onCancel: () => void;
 }) {
   const sessionCopy = sessionBoundaryChanged
-    ? ' Switching providers starts a fresh session; memory, notes, and history stay intact.'
+    ? ' It starts a fresh session. Memory and notes stay.'
     : '';
   return (
     <ConfirmModal
@@ -298,14 +256,12 @@ export function ConfirmRestartModal({
       title={isActive ? 'Save and apply when idle?' : 'Apply runtime changes?'}
       description={
         isActive
-          ? `This agent is working right now. Your changes will be saved and applied once it finishes.${sessionCopy}`
-          : `This agent will reload to apply your changes.${sessionCopy}`
+          ? `The agent is working. Changes apply once it finishes.${sessionCopy}`
+          : `The agent reloads to apply them.${sessionCopy}`
       }
-      variant="warn"
       busy={saving}
       confirmLabel="Save"
       busyLabel="Saving…"
-      confirmVariant="default"
       onConfirm={onConfirm}
       onCancel={onCancel}
     />

@@ -7,12 +7,12 @@ export interface ConfirmModalProps {
   open: boolean;
   title: string;
   description: ReactNode;
-  variant?: 'error' | 'warn';
   size?: 'default' | 'large';
   busy?: boolean;
   error?: string | null;
   confirmLabel?: string;
   busyLabel?: string;
+  /** Red is for what can't be undone; everything else confirms in ink. */
   confirmVariant?: 'destructive' | 'default';
   /** Notice mode: a single acknowledge button, no Cancel (nothing to decide). */
   hideCancel?: boolean;
@@ -22,7 +22,7 @@ export interface ConfirmModalProps {
 
 /**
  * Shared confirm overlay — fixed backdrop, Esc/click-outside to cancel,
- * accent rule, title + description + optional error, Confirm/Cancel buttons.
+ * title + description + optional error, Confirm/Cancel buttons.
  *
  * Default size is a compact modal (max-w-md) for per-agent actions.
  * Large size (max-w-xl) is for global decisions like service restart.
@@ -31,13 +31,12 @@ export default function ConfirmModal({
   open,
   title,
   description,
-  variant = 'error',
   size = 'default',
   busy = false,
   error,
   confirmLabel = 'Confirm',
   busyLabel = 'Saving…',
-  confirmVariant = 'destructive',
+  confirmVariant = 'default',
   hideCancel = false,
   onConfirm,
   onCancel,
@@ -55,16 +54,11 @@ export default function ConfirmModal({
 
   if (!open) return null;
 
-  const palette =
-    variant === 'error'
-      ? { border: 'border-health-error/40', bg: 'bg-health-error-soft', rule: 'bg-health-error' }
-      : { border: 'border-health-warn/40', bg: 'bg-health-warn-soft', rule: 'bg-health-warn' };
-
   const isLarge = size === 'large';
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-page/70 backdrop-blur-sm"
+      className="scrim fixed inset-0 z-[60] flex items-center justify-center p-4"
       onClick={() => {
         if (!busy) onCancel();
       }}
@@ -77,37 +71,25 @@ export default function ConfirmModal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className={[
-          'relative w-full rounded-sm border shadow-deep',
-          palette.border,
-          palette.bg,
-          isLarge ? 'mx-4 max-w-xl p-7 pl-8' : 'mx-4 max-w-md p-6 pl-7',
-        ].join(' ')}
+        className={`dialog-panel w-full rounded-xl bg-surface outline-none ${isLarge ? 'max-w-xl p-7' : 'max-w-md p-6'}`}
         onClick={(e) => e.stopPropagation()}
       >
-        <span aria-hidden className={`absolute left-0 top-4 bottom-4 w-px ${palette.rule}`} />
         <div
           id={titleId}
-          className={[
-            'font-serif font-semibold text-text',
-            isLarge ? 'text-[17px]' : 'text-[16px]',
-          ].join(' ')}
+          className={`font-serif font-semibold leading-7 text-text ${isLarge ? 'text-[20px]' : 'text-[18px]'}`}
         >
           {title}
         </div>
         <div
           id={descriptionId}
-          className={[
-            'font-serif mt-2 leading-relaxed text-text-muted',
-            isLarge ? 'text-[15px]' : 'text-[14px]',
-          ].join(' ')}
+          className={`mt-1.5 font-sans leading-relaxed text-text-muted ${isLarge ? 'text-[15px]' : 'text-[14px]'}`}
         >
           {description}
         </div>
         {error && (
-          <div className="mt-2 font-sans text-[11px] tracking-wide text-health-error">{error}</div>
+          <div role="alert" className="mt-2.5 font-sans text-[13px] leading-5 text-health-error">{error}</div>
         )}
-        <div className="mt-4 flex justify-end gap-2">
+        <div className="mt-6 flex justify-end gap-2">
           {/* Focus contract: initial focus rests on the safe answer — Cancel
               normally; in notice mode the single acknowledge button IS it. */}
           {!hideCancel && (
@@ -116,8 +98,7 @@ export default function ConfirmModal({
               disabled={busy}
               onClick={onCancel}
               variant="outline"
-              className={isLarge ? undefined : 'min-h-[44px]'}
-              size={isLarge ? undefined : 'sm'}
+              className="px-4 md:h-9"
             >
               Cancel
             </Button>
@@ -127,8 +108,7 @@ export default function ConfirmModal({
             disabled={busy}
             onClick={onConfirm}
             variant={confirmVariant}
-            className={isLarge ? undefined : 'min-h-[44px]'}
-            size={isLarge ? undefined : 'sm'}
+            className="px-4 md:h-9"
           >
             {busy ? busyLabel : confirmLabel}
           </Button>

@@ -226,8 +226,6 @@ export default function ProvidersPage() {
           </p>
         </div>
       ),
-      variant: 'warn',
-      confirmVariant: 'default',
       confirmLabel: 'Update provider',
       busyLabel: 'Installing…',
       onConfirm: async () => {

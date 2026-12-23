@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
-import { AlertTriangle, ChevronRight } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import {
   fetchLinearSetup,
   fetchLinearStatus,
@@ -13,11 +13,24 @@ import {
 } from '@/api/linear';
 import { refreshAgentData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { PublicAddressCheck, PublicAddressForm, PublicAddressGuidance } from '@/components/PublicUrlSettings';
+import { PublicAddressForm, PublicAddressGuidance, PublicAddressTrouble } from '@/components/PublicUrlSettings';
 import { useNow } from '@/hooks/useNow';
 import { formatRelativeShort, shortIso } from '@/lib/format';
 import linearLogo from '@/assets/connections/linear.svg';
-import { ConnectionDialog, ConnectionHeader, ConnectionRow, Fact, type ConnectionNote } from './Connection';
+import {
+  ConnectionDialog,
+  ConnectionFooter,
+  ConnectionHeader,
+  ConnectionRow,
+  dialogButton,
+  Fact,
+  factRow,
+  Facts,
+  InlineError,
+  Notice,
+  quietLink,
+  type ConnectionNote,
+} from './Connection';
 import { LinearClientSecretRequest, LinearReauthorizeRequest, type LinearClientSecretResult, type LinearInstallRequest, type LinearStatus } from '@shared/linear';
 import { inputClass, LinearConnectSteps, notACredentialField } from './LinearConnectSteps';
 
@@ -45,11 +58,11 @@ const knownInstallErrors = new Map<string, string>([
   ['Enter this app’s Client secret to authorize again.', 'Enter this app’s Client secret to authorize again.'],
 ]);
 
-type Notice = { title: string; body?: string };
+type Trouble = { title: string; body?: string };
 
 // Server failure reasons in plain words. Exchange and verification failures
 // carry a short technical reason in parentheses; keep it as a detail.
-function failureNotice(lastError: string): Notice {
+function failureNotice(lastError: string): Trouble {
   const detail = /\(([^)]{1,60})\)/.exec(lastError)?.[1];
   const withDetail = (body: string) => (detail ? `${body} Details: ${detail}.` : body);
   if (lastError.startsWith('Linear authorization was declined'))
@@ -71,7 +84,7 @@ function failureNotice(lastError: string): Notice {
   return { title: 'Authorization didn’t finish', body: lastError };
 }
 
-function noticeFor(data: LinearStatus | undefined): Notice | null {
+function noticeFor(data: LinearStatus | undefined): Trouble | null {
   if (!data) return null;
   if (data.state === 'revoked')
     return { title: 'Linear access was revoked', body: 'Authorize again with your existing app to reconnect.' };
@@ -216,7 +229,6 @@ export function LinearRow({
             onInstall={install}
             onReauthorize={reauthorize}
             onRemove={remove}
-            onClose={close}
           />
         </ConnectionDialog>
       )}
@@ -235,19 +247,17 @@ function LinearDialogBody({
   onInstall,
   onReauthorize,
   onRemove,
-  onClose,
 }: {
   agentId: string;
   agentName: string;
   avatarUrl?: string;
   status: UseQueryResult<LinearStatus>;
-  notice: Notice | null;
+  notice: Trouble | null;
   busy: boolean;
   error: string;
   onInstall: (input: LinearInstallRequest) => Promise<void>;
   onReauthorize: (input: LinearReauthorizeRequest) => Promise<void>;
   onRemove: () => Promise<void>;
-  onClose: () => void;
 }) {
   const setup = useQuery({ queryKey: linearSetupKey, queryFn: fetchLinearSetup, retry: false });
   const noticeRef = useRef<HTMLDivElement>(null);
@@ -268,30 +278,28 @@ function LinearDialogBody({
 
   if (status.isPending || (setup.isPending && data?.state !== 'connected'))
     return <Loading />;
-  if (!data)
-    return <ReadError what="Linear status" onRetry={() => void status.refetch()} />;
+  if (!data) return <ReadError alone what="Linear status" onRetry={() => void status.refetch()} />;
   if (data.state === 'connected')
     return (
       <ConnectedView
         agentId={agentId}
-        agentName={agentName}
         data={data}
         busy={busy}
         error={error}
         onRemove={onRemove}
         onReauthorize={onReauthorize}
-        onClose={onClose}
         onChanged={async () => (await status.refetch()).data}
       />
     );
-  if (!setup.data) return <ReadError what="server settings" onRetry={() => void setup.refetch()} />;
+  if (!setup.data) return <ReadError alone what="server settings" onRetry={() => void setup.refetch()} />;
   if (!setup.data.publicUrl || !setup.data.callbackUrl)
     return <PublicAddressStep onSaved={() => void setup.refetch()} />;
   // A background refresh failed: keep what the user typed, but pause
   // authorizing until the state it would act on can be read again.
   const stale = status.isError ? 'Linear status' : setup.isError ? 'server settings' : '';
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      <ConnectionHeader logo={linearLogo} title={`Connect ${agentName} to Linear`} />
       {stale && (
         <ReadError
           what={stale}
@@ -300,18 +308,9 @@ function LinearDialogBody({
         />
       )}
       {notice && (
-        <div
-          ref={noticeRef}
-          tabIndex={-1}
-          role="alert"
-          className="flex gap-3 rounded-sm border border-health-error/25 bg-health-error-soft/50 px-3.5 py-3 outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-        >
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-health-error" aria-hidden="true" />
-          <div className="min-w-0 space-y-0.5">
-            <p className="font-sans text-[13px] font-medium text-health-error">{notice.title}</p>
-            {notice.body && <p className="font-sans text-[12px] leading-relaxed text-text-muted">{notice.body}</p>}
-          </div>
-        </div>
+        <Notice ref={noticeRef} tabIndex={-1} title={notice.title}>
+          {notice.body}
+        </Notice>
       )}
       <LinearConnectSteps
         key={notice ? 'retry' : 'new'}
@@ -324,27 +323,21 @@ function LinearDialogBody({
         error={error}
         onInstall={onInstall}
       />
-      <p className="flex flex-wrap items-baseline gap-x-1.5 border-t border-border-soft pt-4 font-sans text-[12px] text-text-subtle">
-        <span>Public address</span>
-        <span className="break-all font-mono text-text-muted">{setup.data.publicUrl}</span>
-        <a
-          href="/settings/server#public-url"
-          aria-label="Change public address"
-          className="inline-flex min-h-[44px] items-center underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted md:min-h-0"
-        >
-          Change
-        </a>
-      </p>
-      <PublicAddressCheck publicUrl={setup.data.publicUrl} />
+      <PublicAddressTrouble publicUrl={setup.data.publicUrl}>
+        <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
+          <span>Public address</span>
+          <span className="break-all font-mono text-[12px] text-text">{setup.data.publicUrl}</span>
+          <a href="/settings/server#public-url" aria-label="Change public address" className={quietLink}>
+            Change
+          </a>
+        </p>
+      </PublicAddressTrouble>
       {data.state !== 'not_configured' && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void onRemove()}
-          className="inline-flex min-h-[44px] items-center font-sans text-[12px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-health-error md:min-h-0"
-        >
-          Disconnect from Linear
-        </button>
+        <ConnectionFooter>
+          <Button variant="outline" disabled={busy} onClick={() => void onRemove()} className={dialogButton}>
+            Disconnect from Linear
+          </Button>
+        </ConnectionFooter>
       )}
     </div>
   );
@@ -353,53 +346,45 @@ function LinearDialogBody({
 function PublicAddressStep({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="space-y-5">
-      <header className="space-y-1.5">
-        <p className="font-sans text-[11px] font-medium uppercase tracking-[0.08em] text-text-subtle">One-time setup</p>
-        <h3 className="font-serif text-[20px] font-semibold leading-tight text-text">Give Anima a public address</h3>
-        <p className="font-serif text-[14px] leading-relaxed text-text-muted">
-          Linear reaches your agents through an HTTPS address that forwards to this machine. Set it once and
-          every agent uses it.
-        </p>
-      </header>
+      <ConnectionHeader logo={linearLogo} title="Give Anima a public address">
+        Linear needs an HTTPS address that reaches this machine. Every agent uses the same one.
+      </ConnectionHeader>
       <PublicAddressForm autoFocus onSaved={onSaved} />
-      <PublicAddressGuidance />
-      <p className="font-sans text-[12px] text-text-subtle">
-        You can change it later in{' '}
-        <a href="/settings/server#public-url" className="underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted">
-          Settings → Server
-        </a>
-        .
-      </p>
+      <details className="group/guidance">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 font-sans text-[13px] text-text-muted hover:text-text md:min-h-0 [&::-webkit-details-marker]:hidden">
+          <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/guidance:rotate-90" aria-hidden="true" />
+          How to set one up
+        </summary>
+        <div className="mt-2">
+          <PublicAddressGuidance />
+        </div>
+      </details>
     </div>
   );
 }
 
 function ConnectedView({
   agentId,
-  agentName,
   data,
   busy,
   error,
   onReauthorize,
   onRemove,
-  onClose,
   onChanged,
 }: {
   agentId: string;
-  agentName: string;
   data: LinearStatus;
   busy: boolean;
   error: string;
   onReauthorize: (input: LinearReauthorizeRequest) => Promise<void>;
   onRemove: () => Promise<void>;
-  onClose: () => void;
   onChanged: () => Promise<LinearStatus | undefined>;
 }) {
   const [confirming, setConfirming] = useState(false);
   const now = useNow();
   const listener = data.listenerStatus;
   const authorizationNeedsAttention = data.needsReauthorization || data.reauthorizing || Boolean(data.lastError) || data.clientRejected;
-  const reauthorize = <ReauthorizeForm key={`${data.installationId}:${data.clientSecretSaved}`} data={data} busy={busy} onAuthorize={onReauthorize} />;
+  const formKey = `${data.installationId}:${data.clientSecretSaved}`;
   // Local receiver state only. The public address has its own check in Server
   // settings; "Last event" is the evidence that Linear reaches this machine.
   const events =
@@ -412,131 +397,86 @@ function ConnectedView({
           : 'Unknown';
   return (
     <div className="space-y-5">
-      <ConnectionHeader problem={data.clientRejected} title={`Connected to ${data.workspaceName ?? 'Linear'}`}>
-        {data.clientRejected
-          ? `${agentName} can’t work in Linear until Linear accepts this app’s credentials.`
-          : `Mention ${agentName} in Linear or delegate an issue to it.`}
-      </ConnectionHeader>
+      <ConnectionHeader logo={linearLogo} problem={data.clientRejected} title={`Connected to ${data.workspaceName ?? 'Linear'}`} />
 
       {listener?.state === 'failed' && (
-        <div role="alert" className="flex gap-3 rounded-sm border border-health-error/25 bg-health-error-soft/50 px-3.5 py-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-health-error" aria-hidden="true" />
-          <div className="min-w-0 space-y-0.5">
-            <p className="font-sans text-[13px] font-medium text-health-error">Anima can’t receive Linear events</p>
-            <p className="font-sans text-[12px] leading-relaxed text-text-muted">
-              {listenerFailures[listener.reason ?? 'other']}
-            </p>
-          </div>
-        </div>
+        <Notice title="Anima can’t receive Linear events">{listenerFailures[listener.reason ?? 'other']}</Notice>
       )}
 
       {data.clientRejected && (
-        <div role="alert" className="flex gap-3 rounded-sm border border-health-error/25 bg-health-error-soft/50 px-3.5 py-3">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-health-error" aria-hidden="true" />
-          <div className="min-w-0 space-y-0.5">
-            <p className="font-sans text-[13px] font-medium text-health-error">Linear didn’t accept this app’s credentials</p>
-            <p className="font-sans text-[12px] leading-relaxed text-text-muted">
-              {data.clientSecretSaved
-                ? 'Access couldn’t be renewed. Check the Client ID and Client secret on the app’s page in Linear, and replace the secret below if it changed.'
-                : 'Access couldn’t be renewed. Copy the Client secret from the app’s page in Linear and add it below.'}
-            </p>
-          </div>
-        </div>
+        <Notice title="Linear didn’t accept this app’s credentials">
+          {data.clientSecretSaved
+            ? 'Check the Client ID and Client secret on the app’s page in Linear, and replace the secret below if it changed.'
+            : 'Copy the Client secret from the app’s page in Linear and add it below.'}
+        </Notice>
       )}
 
-      <dl className="grid grid-cols-2 overflow-hidden rounded-sm border border-border-soft">
-        <Fact label="Local listener" value={events} tone={listener?.state === 'failed' ? 'error' : undefined} />
-        <Fact
-          label="Last event"
-          value={data.lastSignedWebhookAt ? formatRelativeShort(data.lastSignedWebhookAt, now) : 'None yet'}
-          title={data.lastSignedWebhookAt ? shortIso(data.lastSignedWebhookAt) : undefined}
-        />
-      </dl>
-
-      {authorizationNeedsAttention && reauthorize}
+      {authorizationNeedsAttention && (
+        <ReauthorizeForm key={formKey} data={data} busy={busy} onAuthorize={onReauthorize} />
+      )}
 
       {data.signatureFailures ? (
-        <p className="font-sans text-[12px] leading-relaxed text-health-warn-ink">
+        <p className="font-sans text-[13px] leading-5 text-health-warn-ink">
           {data.signatureFailures} incoming {data.signatureFailures === 1 ? 'request' : 'requests'} claiming this app
           failed webhook signature verification and {data.signatureFailures === 1 ? 'was' : 'were'} rejected.
         </p>
       ) : null}
 
-      <details open={data.clientRejected || undefined} className="group/connection border-t border-border-soft pt-3">
-        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 py-3 font-sans text-[12px] text-text-muted hover:text-text md:min-h-0 md:py-1 [&::-webkit-details-marker]:hidden">
+      <details open={data.clientRejected || undefined} className="group/connection">
+        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 font-sans text-[13px] text-text-muted hover:text-text md:min-h-0 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/connection:rotate-90" aria-hidden="true" />
           Connection details
         </summary>
-        <div className="mt-3 space-y-4">
-          <dl className="grid grid-cols-2 overflow-hidden rounded-sm border border-border-soft">
-            <Fact label="Client ID" value={data.clientId ?? '—'} mono wide />
+        <div className="mt-3">
+          <Facts>
+            <Fact label="Local listener" value={events} tone={listener?.state === 'failed' ? 'error' : undefined} />
+            <Fact
+              label="Last event"
+              value={data.lastSignedWebhookAt ? formatRelativeShort(data.lastSignedWebhookAt, now) : 'None yet'}
+              title={data.lastSignedWebhookAt ? shortIso(data.lastSignedWebhookAt) : undefined}
+            />
+            <Fact label="Client ID" value={data.clientId ?? '—'} mono />
             <ClientSecretFact agentId={agentId} data={data} disabled={busy} onChanged={onChanged} />
-          </dl>
-          {!authorizationNeedsAttention && reauthorize}
-          <p className="font-sans text-[12px] leading-relaxed text-text-subtle">
-            Not seeing “Received by Anima” after a mention? Check your{' '}
-            <a href="/settings/server#public-url" className="underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted">
-              public address
-            </a>
-            , webhook URL, and event subscriptions in Linear.
-          </p>
+            {!authorizationNeedsAttention && (
+              <ReauthorizeForm key={formKey} asFact data={data} busy={busy} onAuthorize={onReauthorize} />
+            )}
+          </Facts>
         </div>
       </details>
 
-      {error && (
-        <p role="alert" className="font-sans text-[12px] text-health-error">
-          {error}
-        </p>
-      )}
+      {error && <InlineError>{error}</InlineError>}
 
-      <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border-soft pt-4">
+      <ConnectionFooter>
         {confirming ? (
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className="font-sans text-[12px] text-text-muted">
-              Disconnect from Linear? Your app stays in Linear.
-            </span>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => void onRemove()}
-              className="h-[44px] border-health-error/40 px-3 text-[13px] text-health-error hover:bg-health-error-soft/60 md:h-9"
-            >
+          <>
+            <p className="w-full pb-1 font-sans text-[13px] leading-5 text-text-muted">
+              Disconnect? The app stays in Linear.
+            </p>
+            <Button variant="destructive" disabled={busy} onClick={() => void onRemove()} className={dialogButton}>
               {busy ? 'Disconnecting…' : 'Disconnect'}
             </Button>
-            <Button
-              variant="ghost"
-              disabled={busy}
-              onClick={() => setConfirming(false)}
-              className="h-[44px] px-3 text-[13px] font-normal md:h-9"
-            >
+            <Button variant="outline" disabled={busy} onClick={() => setConfirming(false)} className={dialogButton}>
               Cancel
             </Button>
-          </div>
+          </>
         ) : (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setConfirming(true)}
-            className="inline-flex min-h-[44px] items-center font-sans text-[12px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-health-error md:min-h-0"
-          >
+          <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)} className={dialogButton}>
             Disconnect
-          </button>
-        )}
-        {!confirming && (
-          <Button onClick={onClose} className="h-[44px] px-5 text-[13px] md:h-9">
-            Done
           </Button>
         )}
-      </footer>
+      </ConnectionFooter>
     </div>
   );
 }
 
 function ReauthorizeForm({
+  asFact = false,
   data,
   busy,
   onAuthorize,
 }: {
+  /** Nothing is wrong: one row among the connection details. */
+  asFact?: boolean;
   data: LinearStatus;
   busy: boolean;
   onAuthorize: (input: LinearReauthorizeRequest) => Promise<void>;
@@ -564,34 +504,46 @@ function ReauthorizeForm({
     setStarting(true);
     try { await onAuthorize(input); } finally { setStarting(false); }
   }
+  const askSecret = askingSecret && !data.clientSecretSaved;
+  if (asFact && !askSecret)
+    return (
+      <form onSubmit={(event) => void authorize(event)} className={factRow}>
+        <dt className="font-sans text-[13px] leading-6 text-text-muted">Permissions</dt>
+        <dd className="flex min-w-0 items-center justify-between gap-3">
+          <span className="font-serif text-[15px] leading-6 text-text">Up to date</span>
+          <button type="submit" disabled={busy || !data.installationId} className={quietLink}>
+            {starting ? 'Opening Linear…' : 'Authorize again'}
+          </button>
+        </dd>
+      </form>
+    );
   return (
     <form
       onSubmit={(event) => void authorize(event)}
-      className="space-y-3 rounded-sm border border-border-soft p-3.5"
+      className={asFact ? 'space-y-3 py-3' : 'space-y-3'}
     >
       <div className="space-y-1">
-        <h4 className="font-sans text-[13px] font-medium text-text">Permissions</h4>
-        <p className="font-sans text-[12px] leading-relaxed text-text-muted">
-          {data.needsReauthorization
-            ? 'Authorize again in Linear to grant the current permissions.'
-            : 'Permissions are up to date.'}{' '}
-          Authorizing again keeps Linear task and reply records.
-        </p>
+        <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Permissions</h4>
+        {data.needsReauthorization && (
+          <p className="font-sans text-[13px] leading-5 text-text-muted">
+            This connection is missing some. Your Linear history stays.
+          </p>
+        )}
       </div>
       {data.reauthorizing && (
-        <p role="status" className="font-sans text-[12px] text-text-muted">
-          Waiting for authorization in Linear. If you left Linear before approving, authorize again.
+        <p role="status" className="font-sans text-[13px] leading-5 text-text-muted">
+          Waiting for you in Linear. If you closed it, authorize again.
         </p>
       )}
       {notice && (
-        <div role="alert" className="space-y-1 font-sans text-[12px] text-health-error">
+        <div role="alert" className="space-y-1 font-sans text-[13px] leading-5 text-health-error">
           <p>{notice.title}</p>
           {notice.body && <p>{notice.body}</p>}
         </div>
       )}
-      {askingSecret && !data.clientSecretSaved && (
+      {askSecret && (
         <div className="space-y-2">
-          <label htmlFor={id} className="block font-sans text-[12px] text-text-muted">
+          <label htmlFor={id} className="block font-sans text-[13px] text-text-muted">
             Client secret
           </label>
           <input
@@ -603,23 +555,18 @@ function ReauthorizeForm({
             className={inputClass}
             {...notACredentialField}
           />
-          <p className="font-sans text-[12px] leading-relaxed text-text-subtle">
-            This older connection has no saved Client secret. Copy it from this app’s page in
-            Linear.
+          <p className="font-sans text-[13px] leading-5 text-text-muted">
+            Copy it from this app’s page in Linear.
           </p>
         </div>
       )}
-      {error && (
-        <p role="alert" className="font-sans text-[12px] text-health-error">
-          {error}
-        </p>
-      )}
+      {error && <InlineError>{error}</InlineError>}
       <div className="flex flex-wrap items-center gap-2">
         <Button
           type="submit"
           variant="outline"
           disabled={busy || !data.installationId}
-          className="h-[44px] px-3 text-[13px] md:h-9"
+          className={dialogButton}
         >
           {starting ? 'Opening Linear…' : askingSecret ? 'Authorize in Linear' : 'Authorize again'}
         </Button>
@@ -633,7 +580,7 @@ function ReauthorizeForm({
               setSecret('');
               setError('');
             }}
-            className="h-[44px] px-3 text-[13px] md:h-9"
+            className={dialogButton}
           >
             Cancel
           </Button>
@@ -703,11 +650,11 @@ function ClientSecretFact({
   }
 
   return (
-    <div className="col-span-2 min-w-0 border-t border-border-soft px-3.5 py-3">
-      <dt className="font-sans text-[11px] tracking-wide text-text-subtle">Client secret</dt>
-      <dd className="mt-1 min-w-0 space-y-2">
+    <div className={factRow}>
+      <dt className="font-sans text-[13px] leading-6 text-text-muted">Client secret</dt>
+      <dd className="min-w-0 space-y-2">
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <span className={`font-serif text-[14px] ${saved ? 'text-text' : 'text-text-muted'}`}>
+          <span className={`font-serif text-[15px] leading-6 ${saved ? 'text-text' : 'text-text-muted'}`}>
             {saved ? 'Stored on this machine' : 'Not stored'}
           </span>
           {action && !editing && (
@@ -719,7 +666,7 @@ function ClientSecretFact({
                 setMessage(null);
                 setEditing(true);
               }}
-              className="inline-flex min-h-[44px] shrink-0 items-center font-sans text-[12px] text-text-muted underline decoration-text-subtle/50 underline-offset-2 hover:text-text disabled:opacity-50 md:min-h-0"
+              className={quietLink}
             >
               {action}
             </button>
@@ -741,11 +688,11 @@ function ClientSecretFact({
               {...notACredentialField}
               className={inputClass}
             />
-            <p id={`${ids}-client-secret-help`} className="font-sans text-[11px] leading-relaxed text-text-subtle">
-              Copy from the app’s page in Linear. Verified with Linear before saving.
+            <p id={`${ids}-client-secret-help`} className="font-sans text-[12px] leading-relaxed text-text-subtle">
+              Copy it from the app’s page in Linear.
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={saving || disabled || !value.trim()} className="h-[44px] px-4 text-[13px] md:h-9">
+              <Button type="submit" disabled={saving || disabled || !value.trim()} className={dialogButton}>
                 {saving ? 'Checking…' : 'Save'}
               </Button>
               <Button
@@ -757,7 +704,7 @@ function ClientSecretFact({
                   setValue('');
                   setMessage(null);
                 }}
-                className="h-[44px] px-3 text-[13px] font-normal md:h-9"
+                className={dialogButton}
               >
                 Cancel
               </Button>
@@ -767,7 +714,7 @@ function ClientSecretFact({
         {message && (
           <p
             role={message.ok ? 'status' : 'alert'}
-            className={`font-sans text-[12px] leading-relaxed ${message.ok ? 'text-health-ok' : 'text-health-error'}`}
+            className={`font-sans text-[13px] leading-5 ${message.ok ? 'text-health-ok' : 'text-health-error'}`}
           >
             {message.text}
           </p>
@@ -779,19 +726,36 @@ function ClientSecretFact({
 
 function Loading() {
   return (
-    <p role="status" className="font-sans text-[13px] text-text-muted">
-      Loading…
-    </p>
+    <ConnectionHeader logo={linearLogo} title="Linear">
+      <span role="status">Loading…</span>
+    </ConnectionHeader>
   );
 }
 
-function ReadError({ what, refresh = false, onRetry }: { what: string; refresh?: boolean; onRetry: () => void }) {
-  return (
-    <p role="alert" className="font-sans text-[13px] text-health-error">
+function ReadError({
+  what,
+  refresh = false,
+  alone = false,
+  onRetry,
+}: {
+  what: string;
+  refresh?: boolean;
+  /** Nothing else to show: the dialog opens with this. */
+  alone?: boolean;
+  onRetry: () => void;
+}) {
+  const line = (
+    <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
       Couldn’t {refresh ? 'refresh' : 'load'} {what}.{' '}
-      <button type="button" onClick={onRetry} className="inline-flex min-h-[44px] items-center px-1 underline md:min-h-8">
+      <button type="button" onClick={onRetry} className="inline-flex min-h-[44px] items-center px-1 underline underline-offset-2 md:min-h-0">
         Retry
       </button>
     </p>
+  );
+  if (!alone) return line;
+  return (
+    <ConnectionHeader logo={linearLogo} title="Linear">
+      {line}
+    </ConnectionHeader>
   );
 }

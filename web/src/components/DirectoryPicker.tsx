@@ -349,7 +349,7 @@ export default function DirectoryPicker({
             onChange={(e) => setNewName(e.target.value)}
             disabled={mkdirBusy}
             placeholder={`New folder in ${createTargetLabel}`}
-            className="min-w-0 flex-1 rounded-sm border border-border-soft bg-surface-elevated px-2.5 py-1.5 font-sans text-[12px] text-text placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-accent"
+            className="min-w-0 h-9 flex-1 rounded-lg border border-border bg-surface-raised px-3 font-sans text-[13px] text-text placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-accent"
           />
           <Button type="submit" size="sm" disabled={!newName.trim() || mkdirBusy}>
             {mkdirBusy ? 'Creating…' : 'Create'}
@@ -366,14 +366,14 @@ export default function DirectoryPicker({
         </form>
       ) : (
         <div className="mb-2 flex items-center gap-2">
-          <div className="flex min-h-[30px] min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-sm bg-muted/30 px-2.5 py-1">
+          <div className="flex min-h-[30px] min-w-0 flex-1 items-center gap-0.5 overflow-x-auto rounded-lg bg-muted/30 px-2.5 py-1 md:h-9">
             <button
               type="button"
               onClick={() => {
                 setExpandedPaths(new Set());
                 setSelectedPath(rootPath);
               }}
-              className="flex min-h-[44px] shrink-0 items-center gap-1 font-mono text-[11px] text-text-muted hover:text-text md:min-h-0"
+              className="flex min-h-[44px] shrink-0 items-center gap-1 font-mono text-[12px] text-text-muted hover:text-text md:min-h-0"
               title="Home"
             >
               <Home className="h-3 w-3" />~
@@ -385,7 +385,7 @@ export default function DirectoryPicker({
                   type="button"
                   onClick={() => setSelectedPath(crumb.path)}
                   className={[
-                    'flex min-h-[44px] items-center font-mono text-[11px] hover:text-text md:min-h-0',
+                    'flex min-h-[44px] items-center font-mono text-[12px] hover:text-text md:min-h-0',
                     i === breadcrumbs.length - 1 ? 'font-semibold text-text' : 'text-text-muted',
                   ].join(' ')}
                 >
@@ -400,7 +400,7 @@ export default function DirectoryPicker({
               setMkdirError(null);
               setCreating(true);
             }}
-            className="font-sans flex min-h-[44px] shrink-0 items-center gap-1 rounded-sm border border-border px-2.5 py-1.5 text-[12px] text-text-muted transition-colors hover:bg-surface-elevated hover:text-text md:min-h-0"
+            className="font-sans flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-border px-3 text-[13px] text-text-muted transition-colors hover:bg-surface-elevated hover:text-text md:h-9 md:min-h-0"
           >
             <FolderPlus className="h-3.5 w-3.5" />
             New folder
@@ -415,7 +415,7 @@ export default function DirectoryPicker({
       <div
         ref={treeRef}
         onKeyDown={handleKeyDown}
-        className="h-[360px] max-h-[48dvh] overflow-y-auto rounded-sm border border-border bg-surface py-1"
+        className="h-[360px] max-h-[48dvh] overflow-y-auto rounded-lg border border-border bg-surface py-1"
       >
         {rootLoading && (
           <div className="flex items-center justify-center py-8">
@@ -449,12 +449,12 @@ export default function DirectoryPicker({
       {/* Footer — action row only. The selected path is already shown by the
           location bar at the top, so no separate readout here. Buttons are
           right-aligned with the primary on the far right, per app convention. */}
-      <div className="mt-3 flex justify-end gap-2 border-t border-border-soft pt-3">
+      <div className="mt-5 flex justify-end gap-2">
         <Button
           type="button"
           variant="outline"
           onClick={onCancel}
-          className="min-h-[44px] md:min-h-0"
+          className="px-4 md:h-9"
         >
           Cancel
         </Button>
@@ -462,7 +462,7 @@ export default function DirectoryPicker({
           type="button"
           onClick={() => onChoose(selectedPath)}
           disabled={!selectedPath || confirmDisabled}
-          className="min-h-[44px] md:min-h-0"
+          className="px-4 md:h-9"
         >
           {confirmLabel}
         </Button>

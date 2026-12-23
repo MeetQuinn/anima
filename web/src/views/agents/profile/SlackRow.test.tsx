@@ -34,7 +34,6 @@ function mount() {
     <QueryClientProvider client={client}>
       <SlackRow
         agentId="scout"
-        agentName="Scout"
         appId="A0SYNTHETIC"
         workspaceName="Demo workspace"
       />
@@ -53,8 +52,6 @@ it('reads like every other connection row: platform and workspace, one action', 
   mount();
   await waitFor(() => expect(api.manifest).toHaveBeenCalled());
   expect(screen.getByText('Demo workspace')).toBeTruthy();
-  // The handle is a detail of the dialog, as it is for Linear.
-  expect(screen.queryByText('@scout')).toBeNull();
   expect(screen.getAllByRole('button')).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'Manage Slack' })).toBeTruthy();
   expect(screen.queryByRole('link')).toBeNull();
@@ -65,11 +62,10 @@ it('keeps app settings and avatar sync in the dialog', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Manage Slack' }));
   const dialog = screen.getByRole('dialog');
   expect(within(dialog).getByRole('heading', { name: 'Connected to Demo workspace' })).toBeTruthy();
-  expect(within(dialog).getByText('@scout')).toBeTruthy();
   expect(within(dialog).getByRole('link', { name: /Slack app settings/ }).getAttribute('href')).toBe(
     'https://api.slack.com/apps/A0SYNTHETIC/general',
   );
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Sync avatar from Slack' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Sync avatar' }));
   await waitFor(() => expect(api.refresh).toHaveBeenCalledWith('scout'));
   expect(api.sync).toHaveBeenCalledWith('scout');
 
@@ -81,7 +77,7 @@ it('says when the avatar sync fails instead of failing silently', async () => {
   api.sync.mockRejectedValue(new Error('slack down'));
   mount();
   fireEvent.click(screen.getByRole('button', { name: 'Manage Slack' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Sync avatar from Slack' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Sync avatar' }));
   expect((await screen.findByRole('alert')).textContent).toBe('Couldn’t sync the avatar. Try again in a moment.');
   expect(api.refresh).not.toHaveBeenCalled();
 });
@@ -98,10 +94,9 @@ it('surfaces a pending app update on the row and opens it expanded', async () =>
   expect(screen.getByRole('button', { name: 'Review Slack' }).textContent).toBe('Review');
   fireEvent.click(screen.getByRole('button', { name: 'Review Slack' }));
   const dialog = screen.getByRole('dialog');
-  expect(within(dialog).getByRole('button', { name: /Slack app update available/ }).getAttribute('aria-expanded')).toBe(
-    'true',
-  );
-  expect(within(dialog).getByText(/one-time Slack app reinstall/)).toBeTruthy();
+  expect(within(dialog).getByRole('heading', { name: /Slack app update available/ })).toBeTruthy();
+  expect(within(dialog).getByText('Replace the app manifest in Slack')).toBeTruthy();
+  expect(within(dialog).getByText('Reinstall the app and paste its new token')).toBeTruthy();
 });
 
 it('stays open while the new token saves, so a failed save is still shown', async () => {
@@ -128,7 +123,7 @@ it('stays open while the new token saves, so a failed save is still shown', asyn
   });
 });
 
-it('expands the manifest YAML above the error when copying automatically fails', async () => {
+it('shows the manifest YAML to copy by hand when copying automatically fails', async () => {
   api.manifest.mockResolvedValue({
     ...upToDate,
     agentVersion: 3,
@@ -140,8 +135,8 @@ it('expands the manifest YAML above the error when copying automatically fails',
   fireEvent.click(await screen.findByRole('button', { name: 'Review Slack' }));
   const dialog = screen.getByRole('dialog');
   fireEvent.click(within(dialog).getByRole('button', { name: 'Copy manifest' }));
-  const error = await within(dialog).findByText('Couldn’t copy automatically. Copy the manifest YAML above.');
+  const error = await within(dialog).findByText('Couldn’t copy it. Copy it from here:');
   const yaml = dialog.querySelector('pre');
   expect(yaml?.textContent).toContain('display_information:');
-  expect(yaml!.compareDocumentPosition(error) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(error.compareDocumentPosition(yaml!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

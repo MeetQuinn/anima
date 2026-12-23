@@ -60,7 +60,7 @@ export function AddKbModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-page/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center scrim"
       onClick={() => {
         if (!busy) onClose();
       }}
@@ -134,7 +134,7 @@ export function RenameKbModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-page/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center scrim"
       onClick={() => {
         if (!busy) onCancel();
       }}
@@ -227,7 +227,7 @@ export function ConfirmDeleteModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-page/70 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center scrim"
       onClick={() => {
         if (!busy) onCancel();
       }}

@@ -1,6 +1,6 @@
-import { useCallback, useId, useState, type FormEvent } from 'react';
+import { useCallback, useId, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertTriangle, ChevronDown, Clock, Mic, MonitorUp, Square, Video, Volume2 } from 'lucide-react';
+import { ChevronDown, MonitorUp, Square, Video, Volume2 } from 'lucide-react';
 import { zoomVoices } from '@shared/zoom-voices';
 import type { ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
 import { Button } from '@/components/ui/button';
@@ -8,7 +8,18 @@ import { useNow } from '@/hooks/useNow';
 import { refreshAgentData } from '@/api/agents';
 import { fetchZoomStatus, leaveZoomMeeting, previewZoomVoice, saveZoomSettings, stopZoomSharing, zoomStatusKey } from '@/api/zoom';
 import zoomLogo from '@/assets/connections/zoom.svg';
-import { ConnectionDialog, ConnectionHeader, ConnectionRow, type ConnectionNote } from './Connection';
+import {
+  ConnectionDialog,
+  ConnectionFooter,
+  ConnectionHeader,
+  ConnectionRow,
+  dialogButton,
+  fieldClass,
+  InlineError,
+  Notice,
+  quietLink,
+  type ConnectionNote,
+} from './Connection';
 
 const regionNames = {
   'ap-northeast-1': 'Tokyo',
@@ -72,7 +83,12 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
       {open && (
         <ConnectionDialog platform="Zoom" busy={busy} onClose={close}>
           {!data ? (
-            <p className="font-serif text-[14px] text-text-muted">Couldn’t read Zoom settings. <button type="button" onClick={() => void status.refetch()} className="text-accent underline">Try again</button>.</p>
+            <ConnectionHeader logo={zoomLogo} logoFills title="Zoom">
+              Couldn’t read Zoom settings.{' '}
+              <button type="button" onClick={() => void status.refetch()} className={quietLink}>
+                Try again
+              </button>
+            </ConnectionHeader>
           ) : data.enabled ? (
             <ZoomManage
               agentId={agentId}
@@ -191,6 +207,9 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
   const [region, setRegion] = useState<Region>((data.region in regionNames ? data.region : 'ap-northeast-1') as Region);
   const [recallKey, setRecallKey] = useState('');
   const [openAIKey, setOpenAIKey] = useState('');
+  // Another agent's setup already saved both: the fields only on request.
+  const [showKeys, setShowKeys] = useState(!(data.hasRecallKey && data.hasOpenAIKey));
+  const id = useId();
   const canEnable = Boolean(data.publicUrl && (data.hasRecallKey || recallKey.trim()) && (data.hasOpenAIKey || openAIKey.trim()));
 
   async function enable(event: FormEvent) {
@@ -219,43 +238,47 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
   }
 
   return (
-    <form className="space-y-6" onSubmit={(event) => void enable(event)}>
-      <header className="space-y-1.5">
-        <p className="font-sans text-[11px] font-medium uppercase tracking-[0.08em] text-text-subtle">One-time setup</p>
-        <h3 className="font-serif text-[20px] font-semibold leading-tight text-text">Enable Zoom for {agentName}</h3>
-        <p className="font-serif text-[14px] leading-relaxed text-text-muted">
-          {agentName} can join one Zoom meeting at a time, for up to 60 minutes, and speak as an AI teammate. The host approves real-time capture in Zoom before voice starts.
-        </p>
-      </header>
+    <form className="space-y-5" onSubmit={(event) => void enable(event)}>
+      <ConnectionHeader logo={zoomLogo} logoFills title={`Enable Zoom for ${agentName}`} />
       {!data.publicUrl && <PublicAddressNeeded />}
-      <fieldset className="space-y-3" disabled={busy}>
-        <legend className="font-sans text-[12px] font-medium text-text">Voice</legend>
-        <VoicePicker agentId={agentId} voice={voice} openAIKey={openAIKey} onVoice={setVoice} />
-      </fieldset>
-      <label className="grid gap-1.5 font-sans text-[12px] font-medium text-text">
-        Recall API key {data.hasRecallKey && <span className="font-normal text-health-ok">Already saved for this Anima home</span>}
-        <input value={recallKey} onChange={(event) => setRecallKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasRecallKey ? 'Keep the saved key' : 'Paste the shared key'} className={inputClass} />
-      </label>
-      <label className="grid gap-1.5 font-sans text-[12px] font-medium text-text">
-        OpenAI project API key {data.hasOpenAIKey && <span className="font-normal text-health-ok">Already saved for this Anima home</span>}
-        <input value={openAIKey} onChange={(event) => setOpenAIKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasOpenAIKey ? 'Keep the saved key' : 'Paste the shared key'} className={inputClass} />
-      </label>
-      <label className="grid gap-1.5 font-sans text-[12px] font-medium text-text">
-        Recall region
-        <select value={region} onChange={(event) => setRegion(event.target.value as Region)} className={inputClass}>
-          {Object.entries(regionNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-        </select>
-      </label>
-      <p className="font-sans text-[12px] text-text-muted">The API keys and region are shared by all agents in this Anima home. Entering a new key replaces the saved one for everyone.</p>
-      <ConsentCopy />
-      {error && <ErrorNotice text={error} />}
-      <Button type="submit" disabled={!canEnable || busy}>{busy ? 'Enabling…' : 'Enable Zoom'}</Button>
+      <Settings disabled={busy}>
+        <VoiceSetting agentId={agentId} voice={voice} openAIKey={openAIKey} onVoice={setVoice} />
+        {showKeys && (
+          <>
+            <Setting label="Recall API key" htmlFor={`${id}-recall`}>
+              <input id={`${id}-recall`} value={recallKey} onChange={(event) => setRecallKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasRecallKey ? 'Keep the saved key' : 'Paste the key'} className={fieldClass} />
+            </Setting>
+            <Setting label="OpenAI API key" htmlFor={`${id}-openai`}>
+              <input id={`${id}-openai`} value={openAIKey} onChange={(event) => setOpenAIKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasOpenAIKey ? 'Keep the saved key' : 'Paste the key'} className={fieldClass} />
+            </Setting>
+            <Setting label="Recall region" htmlFor={`${id}-region`} hint="Every agent uses these.">
+              <NativeSelect id={`${id}-region`} value={region} onChange={(event) => setRegion(event.target.value as Region)}>
+                {Object.entries(regionNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </NativeSelect>
+            </Setting>
+          </>
+        )}
+      </Settings>
+      {/* The one thing the people in the meeting need to hear from whoever enables this. */}
+      <p className="font-sans text-[13px] leading-5 text-text-muted">
+        Before it joins a call, get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI.
+      </p>
+      {error && <Notice>{error}</Notice>}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <Button type="submit" disabled={!canEnable || busy} className={dialogButton}>{busy ? 'Enabling…' : 'Enable Zoom'}</Button>
+        {!showKeys && (
+          <button type="button" disabled={busy} onClick={() => setShowKeys(true)} className={quietLink}>
+            Change API keys
+          </button>
+        )}
+      </div>
     </form>
   );
 }
 
 function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged, setBusy, setError }: ZoomPanelProps & { onLeave: () => Promise<void> }) {
   const [pendingVoice, setPendingVoice] = useState<ZoomVoice>();
+  const id = useId();
 
   async function savePreferences(changes: Pick<ZoomStatus, 'receiveScreen' | 'receiveCamera' | 'localPresentation'> & { voice?: ZoomVoice }) {
     setPendingVoice(changes.voice);
@@ -287,55 +310,83 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
   if (data.meeting) return <MeetingCard agentId={agentId} data={data} busy={busy} onLeave={onLeave} error={error} />;
 
   return (
-    <div className="space-y-6">
-      {data.lastError && data.lastError !== error && <ErrorNotice text={data.lastError} />}
-      <ConnectionHeader title={`Zoom is ready for ${agentName}`}>
-        Before you ask {agentName} to join a meeting, tell everyone that Anima saves a searchable text transcript locally and get their consent.
-      </ConnectionHeader>
-      <fieldset disabled={busy} className="space-y-3">
-        <legend className="font-sans text-[12px] font-medium text-text">Voice</legend>
-        <VoicePicker agentId={agentId} voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
-      </fieldset>
-      <fieldset disabled={busy} className="space-y-3 border-t border-border-soft pt-4">
-        <label className="flex flex-wrap items-center justify-between gap-2 font-sans text-[12px] text-text">
-          Meeting video
-          <select
-            aria-label="Meeting video"
-            className={`${inputClass} w-auto`}
+    <div className="space-y-5">
+      <ConnectionHeader logo={zoomLogo} logoFills title={`Zoom is ready for ${agentName}`} />
+      {data.lastError && data.lastError !== error && <Notice>{data.lastError}</Notice>}
+      <Settings disabled={busy}>
+        <VoiceSetting agentId={agentId} voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
+        <Setting label="Meeting video" htmlFor={`${id}-video`}>
+          <NativeSelect
+            id={`${id}-video`}
             value={meetingVideoValue(data)}
-            onChange={event => {
-              const value = event.target.value as MeetingVideo;
-              void savePreferences(videoSettings(value));
-            }}
+            onChange={(event) => void savePreferences(videoSettings(event.target.value as MeetingVideo))}
           >
             <option value="off">Off</option>
             <option value="screens">Shared screens only</option>
             <option value="screens-and-cameras">Shared screens and cameras</option>
-          </select>
-        </label>
-        <p className="font-sans text-[11px] leading-relaxed text-text-muted">
-          Controls which meeting visuals go to OpenAI for real-time understanding. Anima saves no video.
-        </p>
-        <label className="flex flex-wrap items-center justify-between gap-2 font-sans text-[12px] text-text">
-          Present from this Mac
-          <select className={`${inputClass} w-auto`} value={data.localPresentation ?? 'off'}
-            onChange={event => void savePreferences({ localPresentation: event.target.value as ZoomStatus['localPresentation'] })}>
+          </NativeSelect>
+        </Setting>
+        <Setting
+          label="Present from this Mac"
+          htmlFor={`${id}-present`}
+          hint={presentHint(data.localPresentation, agentName)}
+        >
+          <NativeSelect
+            id={`${id}-present`}
+            value={data.localPresentation ?? 'off'}
+            onChange={(event) => void savePreferences({ localPresentation: event.target.value as ZoomStatus['localPresentation'] })}
+          >
             <option value="off">Off</option>
             <option value="windows">Windows only</option>
             <option value="displays">Windows and displays</option>
-          </select>
-        </label>
-        <p className="font-sans text-[11px] leading-relaxed text-text-muted">
-          {agentName} can present public webpages. Local access also lets {agentName} list window titles and share content from the Mac running Anima in any meeting.
-        </p>
-      </fieldset>
-      {error && <ErrorNotice text={error} />}
-      <button type="button" disabled={busy} onClick={() => void disable()} className="min-h-[44px] font-sans text-[12px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-health-error disabled:opacity-50 md:min-h-0">Disable Zoom</button>
+          </NativeSelect>
+        </Setting>
+      </Settings>
+      {error && <Notice>{error}</Notice>}
+      <ConnectionFooter>
+        <Button variant="outline" disabled={busy} onClick={() => void disable()} className={dialogButton}>
+          Disable Zoom
+        </Button>
+      </ConnectionFooter>
     </div>
   );
 }
 
-function VoicePicker({ agentId, voice, openAIKey, onVoice }: { agentId: string; voice: ZoomVoice; openAIKey?: string; onVoice: (voice: ZoomVoice) => void }) {
+/** The rows of a settings dialog: name left, control right, its small print under the control. */
+function Settings({ disabled, children }: { disabled: boolean; children: ReactNode }) {
+  return (
+    <fieldset disabled={disabled} className="min-w-0 divide-y divide-border-soft/60 border-y border-border-soft/60">
+      {children}
+    </fieldset>
+  );
+}
+
+function Setting({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: ReactNode; children: ReactNode }) {
+  const Label = htmlFor ? 'label' : 'span';
+  return (
+    <div className="grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[9rem_1fr]">
+      <Label htmlFor={htmlFor} className="font-sans text-[13px] leading-5 text-text-muted md:py-2">
+        {label}
+      </Label>
+      <div className="min-w-0 space-y-2">
+        {children}
+        {hint && <p className="font-sans text-[12px] leading-[18px] text-text-subtle">{hint}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** The system's own list (48 voices, a phone's wheel) behind a field that looks like the others. */
+function NativeSelect({ className = '', ...props }: ComponentProps<'select'>) {
+  return (
+    <span className={`relative flex min-w-0 ${className}`}>
+      <select className={`${fieldClass} cursor-pointer appearance-none truncate pr-9`} {...props} />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
+    </span>
+  );
+}
+
+function VoiceSetting({ agentId, voice, openAIKey, onVoice }: { agentId: string; voice: ZoomVoice; openAIKey?: string; onVoice: (voice: ZoomVoice) => void }) {
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const id = useId();
@@ -351,29 +402,27 @@ function VoicePicker({ agentId, voice, openAIKey, onVoice }: { agentId: string; 
       await player.play();
     } catch {
       if (url) URL.revokeObjectURL(url);
-      setPreviewError('Voice preview could not play. Check the OpenAI project key.');
+      setPreviewError('Voice preview could not play. Check the OpenAI API key.');
     } finally {
       setPreviewing(false);
     }
   }
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <label htmlFor={id} className="sr-only">Voice</label>
-        <select id={id} value={voice} onChange={(event) => onVoice(event.target.value as ZoomVoice)} className={`${inputClass} w-auto max-w-full`}>
+    <Setting label="Voice" htmlFor={id}>
+      <div className="flex gap-2">
+        <NativeSelect id={id} value={voice} onChange={(event) => onVoice(event.target.value as ZoomVoice)} className="flex-1">
           {voicesByLanguage.map(({ language, voices }) => (
             <optgroup key={language} label={language}>
               {voices.map((candidate) => <option key={candidate.id} value={candidate.id}>{voiceLabel(candidate)}</option>)}
             </optgroup>
           ))}
-        </select>
-        <button type="button" onClick={() => void preview()} disabled={previewing} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm px-2 font-sans text-[12px] text-text-muted hover:bg-surface-elevated hover:text-text disabled:opacity-50">
+        </NativeSelect>
+        <Button variant="outline" title="Costs a little OpenAI usage" onClick={() => void preview()} disabled={previewing} className={dialogButton}>
           <Volume2 className="size-3.5" aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}
-        </button>
+        </Button>
       </div>
-      <p className="font-sans text-[11px] leading-relaxed text-text-subtle">Preview sends one short line to OpenAI and may incur a small usage charge.</p>
-      {previewError && <p role="alert" className="font-sans text-[12px] text-health-error">{previewError}</p>}
-    </div>
+      {previewError && <InlineError>{previewError}</InlineError>}
+    </Setting>
   );
 }
 
@@ -383,39 +432,33 @@ function MeetingCard({ agentId, data, busy, error, onLeave }: { agentId: string;
   const seconds = Math.max(0, Math.floor((now.getTime() - Date.parse(meeting.startedAt)) / 1000));
   const elapsed = [Math.floor(seconds / 60), seconds % 60].map(part => String(part).padStart(2, '0')).join(':');
   const live = meeting.state === 'speaking';
-  const Icon = live ? Mic : Clock;
+  // Said only where somebody has something to do, or is being written down.
   const hint = {
-    joining: 'Zoom is processing the invitation.',
-    waiting_room: 'Ask the host to admit the agent from the waiting room.',
-    waiting_permission: 'Ask the host to approve the Zoom recording prompt to start live audio and transcription.',
-    connecting: 'The host approved live audio. Voice is connecting.',
-    speaking: 'Everyone in this meeting can hear the agent. Anima saves the text transcript locally.',
-    leaving: 'Closing the voice connection and leaving Zoom.',
-    leave_failed: 'Retry leaving or remove the agent from Zoom.',
+    joining: undefined,
+    waiting_room: 'Ask the host to let it in.',
+    waiting_permission: 'Ask the host to approve Zoom’s recording prompt.',
+    connecting: undefined,
+    speaking: 'Anima is saving a transcript.',
+    leaving: undefined,
+    leave_failed: 'Try again, or remove it in Zoom.',
   }[meeting.state];
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start gap-3">
-        <span className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full ${live ? 'bg-health-ok-soft text-health-ok' : 'bg-surface-elevated text-text-muted'}`}>
-          <Icon className="size-4" aria-hidden="true" />
-        </span>
-        <div className="min-w-0" role="status">
-          <h3 className="font-serif text-[20px] font-semibold leading-tight text-text">{meetingCopy(meeting.state)}</h3>
-          <p className="mt-2 font-serif text-[14px] leading-relaxed text-text-muted">{hint}</p>
-        </div>
+      <div role="status">
+        <ConnectionHeader logo={zoomLogo} logoFills problem={meeting.state === 'leave_failed'} title={meetingCopy(meeting.state)}>
+          {hint}
+        </ConnectionHeader>
       </div>
-      {live && meetingVideoDescription(data) && <p className="font-sans text-[12px] text-text-muted">Meeting video is available to this agent: {meetingVideoDescription(data)}.</p>}
       {live && meeting.id && meeting.presentation && meeting.presentation.state !== 'idle' &&
         <PresentationControl agentId={agentId} meetingId={meeting.id} presentation={meeting.presentation} />}
-      <div className="flex items-center justify-between border-y border-border-soft py-3">
-        <span className="font-sans text-[13px] tabular-nums text-text-muted">{elapsed} elapsed</span>
-        <Button variant="destructive" size="sm" disabled={busy || meeting.state === 'leaving'} onClick={onLeave}>
+      <div className="flex items-center justify-between border-t border-border-soft/60 pt-4">
+        <span className="font-sans text-[13px] tabular-nums text-text-muted">{elapsed} of 60 min</span>
+        <Button variant="destructive" disabled={busy || meeting.state === 'leaving'} onClick={onLeave} className={dialogButton}>
           <Square className="size-3" aria-hidden="true" /> {meeting.state === 'leave_failed' ? 'Retry leave' : 'Leave'}
         </Button>
       </div>
-      <p className="font-sans text-[12px] text-text-muted">Meetings last up to 60 minutes. This agent cannot join another until it leaves.</p>
-      {(error || data.lastError) && <ErrorNotice text={error || data.lastError!} />}
+      {(error || data.lastError) && <Notice>{error || data.lastError}</Notice>}
     </div>
   );
 }
@@ -436,29 +479,32 @@ function PresentationControl({ agentId, meetingId, presentation }: {
     : presentation.state === 'failed' ? 'Screen sharing' : 'Sharing';
   return (
     <div className="space-y-2 font-sans text-[13px] text-text">
-      {presentation.source && <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm bg-surface-elevated p-3">
+      {presentation.source && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-elevated py-2 pl-3.5 pr-2">
         <span className="flex items-center gap-2" role="status">
           <MonitorUp className="size-4" aria-hidden="true" /> {label} · {target}
         </span>
-        <Button size="sm" variant="outline" disabled={stopping} onClick={() => stop.mutate()}>
+        <Button variant="outline" disabled={stopping} onClick={() => stop.mutate()} className={dialogButton}>
           Stop sharing
         </Button>
       </div>}
-      {(presentation.error || stop.isError) && <ErrorNotice text={presentation.error || 'Check Zoom and try stopping again.'} />}
+      {(presentation.error || stop.isError) && <Notice>{presentation.error || 'Check Zoom and try stopping again.'}</Notice>}
     </div>
   );
 }
 
 function PublicAddressNeeded() {
-  return <div role="alert" className="rounded-sm border border-health-warn/30 bg-health-warn-soft px-3.5 py-3 font-serif text-[13px] leading-relaxed text-text-muted">Set Anima’s public HTTPS address in <a href="/settings/server#public-url" className="text-accent underline">Settings → Server</a> before enabling Zoom.</div>;
+  return (
+    <Notice tone="warn">
+      Set Anima’s public HTTPS address in <a href="/settings/server#public-url" className="text-text underline underline-offset-2">Settings → Server</a> before enabling Zoom.
+    </Notice>
+  );
 }
 
-function ConsentCopy() {
-  return <p className="font-sans text-[12px] leading-relaxed text-text-subtle">The person inviting the agent must tell everyone that Anima stores the meeting’s text transcript locally and get their consent. The Zoom host approves recording permission for real-time voice. Recall processes meeting media in memory with zero media retention. Audio, shared screens, and participant cameras can go to OpenAI for real-time understanding. Meeting usage may incur charges.</p>;
-}
-
-function ErrorNotice({ text }: { text: string }) {
-  return <p role="alert" className="flex gap-2 rounded-sm border border-health-error/25 bg-health-error-soft/50 px-3.5 py-3 font-sans text-[12px] leading-relaxed text-health-error"><AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{text}</p>;
+/** What sharing from this Mac gives away, once it is on. */
+function presentHint(value: ZoomStatus['localPresentation'], agentName: string) {
+  if (value === 'windows') return `${agentName} sees the names of all open windows.`;
+  if (value === 'displays') return 'A whole display can show your notifications.';
+  return undefined;
 }
 
 type ZoomPanelProps = {
@@ -483,11 +529,3 @@ function videoSettings(value: MeetingVideo): Pick<ZoomStatus, 'receiveScreen' | 
   if (value === 'off') return { receiveScreen: false, receiveCamera: false };
   return { receiveScreen: true, receiveCamera: value === 'screens-and-cameras' };
 }
-
-function meetingVideoDescription(data: Pick<ZoomStatus, 'receiveScreen' | 'receiveCamera'>) {
-  const value = meetingVideoValue(data);
-  if (value === 'off') return null;
-  return value === 'screens-and-cameras' ? 'shared screens and participant cameras' : 'shared screens';
-}
-
-const inputClass = 'h-10 w-full rounded-sm border border-border bg-surface px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:text-text-subtle focus:border-accent focus:ring-2 focus:ring-accent/20 disabled:opacity-50';

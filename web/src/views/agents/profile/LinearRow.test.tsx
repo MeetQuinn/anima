@@ -218,12 +218,12 @@ it('keeps setup behind the row and contains and restores keyboard focus on dismi
     const dialog = await openDialog();
     expect(document.activeElement).toBe(dialog);
     await screen.findByRole('link', { name: 'Create app in Linear' });
-    await within(dialog).findByText(/Address reaches this dashboard\./);
+    // A working public address needs no line of its own.
+    expect(within(dialog).queryByText('Public address')).toBeNull();
     fireEvent.keyDown(dialog, { key: 'Tab' });
     expect(document.activeElement).toBe(closeButton());
     fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
-    // The public address check closes the dialog's content.
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Check again' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename' }));
     fireEvent.click(screen.getByRole('button', { name: 'Use an existing app' }));
     fireEvent.change(screen.getByLabelText('Client secret'), { target: { value: 'discarded-client-secret' } });
     fireEvent.change(screen.getByLabelText('Webhook signing secret'), { target: { value: 'discarded-secret' } });
@@ -318,7 +318,7 @@ it.each([
   const notice = (await within(dialog).findByText(c.title)).closest('[role="alert"]') as HTMLElement;
   expect(notice.textContent).toContain(c.body);
   await waitFor(() => expect(document.activeElement).toBe(notice));
-  expect(screen.getByText('Using an app you already created.')).toBeTruthy();
+  expect(screen.getByText('Use your Linear app')).toBeTruthy();
   expect(screen.getByLabelText('Client ID')).toBeTruthy();
   expect(screen.queryByRole('link', { name: 'Create app in Linear' })).toBeNull();
   expect(dialog.textContent).not.toMatch(/prepare (authorization )?again|reinstall/i);
@@ -374,14 +374,13 @@ it('connected: OAuth success is done, with facts, no delivery-test gate, and a c
   await waitFor(() => expect(api.refresh).toHaveBeenCalledWith('scout'));
   const dialog = await openDialog('Manage');
   expect(within(dialog).getByRole('heading', { name: 'Connected to Demo workspace' })).toBeTruthy();
-  expect(within(dialog).getByText('Mention Scout in Linear or delegate an issue to it.')).toBeTruthy();
   const fact = (label: string) => within(dialog).getByText(label).nextElementSibling!;
   expect(fact('Local listener').textContent).toBe('Listening');
   expect(fact('Last event').textContent).not.toBe('None yet');
   expect(fact('Last event').getAttribute('title')).toBeTruthy();
   const details = within(dialog).getByText('Connection details').closest('details')!;
   expect(details.open).toBe(false);
-  expect(within(dialog).getByText('Local listener').closest('details')).toBeNull();
+  expect(within(dialog).getByText('Local listener').closest('details')).toBe(details);
   fireEvent.click(within(dialog).getByText('Connection details'));
   expect(fact('Client ID').textContent).toBe('synthetic-client');
   // Stored and accepted: nothing to do, so no action is offered.
@@ -395,7 +394,7 @@ it('connected: OAuth success is done, with facts, no delivery-test gate, and a c
   expect(screen.queryByLabelText('Webhook signing secret')).toBeNull();
 
   fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
-  expect(within(dialog).getByText('Disconnect from Linear? Your app stays in Linear.')).toBeTruthy();
+  expect(within(dialog).getByText('Disconnect? The app stays in Linear.')).toBeTruthy();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
   expect(api.remove).not.toHaveBeenCalled();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Disconnect' }));
@@ -450,10 +449,6 @@ it.each([
   expect(within(dialog).getByText('Last event').nextElementSibling!.textContent).toBe('None yet');
   expect(screen.queryByRole('alert')).toBeNull();
   expect(dialog.textContent).not.toMatch(/\bport\b/i);
-  expect(dialog.textContent).toContain(
-    'Check your public address, webhook URL, and event subscriptions in Linear.',
-  );
-  expect(within(dialog).getByRole('link', { name: 'public address' }).getAttribute('href')).toBe('/settings/server#public-url');
 });
 
 it('an unreadable status cannot start an installation and recovers on retry', async () => {
@@ -582,11 +577,11 @@ it('a secret that does not match Linear’s rules is not sent', async () => {
 });
 
 it.each([
-  [false, 'Add', 'Access couldn’t be renewed. Copy the Client secret from the app’s page in Linear and add it below.'],
+  [false, 'Add', 'Copy the Client secret from the app’s page in Linear and add it below.'],
   [
     true,
     'Replace',
-    'Access couldn’t be renewed. Check the Client ID and Client secret on the app’s page in Linear, and replace the secret below if it changed.',
+    'Check the Client ID and Client secret on the app’s page in Linear, and replace the secret below if it changed.',
   ],
 ] as const)('only an invalid_client answer from Linear raises an alert (secret stored: %s)', async (saved, action, body) => {
   api.status.mockResolvedValue({ ...connected, clientSecretSaved: saved, clientRejected: true });
@@ -599,10 +594,8 @@ it.each([
   expect(alert.textContent).not.toMatch(/disconnected|broken|revoked/i);
   expect(within(dialog).getByRole('button', { name: `${action} Client secret` })).toBeTruthy();
   expect(within(dialog).getByRole('heading', { name: 'Connected to Demo workspace' })).toBeTruthy();
-  // The header must not promise work the alert says can't happen.
+  // The header must not look healthy next to the alert.
   const header = within(dialog).getByRole('heading', { name: 'Connected to Demo workspace' }).closest('header')!;
-  expect(header.textContent).toContain('Scout can’t work in Linear until Linear accepts this app’s credentials.');
-  expect(header.textContent).not.toContain('Mention');
   expect(header.querySelector('.text-health-ok')).toBeNull();
   expect(header.querySelector('.text-health-error svg')).toBeTruthy();
 });
@@ -707,7 +700,7 @@ it('keeps the connected view for pending or failed reauthorization and removes t
   await screen.findByText('Demo workspace');
   const dialog = await openDialog('Review');
   expect(
-    within(dialog).getByText('Waiting for authorization in Linear. If you left Linear before approving, authorize again.'),
+    within(dialog).getByText('Waiting for you in Linear. If you closed it, authorize again.'),
   ).toBeTruthy();
   api.status.mockResolvedValue({
     ...connected,
@@ -723,7 +716,5 @@ it('keeps the connected view for pending or failed reauthorization and removes t
   // Nothing left to review: the row is quiet again.
   expect(screen.getByRole('button', { name: 'Manage Linear' })).toBeTruthy();
   expect(within(dialog).queryByRole('alert')).toBeNull();
-  expect(
-    within(dialog).getByText('Permissions are up to date. Authorizing again keeps Linear task and reply records.'),
-  ).toBeTruthy();
+  expect(within(dialog).getByText('Permissions').nextElementSibling!.textContent).toContain('Up to date');
 });

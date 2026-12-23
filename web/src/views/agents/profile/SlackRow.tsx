@@ -3,19 +3,25 @@ import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, RotateCcw } from 'lucide-react';
 import { fetchAgentSlackManifestUpdate, refreshAgentData, syncAgentAvatar } from '@/api/agents';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { queryKeys } from '@/lib/query-keys';
 import slackLogo from '@/assets/connections/slack.svg';
-import { ConnectionDialog, ConnectionHeader, ConnectionRow, Fact } from './Connection';
+import {
+  ConnectionDialog,
+  ConnectionFooter,
+  ConnectionHeader,
+  ConnectionRow,
+  dialogButton,
+  InlineError,
+} from './Connection';
 import { SlackManifestUpdateCard } from './SlackManifestUpdateCard';
 
 export function SlackRow({
   agentId,
-  agentName = agentId,
   appId,
   workspaceName,
 }: {
   agentId: string;
-  agentName?: string;
   appId?: string;
   workspaceName?: string;
 }) {
@@ -31,7 +37,6 @@ export function SlackRow({
     queryFn: () => fetchAgentSlackManifestUpdate(agentId),
   });
   const updateAvailable = Boolean(manifest.data?.needsUpdate);
-  const handle = `@${agentId}`;
   const close = useCallback(() => {
     if (busy) return;
     setSyncError('');
@@ -66,41 +71,26 @@ export function SlackRow({
       {open && (
         <ConnectionDialog platform="Slack" busy={busy} onClose={close}>
           <div className="space-y-5">
-            <ConnectionHeader title={`Connected to ${workspaceName || 'Slack'}`}>
-              Mention {agentName} in a channel or send it a direct message.
-            </ConnectionHeader>
-            <dl className="grid grid-cols-2 overflow-hidden rounded-sm border border-border-soft">
-              <Fact label="Bot" value={handle} />
-              <Fact label="App ID" value={appId || '—'} mono />
-            </dl>
-            <SlackManifestUpdateCard agentId={agentId} defaultOpen onSavingChange={setSavingToken} />
-            {syncError && (
-              <p role="alert" className="font-sans text-[12px] text-health-error">
-                {syncError}
-              </p>
-            )}
-            <footer className="flex flex-wrap items-center gap-2 border-t border-border-soft pt-4">
+            <ConnectionHeader logo={slackLogo} title={`Connected to ${workspaceName || 'Slack'}`} />
+            <SlackManifestUpdateCard agentId={agentId} onSavingChange={setSavingToken} />
+            {syncError && <InlineError>{syncError}</InlineError>}
+            <ConnectionFooter>
               {appId && (
                 <a
                   href={`https://api.slack.com/apps/${appId}/general`}
                   target="_blank"
                   rel="noreferrer"
-                  className={buttonVariants({ variant: 'outline', className: 'h-[44px] gap-1.5 px-3 text-[13px] md:h-9' })}
+                  className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
                 >
                   Slack app settings
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               )}
-              <Button
-                variant="ghost"
-                disabled={syncing}
-                onClick={() => void syncAvatar()}
-                className="h-[44px] px-3 text-[13px] font-normal md:h-9"
-              >
+              <Button variant="outline" disabled={syncing} onClick={() => void syncAvatar()} className={dialogButton}>
                 <RotateCcw className={`size-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
-                {syncing ? 'Syncing avatar…' : 'Sync avatar from Slack'}
+                {syncing ? 'Syncing avatar…' : 'Sync avatar'}
               </Button>
-            </footer>
+            </ConnectionFooter>
           </div>
         </ConnectionDialog>
       )}
