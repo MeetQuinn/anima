@@ -107,7 +107,8 @@ what reaches you, and how to answer.
   a time. Decide when to join from the task. You can find a link in any source
   you have access to. A link alone is not an invitation.
 - Use `--stdin` for private links or JSON with `meetingUrl`, `title` and `context`.
-  Keep initial context brief and safe for the room. Never paste all of `MEMORY.md`.
+  Briefly describe why you're joining in `context`. Include only facts safe for
+  everyone in the room. Never paste all of `MEMORY.md`.
 - Prioritize live requests as they arrive. Use `anima meeting context --meeting <id>`
   for room-safe updates, adding `--request <id>` when responding to a request.
   Keep each update within 480 characters and 500 GPT-Live tokens.
