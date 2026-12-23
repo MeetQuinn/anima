@@ -12,11 +12,11 @@
 
 .system-map {
   margin: 28px 0 36px;
-  border: 1px solid var(--vp-c-divider);
-  border-radius: 8px;
+  border: 1px solid var(--docs-card-line);
+  border-radius: 14px;
   overflow: hidden;
   color: var(--vp-c-text-1);
-  background: var(--vp-c-bg);
+  background: var(--docs-card);
 }
 
 .system-map p,
@@ -104,10 +104,9 @@
 
 .system-map-runtime {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(
-      0,
-      1.15fr
-    ) auto minmax(0, 1.6fr);
+  grid-template-columns:
+    minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.15fr)
+    auto minmax(0, 1.6fr);
   gap: 8px;
   align-items: center;
   padding: 12px 14px;
@@ -121,7 +120,7 @@
 }
 
 .system-map-runtime i {
-  color: #b3401f;
+  color: var(--vp-c-brand-1);
   font-size: 16px;
   font-style: normal;
 }
@@ -171,8 +170,8 @@
   background: rgba(42, 120, 86, 0.05);
 }
 
-.system-map-local code {
-  font-size: 11px;
+.vp-doc .system-map-local code {
+  font-size: 11.5px;
 }
 
 .system-map-operator {

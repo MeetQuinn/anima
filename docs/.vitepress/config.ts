@@ -54,6 +54,10 @@ export default defineConfig({
   lang: "en-US",
   lastUpdated: true,
   title: "Anima",
+  // VitePress's default code colors fall below 4.5:1 on the paper background.
+  markdown: {
+    theme: { light: "github-light-default", dark: "github-dark-default" },
+  },
   themeConfig: {
     editLink: {
       pattern: "https://github.com/MeetQuinn/anima/edit/main/docs/:path",
