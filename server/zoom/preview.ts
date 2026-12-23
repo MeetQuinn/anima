@@ -1,9 +1,24 @@
 import WebSocket from 'ws';
 
 import type { ZoomVoice } from '../../shared/zoom.js';
+import { zoomVoices } from '../../shared/zoom-voices.js';
 
 const RATE = 24_000;
 const SILENCE = Buffer.alloc(RATE / 5).toString('base64');
+
+const previewLines: Record<Exclude<typeof zoomVoices[number]['language'], 'General'>, string> = {
+  'Mandarin Chinese': '你好，我来参加今天的会议。能听到我说话吗？',
+  English: 'Hi, I’m here for today’s meeting. Can you hear me?',
+  Arabic: 'أهلاً، أنا معاكم في اجتماع النهارده. سامعيني؟',
+  French: 'Bonjour, je suis là pour la réunion. Vous m’entendez ?',
+  German: 'Hallo, ich bin beim heutigen Meeting dabei. Könnt ihr mich hören?',
+  Hindi: 'नमस्ते, मैं आज की मीटिंग में हूँ। क्या आप मुझे सुन पा रहे हैं?',
+  Japanese: 'こんにちは。今日の会議に参加しています。声は聞こえますか？',
+  Korean: '안녕하세요. 오늘 회의에 참석했습니다. 제 목소리 잘 들리시나요?',
+  Portuguese: 'Olá, estou aqui para a reunião de hoje. Vocês me ouvem bem?',
+  Spanish: 'Hola, estoy aquí para la reunión de hoy. ¿Se me oye bien?',
+  Turkish: 'Merhaba, bugünkü toplantıya katıldım. Sesimi duyabiliyor musunuz?',
+};
 
 function wav(pcm: Buffer) {
   const header = Buffer.alloc(44);
@@ -22,8 +37,10 @@ function wav(pcm: Buffer) {
   return Buffer.concat([header, pcm]);
 }
 
-// Both voices are Live voices. Preview the same model without opening a mic or creating a bot.
+// Preview the same model without opening a mic or creating a bot.
 export function previewVoice(apiKey: string, voice: ZoomVoice, Socket = WebSocket): Promise<Buffer> {
+  const selected = zoomVoices.find(item => item.id === voice)!;
+  const language = selected.language === 'General' ? 'English' : selected.language;
   return new Promise((resolve, reject) => {
     const socket = new Socket('wss://api.openai.com/v1/live/sessions', {
       headers: { Authorization: 'Bearer ' + apiKey }, handshakeTimeout: 6_000,
@@ -54,7 +71,7 @@ export function previewVoice(apiKey: string, voice: ZoomVoice, Socket = WebSocke
         session: {
           model: 'gpt-live-1.2', audio: { format: { type: 'audio/pcm', rate: RATE }, output: { voice } },
           input: [{ type: 'message', role: 'developer', content: [
-            { type: 'input_text', text: 'Immediately say in Mandarin: 你好，我来参加今天的会议。能听到我说话吗？ Then stop and listen.' },
+            { type: 'input_text', text: `Immediately say in ${language}: ${previewLines[language]} Then stop and listen.` },
           ] }],
         },
       }));

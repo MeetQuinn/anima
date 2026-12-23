@@ -2,9 +2,10 @@ import type { Command } from 'commander';
 
 import { z } from 'zod';
 import { MeetingId } from '../../shared/meeting.js';
+import { zoomVoices } from '../../shared/zoom-voices.js';
 import { MeetingOptions } from '../../shared/zoom.js';
 import { PATH_SAFE_ID } from '../../shared/path-ids.js';
-import { requestZoomJoin, requestZoomLeave, requestZoomShareScreen, requestZoomStatus } from '../zoom/bridge.js';
+import { requestZoomJoin, requestZoomLeave, requestZoomShareScreen, requestZoomStatus, requestZoomVoice } from '../zoom/bridge.js';
 import { ScreenCommand, type ScreenResult } from '../zoom/screen-command.js';
 import { meetingLink, ZoomError } from '../zoom/invite.js';
 import { readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
@@ -77,6 +78,44 @@ export function registerZoomCommands(program: Command): void {
         throw error;
       }
     });
+  zoom.command('voice [action] [voice]').description('Show, list, or change the voice for your next Zoom meeting.')
+    .addHelpText('after', [
+      '', 'Actions:',
+      '  list              List built-in GPT-Live voices.',
+      '  set <voice-id>    Use a built-in voice for your next meeting.',
+    ].join('\n'))
+    .action(async (action: string | undefined, voiceId: string | undefined) => {
+      try {
+        const agentId = resolveToolAgentId({});
+        if (!agentId || !PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom requires an agent identity from ANIMA_AGENT_ID.');
+        if (action === undefined) {
+          const status = await requestZoomStatus(agentId);
+          const voice = zoomVoices.find(({ id }) => id === status.voice)!;
+          console.log(`Voice for your next Zoom meeting: ${status.voice} · ${formatVoice(voice)}.`);
+          return;
+        }
+        if (action === 'list') {
+          if (voiceId !== undefined) throw new ZoomError('voice list does not take a voice ID.');
+          for (const voice of zoomVoices) console.log(`${voice.id}\t${formatVoice(voice)}`);
+          return;
+        }
+        if (action !== 'set' || !voiceId) throw new ZoomError('Use anima zoom voice, list, or set <voice-id>.');
+        const voice = zoomVoices.find(({ id }) => id === voiceId);
+        if (!voice) throw new ZoomError('Unknown Zoom voice. Run anima zoom voice list to see the available IDs.');
+        await withToolActivity({
+          audit: { agentId }, effectType: 'zoom.voice.set',
+          basePayload: { tool: 'anima.zoom.voice', platform: 'zoom', voice: voice.id },
+          op: async () => {
+            await requestZoomVoice(agentId, voice.id);
+            return { result: undefined };
+          },
+        });
+        console.log(`Zoom voice set to ${voice.id} · ${formatVoice(voice)}. It will apply to your next meeting.`);
+      } catch (error) {
+        if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
+        throw error;
+      }
+    });
   zoom.command('leave').description('Leave the currently attended Zoom meeting.')
     .requiredOption('--meeting <id>', 'the meeting ID shown by anima zoom status')
     .action(async (options: { meeting: string }) => {
@@ -125,6 +164,10 @@ export function registerZoomCommands(program: Command): void {
         throw error;
       }
     });
+}
+
+function formatVoice(voice: typeof zoomVoices[number]) {
+  return [voice.name, voice.language, voice.region, voice.presentation].filter(Boolean).join(' · ');
 }
 
 function parseScreenCommand(source: string | undefined, value: string | undefined): ScreenCommand {

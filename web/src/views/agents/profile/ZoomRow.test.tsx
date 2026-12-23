@@ -38,6 +38,7 @@ const enabled: ZoomStatus = { ...disabled, enabled: true, hasRecallKey: true, ha
 function mount() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><ZoomRow agentId="nora" agentName="Nora" /></QueryClientProvider>);
+  return client;
 }
 
 function mountHeader() {
@@ -101,6 +102,42 @@ it('keeps Zoom management focused on settings and directs invitations to the age
   expect(screen.queryByRole('button', { name: /Invite Nora/ })).toBeNull();
 });
 
+it('groups every built-in GPT-Live voice and saves the agent’s own choice', async () => {
+  api.status.mockResolvedValue(enabled);
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
+
+  const voice = screen.getByLabelText('Voice') as HTMLSelectElement;
+  expect(voice.querySelectorAll('option')).toHaveLength(48);
+  expect(screen.getByRole('group', { name: 'Mandarin Chinese' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'English' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Pearl · Australian · feminine' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Sandeul · masculine' })).toBeTruthy();
+  expect(screen.getByRole('option', { name: 'Marin' })).toBeTruthy();
+
+  api.status.mockResolvedValue({ ...enabled, voice: 'sandeul' });
+  fireEvent.change(voice, { target: { value: 'sandeul' } });
+  await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, voice: 'sandeul' }));
+  expect(api.preview).not.toHaveBeenCalled();
+});
+
+it('follows a voice changed by the agent while Manage is open and previews only on request', async () => {
+  api.status.mockResolvedValue(enabled);
+  const client = mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
+  const picker = screen.getByLabelText('Voice') as HTMLSelectElement;
+  expect(picker.value).toBe('bailin');
+  api.status.mockResolvedValue({ ...enabled, voice: 'marin' });
+  await client.refetchQueries();
+  await waitFor(() => expect(picker.value).toBe('marin'));
+  expect(api.save).not.toHaveBeenCalled();
+  expect(api.preview).not.toHaveBeenCalled();
+  api.preview.mockRejectedValueOnce(new Error('test'));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+  expect(api.preview).toHaveBeenCalledWith('nora', 'marin', undefined);
+  expect(await screen.findByRole('alert')).toBeTruthy();
+});
+
 it('shows the host action and clamps clock skew while waiting for approval', async () => {
   api.status.mockResolvedValue({
     ...enabled,
@@ -138,16 +175,16 @@ it('chooses meeting video independently of local presentation, including legacy 
   expect(output.value).toBe('off');
   fireEvent.change(video, { target: { value: 'off' } });
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', {
-    enabled: true, voice: 'bailin', receiveScreen: false, receiveCamera: false,
+    enabled: true, receiveScreen: false, receiveCamera: false,
   }));
   await waitFor(() => expect(output.closest('fieldset')!.disabled).toBe(false));
   fireEvent.change(video, { target: { value: 'screens-and-cameras' } });
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', {
-    enabled: true, voice: 'bailin', receiveScreen: true, receiveCamera: true,
+    enabled: true, receiveScreen: true, receiveCamera: true,
   }));
   await waitFor(() => expect(output.closest('fieldset')!.disabled).toBe(false));
   fireEvent.change(output, { target: { value: 'windows' } });
-  await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, voice: 'bailin', localPresentation: 'windows' }));
+  await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, localPresentation: 'windows' }));
 });
 
 it('describes the active meeting video setting without implying a specific image was seen', async () => {

@@ -1,7 +1,8 @@
 import { useCallback, useId, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle, ChevronDown, Clock, Mic, MonitorUp, Square, Video, Volume2 } from 'lucide-react';
-import type { ScreenStatus, ZoomStatus } from '@shared/zoom';
+import { zoomVoices } from '@shared/zoom-voices';
+import type { ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/useNow';
 import { refreshAgentData } from '@/api/agents';
@@ -15,8 +16,16 @@ const regionNames = {
   'eu-central-1': 'Frankfurt',
 } as const;
 
-type Voice = 'bailin' | 'tanyang';
 type Region = keyof typeof regionNames;
+
+const voicesByLanguage = [...new Set(zoomVoices.map((voice) => voice.language))].map((language) => ({
+  language,
+  voices: zoomVoices.filter((voice) => voice.language === language),
+}));
+
+function voiceLabel(voice: typeof zoomVoices[number]) {
+  return [voice.name, voice.region, voice.presentation].filter(Boolean).join(' · ');
+}
 
 function meetingCopy(state: NonNullable<ZoomStatus['meeting']>['state']) {
   return {
@@ -174,7 +183,7 @@ function ZoomMeetingPresence({ agentId, agentName, data, busy, error, setError, 
 }
 
 function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy, setError }: ZoomPanelProps) {
-  const [voice, setVoice] = useState<Voice>(data.voice);
+  const [voice, setVoice] = useState<ZoomVoice>(data.voice);
   const [region, setRegion] = useState<Region>((data.region in regionNames ? data.region : 'ap-northeast-1') as Region);
   const [recallKey, setRecallKey] = useState('');
   const [openAIKey, setOpenAIKey] = useState('');
@@ -242,19 +251,19 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
 }
 
 function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged, setBusy, setError }: ZoomPanelProps & { onLeave: () => Promise<void> }) {
-  const [voice, setVoice] = useState<Voice>(data.voice);
+  const [pendingVoice, setPendingVoice] = useState<ZoomVoice>();
 
-  async function savePreferences(changes: Pick<ZoomStatus, 'receiveScreen' | 'receiveCamera' | 'localPresentation'> & { voice?: Voice }) {
-    if (changes.voice) setVoice(changes.voice);
+  async function savePreferences(changes: Pick<ZoomStatus, 'receiveScreen' | 'receiveCamera' | 'localPresentation'> & { voice?: ZoomVoice }) {
+    setPendingVoice(changes.voice);
     setBusy(true);
     setError('');
     try {
-      await saveZoomSettings(agentId, { enabled: true, voice, ...changes });
+      await saveZoomSettings(agentId, { enabled: true, ...changes });
       await onChanged();
     } catch {
-      setVoice(data.voice);
       setError('Zoom settings could not be updated. Try again.');
     } finally {
+      setPendingVoice(undefined);
       setBusy(false);
     }
   }
@@ -262,7 +271,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
     setBusy(true);
     setError('');
     try {
-      await saveZoomSettings(agentId, { enabled: false, voice });
+      await saveZoomSettings(agentId, { enabled: false });
       await onChanged();
     } catch {
       setError('Zoom could not be disabled.');
@@ -281,7 +290,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       </ConnectionHeader>
       <fieldset disabled={busy} className="space-y-3">
         <legend className="font-sans text-[12px] font-medium text-text">Voice</legend>
-        <VoicePicker agentId={agentId} voice={voice} onVoice={(next) => void savePreferences({ voice: next })} />
+        <VoicePicker agentId={agentId} voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
       </fieldset>
       <fieldset disabled={busy} className="space-y-3 border-t border-border-soft pt-4">
         <label className="flex flex-wrap items-center justify-between gap-2 font-sans text-[12px] text-text">
@@ -322,7 +331,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
   );
 }
 
-function VoicePicker({ agentId, voice, openAIKey, onVoice }: { agentId: string; voice: Voice; openAIKey?: string; onVoice: (voice: Voice) => void }) {
+function VoicePicker({ agentId, voice, openAIKey, onVoice }: { agentId: string; voice: ZoomVoice; openAIKey?: string; onVoice: (voice: ZoomVoice) => void }) {
   const [previewing, setPreviewing] = useState(false);
   const [previewError, setPreviewError] = useState('');
   const id = useId();
@@ -347,9 +356,12 @@ function VoicePicker({ agentId, voice, openAIKey, onVoice }: { agentId: string; 
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={id} className="sr-only">Voice</label>
-        <select id={id} value={voice} onChange={(event) => onVoice(event.target.value as Voice)} className={`${inputClass} w-auto`}>
-          <option value="bailin">Bailin · feminine</option>
-          <option value="tanyang">Tanyang · masculine</option>
+        <select id={id} value={voice} onChange={(event) => onVoice(event.target.value as ZoomVoice)} className={`${inputClass} w-auto max-w-full`}>
+          {voicesByLanguage.map(({ language, voices }) => (
+            <optgroup key={language} label={language}>
+              {voices.map((candidate) => <option key={candidate.id} value={candidate.id}>{voiceLabel(candidate)}</option>)}
+            </optgroup>
+          ))}
         </select>
         <button type="button" onClick={() => void preview()} disabled={previewing} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-sm px-2 font-sans text-[12px] text-text-muted hover:bg-surface-elevated hover:text-text disabled:opacity-50">
           <Volume2 className="size-3.5" aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}

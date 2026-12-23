@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Command } from 'commander';
+import { zoomVoices } from '../../shared/zoom-voices.js';
+import type { ZoomVoice } from '../../shared/zoom.js';
 
 import {
   requestMeetingContext,
@@ -12,6 +14,7 @@ import {
   requestZoomLeave,
   requestZoomShareScreen,
   requestZoomStatus,
+  requestZoomVoice,
   startZoomBridge,
   zoomBridgeSocketPath,
 } from '../zoom/bridge.js';
@@ -32,8 +35,9 @@ test('share-screen defaults to listing sources and only reports an accepted pres
     const calls: unknown[] = [];
     const stop = await startZoomBridge({
       join: async () => undefined,
-      status: async () => ({ enabled: true, meeting: null }),
-      leave: async () => ({ enabled: true, meeting: null }),
+      status: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
+      setVoice: async () => undefined,
+      leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
       context: async () => undefined,
       transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
       shareScreen: async (_agentId, command) => {
@@ -77,6 +81,51 @@ test('share-screen defaults to listing sources and only reports an accepted pres
   }
 });
 
+test('an agent can inspect built-in Zoom voices and select one for its next meeting', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-zoom-voice-cli-'));
+  const previousHome = process.env.ANIMA_HOME;
+  const previousAgent = process.env.ANIMA_AGENT_ID;
+  const output: string[] = [];
+  t.mock.method(console, 'log', (line: string) => output.push(line));
+  try {
+    process.env.ANIMA_HOME = home;
+    process.env.ANIMA_AGENT_ID = agentId;
+    let selected: ZoomVoice = 'bailin';
+    const stop = await startZoomBridge({
+      join: async () => undefined,
+      status: async () => ({ enabled: true, voice: selected, meeting: null }),
+      setVoice: async (id, voice) => { assert.equal(id, agentId); selected = voice; },
+      leave: async () => ({ enabled: true, voice: selected, meeting: null }),
+      context: async () => undefined,
+      transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
+      shareScreen: async () => ({ state: 'idle' }),
+    });
+    const run = async (...args: string[]) => {
+      const cli = new Command();
+      registerZoomCommands(cli);
+      await cli.parseAsync(['node', 'anima', 'zoom', 'voice', ...args]);
+    };
+    try {
+      await run();
+      assert.match(output.at(-1)!, /bailin.*Bailin/);
+      await run('list');
+      assert.equal(output.filter(line => /^\w+\t/.test(line)).length, zoomVoices.length);
+      assert.ok(output.some(line => line.startsWith('luciernaga\tLuciérnaga')));
+      await run('set', 'tanyang');
+      assert.equal(selected, 'tanyang');
+      assert.match(output.at(-1)!, /tanyang.*Tanyang.*next meeting/);
+      await assert.rejects(() => run('set', 'unknown'), /Unknown Zoom voice/);
+      await assert.rejects(() => run('list', 'tanyang'), /does not take a voice ID/);
+    } finally {
+      await stop();
+    }
+  } finally {
+    if (previousHome === undefined) delete process.env.ANIMA_HOME; else process.env.ANIMA_HOME = previousHome;
+    if (previousAgent === undefined) delete process.env.ANIMA_AGENT_ID; else process.env.ANIMA_AGENT_ID = previousAgent;
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
 test('the local Zoom bridge is private, validates agent-provided links, and leaves an active dashboard alone', async () => {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-cli-'));
   const previousHome = process.env.ANIMA_HOME;
@@ -86,8 +135,9 @@ test('the local Zoom bridge is private, validates agent-provided links, and leav
       const joined: Array<{ agentId: string; meetingUrl: string }> = [];
       const service: Parameters<typeof startZoomBridge>[0] = {
         join: async (joinedAgentId, meetingUrl) => { joined.push({ agentId: joinedAgentId, meetingUrl }); },
-        status: async () => ({ enabled: true, meeting: null }),
-        leave: async () => ({ enabled: true, meeting: null }),
+        status: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
+        setVoice: async () => undefined,
+        leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
         context: async () => undefined,
         transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
         shareScreen: async () => ({ state: 'idle' }),
@@ -102,7 +152,7 @@ test('the local Zoom bridge is private, validates agent-provided links, and leav
       assert.deepEqual(joined, [{ agentId, meetingUrl: 'https://zoom.us/j/123456789?pwd=private' }]);
       await assert.rejects(() => requestZoomJoin('../nora', 'https://zoom.us/j/123456789'), ZoomError);
       await assert.rejects(() => startZoomBridge(service), /already running/);
-      assert.deepEqual(await requestZoomStatus(agentId), { enabled: true, meeting: null });
+      assert.deepEqual(await requestZoomStatus(agentId), { enabled: true, voice: 'bailin', meeting: null });
       await requestZoomJoin(agentId, 'https://zoom.us/j/123456789');
       assert.equal(joined.length, 2);
 
@@ -123,8 +173,9 @@ test('the local Zoom bridge sends no internal failure detail to the CLI', async 
     {
       const stop = await startZoomBridge({
         join: async () => { throw new Error('private upstream credential'); },
-        status: async () => ({ enabled: true, meeting: null }),
-        leave: async () => ({ enabled: true, meeting: null }),
+        status: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
+        setVoice: async () => undefined,
+        leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
         context: async () => undefined,
         transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
         shareScreen: async () => ({ state: 'idle' }),
@@ -153,11 +204,13 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
       join: async () => undefined,
       status: async () => ({
         enabled: true,
+        voice: 'bailin' as const,
         meeting: { state: 'speaking', startedAt: '2026-01-01T00:00:00.000Z', id: meetingId, title: 'Weekly', pendingRequests: ['req_0123456789abcdef0123456789abcdef'] },
       }),
+      setVoice: async (id: string, voice: string) => { calls.push({ action: 'set-voice', agentId: id, value: voice }); },
       leave: async (id: string, idToLeave: string) => {
         calls.push({ action: 'leave', agentId: id, value: idToLeave });
-        return { enabled: true, meeting: null };
+        return { enabled: true, voice: 'bailin' as const, meeting: null };
       },
       context: async (id: string, update: unknown) => { calls.push({ action: 'context', agentId: id, value: update }); },
       transcript: (id: string, query: unknown) => {
@@ -173,6 +226,7 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
     const status = await requestZoomStatus(agentId);
     assert.deepEqual(status, {
       enabled: true,
+      voice: 'bailin',
       meeting: { state: 'speaking', startedAt: '2026-01-01T00:00:00.000Z', id: meetingId, title: 'Weekly', pendingRequests: ['req_0123456789abcdef0123456789abcdef'] },
     });
     await requestMeetingContext(agentId, {
@@ -182,6 +236,7 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
       meetingId, segments: [{ speaker: 'room', startMs: 0, endMs: 300, text: 'hello' }], totalSegments: 1,
     });
     await requestZoomLeave(agentId, meetingId);
+    await requestZoomVoice(agentId, 'tanyang');
     assert.deepEqual(await requestZoomShareScreen(agentId, { kind: 'window', id: 42 }), {
       state: 'sharing', source: 'window', id: 42,
     });
@@ -189,12 +244,13 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
       { action: 'context', agentId, value: { meetingId, kind: 'result', requestId: 'req_0123456789abcdef0123456789abcdef', text: 'Done.' } },
       { action: 'transcript', agentId, value: { meetingId, keywords: ['hello'], limit: 1 } },
       { action: 'leave', agentId, value: meetingId },
+      { action: 'set-voice', agentId, value: 'tanyang' },
       { action: 'share-screen', agentId, value: { kind: 'window', id: 42 } },
     ]);
     await assert.rejects(() => requestZoomLeave(agentId, 'mtg_not-a-meeting'), ZoomError);
     await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'result', text: 'unscoped' }), ZoomError);
     await assert.rejects(() => requestMeetingContext(agentId, { meetingId, kind: 'inform', text: '字'.repeat(481) }), /481 characters.*480 characters/);
-    assert.equal(calls.length, 4);
+    assert.equal(calls.length, 5);
     await stop();
     stop = undefined;
   } finally {

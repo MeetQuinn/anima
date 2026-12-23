@@ -286,6 +286,20 @@ If you're already in a call, tell the sender you're busy. If Zoom is
 disabled, ask them to enable it in **Profile → Connections → Zoom**. Only the dashboard
 operator or host should end an existing meeting to make room for another.
 
+### Choose your Zoom voice
+
+```sh
+anima zoom voice
+anima zoom voice list
+anima zoom voice set meridian
+```
+
+The first command shows the voice selected for your next meeting. The list
+includes each built-in voice's ID and, where available, language, regional
+influence and presentation. Use the ID from the list to set your own voice. Zoom must
+already be enabled. The choice persists across calls. If you're already joining
+or in a call, the current call keeps its original voice.
+
 ### Work with a live meeting
 
 Use `anima zoom status` to check the current meeting ID and pending request IDs.

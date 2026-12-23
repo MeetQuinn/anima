@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { resolveAnimaHome, withAnimaHome } from '../anima-home.js';
 import { PATH_SAFE_ID } from '../../shared/path-ids.js';
 import { LiveQuery, MeetingId, MeetingRequestId, MeetingUpdate, LiveTranscript } from '../../shared/meeting.js';
-import { MeetingOptions, type ZoomStatus } from '../../shared/zoom.js';
+import { MeetingOptions, ZoomVoice, type ZoomStatus } from '../../shared/zoom.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { ScreenCommand, ScreenResult } from './screen-command.js';
 
@@ -19,17 +19,19 @@ const agentId = z.string().regex(PATH_SAFE_ID);
 const BridgeRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('join'), agentId, meetingUrl: z.string(), options: MeetingOptions }).strict(),
   z.object({ action: z.literal('status'), agentId }).strict(),
+  z.object({ action: z.literal('set-voice'), agentId, voice: ZoomVoice }).strict(),
   z.object({ action: z.literal('leave'), agentId, meetingId: MeetingId }).strict(),
   z.object({ action: z.literal('context'), agentId, update: MeetingUpdate }).strict(),
   z.object({ action: z.literal('transcript'), agentId, query: LiveQuery }).strict(),
   z.object({ action: z.literal('share-screen'), agentId, command: ScreenCommand }).strict(),
 ]);
 type BridgeRequest = z.infer<typeof BridgeRequest>;
-type ZoomBridgeStatus = Pick<ZoomStatus, 'enabled' | 'meeting'>;
+type ZoomBridgeStatus = Pick<ZoomStatus, 'enabled' | 'voice' | 'meeting'>;
 type BridgeResponse = { ok: true; status?: ZoomBridgeStatus; transcript?: LiveTranscript; screen?: ScreenResult } | { ok: false; error: string };
 interface ZoomBridgeService {
   join(agentId: string, meetingUrl: string, options: MeetingOptions): Promise<unknown>;
   status(agentId: string): Promise<ZoomBridgeStatus>;
+  setVoice(agentId: string, voice: ZoomVoice): Promise<void>;
   leave(agentId: string, meetingId: string): Promise<ZoomBridgeStatus>;
   context(agentId: string, update: MeetingUpdate): Promise<void>;
   transcript(agentId: string, query: LiveQuery): LiveTranscript;
@@ -38,6 +40,7 @@ interface ZoomBridgeService {
 
 const SocketStatus = z.object({
   enabled: z.boolean(),
+  voice: ZoomVoice,
   meeting: z.object({
     state: z.enum(['joining', 'waiting_room', 'waiting_permission', 'connecting', 'speaking', 'leaving', 'leave_failed']),
     startedAt: z.string(),
@@ -98,6 +101,12 @@ export async function requestZoomStatus(agentId: string): Promise<ZoomBridgeStat
   if (!response.ok) throw new ZoomError(response.error);
   if (!response.status) throw new ZoomError('The local Zoom bridge returned an invalid response.');
   return response.status;
+}
+
+export async function requestZoomVoice(agentId: string, voice: ZoomVoice): Promise<void> {
+  if (!PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom is unavailable for this agent identity.');
+  const response = await request(zoomBridgeSocketPath(), { action: 'set-voice', agentId, voice });
+  if (!response.ok) throw new ZoomError(response.error);
 }
 
 export async function requestZoomLeave(agentId: string, meetingId: string): Promise<ZoomBridgeStatus> {
@@ -201,6 +210,7 @@ function handleClient(
     try {
       const input = parseRequest(body);
       if (input.action === 'join') failed = 'Zoom could not join the meeting.';
+      if (input.action === 'set-voice') failed = 'Zoom could not change the voice.';
       if (input.action === 'context') failed = 'Voice did not confirm the update. Check the meeting status.';
       if (input.action === 'share-screen') failed = 'Zoom could not update screen sharing.';
       switch (input.action) {
@@ -210,6 +220,10 @@ function handleClient(
           break;
         case 'status':
           writeResponse(socket, { ok: true, status: redactStatus(await zoom.status(input.agentId)) });
+          break;
+        case 'set-voice':
+          await zoom.setVoice(input.agentId, input.voice);
+          writeResponse(socket, { ok: true });
           break;
         case 'leave':
           writeResponse(socket, { ok: true, status: redactStatus(await zoom.leave(input.agentId, input.meetingId)) });
@@ -282,10 +296,11 @@ function request(socketPath: string, payload: BridgeRequest): Promise<BridgeResp
 }
 
 function redactStatus(status: ZoomBridgeStatus): ZoomBridgeStatus {
-  if (!status.meeting) return { enabled: status.enabled, meeting: null };
+  if (!status.meeting) return { enabled: status.enabled, voice: status.voice, meeting: null };
   const { state, startedAt, id, title, pendingRequests } = status.meeting;
   return {
     enabled: status.enabled,
+    voice: status.voice,
     meeting: {
       state, startedAt,
       ...(id ? { id } : {}),

@@ -6,6 +6,8 @@ import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 
 import { agentConfigSchema } from '../../shared/agent-config.js';
+import { zoomVoices } from '../../shared/zoom-voices.js';
+import { ZoomPreviewRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { MeetingCapture, MeetingHistory } from '../meetings/meeting.service.js';
 import { buildCodeAgentDeliveryPrompt } from '../runtime/delivery-prompt.js';
@@ -122,6 +124,35 @@ test('Zoom publishes the same connected avatar as the web app for each agent', (
       await zoom.join(id, link);
     }
     assert.deepEqual(media.published.map(page => page.avatarUrl), ['https://example.test/feishu.png', 'https://example.test/slack.png']);
+  }));
+
+test('Every built-in Zoom voice can be configured and previewed by its API name', () => {
+  assert.equal(new Set(zoomVoices.map(voice => voice.id)).size, 48);
+  for (const { id } of zoomVoices) {
+    assert.equal(ZoomSettingsRequest.parse({ enabled: true, voice: id }).voice, id);
+    assert.equal(ZoomPreviewRequest.parse({ voice: id }).voice, id);
+  }
+  assert.equal(ZoomPreviewRequest.safeParse({ voice: 'unknown' }).success, false);
+  assert.equal(ZoomSettingsRequest.safeParse({ enabled: true, voice: 'unknown' }).success, false);
+});
+
+test('Selecting a voice only edits this enabled agent and leaves shared credentials and permissions alone', () =>
+  fixture(async ({ zoom, calls, home }) => {
+    await zoom.configure('nora', { ...setup, receiveScreen: true, receiveCamera: true, localPresentation: 'windows' });
+    const config = new AgentStore('nora');
+    const before = await config.read();
+    const secrets = await readFile(join(home, 'zoom.json'), 'utf8');
+    await assert.rejects(zoom.setVoice('ash', 'nuri'), /Enable/);
+    await zoom.setVoice('nora', 'luciernaga');
+    assert.deepEqual(await config.read(), { ...before, zoom: { ...before.zoom, voice: 'luciernaga' } });
+    const result = await zoom.configure('nora', { enabled: true, receiveCamera: false });
+    assert.equal(result.voice, 'luciernaga');
+    assert.equal(result.receiveCamera, false);
+    assert.equal((await zoom.status('ash')).enabled, false);
+    assert.equal((await zoom.status('ash')).voice, 'bailin');
+    assert.equal(await readFile(join(home, 'zoom.json'), 'utf8'), secrets);
+    assert.equal(calls.previews, 0);
+    assert.equal(calls.joins, 0);
   }));
 
 test('Zoom dashboard setup is per agent, home secrets are shared and private, preview is explicit', () =>
@@ -705,11 +736,15 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /Expected meetingUrl and optional title and context/);
       assert.equal((await cli(['join', '--stdin'], JSON.stringify(invite))).trim(), 'Zoom is joining the meeting.');
       assert.match(await cli(['status']), /waiting_room/);
+      await cli(['voice', 'set', 'meridian']);
+      assert.equal((await zoom.status('nora')).voice, 'meridian');
+      assert.ok(isFirstClassAnimaCliCommand('anima zoom voice set meridian'));
       await assert.rejects(cli(['join', link]), /Already in a Zoom meeting/);
       assert.equal(calls.joins, 1);
       control.status = 'in_call_recording';
       await until(() => media.published[0]!.canSend());
       await media.published[0]!.connect('offer');
+      assert.equal(sessions[0]!.voice, 'bailin');
       assert.deepEqual(sessions[0]!.meeting, { title: invite.title, context: invite.context });
       assert.doesNotMatch(await readFile(join(home, 'zoom.json'), 'utf8'), /首版目标|pwd=|12345678901/);
       const id = (await zoom.status('nora')).meeting!.id!;
@@ -736,6 +771,7 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       assert.ok(isFirstClassAnimaCliCommand('anima zoom join ' + link));
       const rows = await activityServiceForAgent('nora').readAll();
       assert.ok(rows.some((row) => row.payload?.effect === 'zoom.join'));
+      assert.ok(rows.some((row) => row.payload?.effect === 'zoom.voice.set'));
       assert.doesNotMatch(JSON.stringify(rows), /12345678901|private|首版目标|产品周会/);
 
       const context = 'I usually start with one example when discussing designs with this team.';
@@ -744,6 +780,7 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       await until(() => stream.canSend());
       await stream.connect('offer');
       assert.deepEqual(sessions[1]!.meeting, { context });
+      assert.equal(sessions[1]!.voice, 'meridian');
       await zoom.leave('nora');
       await cli(['join', link]);
       assert.equal(calls.joins, 3);
@@ -858,6 +895,7 @@ test('Only enabled agents get the Zoom guide, independent of the other transport
         const enabled = render(true);
         const zoomSection = enabled.split('### Zoom')[1]?.split('### ')[0];
         assert.ok(zoomSection);
+        assert.match(zoomSection, /choose your voice/);
         assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
         assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);
@@ -873,6 +911,7 @@ test('The Zoom prompt points to the bundled guide with a fallback for installati
   assert.ok(path);
   const guide = await readFile(path, 'utf8');
   assert.match(guide, /anima zoom join/);
+  assert.match(guide, /anima zoom voice set/);
   assert.match(guide, /--context/);
   assert.match(guide, /sound like yourself/);
   assert.doesNotMatch(guide, /--title|meetingUrl/);

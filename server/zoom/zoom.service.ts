@@ -137,7 +137,7 @@ export class ZoomService {
         const receiveScreen = input.enabled && (input.receiveScreen ?? agent.zoom?.receiveScreen ?? false);
         return {
           ...agent, zoom: {
-            enabled: input.enabled, voice: input.voice, receiveScreen,
+            enabled: input.enabled, voice: input.voice ?? agent.zoom?.voice ?? 'bailin', receiveScreen,
             receiveCamera: receiveScreen && (input.receiveCamera ?? agent.zoom?.receiveCamera ?? false),
             localPresentation: input.enabled ? (input.localPresentation ?? agent.zoom?.localPresentation ?? 'off') : 'off',
           },
@@ -148,6 +148,19 @@ export class ZoomService {
     } finally {
       this.saving = false;
     }
+  }
+
+  // A join snapshots its voice before calling Recall. A change during a call
+  // only affects the next invitation, even if we're still in the lobby.
+  async setVoice(agentId: string, voice: ZoomVoice): Promise<void> {
+    if (this.saving || this.closing) throw new ZoomError('Zoom setup is changing. Try again shortly.', 409);
+    await new AgentService(agentId).updateConfig((agent) => {
+      if (!agent.enabled || !agent.zoom?.enabled) {
+        throw new ZoomError('Enable this agent and Zoom under Profile → Connections → Zoom first.', 409);
+      }
+      if (agent.zoom.voice === voice) return agent;
+      return { ...agent, zoom: { ...agent.zoom, voice } };
+    });
   }
 
   async preview(agentId: string, voice: ZoomVoice, openAIKey?: string): Promise<Buffer> {

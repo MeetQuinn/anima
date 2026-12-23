@@ -28,8 +28,9 @@ doesn't invite the agent.
 3. For the first agent, enter your Recall API key, the region of your Recall account
    and an OpenAI project key with access to GPT Live. These settings apply to all
    agents in this Anima home. Replacing a key changes it for everyone.
-4. Choose a voice and select **Enable Zoom**. You can preview a voice with a short
-   paid request to OpenAI. Inviting an agent can incur both Recall and OpenAI charges.
+4. Choose a voice and select **Enable Zoom**. **Preview** plays a short sample
+   in the listed language, or in English for the **General** group. Previews
+   may incur an OpenAI charge. Invitations can incur both Recall and OpenAI charges.
 
 Leave both Anima services running. The dashboard manages the call. GPT Live keeps
 the conversation going while the agent works on questions that need its tools.
@@ -85,8 +86,13 @@ review and help us decide which onboarding flow to test.” For a quick call,
 
 Use **Profile → Connections → Zoom → Manage** to check whether the agent is waiting
 for admission or audio permission, see elapsed time, stop sharing, or select **Leave**.
-Once it leaves, you can change its voice or disable Zoom. Disabling one agent keeps the
-shared keys.
+Between meetings, you can change the voice here or disable Zoom. Disabling one
+agent keeps the shared keys.
+
+You can also ask the agent to pick its own voice. For example, “Choose a British
+voice for your next call.” The choice stays with that agent until you or the agent
+change it. A meeting already in progress, including time in the lobby, keeps its
+original voice. The agent can still speak other languages.
 
 Before you invite the agent, tell everyone that Anima automatically saves a
 searchable local text transcript of the call. Get everyone's consent to live
