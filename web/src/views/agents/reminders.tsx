@@ -31,21 +31,26 @@ const PREFLIGHT_STATUS_LABEL = {
 const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const;
 
-/** A stored "17:00" the way every other time on the page is written. */
-function clock(time: string): string {
-  const [hours, minutes] = time.split(':').map(Number);
-  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString(undefined, CLOCK);
-}
-
-/** A repeat keeps its own clock. Say whose when it isn't the reader's. */
-function zoneNote(timezone: string): string {
-  if (timezone === HERE) return '';
-  if (timezone === 'UTC') return ' UTC';
-  return ` ${timezone.split('/').pop()!.replaceAll('_', ' ')} time`;
-}
+const WEEK = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 
 function dateTime(iso: string): string {
   return new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', ...CLOCK });
+}
+
+/** Minutes past midnight, the way every other time on the page is written. */
+function clock(minutes: number): string {
+  return new Date(2000, 0, 1, 0, minutes).toLocaleTimeString(undefined, CLOCK);
+}
+
+function minutesOf(time: string): number {
+  const [hours, minutes] = time.split(':').map(Number);
+  return hours * 60 + minutes;
+}
+
+/** How far the reader's clock is ahead of a zone's at that moment, in minutes. */
+function minutesAhead(timezone: string, at: Date): number {
+  const wall = (timeZone: string) => new Date(at.toLocaleString('en-US', { timeZone })).getTime();
+  return Math.round((wall(HERE) - wall(timezone)) / 60_000);
 }
 
 function every(minutes: number): string {
@@ -60,38 +65,57 @@ function every(minutes: number): string {
   return count === 1 ? `Every ${unit}` : `Every ${count} ${unit}s`;
 }
 
-function dayNames(weekdays: string[]): string {
-  const days = new Set(weekdays.map((day) => day.slice(0, 3).toLowerCase()));
-  const weekend = ['sat', 'sun'].filter((day) => days.has(day)).length;
-  if (days.size === 7) return 'Daily';
-  if (days.size === 5 && weekend === 0) return 'Weekdays';
-  if (days.size === 2 && weekend === 2) return 'Weekends';
-  const names = [...days].map((day) => day.charAt(0).toUpperCase() + day.slice(1));
-  return names.length === 1 ? `Every ${names[0]}` : names.join(', ');
+/** Weekdays in words, moved by whole days when the reader's date differs. */
+function dayNames(weekdays: string[], shift: number): string {
+  const days = weekdays
+    .map((day) => (WEEK.indexOf(day.slice(0, 3).toLowerCase()) + shift + 7) % 7)
+    .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+  const names = days.map((day) => WEEK[day].charAt(0).toUpperCase() + WEEK[day].slice(1));
+  const key = days.join('');
+  if (days.length === 7) return 'Daily';
+  if (key === '12345') return 'Weekdays';
+  if (key === '60') return 'Weekends';
+  if (days.length === 1) return `Every ${names[0]}`;
+  // A run reads as a range, also when it passes the end of the week.
+  const first = days.find((day) => !days.includes((day + 6) % 7));
+  const last = days.find((day) => !days.includes((day + 1) % 7));
+  if (days.length > 2 && days.filter((day) => !days.includes((day + 1) % 7)).length === 1) {
+    return `${names[days.indexOf(first!)]} to ${names[days.indexOf(last!)]}`;
+  }
+  return names.join(', ');
 }
 
+/** The schedule on a clock `ahead` minutes ahead of the one it was set on. */
+function describeRepeat(schedule: Exclude<ReminderSchedule, { kind: 'once' }>, ahead: number): string {
+  if (schedule.kind === 'interval') return every(Math.round(schedule.intervalMs / 60_000));
+  const windowed = schedule.kind === 'windowed_interval';
+  const start = minutesOf(windowed ? schedule.windowStart : schedule.time) + ahead;
+  const days = schedule.kind === 'daily' ? 'Daily' : dayNames(schedule.weekdays, Math.floor(start / 1440));
+  if (!windowed) return `${days} at ${clock(start)}`;
+  const when = /^(Daily|Weekdays|Weekends)$/.test(days) ? days.toLowerCase() : days.replace('Every ', '');
+  return `${every(Math.round(schedule.intervalMs / 60_000))}, ${when} ${clock(start)} to ${clock(minutesOf(schedule.windowEnd) + ahead)}`;
+}
+
+/** When it goes off, on the reader's clock wherever it was set. */
 function describeSchedule(schedule: ReminderSchedule, nextDueAt: string | undefined, now: Date): string {
-  switch (schedule.kind) {
-    case 'once': {
-      if (!nextDueAt) return 'Once';
-      const due = new Date(nextDueAt);
-      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      const day = [now, tomorrow].findIndex((date) => date.toDateString() === due.toDateString());
-      if (day === -1) return dateTime(nextDueAt);
-      return `${['Today', 'Tomorrow'][day]} at ${due.toLocaleTimeString(undefined, CLOCK)}`;
-    }
-    case 'interval':
-      return every(Math.round(schedule.intervalMs / 60000));
-    case 'windowed_interval':
-      return (
-        `${every(Math.round(schedule.intervalMs / 60000))}, ${dayNames(schedule.weekdays).toLowerCase()} ` +
-        `${clock(schedule.windowStart)} to ${clock(schedule.windowEnd)}${zoneNote(schedule.timezone)}`
-      );
-    case 'daily':
-      return `Daily at ${clock(schedule.time)}${zoneNote(schedule.timezone)}`;
-    case 'weekly':
-      return `${dayNames(schedule.weekdays)} at ${clock(schedule.time)}${zoneNote(schedule.timezone)}`;
+  const due = nextDueAt ? new Date(nextDueAt) : undefined;
+  if (schedule.kind === 'once') {
+    if (!due) return 'Once';
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    const day = [now, tomorrow].findIndex((date) => date.toDateString() === due.toDateString());
+    if (day === -1) return dateTime(nextDueAt!);
+    return `${['Today', 'Tomorrow'][day]} at ${due.toLocaleTimeString(undefined, CLOCK)}`;
   }
+  // The next time decides summer or winter time.
+  const at = due && due > now ? due : now;
+  return describeRepeat(schedule, 'timezone' in schedule ? minutesAhead(schedule.timezone, at) : 0);
+}
+
+/** The schedule as it was set, when that was on another clock than the reader's. */
+function setElsewhere(schedule: ReminderSchedule, now: Date): string | undefined {
+  if (!('timezone' in schedule) || minutesAhead(schedule.timezone, now) === 0) return undefined;
+  const zone = schedule.timezone === 'UTC' ? 'UTC' : `${schedule.timezone.split('/').pop()!.replaceAll('_', ' ')} time`;
+  return `${describeRepeat(schedule, 0)}, ${zone}`;
 }
 
 /** Always a distance: the date itself is already in the schedule line. */
@@ -112,15 +136,17 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 const DETAIL_LINK =
   'flex min-h-[44px] items-center text-text-muted underline decoration-text-subtle/40 underline-offset-2 transition-colors hover:text-text hover:decoration-text-muted md:min-h-0';
 
-function Detail({ agentId, reminder }: { agentId: string; reminder: Reminder }) {
+function Detail({ agentId, reminder, now }: { agentId: string; reminder: Reminder; now: Date }) {
   const { preflight, preflightLastResult: check, provenance, firedCount, lastFiredAt } = reminder;
+  const original = setElsewhere(reminder.schedule, now);
   return (
     <div className="space-y-4 pb-5 font-sans text-[13px] leading-5">
       <p className="max-w-prose whitespace-pre-wrap break-words leading-relaxed text-text-muted">
         {reminder.instructions}
       </p>
-      {(preflight || lastFiredAt) && (
+      {(original || preflight || lastFiredAt) && (
         <dl className="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-1.5">
+          {original && <Fact label="Set for">{original}</Fact>}
           {preflight && (
             <Fact label="Run only when">
               <span className="break-all font-mono text-[12px]">{preflight.command}</span>
@@ -162,12 +188,14 @@ function Detail({ agentId, reminder }: { agentId: string; reminder: Reminder }) 
 function ReminderRow({
   agentId,
   reminder,
+  now,
   line,
   when,
   whenExact,
 }: {
   agentId: string;
   reminder: Reminder;
+  now: Date;
   /** The schedule, under an active reminder's title. */
   line?: React.ReactNode;
   when?: string;
@@ -211,7 +239,7 @@ function ReminderRow({
           }`}
         />
       </button>
-      {open && <Detail agentId={agentId} reminder={reminder} />}
+      {open && <Detail agentId={agentId} reminder={reminder} now={now} />}
     </div>
   );
 }
@@ -222,6 +250,7 @@ function ActiveRow({ agentId, reminder, now, waiting }: { agentId: string; remin
     <ReminderRow
       agentId={agentId}
       reminder={reminder}
+      now={now}
       line={
         <>
           {describeSchedule(schedule, nextDueAt, now)}
@@ -240,6 +269,7 @@ function PastRow({ agentId, reminder, now }: { agentId: string; reminder: Remind
     <ReminderRow
       agentId={agentId}
       reminder={reminder}
+      now={now}
       when={`${reminder.status === 'cancelled' ? 'Canceled' : 'Fired'} ${formatRelativeShort(when, now)}`}
       whenExact={dateTime(when)}
     />
