@@ -27,12 +27,29 @@ describe('public site', () => {
   })
 
   it('keeps the setup guide, platform guides and local destinations reachable', () => {
-    for (const page of ['quickstart', 'connect-slack', 'connect-feishu', 'connect-linear']) {
+    for (const page of [
+      'quickstart',
+      'connect-slack',
+      'connect-feishu',
+      'connect-linear',
+      'connect-zoom',
+    ]) {
       expect(document.querySelector(`a[href="./guide/${page}"]`)).toBeTruthy()
     }
     for (const link of document.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')) {
       expect(document.getElementById(link.hash.slice(1))).toBeTruthy()
     }
+  })
+
+  it('shows Zoom as a preview and keeps the setup choices clear', () => {
+    const zoom = document.querySelector('.platforms a[href="./guide/connect-zoom"]')
+    expect(zoom?.textContent).toContain('Preview')
+    expect(document.querySelector('.zoom-scene')?.getAttribute('aria-label')).toMatch(/preview/i)
+    const setup = document.querySelector('#setup details')!
+    expect(setup.querySelector('a[href="./guide/connect-feishu"]')).toBeTruthy()
+    expect(
+      setup.querySelector('a[href="./guide/connect-zoom"]')?.parentElement?.textContent,
+    ).toContain('canary')
   })
 
   it('distinguishes the examples from the full How it works page', () => {

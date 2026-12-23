@@ -2,7 +2,9 @@
 
 **Anima turns coding agents like Claude Code and Codex into AI teammates.**
 
-You set up the agent once. Your teammates can chat with it in Slack or Feishu, or assign it an issue in Linear. They don’t need to install anything.
+You set up the agent once. Your teammates can message it in Slack or assign it an issue in Linear. They don’t need to install anything.
+
+With the [Zoom preview](https://anima.meetquinn.ai/guide/connect-zoom), you can invite the same teammate to a call.
 
 Anima runs on your machine with your existing AI provider account.
 
