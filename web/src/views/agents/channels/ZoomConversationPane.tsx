@@ -34,7 +34,7 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
       {ended ? (
         hasTranscript ? (
           <div className="overflow-y-auto px-4 pb-7 md:px-6">
-            <ZoomTranscript {...reader} meeting={meeting} inline={false} />
+            <ZoomTranscript {...reader} meeting={meeting} />
           </div>
         ) : (
           <div className="mx-auto max-w-sm px-4 pt-8 text-center text-text-muted">

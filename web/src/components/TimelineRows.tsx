@@ -1,4 +1,6 @@
-import { Bell, CirclePause, Lightbulb, UserPlus, type LucideIcon } from 'lucide-react';
+import { Bell, CircleDot, CirclePause, Lightbulb, UserPlus, Video, type LucideIcon } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { cn } from '@/lib/utils';
 import { clockHM, dateLabel, dateTimeFull } from '@/lib/format';
 import type { ActivityFeedItem } from '@/lib/activity-feed';
 
@@ -38,21 +40,27 @@ export function DayDivider({ iso }: { iso: string }) {
 // detail (reminder title / onboarding note). Short hairlines flank the pill on
 // wider viewports to echo the Slack centered-system-notice convention; they
 // drop on narrow widths so the pill never gets crushed.
-const SYSTEM_EVENT_ICON: Record<
-  'reminder' | 'onboarding' | 'attention' | 'held',
-  LucideIcon
-> = {
+type SystemEvent = Extract<ActivityFeedItem, { kind: 'system-event' }>;
+
+const SYSTEM_EVENT_ICON: Record<SystemEvent['eventKind'], LucideIcon> = {
   attention: Lightbulb,
   held: CirclePause,
   reminder: Bell,
   onboarding: UserPlus,
+  linear: CircleDot,
+  zoom: Video,
 };
 
-export function SystemEventRow({
-  item,
-}: {
-  item: Extract<ActivityFeedItem, { kind: 'system-event' }>;
-}) {
+function SystemEventBody({ item }: { item: SystemEvent }) {
+  const className = 'truncate font-sans text-[12px] text-text-muted';
+  if (!item.href) return <span className={className}>{item.body}</span>;
+  const link = `${className} underline-offset-2 hover:text-accent hover:underline focus-visible:outline-accent`;
+  return item.href.startsWith('/')
+    ? <Link to={item.href} className={link}>{item.body}</Link>
+    : <a href={item.href} target="_blank" rel="noreferrer" className={link}>{item.body}</a>;
+}
+
+export function SystemEventRow({ item }: { item: SystemEvent }) {
   const Icon = SYSTEM_EVENT_ICON[item.eventKind];
   return (
     <div className="flex items-center justify-center gap-2.5 px-1 py-1.5">
@@ -62,9 +70,9 @@ export function SystemEventRow({
         <span className="shrink-0 font-sans text-[9.5px] font-semibold uppercase tracking-[0.12em] text-text-subtle">
           {item.label}
         </span>
-        <span className="truncate font-sans text-[12px] text-text-muted">{item.body}</span>
+        <SystemEventBody item={item} />
         {item.meta && (
-          <span className="min-w-0 truncate font-sans text-[10px] text-text-subtle">· {item.meta}</span>
+          <span className={cn('min-w-0 shrink-[99] truncate font-sans text-[10px] text-text-subtle', item.eventKind === 'linear' && 'max-sm:hidden')}>· {item.meta}</span>
         )}
         <span
           className="shrink-0 cursor-default font-sans text-[10px] text-text-subtle"

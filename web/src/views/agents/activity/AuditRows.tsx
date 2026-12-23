@@ -8,7 +8,6 @@ import { shortenModelLabel, subagentDelegationLabel } from '@/lib/activity-feed'
 import type { Activity as ActivityRecord } from '@shared/activity';
 import { ChevronRight } from 'lucide-react';
 import { MessageOutRow, FileOutRow } from './MessageRows';
-import { LinearApiAction } from './LinearActivityGroup';
 import { SystemEventRow } from '@/components/TimelineRows';
 
 // ---------------------------------------------------------------------------
@@ -227,6 +226,38 @@ function StepRowImpl({ item, time }: { item: StepItem; time: string }) {
   );
 }
 
+// A read or change through the Linear API. It sits among the other steps; what
+// went wrong, or was never confirmed, is said on the row itself.
+const LINEAR_TROUBLE: Partial<Record<LinearItem['api']['state'], string>> = {
+  failed: 'Failed, outcome unknown', 'not-sent': 'Not sent', unsuccessful: 'Unsuccessful', unconfirmed: 'Change not confirmed',
+};
+type LinearItem = Extract<ActivityFeedItem, { kind: 'linear-api' }>;
+
+export function LinearStepRow({ item, time }: { item: LinearItem; time: string }) {
+  const { api } = item;
+  const trouble = api.state === 'failed' && api.operation === 'query' ? 'Read failed' : LINEAR_TROUBLE[api.state];
+  const text = [api.label, api.detail, trouble].filter(Boolean).join(' · ');
+  return (
+    <Row
+      time={time}
+      dotColor="var(--color-activity-tool)"
+      register="chrome"
+      failed={!!trouble && api.state !== 'unconfirmed'}
+      title="Linear"
+      secondary={<span className="chrome min-w-0 truncate text-[11px] tracking-normal text-text-subtle normal-case">{text}</span>}
+      expandableBody={{
+        full: (
+          <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-[1.55] text-text-muted">
+            {[text, [api.operation, ...api.fields].join(' '), api.result].join('\n')}
+          </pre>
+        ),
+        upstreamTruncated: !!trouble,
+      }}
+      measureKey={text}
+    />
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Subagent nested timeline
 // ---------------------------------------------------------------------------
@@ -273,7 +304,7 @@ export function SubagentStreamSection({
         if (child.kind === 'message-out')
           return <MessageOutRow key={i} item={child} time={t} />;
         if (child.kind === 'linear-api')
-          return <div key={i} className="py-1"><LinearApiAction item={child} author={stream.name ?? 'Subagent'} /></div>;
+          return <LinearStepRow key={i} item={child} time={t} />;
         if (child.kind === 'file-out')
           return <FileOutRow key={i} item={child} time={t} agentId="" />;
         if (child.kind === 'reaction-out')

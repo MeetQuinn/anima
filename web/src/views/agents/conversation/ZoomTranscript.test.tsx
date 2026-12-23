@@ -36,14 +36,12 @@ beforeEach(() => {
 
 it('does not render or request a transcript that was not saved', () => {
   mount({ ...meeting, transcript: 'not_saved' });
-  expect(screen.queryByRole('button', { name: /transcript/i })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Meeting transcript' })).toBeNull();
   expect(api.transcript).not.toHaveBeenCalled();
 });
 
-it('loads saved text only after the reader opens it, then pages by the returned offset', async () => {
+it('loads saved text, then pages by the returned offset', async () => {
   mount();
-  expect(api.transcript).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole('button', { name: 'View transcript' }));
   await screen.findByText('Could we ship on Friday?');
   expect(api.transcript).toHaveBeenCalledWith('nora', meeting.id, 0);
   expect(screen.getByText('00:05')).toBeTruthy();
@@ -60,21 +58,16 @@ it('loads saved text only after the reader opens it, then pages by the returned 
   expect(api.transcript).toHaveBeenLastCalledWith('nora', meeting.id, 2);
 });
 
-it('can collapse a loaded transcript and uses the agent display name for its own speech', async () => {
+it('uses the agent display name for its own speech', async () => {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<QueryClientProvider client={client}><ZoomTranscript agentId="nora" agentName="Nora" meeting={meeting} /></QueryClientProvider>);
-  fireEvent.click(screen.getByRole('button', { name: 'View transcript' }));
   await screen.findByText('I will check the release plan.');
   expect(screen.getByText('Nora')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Transcript' }));
-  expect(screen.queryByText('I will check the release plan.')).toBeNull();
-  expect(api.transcript).toHaveBeenCalledTimes(1);
 });
 
 it('labels partial text and makes a failed read retryable', async () => {
   api.transcript.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ meeting, segments: [], totalSegments: 0 });
   mount({ ...meeting, transcript: 'partial' });
-  fireEvent.click(screen.getByRole('button', { name: 'View partial transcript' }));
   expect(await screen.findByText('Couldn’t load this transcript.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
   await waitFor(() => expect(api.transcript).toHaveBeenCalledTimes(2));

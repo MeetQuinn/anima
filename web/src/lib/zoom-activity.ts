@@ -1,4 +1,6 @@
-import type { MeetingActivityRequest, MeetingActivitySummary, ZoomActivity, ZoomConversation } from '@shared/meeting';
+import zoomMark from '@/assets/connections/zoom.svg';
+import type { ActivityFeedItem, SurfaceChip } from './activity-feed';
+import type { ZoomConversation } from '@shared/meeting';
 import type { ZoomActivityFeed } from '@/api/zoom';
 import type { ZoomMeetingState } from '@shared/zoom';
 import type { Step } from './activity-timeline';
@@ -30,61 +32,51 @@ export function meetingDuration(start: string, end: string) {
   return seconds % 60 ? `${minutes} min ${seconds % 60} sec` : `${minutes} min`;
 }
 
-export interface ZoomTurn {
-  request?: MeetingActivityRequest;
-  id: string;
-  createdAt: string;
-  steps: Step[];
-}
-
-export interface ZoomGroup {
-  meeting: ZoomActivity | MeetingActivitySummary;
-  turns: ZoomTurn[];
-  steps: Step[];
-}
-
-// Only the inbox owner can move a step out of its normal timeline slot.
-// A Slack turn steered by a meeting can still have unrelated tool calls.
-export function groupZoomActivity(feed: ZoomActivityFeed | undefined, steps: Step[]) {
-  const groups: ZoomGroup[] = [];
-  const owners = new Map<string, Step[]>();
-  if (!feed) return { groups, remaining: steps, owners };
-  const meetings = feed.active ? [feed.active, ...feed.meetings] : feed.meetings;
-  for (const meeting of meetings) {
-    if (owners.has('meeting-joined:' + meeting.id)) continue;
-    const group: ZoomGroup = { meeting, turns: [], steps: [] };
-    owners.set('meeting-joined:' + meeting.id, group.steps);
-    owners.set('meeting-ended:' + meeting.id, group.steps);
-    for (const request of meeting.requests ?? []) {
-      const turn: ZoomTurn = { request, id: request.id, createdAt: request.createdAt, steps: [] };
-      group.turns.push(turn);
-      owners.set('zoom:' + request.id, turn.steps);
-    }
-    groups.push(group);
+// A meeting on the timeline. What it asked of the agent and what the agent
+// answered are messages; coming and going is a system line. The work in between
+// is ordinary steps, already in the stream at their own time, and what people
+// said to each other stays in the conversation the lines lead to.
+export function zoomTimelineItems(feed: ZoomActivityFeed | undefined, steps: Step[], agentId: string): ActivityFeedItem[] {
+  if (!feed) return [];
+  const items: ActivityFeedItem[] = [];
+  const lastStep = new Map<unknown, string>();
+  for (const { activity, timestamp } of steps) {
+    const id = activity.payload?.itemId;
+    if (timestamp > (lastStep.get(id) ?? '')) lastStep.set(id, timestamp);
   }
-  if (!groups.length) return { groups, remaining: steps, owners };
-  const remaining: Step[] = [];
-  for (const step of steps) {
-    const id = step.activity.payload?.itemId;
-    if (typeof id !== 'string') {
-      remaining.push(step);
-      continue;
+  const seen = new Set<string>();
+  for (const meeting of feed.active ? [feed.active, ...feed.meetings] : feed.meetings) {
+    if (seen.has(meeting.id)) continue;
+    seen.add(meeting.id);
+    const title = meeting.title || 'Zoom meeting';
+    const channelId = zoomConversationId(meeting.id);
+    const surface: SurfaceChip = { kind: 'channel', label: title, channelId, platform: 'zoom' };
+    const line = (timestamp: string, body: string, meta?: string) => items.push({
+      kind: 'system-event', eventKind: 'zoom', label: 'Zoom', body, timestamp, ...(meta ? { meta } : {}),
+      href: `/agents/${agentId}/channels?c=${encodeURIComponent(channelId)}`,
+    });
+    if ('endedAt' in meeting) {
+      line(meeting.startedAt, `Joined ${title}`);
+      line(meeting.endedAt, `Left ${title}`, [
+        meetingDuration(meeting.startedAt, meeting.endedAt),
+        meeting.transcript === 'not_saved' ? '' : transcriptLabel(meeting),
+      ].filter(Boolean).join(' · '));
+    } else if (meeting.state === 'speaking') line(meeting.startedAt, `Joined ${title}`);
+    else line(meeting.startedAt, meetingStates[meeting.state], title);
+    for (const { id, createdAt, state, question, reply } of meeting.requests ?? []) {
+      if (question) items.push({
+        kind: 'message-in', timestamp: createdAt, surface, avatarUrl: zoomMark,
+        message: {
+          direction: 'in', kind: 'message', messageId: id, platform: 'zoom', channelId, actorDisplayName: 'Room',
+          source: { kind: 'inbox', id: `zoom:${id}` }, text: question, timestamp: createdAt,
+        },
+      });
+      // The answer has no time of its own; it closes the work on the question.
+      const answered = new Date(Date.parse(lastStep.get(`zoom:${id}`) ?? createdAt) + 1).toISOString();
+      if (reply) items.push({ kind: 'message-out', text: reply, platform: 'zoom', timestamp: answered, surface, isEdit: false });
+      else if (state === 'unanswered') line(answered, 'No reply confirmed');
+      else if (state === 'cancel') line(answered, 'Cancelled');
     }
-    let target = owners.get(id);
-    // Older visits only recorded the attendance window. A Zoom-only item can
-    // belong to one such visit, never infer a question or a spoken answer.
-    if (!target && /^zoom:req_[a-f0-9]{32}$/.test(id)) {
-      const matches = groups.filter(({ meeting }) =>
-        'endedAt' in meeting && !meeting.requests &&
-        meeting.startedAt <= step.timestamp && step.timestamp <= meeting.endedAt);
-      if (matches.length === 1) {
-        target = [];
-        owners.set(id, target);
-        matches[0]!.turns.push({ id, createdAt: step.timestamp, steps: target });
-      }
-    }
-    if (!target) remaining.push(step);
-    else if (step.activity.type !== 'runtime.completed') target.push(step);
   }
-  return { groups, remaining, owners };
+  return items;
 }

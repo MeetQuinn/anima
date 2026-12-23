@@ -1,26 +1,24 @@
 import { dateKey } from '@/lib/format';
-import { buildActivityFeed, buildMessageFeed, type ActivityFeedItem, type SurfaceChip } from '@/lib/activity-feed';
+import { buildActivityFeed, buildMessageFeed, type ActivityFeedItem } from '@/lib/activity-feed';
 import { isNarrativeStep } from '@/lib/activities';
-import { isMessageItem } from '@/lib/message-model';
-import type { ZoomGroup } from './zoom-activity';
+import { inboundText, isMessageItem, isRuntimePost } from '@/lib/message-model';
 import type { Activity as ActivityRecord, AgentActivityFeedPage } from '@shared/activity';
 import type { AgentMessageHistoryPage, AgentMessageRecord } from '@shared/messages';
 
 export type Step = Extract<ActivityFeedItem, { kind: 'step' }>;
+export type LinearStep = Extract<ActivityFeedItem, { kind: 'linear-api' }>;
 
 export type DayBlock = { type: 'msgs' | 'steps' | 'system'; items: ActivityFeedItem[] };
 
 export type TimelineEntry =
-  | { type: 'zoom'; ts: number; timestamp: string; group: ZoomGroup }
   | { type: 'conv'; ts: number; timestamp: string; item: ActivityFeedItem }
   | { type: 'lifecycle'; ts: number; timestamp: string; step: Step }
-  | { type: 'fold'; ts: number; timestamp: string; id: string; steps: Step[] };
+  | { type: 'fold'; ts: number; timestamp: string; id: string; steps: (Step | LinearStep)[] };
 
 type TimelineAtom =
-  | { ts: number; timestamp: string; kind: 'zoom'; group: ZoomGroup }
   | { ts: number; timestamp: string; kind: 'conv'; item: ActivityFeedItem }
   | { ts: number; timestamp: string; kind: 'lifecycle'; step: Step }
-  | { ts: number; timestamp: string; kind: 'fold'; step: Step };
+  | { ts: number; timestamp: string; kind: 'fold'; step: Step | LinearStep };
 
 export function mergeActivityPages(
   pages: AgentActivityFeedPage[] | undefined,
@@ -58,14 +56,46 @@ export function buildMessageConversationItems(
   messagesData: Pick<AgentMessageHistoryPage, 'entries'> | undefined,
 ): ActivityFeedItem[] {
   if (!messagesData) return [];
-  return buildMessageFeed(messagesData).filter(
-    (item) => isMessageItem(item) || item.kind === 'system-event',
-  );
+  return buildMessageFeed(messagesData)
+    .filter((item) => (isMessageItem(item) && !isRoutineRuntimePost(item)) || item.kind === 'system-event')
+    .map((item) =>
+      item.kind === 'message-in' && item.message.linearKind === 'notification' ? linearEvent(item) : item,
+    );
+}
+
+// Anima acknowledges Linear work on its own ("Received by Anima…"). Nobody asked
+// and the agent never saw it, so only its trouble notices stay.
+function isRoutineRuntimePost(item: ActivityFeedItem): boolean {
+  return isRuntimePost(item) && !(item.kind === 'message-out' && item.linearKind === 'error');
+}
+
+// An issue changed and nobody said anything, so it reads as a line, not a message.
+// The server words these for the agent ("unassigned you from ANI-5"); a reader
+// gets the issue first, which is also the part a phone must not cut off.
+function linearEvent(item: Extract<ActivityFeedItem, { kind: 'message-in' }>): ActivityFeedItem {
+  const { message, surface } = item;
+  const text = inboundText(message);
+  const name = message.actorDisplayName ?? message.actor;
+  const actor = name === 'Linear' ? undefined : name;
+  const [, change, key] = /^(changed the status of|unassigned you from) (.+)$/.exec(text) ?? [];
+  const issue = key === 'the issue' ? 'Issue' : key;
+  const body = change
+    ? [issue, change.startsWith('changed') ? 'status changed' : 'unassigned', actor && `by ${actor}`].filter(Boolean).join(' ')
+    : [actor, text].filter(Boolean).join(' ');
+  return {
+    kind: 'system-event',
+    eventKind: 'linear',
+    label: 'Linear',
+    body,
+    ...(surface.issueTitle ? { meta: surface.issueTitle } : {}),
+    ...(surface.href ? { href: surface.href } : {}),
+    timestamp: item.timestamp,
+  };
 }
 
 // Conversation rows that live only on the activity stream (never the message
 // ledger): send-hold rows, so held never silently vanishes and never renders
-// as an empty message-out, and Linear API writes, which sit with replies.
+// as an empty message-out, and Linear API calls, which join the steps around them.
 export function buildActivityConversationItems(
   activitiesData: Pick<AgentActivityFeedPage, 'events'> | undefined,
 ): ActivityFeedItem[] {
@@ -108,9 +138,16 @@ export function buildStepItems(
       if (typeof pid === 'string' && pid) failedProviderToolIds.add(pid);
     }
   }
+  let compactingAt = -Infinity;
   return feed.filter((item): item is Step => {
     if (item.kind !== 'step') return false;
     if (!isNarrativeStep(item.activity)) return false;
+    // The runtime repeats this every half minute until it is done. Say it once.
+    if (String(item.activity.payload?.['eventType']).endsWith('.compact.started')) {
+      const repeated = Date.parse(item.timestamp) - compactingAt < 60_000;
+      compactingAt = Date.parse(item.timestamp);
+      if (repeated) return false;
+    }
     if (item.activity.type === 'tool.call.started' && failedProviderToolIds.size > 0) {
       const pid = item.activity.payload?.['providerToolId'];
       if (typeof pid === 'string' && pid && failedProviderToolIds.has(pid)) return false;
@@ -161,16 +198,14 @@ export function buildBlocks(items: ActivityFeedItem[]): DayBlock[] {
 export function buildTimelineByDay(
   conversationItems: ActivityFeedItem[],
   stepItems: Step[],
-  zoom: ZoomGroup[] = [],
 ): [string, TimelineEntry[]][] {
   const atoms: TimelineAtom[] = [];
-  for (const group of zoom) {
-    const timestamp = group.meeting.startedAt;
-    atoms.push({ ts: Date.parse(timestamp), timestamp, kind: 'zoom', group });
-  }
   for (const item of conversationItems) {
     const ts = Date.parse(item.timestamp);
-    if (Number.isFinite(ts)) atoms.push({ ts, timestamp: item.timestamp, kind: 'conv', item });
+    if (!Number.isFinite(ts)) continue;
+    // Reading or changing an issue is work, like any other tool call.
+    if (item.kind === 'linear-api') atoms.push({ ts, timestamp: item.timestamp, kind: 'fold', step: item });
+    else atoms.push({ ts, timestamp: item.timestamp, kind: 'conv', item });
   }
   for (const step of stepItems) {
     const ts = Date.parse(step.timestamp);
@@ -186,8 +221,8 @@ export function buildTimelineByDay(
     if (atom.kind === 'conv') {
       return atomRank(atom.item.kind === 'message-in' ? 'conv-in' : 'conv-out', false);
     }
-    if (atom.kind === 'lifecycle' || atom.kind === 'zoom') return atomRank('lifecycle', false);
-    return atomRank('fold', atom.step.activity.type === 'runtime.completed');
+    if (atom.kind === 'lifecycle') return atomRank('lifecycle', false);
+    return atomRank('fold', atom.step.kind === 'step' && atom.step.activity.type === 'runtime.completed');
   };
 
   const days = new Map<string, TimelineAtom[]>();
@@ -202,7 +237,7 @@ export function buildTimelineByDay(
   for (const [day, list] of days) {
     list.sort((a, b) => a.ts - b.ts || rankOf(a) - rankOf(b));
     const entries: TimelineEntry[] = [];
-    let pending: Step[] = [];
+    let pending: (Step | LinearStep)[] = [];
     const flush = () => {
       if (pending.length === 0) return;
       const first = pending[0]!;
@@ -210,7 +245,7 @@ export function buildTimelineByDay(
         type: 'fold',
         ts: Date.parse(first.timestamp),
         timestamp: first.timestamp,
-        id: `fold:${first.activity.activityId}`,
+        id: `fold:${first.kind === 'step' ? first.activity.activityId : first.timestamp}`,
         steps: pending,
       });
       pending = [];
@@ -223,8 +258,6 @@ export function buildTimelineByDay(
       flush();
       if (atom.kind === 'conv') {
         entries.push({ type: 'conv', ts: atom.ts, timestamp: atom.timestamp, item: atom.item });
-      } else if (atom.kind === 'zoom') {
-        entries.push({ type: 'zoom', ts: atom.ts, timestamp: atom.timestamp, group: atom.group });
       } else {
         entries.push({ type: 'lifecycle', ts: atom.ts, timestamp: atom.timestamp, step: atom.step });
       }
@@ -234,35 +267,6 @@ export function buildTimelineByDay(
   }
   result.sort(([a], [b]) => a.localeCompare(b));
   return result;
-}
-
-// Task context spans author groups and tool folds. Unidentified API calls keep
-// their own metadata; their position never assigns them to the surrounding issue.
-export function buildLinearIssueHeadings(days: [string, TimelineEntry[]][]): Map<ActivityFeedItem, SurfaceChip> {
-  const headings = new Map<ActivityFeedItem, SurfaceChip>();
-  for (const [, entries] of days) {
-    let current: SurfaceChip | undefined;
-    for (const entry of entries) {
-      if (entry.type === 'zoom') current = undefined;
-      if (entry.type !== 'conv') continue;
-      const item = entry.item;
-      if (item.kind === 'system-event') continue;
-      const surface = 'surface' in item ? item.surface : undefined;
-      if (surface?.platform !== 'linear') {
-        current = undefined;
-        continue;
-      }
-      if (!surface.issueKey) continue;
-      if (!current || surface.issueKey !== current.issueKey) {
-        current = { ...surface };
-        headings.set(item, current);
-      } else {
-        if (!current.issueTitle && surface.issueTitle) current.issueTitle = surface.issueTitle;
-        if (!current.href && surface.href) current.href = surface.href;
-      }
-    }
-  }
-  return headings;
 }
 
 export function oldestConversationTimestamp(conversationItems: ActivityFeedItem[]): number | null {
