@@ -52,6 +52,25 @@ describe('public site', () => {
     ).toContain('canary')
   })
 
+  it('carries both details from Slack and Linear into the Zoom preview', () => {
+    const example = document.querySelector('#continuity [role="group"]')!
+    const details = (selector: string) =>
+      Array.from(example.querySelectorAll(selector), (mark) => mark.textContent)
+    const facts = details('.mem-facts mark')
+    expect(new Set(facts).size).toBe(2)
+    expect(details('.mem-result mark')).toEqual(facts)
+    expect(example.querySelector('.mem-result .preview-label')?.textContent).toBe('Preview')
+  })
+
+  it('shows the setup behind the renewal report in the sales channel', () => {
+    const share = document.querySelector('#share')!
+    const report = document.querySelector('#how .slack-scene .artifact-chip')?.textContent?.trim()
+    expect(report).toBe('Renewals.xlsx')
+    expect(share.querySelector('.artifact-chip')?.textContent?.trim()).toBe(report)
+    expect(share.querySelector('.resources')?.textContent).toContain('CRM read access')
+    expect(share.querySelector('a[href="./guide/quickstart"]')).toBeTruthy()
+  })
+
   it('distinguishes the examples from the full How it works page', () => {
     const howItWorks = document.querySelector('header a[href="./how-it-works"]')
     expect(howItWorks?.textContent).toBe('How it works')
@@ -67,8 +86,8 @@ describe('public site', () => {
     expect(video.autoplay).toBe(false)
     const portrait = video.querySelector('source[media]')
     const landscape = video.querySelector('source:not([media])')
-    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4')
-    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4')
+    expect(portrait?.getAttribute('src')).toBe('/home/anima-team-portrait.mp4?v=2')
+    expect(landscape?.getAttribute('src')).toBe('/home/anima-team-demo.mp4?v=2')
     dialog.showModal = vi.fn()
     dialog.close = vi.fn(() => {
       dialog.dispatchEvent(new Event('close'))
