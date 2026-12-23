@@ -60,7 +60,10 @@ function every(minutes: number): string {
     [60, 'hour'],
     [1, 'minute'],
   ] as const;
-  const [size, unit] = units.find(([length]) => minutes >= length && minutes % length === 0) ?? [1, 'minute'];
+  const [size, unit] = units.find(([length]) => minutes >= length && minutes % length === 0) ?? [
+    1,
+    'minute',
+  ];
   const count = Math.max(1, Math.round(minutes / size));
   return count === 1 ? `Every ${unit}` : `Every ${count} ${unit}s`;
 }
@@ -86,18 +89,28 @@ function dayNames(weekdays: string[], shift: number): string {
 }
 
 /** The schedule on a clock `ahead` minutes ahead of the one it was set on. */
-function describeRepeat(schedule: Exclude<ReminderSchedule, { kind: 'once' }>, ahead: number): string {
+function describeRepeat(
+  schedule: Exclude<ReminderSchedule, { kind: 'once' }>,
+  ahead: number,
+): string {
   if (schedule.kind === 'interval') return every(Math.round(schedule.intervalMs / 60_000));
   const windowed = schedule.kind === 'windowed_interval';
   const start = minutesOf(windowed ? schedule.windowStart : schedule.time) + ahead;
-  const days = schedule.kind === 'daily' ? 'Daily' : dayNames(schedule.weekdays, Math.floor(start / 1440));
+  const days =
+    schedule.kind === 'daily' ? 'Daily' : dayNames(schedule.weekdays, Math.floor(start / 1440));
   if (!windowed) return `${days} at ${clock(start)}`;
-  const when = /^(Daily|Weekdays|Weekends)$/.test(days) ? days.toLowerCase() : days.replace('Every ', '');
+  const when = /^(Daily|Weekdays|Weekends)$/.test(days)
+    ? days.toLowerCase()
+    : days.replace('Every ', '');
   return `${every(Math.round(schedule.intervalMs / 60_000))}, ${when} ${clock(start)} to ${clock(minutesOf(schedule.windowEnd) + ahead)}`;
 }
 
 /** When it goes off, on the reader's clock wherever it was set. */
-function describeSchedule(schedule: ReminderSchedule, nextDueAt: string | undefined, now: Date): string {
+function describeSchedule(
+  schedule: ReminderSchedule,
+  nextDueAt: string | undefined,
+  now: Date,
+): string {
   const due = nextDueAt ? new Date(nextDueAt) : undefined;
   if (schedule.kind === 'once') {
     if (!due) return 'Once';
@@ -114,7 +127,10 @@ function describeSchedule(schedule: ReminderSchedule, nextDueAt: string | undefi
 /** The schedule as it was set, when that was on another clock than the reader's. */
 function setElsewhere(schedule: ReminderSchedule, now: Date): string | undefined {
   if (!('timezone' in schedule) || minutesAhead(schedule.timezone, now) === 0) return undefined;
-  const zone = schedule.timezone === 'UTC' ? 'UTC' : `${schedule.timezone.split('/').pop()!.replaceAll('_', ' ')} time`;
+  const zone =
+    schedule.timezone === 'UTC'
+      ? 'UTC'
+      : `${schedule.timezone.split('/').pop()!.replaceAll('_', ' ')} time`;
   return `${describeRepeat(schedule, 0)}, ${zone}`;
 }
 
@@ -122,6 +138,18 @@ function setElsewhere(schedule: ReminderSchedule, now: Date): string | undefined
 function until(iso: string, now: Date): string {
   const days = Math.round((new Date(iso).getTime() - now.getTime()) / 86_400_000);
   return days >= 14 ? `in ${days} days` : formatRelativeShort(iso, now);
+}
+
+/** Marks a reminder that runs a check first and wakes the agent only when it passes. */
+function PreflightTag() {
+  return (
+    <span
+      title="Runs a check first. The agent wakes only when it passes."
+      className="shrink-0 rounded-sm bg-surface-hover px-1.5 font-sans text-[12px] leading-[18px] text-text-muted"
+    >
+      Preflight
+    </span>
+  );
 }
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
@@ -148,7 +176,7 @@ function Detail({ agentId, reminder, now }: { agentId: string; reminder: Reminde
         <dl className="grid grid-cols-[6rem_1fr] gap-x-4 gap-y-1.5">
           {original && <Fact label="Set for">{original}</Fact>}
           {preflight && (
-            <Fact label="Run only when">
+            <Fact label="Preflight">
               <span className="break-all font-mono text-[12px]">{preflight.command}</span>
             </Fact>
           )}
@@ -156,13 +184,19 @@ function Detail({ agentId, reminder, now }: { agentId: string; reminder: Reminde
             <Fact label="Last check">
               <span className={check.status === 'errored' ? 'text-health-warn-ink' : undefined}>
                 {PREFLIGHT_STATUS_LABEL[check.status]}
-                {check.timedOut ? ', timed out' : check.exitCode !== undefined ? `, exit ${check.exitCode}` : ''}
+                {check.timedOut
+                  ? ', timed out'
+                  : check.exitCode !== undefined
+                    ? `, exit ${check.exitCode}`
+                    : ''}
               </span>
             </Fact>
           )}
           {lastFiredAt && (
             <Fact label="Fired">
-              {firedCount > 1 ? `${firedCount} times, last ${dateTime(lastFiredAt)}` : dateTime(lastFiredAt)}
+              {firedCount > 1
+                ? `${firedCount} times, last ${dateTime(lastFiredAt)}`
+                : dateTime(lastFiredAt)}
             </Fact>
           )}
         </dl>
@@ -170,7 +204,10 @@ function Detail({ agentId, reminder, now }: { agentId: string; reminder: Reminde
       {(provenance || lastFiredAt) && (
         <div className="flex flex-wrap gap-x-5">
           {provenance && (
-            <Link to={`/agents/${agentId}/channels?c=${encodeURIComponent(provenance.channelId)}`} className={DETAIL_LINK}>
+            <Link
+              to={`/agents/${agentId}/channels?c=${encodeURIComponent(provenance.channelId)}`}
+              className={DETAIL_LINK}
+            >
               View conversation
             </Link>
           )}
@@ -214,17 +251,25 @@ function ReminderRow({
         }`}
       >
         <span className="w-full min-w-0 flex-1">
-          <span
-            className={`font-serif text-[15px] leading-6 transition-colors group-focus-visible:underline ${
-              past ? 'text-text-muted group-hover:text-text' : 'text-text'
-            } ${open ? 'block break-words' : past ? 'block truncate' : 'line-clamp-3'}`}
-          >
-            {reminder.title}
+          <span className="flex items-baseline gap-2.5">
+            <span
+              className={`min-w-0 font-serif text-[15px] leading-6 transition-colors group-focus-visible:underline ${
+                past ? 'text-text-muted group-hover:text-text' : 'text-text'
+              } ${open ? 'break-words' : past ? 'truncate' : 'line-clamp-3'}`}
+            >
+              {reminder.title}
+            </span>
+            {reminder.preflight && <PreflightTag />}
           </span>
-          {line && <span className="block font-sans text-[13px] leading-5 text-text-muted">{line}</span>}
+          {line && (
+            <span className="block font-sans text-[13px] leading-5 text-text-muted">{line}</span>
+          )}
         </span>
         {when && (
-          <span title={whenExact} className="shrink-0 font-sans text-[13px] leading-5 tabular-nums text-text-muted">
+          <span
+            title={whenExact}
+            className="shrink-0 font-sans text-[13px] leading-5 tabular-nums text-text-muted"
+          >
             {when}
           </span>
         )}
@@ -244,7 +289,17 @@ function ReminderRow({
   );
 }
 
-function ActiveRow({ agentId, reminder, now, waiting }: { agentId: string; reminder: Reminder; now: Date; waiting: boolean }) {
+function ActiveRow({
+  agentId,
+  reminder,
+  now,
+  waiting,
+}: {
+  agentId: string;
+  reminder: Reminder;
+  now: Date;
+  waiting: boolean;
+}) {
   const { nextDueAt, preflightError, schedule } = reminder;
   return (
     <ReminderRow
@@ -254,7 +309,7 @@ function ActiveRow({ agentId, reminder, now, waiting }: { agentId: string; remin
       line={
         <>
           {describeSchedule(schedule, nextDueAt, now)}
-          {preflightError && <span className="ml-2 text-health-warn-ink">Check failed</span>}
+          {preflightError && <span className="ml-2.5 text-health-warn-ink">Check failed</span>}
         </>
       }
       when={nextDueAt && !waiting ? until(nextDueAt, now) : undefined}
@@ -324,12 +379,16 @@ export default function Reminders() {
     >
       <div className="max-w-3xl">
         {error && (
-          <p className="mb-6 font-sans text-[13px] leading-5 text-health-error">Couldn’t load reminders.</p>
+          <p className="mb-6 font-sans text-[13px] leading-5 text-health-error">
+            Couldn’t load reminders.
+          </p>
         )}
         {reminders && (
           <Section title="Active" count={active.length}>
             {active.length === 0 ? (
-              <p className="py-3 font-serif text-[15px] italic leading-6 text-text-subtle">No active reminders</p>
+              <p className="py-3 font-serif text-[15px] italic leading-6 text-text-subtle">
+                No active reminders
+              </p>
             ) : (
               <>
                 {waiting && (
@@ -339,7 +398,13 @@ export default function Reminders() {
                 )}
                 <Rows>
                   {active.map((r) => (
-                    <ActiveRow key={r.reminderId} agentId={agentId} reminder={r} now={now} waiting={waiting} />
+                    <ActiveRow
+                      key={r.reminderId}
+                      agentId={agentId}
+                      reminder={r}
+                      now={now}
+                      waiting={waiting}
+                    />
                   ))}
                 </Rows>
               </>
