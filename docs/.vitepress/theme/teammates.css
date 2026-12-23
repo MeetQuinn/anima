@@ -1279,8 +1279,11 @@ body:has(.teammates-home) {
     text-align: center;
   }
   & .vision h2 {
-    font-size: min(5.6vw, 94px);
+    font-size: clamp(42px, min(5.6vw, 10svh), 94px);
     line-height: 1.06;
+  }
+  & .vision::before {
+    display: none;
   }
   & .vision em {
     display: block;
@@ -1288,9 +1291,8 @@ body:has(.teammates-home) {
 
   & .vision picture {
     display: block;
-    max-width: 1530px;
-    margin: calc(var(--space) * 0.58) auto 0;
-    width: 98%;
+    margin: clamp(20px, 2vw, 36px) auto 0;
+    width: min(74%, clamp(560px, 118svh, 1320px));
   }
   & .vision img {
     display: block;
@@ -1602,7 +1604,13 @@ body:has(.teammates-home) {
       grid-template-rows: auto auto auto;
     }
     & #ai-team::after {
-      mask-image: radial-gradient(ellipse 77% 22% at 28% 14%, transparent 61%, black);
+      /* The same star in each stars.svg tile falls on the copy and Maya. */
+      mask-image:
+        radial-gradient(ellipse 77% 22% at 28% 14%, transparent 61%, black),
+        radial-gradient(circle at 429px 173px, transparent 8px, black 9px);
+      mask-size: 100% 100%, 740px 460px;
+      mask-position: center top;
+      mask-composite: intersect;
     }
     & #ai-team h2 {
       font-size: clamp(41px, 11.3vw, 62px);
@@ -1646,6 +1654,13 @@ body:has(.teammates-home) {
       width: 40%;
       left: 57%;
       bottom: 2vw;
+    }
+    & .vision::before {
+      display: block;
+    }
+    & .vision picture {
+      margin-top: calc(var(--space) * 0.58);
+      width: 98%;
     }
     & .vision h2 {
       font-size: min(7.5vw, 46px);

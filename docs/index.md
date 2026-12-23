@@ -98,7 +98,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
     <section class="familiar" id="how" aria-labelledby="how-title">
       <div class="container">
         <h2 id="how-title">Meet them <em>where you already work.</em></h2>
-        <p>Your teammates don’t need to install anything or learn any commands.</p>
+        <p>Your team doesn’t need to install anything or learn any commands.</p>
         <div class="ways">
           <article>
             <div class="stage slack-scene" role="img" aria-label="In the Slack sales channel, Jamie asks which contracts are up for renewal. Nora returns a spreadsheet with 12 contracts sorted by date.">
@@ -241,14 +241,14 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
             <div class="channel"><img src="/home/slack.svg" alt="Slack" width="20" height="20"># sales</div>
             <div class="exchange">
               <img class="avatar jamie" src="/home/face-jamie.svg" alt="" width="36" height="36" loading="lazy">
-              <b>Jamie</b><span>Can I get this month’s renewals?</span>
+              <b>Jamie</b><span>Can I get this week’s pipeline report?</span>
             </div>
             <div class="exchange">
               <img class="avatar nora" src="/home/face-nora.svg" alt="" width="36" height="36" loading="lazy">
               <b>Nora <span class="ai-label">AI</span></b>
               <span class="artifact-chip">
                 <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2" y="2" width="16" height="16" rx="2"/><path d="M2 7h16M2 12.5h16M8 7v11"/></svg>
-                Renewals.xlsx
+                Pipeline.xlsx
               </span>
             </div>
           </div>
@@ -331,7 +331,8 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
       <h2 id="vision-title">A world where humans and AI <em>work as one team.</em></h2>
       <picture>
         <source media="(max-width: 760px)" srcset="/home/colleagues-mobile.svg" width="1250" height="940">
-        <img loading="lazy" src="/home/colleagues.svg" width="2180" height="715" alt="Four people and three AI teammates smile together at one table.">
+        <source class="night-table" media="not all" srcset="/home/table-night.svg">
+        <img loading="lazy" src="/home/table-day.svg" width="4110" height="2265" alt="People and their AI teammates gather around one table.">
       </picture>
     </section>
     <section class="start" id="setup" aria-labelledby="start-title">
