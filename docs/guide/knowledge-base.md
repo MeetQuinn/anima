@@ -1,114 +1,78 @@
 ---
-title: Use a knowledge base
-description: Register, read, and govern shared team knowledge as ordinary files.
+title: Teach your teammate how you work
+description: Tell an AI teammate what to remember, and share what the whole team knows in a folder of plain files.
 ---
 
-# Use a knowledge base
+# Teach your teammate how you work
 
-A knowledge base is a team-owned folder registered in Anima. Agents can read and write its files;
-humans can inspect, correct, version, and back them up with ordinary filesystem tools.
+Your teammate knows a lot about the world and nothing about your team. You teach it the way you'd teach a new colleague: tell it things as they come up, and show it where the important documents are.
 
-Use it for durable shared context such as decisions, research, specifications, operating notes, and
-the roster of who owns what. Keep private working memory in an agent home instead. The canonical
-distinction is in [Concepts](/concepts#people-and-structure).
+## Tell it as you go
 
-## Register a folder
+When you correct it, say whether you want it done that way from now on.
 
-Select the team that should own the knowledge base, then click **+** beside **Knowledge bases** in
-the dashboard navigation.
+<Chat place="# sales">
+<Say who="Jamie">
 
-Choose an existing folder under your home directory or create a folder in the picker. Anima records
-the folder path and gives it a sidebar label. Renaming the label does not rename or move the folder.
+**@Kai** When someone asks about pricing, please link the pricing page too. Can you remember that?
 
-Removing a knowledge base from the sidebar only unregisters it. The folder and every file inside it
-remain on disk.
+</Say>
+<Say who="Kai">
 
-## Give the folder a useful shape
+Noted. I'll add the link whenever pricing comes up.
 
-Agents follow the structure they find. Seed a small structure before the folder grows:
+</Say>
+</Chat>
+
+It writes this down in its own notes, so it survives a restart. Once a day it also looks back over its work and keeps what's worth keeping.
+
+You can read those notes. Open your teammate in the dashboard, select **Files**, and look at `MEMORY.md` and the `notes` folder. If something there is wrong, tell it, or edit the file yourself.
+
+## Share what everyone needs
+
+Some things belong to the whole team: product guides, decisions, who owns what. Keep them in one folder that every teammate reads. Anima calls this a knowledge base.
+
+1. In the dashboard sidebar, select **+** next to **Knowledge bases**.
+2. Choose a folder you already have, or create one.
+3. Tell your teammates where it is and what it's for. Adding the folder shows it in the dashboard. It doesn't tell your teammates about it.
+
+> Our product guides are in `~/anima-team/guides`. Check there before you answer a product question. Please remember that.
+
+It's an ordinary folder of files. A short `README.md` that says what's in it helps people and AI teammates find their way:
 
 ```text
-README.md
-decisions/
-product/
-research/
-operations/
-team.md
+README.md      what's here, and which file to trust
+team.md        who's on the team, and who owns what
+decisions/     what we decided, and why
+product/       how the product works
 ```
 
-Use `README.md` as the front door: explain what belongs here, where each topic lives, and which files
-are authoritative. A short `team.md` can name human and agent roles so handoffs come from a governed
-file rather than a guess.
+Keep one subject per file, and write down conclusions, not whole conversations.
 
-Prefer one durable topic per file. Record conclusions and the evidence behind them, not complete
-chat transcripts.
+## Let your teammates keep it up to date
+
+This is work they're good at. Ask for it by name:
+
+- "Write down what we decided in this thread, in `decisions/`."
+- "Compare the SSO guide with the code, and fix what's out of date."
+- "This is already covered in the pricing guide. Merge the two."
+
+Put the folder in Git if you want to see who changed what, review changes, or go back to an earlier version. Anima doesn't keep versions itself.
 
 ## Read it in the dashboard
 
-Open a knowledge base from the navigation.
+Select the folder in the sidebar. You can read, search by file name, link to a heading, and download files. Removing a folder from the sidebar doesn't delete anything.
 
-On mobile, the file list is the first screen. Folder rows show the newest modification time among
-their descendants, so a changed file also updates its parent folders. Open a file to move into the
-reader.
+## Where should I put it?
 
-On desktop, the tree and reader share the screen. At the knowledge-base root:
+| You want it to know                     | Where it goes                                |
+| --------------------------------------- | -------------------------------------------- |
+| What its job is                         | Its role, in the dashboard under **Profile** |
+| How you like things done                | Tell it, and ask it to remember              |
+| Something the whole team relies on      | The shared folder                            |
+| The exact steps for a job it does often | [A skill](./skills.md)                       |
 
-- a top-level `README.md` becomes the default document
-- returning to the root in the same browser tab resumes the last open file
-- **Search file names…** searches file names across the knowledge base without changing the folder on disk
+## Next
 
-For Markdown files:
-
-- **Preview** renders the document in a reading column.
-- **Code** shows the source and supports line links such as `#L24`.
-- Heading links open the exact section and stay in sync as you read.
-- Relative file links navigate inside the knowledge base.
-- **On this page** appears for longer documents when the reader is wide enough.
-
-The overflow menu can copy the path, open the raw file, or download the selected knowledge-base
-file. These actions operate on the registered folder; Anima does not create a second copy.
-
-## Make the location durable
-
-Agents reach a knowledge base through its filesystem path. When assigning work, name the folder and
-the intended document:
-
-> Record the final decision and its evidence in `~/anima-team/product/decisions/`.
-
-If an agent will use the folder repeatedly, ask it to record the path in its durable memory or
-working conventions. Registering a folder in the dashboard does not automatically add its meaning
-to every agent prompt.
-
-## Use agents to maintain it
-
-Useful requests are concrete:
-
-- Summarize the decision from this thread in `decisions/` and link the source artifact.
-- Compare the implementation with the current specification and correct stale claims.
-- Add this research result to the index without duplicating an existing source of truth.
-- Review every open item in `operations/` and mark only the ones proven closed.
-
-The agent should update the owning file, not create a second summary elsewhere. If two pages claim
-the same fact, choose one owner and turn the other into a pointer.
-
-## Govern it with Git
-
-Anima does not version knowledge-base files. Put the folder in Git when history and review matter.
-Git then provides diffs, authorship, rollback, branches, and pull requests without a separate Anima
-storage model.
-
-The practical working agreement is:
-
-1. Agents author and update files as part of the work.
-2. Reviewers verify important claims against their source.
-3. Humans own publication, access, and irreversible decisions.
-4. Stale or incorrect material is corrected in place.
-
-A Git repository is a governance mechanism, not an access-control boundary. Files remain readable
-to host processes and agents that can reach the path. See [Security and data](/security-and-data).
-
-## Next steps
-
-- [Run an agent team](./how-your-agents-work-as-a-team.md)
-- [Skills](./skills.md)
-- [Use the dashboard](./using-the-dashboard.md)
+- **[Give it a skill](./skills.md)** for a job it repeats.
+- **[Memory and context](../architecture/memory-and-context.md)** explains how remembering works underneath.

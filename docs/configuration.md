@@ -1,13 +1,13 @@
 ---
-title: Configuration reference
-description: The server settings in config.json and the environment variables that change how the Anima services behave.
+title: Settings file
+description: Every setting in config.json, the private network list, and the environment variables that change how Anima behaves.
 ---
 
-# Configuration reference
+# Settings file
 
-This page lists the server settings in `config.json` and the environment variables an operator can
-set. For installing and restarting, see [Runtime and services](./deployment.md). For network
-exposure, see [Security and data](./security-and-data.md).
+Most settings are in the dashboard. This page lists everything in `config.json`, the private network
+list, and the environment variables, for when you need more. To install and restart, see
+[Commands and services](./deployment.md).
 
 ## Where the file lives
 
@@ -57,7 +57,7 @@ modification time and size, so the first read after a save sees the new contents
 
 Once a day, each eligible agent gets Dreaming: an ordinary scheduled wake in which it consolidates
 what happened into `MEMORY.md` and `notes/` in its agent home and lets go of the rest (see
-[Concepts](./concepts.md)). It asks the same thing whatever the file's size.
+[Words we use](./concepts.md)). It asks the same thing whatever the file's size.
 An agent is eligible when it is enabled, has a connected transport (Slack, Feishu, or Linear), and
 can run. Dreaming is queued only when the agent's message history has a new entry since it last
 ran, so idle agents are skipped.
@@ -65,7 +65,7 @@ ran, so idle agents are skipped.
 Each agent gets a fixed slot inside the window, offset by a hash of its agent ID, so the wakes spread
 out. If the service was down at the slot, Dreaming is queued when it comes back. Only the most
 recent slot (today's or yesterday's) is caught up, and an agent dreams at most once per local day.
-Outcomes appear in Activity as `memory_coherence.outcome` ([Activity events](./activity-events.md)).
+Outcomes appear in Activity as `memory_coherence.outcome` ([Activity events](https://github.com/MeetQuinn/anima/blob/main/docs/activity-events.md)).
 
 | Key                                     | Type               | Default         | What it does                                                                                                                                                                             |
 | --------------------------------------- | ------------------ | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -105,7 +105,7 @@ DM and thread sends return an error rather than posting unheld.
 
 ## Providers (`providerCommands`, `providerArgs`, `providerContextLimits`)
 
-Set these under **Settings > Providers**. [Providers](./guide/providers.md) explains each control.
+Set these under **Settings > Providers**. The [coding agent reference](./reference/providers.md) explains each control.
 Provider keys are `claude-code`, `codex-cli`, `kimi-cli`, `grok-cli`, `opencode-cli`, `pi`, and `antigravity-cli`.
 
 | Key                              | Type                       | Default                                                       | What it does                                                                                     |
@@ -161,7 +161,7 @@ The dashboard checks that the address reaches this Anima, and warns when the das
 opens there without signing in. Forwarding the whole address
 exposes the whole dashboard there: protect it with a sign-in gateway or a
 [dashboard password](#dashboard-password-dashboardauth). See
-[Connect an agent to Linear](guide/connect-linear.md#public-address).
+[Open it from another device](./guide/remote-access.md#give-anima-a-public-address).
 
 ## Linear receiver (`linearWebhook`)
 
@@ -175,7 +175,7 @@ events from the public address to this receiver, so it does not need its own for
 All Linear agents share it. It runs in the agent service only while at least one enabled
 agent has a complete Linear installation, and it rebinds on the next check when the host or
 port changes. Earlier versions wrote this key when an agent was authorized; that address is
-kept. See [Connect Linear](./guide/connect-linear.md#public-address).
+kept. See the [Linear reference](./reference/linear.md).
 
 ## Dashboard listener (`dashboardHost`, `dashboardPort`)
 
@@ -191,8 +191,50 @@ a change:
 - with OS user services, run `npx -y @meetquinn/animactl@latest install-services --only web`. A plain
   `restart` reuses the installed service definition, which still holds the old values.
 
-A `web-network.json` listener list replaces `dashboardHost` when present. See
-[Use the dashboard](./guide/using-the-dashboard.md#keep-local-access-and-restrict-a-private-network-listener).
+A [`web-network.json`](#private-network-listeners-web-network-json) list replaces `dashboardHost` when present.
+
+## Private network listeners (`web-network.json`)
+
+This file opens the dashboard to chosen devices on a private network, such as Tailscale, and keeps it
+open on the computer itself. Create it next to `config.json`, with your own addresses:
+
+```json
+{
+  "listeners": [
+    { "host": "127.0.0.1" },
+    {
+      "host": "100.101.102.103",
+      "allowedPeers": ["100.104.105.106"],
+      "allowedHosts": ["anima-host", "100.101.102.103"]
+    }
+  ]
+}
+```
+
+| Key            | What it does                                                                                            |
+| -------------- | ------------------------------------------------------------------------------------------------------- |
+| `host`         | The address of this computer to listen on. A literal IPv4 address.                                      |
+| `allowedPeers` | The devices that may connect, by IPv4 address. Required except for `127.0.0.1`.                         |
+| `allowedHosts` | The names or addresses a browser may use to open it, without the port. Required except for `127.0.0.1`. |
+
+The list replaces `--host` and `dashboardHost`. Every listener uses the same port.
+
+1. Save the file. Write it beside the old one and move it into place.
+2. Set `dashboardHost` to `127.0.0.1` in `config.json`, so that the dashboard stays private if the list
+   is ever removed.
+3. If you installed the OS services, run
+   `npx -y @meetquinn/animactl@latest install-services --only web`. Their command can still contain
+   `--host 0.0.0.0`. Otherwise, run `npx -y @meetquinn/animactl@latest restart --only web`.
+
+Later changes need only the web service restarted. Agents keep working, but leave any Zoom call.
+
+- An invalid file, or an address that can't be used, stops the web service from starting. It never
+  opens more widely instead. Wildcards, duplicates, empty lists, and unknown keys are errors.
+- Forwarded-address headers can't grant access, and requests from other websites are refused.
+- This filters devices. It isn't a password. A proxy or tunnel that forwards to `127.0.0.1` doesn't
+  pass through the device list, so it needs its own protection.
+- If a device's address changes, update the list. Names such as `anima-host` must already work on your
+  network.
 
 ## Dashboard password (`dashboardAuth`)
 
@@ -222,12 +264,12 @@ npx -y @meetquinn/animactl@latest dashboard-auth disable
 
 ## Other keys
 
-| Key                  | Type                                      | Default | What it does                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| -------------------- | ----------------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doNotContact`       | Slack workspace ID → list of member IDs   | unset   | Agent Slack messages (sends and updates) are refused when they DM a listed member, include one in a group DM, or @mention one in any channel. While a list is active, a DM whose recipients can't be resolved is refused too. Edit it in **Settings > Outreach limits**; see [Working with your agent](./guide/working-with-your-agent.md).                                                                                   |
-| `linearDoNotContact` | Linear organization ID → list of user IDs | unset   | Agent Linear writes (`anima linear reply`, `start`, and `api` writes) are refused when they @mention a listed person, by `@displayName` or profile URL, or assign, delegate or subscribe them. While a list is active, a write that could contain a mention is refused if the listed people can't be looked up. Edit it in **Settings > Outreach limits**; see [Working with your agent](./guide/working-with-your-agent.md). |
-| `teams`              | array of `{ id, name, home }`             | unset   | Managed by Anima; don't edit by hand. The dashboard creates teams and changes their name and home, and agents refer to them by `id`. The default team is filled in on read and written only once a team is created or edited.                                                                                                                                                                                                 |
-| `sidebarOrder`       | object                                    | unset   | Managed by Anima. Saved when you reorder the dashboard sidebar.                                                                                                                                                                                                                                                                                                                                                               |
+| Key                  | Type                                      | Default | What it does                                                                                                                                                                                                                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doNotContact`       | Slack workspace ID → list of member IDs   | unset   | Agent Slack messages (sends and updates) are refused when they DM a listed member, include one in a group DM, or @mention one in any channel. While a list is active, a DM whose recipients can't be resolved is refused too. Edit it in **Settings > Outreach limits**; see [Do-not-contact list](./reference/contact-limits.md).                                                                                   |
+| `linearDoNotContact` | Linear organization ID → list of user IDs | unset   | Agent Linear writes (`anima linear reply`, `start`, and `api` writes) are refused when they @mention a listed person, by `@displayName` or profile URL, or assign, delegate or subscribe them. While a list is active, a write that could contain a mention is refused if the listed people can't be looked up. Edit it in **Settings > Outreach limits**; see [Do-not-contact list](./reference/contact-limits.md). |
+| `teams`              | array of `{ id, name, home }`             | unset   | Managed by Anima; don't edit by hand. The dashboard creates teams and changes their name and home, and agents refer to them by `id`. The default team is filled in on read and written only once a team is created or edited.                                                                                                                                                                                        |
+| `sidebarOrder`       | object                                    | unset   | Managed by Anima. Saved when you reorder the dashboard sidebar.                                                                                                                                                                                                                                                                                                                                                      |
 
 ## Environment variables
 

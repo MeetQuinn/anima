@@ -1,11 +1,11 @@
 ---
 title: Memory and context
-description: What an Anima agent knows on each wake, where each piece of that knowledge lives, and the principles behind the standing prompt, wake text, memory, and Dreaming.
+description: What an AI teammate knows each time it wakes, where that knowledge lives, and the principles behind its prompt, memory, and Dreaming.
 ---
 
 # Memory and context
 
-An agent is a model that wakes, works, and stops. Between wakes it holds only what its provider session still carries, and that session is compacted or reset over time. Everything an agent knows on a given wake was put somewhere by Anima or by the agent itself. This page describes those places, what belongs in each, and the principles Anima uses to decide.
+An AI teammate, called an **agent** on this page, is a model that wakes, works, and stops. Between wakes it holds only what its provider session still carries, and that session is compacted or reset over time. Everything an agent knows on a given wake was put somewhere by Anima or by the agent itself. This page describes those places, what belongs in each, and the principles Anima uses to decide.
 
 ## What an agent knows, and when
 
@@ -92,4 +92,4 @@ The standing prompt, wake text, and Dreaming wake are behavior: changing a sente
 | Dreaming         | `server/memory/memory-coherence-scheduler.ts`, `server/memory/memory-coherence-outcome.ts`, and the Dreaming wake in `server/runtime/delivery-prompt.ts` (the modules keep the historical `memory-coherence` name) |
 | Seed `MEMORY.md` | `templates/agent-seed-memory.md`                                                                                                                                                                                   |
 | Agent guide      | `docs/agent/`                                                                                                                                                                                                      |
-| Terms            | [Concepts: Memory](/concepts#memory)                                                                                                                                                                               |
+| Terms            | [Words we use: Memory](/concepts#memory)                                                                                                                                                                           |

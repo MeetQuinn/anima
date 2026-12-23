@@ -35,16 +35,10 @@ function packageRootCandidates(): string[] {
   ];
 }
 
+// Only the agent docs identify the folder. Guide pages for people come and go, and a renamed one must
+// not hide the docs from every agent.
 function isAnimaDocsDir(path: string): boolean {
-  return (
-    existsSync(join(path, 'agent', 'guide.md')) &&
-    existsSync(join(path, 'agent', 'reference.md')) &&
-    existsSync(join(path, 'guide', 'how-an-agent-works.md')) &&
-    existsSync(join(path, 'guide', 'working-with-your-agent.md')) &&
-    existsSync(join(path, 'guide', 'using-the-dashboard.md')) &&
-    existsSync(join(path, 'architecture', 'overview.md')) &&
-    existsSync(join(path, 'runtime-providers.md'))
-  );
+  return existsSync(join(path, 'agent', 'guide.md')) && existsSync(join(path, 'agent', 'reference.md'));
 }
 
 function isAnimaSourceRoot(path: string): boolean {

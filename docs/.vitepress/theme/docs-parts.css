@@ -1,0 +1,174 @@
+/* A page that opens with a teammate beside its title. */
+.docs-meet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 210px;
+  gap: 32px;
+  align-items: center;
+}
+.docs-meet-art {
+  align-self: stretch;
+  display: grid;
+  place-items: end center;
+  min-height: 190px;
+  padding: 16px 16px 0;
+  border: 1px solid var(--docs-card-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: #d3f0e2;
+}
+.docs-meet.sky .docs-meet-art {
+  background: #dbe7fb;
+}
+.docs-meet.sun .docs-meet-art {
+  background: #ffe6b0;
+}
+.docs-meet-art img {
+  display: block;
+  width: 100%;
+  max-width: 190px;
+  height: auto;
+}
+/* A picture that fills its panel. */
+.docs-meet.photo {
+  grid-template-columns: minmax(0, 1fr) 252px;
+}
+.docs-meet.photo .docs-meet-art {
+  align-self: center;
+  min-height: 0;
+  padding: 0;
+}
+.docs-meet.photo .docs-meet-art img {
+  max-width: none;
+}
+.docs-meet.wide {
+  grid-template-columns: 1fr;
+  gap: 26px;
+}
+.docs-meet.wide .docs-meet-art {
+  order: -1;
+  min-height: 0;
+  background: #fdf0cf;
+}
+.docs-meet.wide .docs-meet-art img {
+  max-width: 620px;
+  /* The drawing has its own paper: whiten it, then let the panel's colour through. */
+  filter: brightness(1.06);
+  mix-blend-mode: multiply;
+}
+
+/* Screenshots */
+.vp-doc img.shot {
+  width: 100%;
+  max-width: 600px;
+  margin: 22px 0;
+  border: 1px solid var(--docs-card-line);
+  border-radius: 14px;
+}
+.vp-doc img.shot.full {
+  max-width: 100%;
+}
+
+/* Example conversations */
+.docs-chat {
+  margin: 22px 0 28px;
+  padding-bottom: 18px;
+  border: 1px solid var(--docs-card-line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--docs-card);
+}
+.docs-chat-place {
+  padding: 9px 18px;
+  border-bottom: 1px solid var(--vp-c-divider);
+  color: var(--vp-c-text-2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.docs-say {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px;
+  margin: 16px 18px 0;
+}
+.docs-face {
+  display: block;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+}
+.docs-face.kai {
+  background: #d3f0e2;
+}
+.docs-face.nora {
+  background: #dbe7fb;
+}
+.docs-face.milo {
+  background: #eae2fb;
+}
+/* The people come from the homepage's sheet of portraits. */
+.docs-face.person {
+  background-image: url("/home/portraits.webp");
+  background-size: 662.07% auto;
+  background-position: var(--head) 91.24%;
+  background-repeat: no-repeat;
+}
+.docs-face.jamie {
+  background-color: #ffdc9c;
+  --head: 13.7%;
+}
+.docs-face.maya {
+  background-color: #ffd3d8;
+  --head: 49.98%;
+}
+.docs-face.sam {
+  background-color: #dbe7fb;
+  --head: 85.9%;
+}
+.docs-say-text {
+  font-size: 15px;
+  line-height: 1.55;
+}
+.docs-say-text p {
+  margin: 0;
+  line-height: inherit;
+}
+.docs-say-text p + p {
+  margin-top: 6px;
+}
+.docs-ai {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--vp-c-tip-soft);
+  color: var(--vp-c-tip-1);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.55;
+}
+
+@media (max-width: 700px) {
+  .docs-meet,
+  .docs-meet.photo {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .docs-meet-art {
+    order: -1;
+    min-height: 0;
+  }
+  .docs-meet-art img {
+    max-width: 150px;
+  }
+  .docs-say {
+    margin-inline: 14px;
+  }
+}
+
+/* A setting's name in a heading reads as part of the title. */
+.vp-doc :is(h2, h3) code {
+  padding: 0;
+  background: none;
+  color: var(--vp-c-text-2);
+  font-size: 0.66em;
+}

@@ -1,0 +1,72 @@
+---
+title: Zoom reference
+description: Routes, limits, meeting video, screen sharing, and transcripts for AI teammates in Zoom calls.
+---
+
+# Zoom reference
+
+The exact behavior behind [Connect Zoom](../guide/connect-zoom.md). Zoom is a preview, available on the [canary release](../deployment.md#select-a-release-target).
+
+## Public routes
+
+Route `/webhooks/probe/` and `/webhooks/zoom/` from your public address to the dashboard, and allow WebSocket upgrades under `/webhooks/zoom/`. Keep dashboard pages and `/api/` private.
+
+If your proxy uses a strict list of paths, these are under `/webhooks/zoom/<token>/`:
+
+| Path               | Used for             |
+| ------------------ | -------------------- |
+| `present`          | the one-time viewer  |
+| `screen`, `frames` | the video WebSockets |
+
+## Accounts and keys
+
+One Recall API key, its region, and one OpenAI project key with access to GPT Live apply to every teammate in this Anima home. Replacing a key changes it for everyone. Turning Zoom off for one teammate keeps the keys.
+
+Previewing a voice makes a short paid request to OpenAI. A call can incur both Recall and OpenAI charges.
+
+Both Anima services must keep running during a call.
+
+## Joining
+
+- One call at a time for each teammate, for up to 60 minutes. A second invitation is told it's busy.
+- A link alone isn't an invitation. The teammate decides whether joining fits what it was asked.
+- It appears as an AI participant. The host lets it in and approves Zoom's recording prompt.
+- With one other person, it takes part in the conversation. In a group, or when it can't tell how many people are there, it mostly listens until someone addresses it.
+- **Manage** on the Zoom row shows whether it's waiting to be let in or for permission to listen, how long it's been there, and **Leave**. The voice and the video setting can be changed between calls.
+
+GPT Live keeps the conversation going while the teammate works on questions that need its tools. Such a question can bring a recent excerpt, up to two minutes and 6,000 characters, into its regular history.
+
+## Meeting video
+
+| Setting                        | What reaches the AI provider                                                              |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| **Off**                        | No video.                                                                                 |
+| **Shared screens only**        | The shared screen. Camera frames are discarded.                                           |
+| **Shared screens and cameras** | The shared screen if there is one, otherwise one camera. The default for new connections. |
+
+With cameras on, it sees the other person in a one-to-one call. In a group, it sees a camera only while exactly one recognized person is speaking. If the speaker is uncertain, or several people speak, it sees none.
+
+Recall sends the video to Anima. Anima forwards only the selected view and discards the rest. A teammate connected before cameras were available keeps **Shared screens only** until you change it.
+
+## Sharing a screen
+
+A public HTTPS page that allows embedding opens in an isolated frame, without your browser session. It needs no access to the Mac.
+
+**Present from this Mac** needs the Swift toolchain and macOS Screen Recording permission.
+
+| Setting                  | What it allows                                      |
+| ------------------------ | --------------------------------------------------- |
+| **Windows only**         | List window titles, and show one window.            |
+| **Windows and displays** | Also show a whole display, including notifications. |
+
+The Zoom host must allow it to share. **Stop sharing** ends the share and keeps the voice connected. Leaving the call also ends it.
+
+## Transcripts and records
+
+- Every call the teammate is let into gets an entry in `$ANIMA_HOME/agents/<id>/meetings/index.json`: the title, ID, times, transcript status, and short excerpts of questions and prepared replies.
+- The text Anima received is saved beside it, in `<meetingId>.jsonl`. Both files use mode `0600`.
+- The transcript status is **saved**, **partial** (some may be missing, for example because Anima restarted during the call), **unavailable** (no text was received, for example because nobody spoke), or **not saved** (a call from before Anima kept transcripts).
+- Anima doesn't save sound or video, and doesn't write a summary. Recall is configured to retain no media.
+- When the call ends, the teammate gets a short notice with the details. It can [search past calls](../agent/reference.md#find-a-previous-meeting). It only searches its own.
+- A speaker's Zoom display name is used when the timeline matches one person. It's a label, not proof of who they are. Speech that overlaps or can't be matched appears as **Room**. Anima doesn't keep a list of everyone who was there.
+- Times are approximate, and a transcript can miss words.

@@ -102,6 +102,8 @@ async function runPackSmoke() {
     assertPackedFile(packInfo, "docs/agent/reference.md");
     assertPackedFile(packInfo, "docs/agent/recipes.md");
     assertPackedFile(packInfo, "docs/agent/feishu.md");
+    assertPackedFile(packInfo, "docs/guide/quickstart.md");
+    assertPackedFile(packInfo, "docs/reference/dashboard.md");
     assertNotPacked(packInfo, "dist/server/tests/");
     const tarballPath = join(packDir, basename(packInfo.filename));
 

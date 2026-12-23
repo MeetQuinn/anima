@@ -1,88 +1,54 @@
 ---
 title: Update Anima
-description: Install a newer managed runtime, restart safely, and verify the version now serving.
+description: Install a new version, check that it worked, and go back if you need to.
 ---
 
 # Update Anima
 
-An Anima update replaces the managed runtime under the selected Anima home. It does not move agent
-homes, team homes, knowledge bases, or the runtime records stored in the Anima home.
-
-Most operators should update from the dashboard. Use the terminal path when the dashboard is
-unavailable or when you need an exact release target.
+Your teammates pause for the restart, then pick up where they left off. Their memory, files, and settings stay as they are. A teammate in a Zoom call leaves it, so update between calls.
 
 ## Update from the dashboard
 
-Open **Settings > Server** in the dashboard. The **Version** row shows the runtime track and current
-version. When a newer version is available, it shows the target, release notes when available, and
-**Update & restart**.
+Open **Settings > Server**. When there's a new version, select **Update & restart**. If anyone is working, Anima tells you who before you confirm.
 
-If agents are working, the confirmation names them. The upgrade worker installs and checks the
-target before replacing the running services. During restart, Anima asks active work to reach a
-provider-safe boundary and requeues the affected inbox items for the new worker. Queued work stays
-queued.
-
-The dashboard waits for the service to return, then reloads against the new runtime. A successful
-drain reports how many agents resumed.
-
-On continuation, the main agent is asked to check subagent results and surviving work before
-resuming or reassigning unfinished tasks. Anima includes recorded subagent references from the
-interrupted task when available. This does not preserve child processes or guarantee every
-subagent can resume; the agent checks native session history and external-action receipts first.
-
-If installation fails before restart, the current runtime keeps serving. If a later upgrade phase
-fails, **Settings > Server** reports the running version, rollback result, error, and upgrade log path
-instead of claiming success.
+The page reloads when it's done. If something goes wrong, Anima tries to go back to the version that worked, and tells you what happened. [If an update didn't work](./troubleshooting.md#an-update-didn-t-work).
 
 ## Update from a terminal
 
-Run the command from an external shell under the host user that owns the Anima installation:
+Use this if the dashboard doesn't open. Run it on the computer that runs Anima, as the same user:
 
 ```bash
 npx -y @meetquinn/animactl@latest restart
 ```
 
-This selects the npm `latest` release, installs it into the managed runtime directory for the
-selected Anima home, and performs a drain-and-resume service restart.
-
-To target canary or an exact version, make the target explicit:
+To install a certain version, or go back to one, put its number in place of `latest`:
 
 ```bash
-npx -y @meetquinn/animactl@canary restart
 npx -y @meetquinn/animactl@<version> restart
 ```
 
-For a non-default runtime, always name its home:
+An older version can refuse a setting that a newer one added. The error names the setting. Remove it from `~/.anima/config.json` and try again.
+
+Don't ask a teammate to do this for you. It can't restart the Anima it's running in.
+
+## Check that it worked
+
+Open **Settings > Server** and look at the version, then send a teammate a message.
+
+## Try the canary version
+
+New features appear in the canary version first. It changes more often and can break. To use it, and get its updates in the dashboard:
 
 ```bash
-ANIMA_HOME=/absolute/path/to/anima-home \
-  npx -y @meetquinn/animactl@latest restart
+npx -y @meetquinn/animactl@latest release-track canary
+npx -y @meetquinn/animactl@canary restart
 ```
 
-Do not run a restart from inside an agent turn that belongs to the same Anima home. The CLI refuses
-that self-stop boundary. Use an external shell or the dashboard.
+To go back to the stable version:
 
-## Verify the serving version
+```bash
+npx -y @meetquinn/animactl@latest release-track stable
+npx -y @meetquinn/animactl@latest restart
+```
 
-After the dashboard returns:
-
-1. Open **Server** and confirm the expected track, version, health, uptime, and Home path.
-2. Or run:
-
-   ```bash
-   npx -y @meetquinn/animactl@latest status
-   ```
-
-3. Confirm both the agent and web services are running.
-4. Confirm an agent can receive and send one ordinary message before treating the update as closed.
-
-Do not use **Restart agent** as an update mechanism. That action force-stops one hung agent and drops
-its current work. Runtime updates use the machine-level drain-and-resume path.
-
-## Go deeper
-
-- [Runtime and services](/deployment) explains release tracks, homes, service installation, and
-  managed commands.
-- [Recover local services](/service-runbook) covers status, logs, force boundaries, and failure
-  diagnosis.
-- [Back up and restore](./backup-and-restore.md) separates runtime state from agent and team files.
+For everything else about versions and services, see [Commands and services](../deployment.md).
