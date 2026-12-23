@@ -16,9 +16,9 @@ export const meetingStates: Record<ZoomMeetingState, string> = {
 };
 
 export function transcriptLabel(meeting: ZoomConversation) {
-  if ('state' in meeting) return meeting.saveTranscript ? 'Transcript on' : 'Transcript off';
+  if ('state' in meeting) return meeting.state === 'speaking' ? 'Live transcript' : null;
   return {
-    not_saved: 'Transcript off', saved: 'Transcript saved',
+    not_saved: 'No transcript saved', saved: 'Transcript saved',
     unavailable: 'Transcript unavailable', partial: 'Partial transcript',
   }[meeting.transcript];
 }

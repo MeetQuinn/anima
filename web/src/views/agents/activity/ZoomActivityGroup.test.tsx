@@ -4,10 +4,13 @@ import { MemoryRouter } from 'react-router-dom';
 import { expect, it, vi } from 'vitest';
 import type { MeetingActivitySummary, ZoomActivity } from '@shared/meeting';
 import { buildTimelineByDay, type Step } from '@/lib/activity-timeline';
-import { groupZoomActivity } from '@/lib/zoom-activity';
+import { groupZoomActivity, transcriptLabel } from '@/lib/zoom-activity';
 import { ZoomActivityGroup } from './ZoomActivityGroup';
 
 vi.mock('@/api/zoom', () => ({
+  fetchZoomTranscript: vi.fn(async () => ({
+    segments: [{ speaker: 'room', startMs: 10, endMs: 20, text: 'Earlier speaker' }],
+  })),
   fetchLiveZoomConversation: vi.fn(async () => ({
     segments: [
       { speaker: 'room', startMs: 10, endMs: 20, text: 'Earlier speaker' },
@@ -93,11 +96,17 @@ it('labels an existing agent note separately from speech and keeps the tools col
   expect(screen.getByText('1 step').closest('details')!.open).toBe(false);
 });
 
-it('previews actual speech, keeps work separate across polls and folds on exit without a transcript', async () => {
+it('only shows live transcription after the agent connects', () => {
+  expect(transcriptLabel({ ...active, state: 'waiting_room' })).toBeNull();
+  expect(transcriptLabel({ ...active, state: 'waiting_permission' })).toBeNull();
+  expect(transcriptLabel(active)).toBe('Live transcript');
+});
+
+it('previews live speech, keeps work separate and opens the saved transcript after the meeting', async () => {
   const client = new QueryClient();
   const view = (live: ZoomActivity | null) => {
     const { groups } = groupZoomActivity({ active: live, meetings: live ? [] : [{
-      ...ended, requests: [{ id: requestId, createdAt, state: 'result' }],
+      ...ended, transcript: 'saved', requests: [active.requests[0]!],
     }] }, [step('zoom:' + requestId)]);
     return (
       <QueryClientProvider client={client}>
@@ -131,7 +140,7 @@ it('previews actual speech, keeps work separate across polls and folds on exit w
   fireEvent.click(meeting());
   expect(screen.getByText('Left Zoom')).toBeTruthy();
   expect(screen.queryByText('我去看看。')).toBeNull();
-  expect(screen.queryByText('能共享屏幕吗？')).toBeNull();
-  expect(screen.queryByText('可以发张截图给我。')).toBeNull();
-  expect(screen.queryByText('View transcript')).toBeNull();
+  expect(screen.getByText('能共享屏幕吗？')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'View transcript' }));
+  expect(await screen.findByText('Earlier speaker')).toBeTruthy();
 });

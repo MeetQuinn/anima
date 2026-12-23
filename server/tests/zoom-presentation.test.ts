@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import test from 'node:test';
+import { setImmediate } from 'node:timers/promises';
+import Fastify from 'fastify';
+import { WebSocket } from 'ws';
+import { ZoomError } from '../zoom/invite.js';
+import { ZoomMedia } from '../zoom/media.js';
+import { MeetingPresentation } from '../zoom/presentation.js';
+import type { ScreenTarget } from '../zoom/screen-capture.js';
+
+const origin = 'https://meet.example.com';
+const window = { kind: 'window', id: 42 } as const;
+const url = { kind: 'url', url: 'https://example.org/a' } as const;
+const firstFrame = Buffer.from('test jpeg');
+
+async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
+  presentation: MeetingPresentation;
+  meeting: AbortController;
+  calls: string[];
+  page: () => Promise<string>;
+  viewer: () => Promise<{ first: Buffer; socket: WebSocket }>;
+  fault: { stop: boolean; capture: boolean; post?: Promise<void> };
+}) => Promise<void>) {
+  const media = new ZoomMedia();
+  const app = Fastify();
+  media.register(app);
+  const host = (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'ws:');
+  const meeting = new AbortController();
+  const calls: string[] = [];
+  const fault = { stop: false, capture: false, post: undefined as Promise<void> | undefined };
+  let path = '';
+  const presentation = new MeetingPresentation({
+    signal: meeting.signal, publicUrl: origin, output: media.output, localPresentation: access, botId: 'bot-a',
+    recall: {
+      async present(bot, page) {
+        assert.equal(bot, 'bot-a');
+        assert.equal(new URL(page).origin, origin);
+        path = new URL(page).pathname;
+        calls.push('post');
+        await fault.post;
+      },
+      async stopPresenting(bot) {
+        assert.equal(bot, 'bot-a');
+        calls.push('delete');
+        if (fault.stop) throw Error('secret');
+      },
+    },
+  }, {
+    async listScreenSources() {
+      calls.push('list');
+      return { windows: [{ id: 42, title: 'demo', app: 'Browser' }], displays: [{ id: 1, width: 1920, height: 1080 }] };
+    },
+    async captureScreen(target: ScreenTarget, signal: AbortSignal, send: (data: Buffer) => void) {
+      calls.push('capture-' + target.kind + target.id);
+      if (fault.capture) throw new ZoomError('Window unavailable');
+      send(firstFrame);
+      await new Promise<void>(resolve => signal.addEventListener('abort', () => {
+        calls.push('abort');
+        resolve();
+      }));
+    },
+  });
+  const page = async () => {
+    const response = await app.inject({ url: path });
+    return response.body;
+  };
+  const viewer = async () => {
+    assert.match(path, /^\/webhooks\/zoom\/[\w-]{43}\/present$/);
+    assert.equal((await app.inject({ method: 'HEAD', url: path })).statusCode, 204);
+    const response = await app.inject({ url: path });
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.headers['cache-control'], 'no-store');
+    assert.match(String(response.headers['permissions-policy']), /microphone=\(\)/);
+    assert.match(response.body, /sandbox/);
+    assert.doesNotMatch(response.body, /example.org|getUserMedia/);
+    assert.equal((await app.inject({ url: path })).statusCode, 404);
+    const listener = response.body.match(/\/webhooks\/zoom\/[\w-]{43}\/frames/)![0];
+    const foreign = new WebSocket(host + listener, { origin: 'https://foreign.example.com' });
+    await assert.rejects(once(foreign, 'open'), /403/);
+    const socket = new WebSocket(host + listener, { origin });
+    const [first] = await once(socket, 'message');
+    const duplicate = new WebSocket(host + listener, { origin });
+    await assert.rejects(once(duplicate, 'open'), /404/);
+    return { first, socket };
+  };
+  try { await body({ presentation, calls, meeting, page, viewer, fault }); } finally {
+    meeting.abort();
+    await app.close();
+  }
+}
+
+test('Window-only sharing lists allowed sources, streams a static initial frame, and revokes on stop', () =>
+  fixture('windows', async ({ presentation, calls, viewer }) => {
+    const list = await presentation.run({ kind: 'list' });
+    assert.deepEqual(list.displays, []);
+    assert.equal(list.windows?.[0]?.id, 42);
+    await assert.rejects(presentation.run({ kind: 'display', id: 1 }), /individual windows/);
+    assert.deepEqual(await presentation.run(window), { state: 'starting', source: 'window', id: 42 });
+    await assert.rejects(presentation.run(url), /Stop the current/);
+    const { first, socket } = await viewer();
+    assert.deepEqual(first, firstFrame);
+    assert.equal((await presentation.run({ kind: 'status' })).state, 'sharing');
+    const closed = once(socket, 'close');
+    assert.deepEqual(await presentation.run({ kind: 'stop' }), { state: 'idle' });
+    await closed;
+    assert.deepEqual(calls, ['list', 'capture-window42', 'post', 'abort', 'delete']);
+  }));
+
+test('An isolated public webpage works with Mac access off and viewer loss stops the output', (t) =>
+  fixture('off', async ({ presentation, calls, viewer }) => {
+    await assert.rejects(presentation.run({ kind: 'list' }), /Present from this Mac/);
+    await assert.rejects(presentation.run(window), /Present from this Mac/);
+    await presentation.run(url);
+    const { first, socket } = await viewer();
+    assert.equal(String(first), url.url);
+    assert.deepEqual(presentation.snapshot, { state: 'sharing', source: 'url' });
+    socket.close();
+    await once(socket, 'close');
+    await t.waitFor(() => assert.equal(presentation.snapshot.state, 'failed'), { timeout: 2000 });
+    assert.deepEqual(calls, ['post', 'delete']);
+  }));
+
+test('A late start cannot override stop. A failed remote stop is retriable and local capture ends immediately', () =>
+  fixture('displays', async ({ presentation, calls, fault, page }) => {
+    let release!: () => void;
+    fault.post = new Promise(resolve => { release = resolve; });
+    fault.stop = true;
+    const start = presentation.run({ kind: 'display', id: 1 });
+    await setImmediate();
+    const stopping = presentation.run({ kind: 'stop' });
+    assert.deepEqual(calls, ['capture-display1', 'post', 'abort']);
+    assert.equal(await page(), '');
+    release();
+    await Promise.all([assert.rejects(start, /cancelled/), assert.rejects(stopping, /Retry stop/)]);
+    assert.doesNotMatch(JSON.stringify(presentation.snapshot), /secret/);
+    fault.stop = false;
+    assert.equal((await presentation.run({ kind: 'stop' })).state, 'idle');
+    assert.deepEqual(calls, ['capture-display1', 'post', 'abort', 'delete', 'delete']);
+  }));
+
+test('Source errors never start output, and leaving cancels a replacement without waiting on Recall', () =>
+  fixture('windows', async ({ presentation, meeting, calls, fault, page }) => {
+    fault.capture = true;
+    await assert.rejects(presentation.run(window), /Window unavailable/);
+    assert.deepEqual(calls, ['capture-window42']);
+    fault.capture = false;
+    await presentation.run(window);
+    meeting.abort();
+    assert.equal(await page(), '');
+    assert.deepEqual(calls.slice(-3), ['capture-window42', 'post', 'abort']);
+    await assert.rejects(presentation.run(url), /meeting has ended/);
+  }));

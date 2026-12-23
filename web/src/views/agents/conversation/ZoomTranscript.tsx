@@ -21,9 +21,9 @@ function Speech({ segments, agentName = 'Anima', avatarUrl, compact }: Speaker &
     <ol aria-label="Meeting dialogue" className={compact ? 'space-y-3' : 'space-y-5'}>
       {segments.map((segment, index) => {
         const agent = segment.speaker === 'agent';
-        const name = agent ? agentName : 'Room';
+        const name = agent ? agentName : segment.speakerName || 'Room';
         return (
-          <li key={`${segment.speaker}:${segment.startMs}:${index}`} className="flex min-w-0 items-start gap-2.5">
+          <li key={`${segment.speaker}:${segment.speakerId ?? ''}:${segment.startMs}:${index}`} className="flex min-w-0 items-start gap-2.5">
             {!compact && (
               agent && avatarUrl
                 ? <img alt="" src={avatarUrl} className="mt-0.5 size-8 shrink-0 rounded" />
@@ -50,7 +50,7 @@ function Speech({ segments, agentName = 'Anima', avatarUrl, compact }: Speaker &
 function noop() {}
 
 // The live reader is mounted only for the currently open, connected meeting.
-// Its contents never enter the normal messages cache or a saved transcript page.
+// The persisted reader takes over after the meeting ends.
 export function LiveZoomSpeech({ agentId, meetingId, compact, ...speaker }: Reader & {
   meetingId: string; compact?: boolean;
 }) {

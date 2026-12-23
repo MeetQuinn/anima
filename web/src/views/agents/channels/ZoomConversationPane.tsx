@@ -1,4 +1,4 @@
-import { ChevronLeft, FileX2, Video } from 'lucide-react';
+import { ChevronLeft, FileText, Video } from 'lucide-react';
 import type { ZoomConversation } from '@shared/meeting';
 import { DayDivider } from '@/components/TimelineRows';
 import { clockHM, dateTimeFull } from '@/lib/format';
@@ -38,26 +38,19 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
           </div>
         ) : (
           <div className="mx-auto max-w-sm px-4 pt-8 text-center text-text-muted">
-            <FileX2 aria-hidden className="mx-auto mb-3 size-6 text-text-subtle" />
+            <FileText aria-hidden className="mx-auto mb-3 size-6 text-text-subtle" />
             <p className="font-sans text-[14px] font-medium text-text">
               {agentName} was on Zoom for {meetingDuration(meeting.startedAt, meeting.endedAt)}
             </p>
             <p className="mt-2 font-serif text-[14px] leading-relaxed">
               {meeting.transcript === 'not_saved'
-                ? 'No transcript was saved. Live captions disappeared when the meeting ended.'
+                ? 'This earlier meeting did not retain a transcript.'
                 : 'No transcript was available when this meeting ended.'}
             </p>
           </div>
         )
       ) : meeting.state === 'speaking' && (
-        <>
-          <LiveZoomSpeech {...reader} meetingId={meeting.id} />
-          {!meeting.saveTranscript && (
-            <p className="border-t border-border-soft px-4 py-2 text-center font-sans text-[11px] text-text-muted">
-              Only recent speech is shown. Captions disappear when the meeting ends.
-            </p>
-          )}
-        </>
+        <LiveZoomSpeech {...reader} meetingId={meeting.id} />
       )}
     </div>
   );

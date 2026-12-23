@@ -65,6 +65,8 @@ export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService)
     const { meetingUrl, consent: _consent, ...options } = ZoomJoinRequest.parse(body);
     return zoom.join(params.agentId, meetingUrl, options);
   });
+  app.post<MeetingRoute>(path + '/meetings/:meetingId/stop-sharing', async ({ params }) =>
+    zoom.shareScreen(params.agentId, { kind: 'stop' }, MeetingId.parse(params.meetingId)));
   app.post<AgentRoute>(path + '/leave', async ({ params }) => zoom.leave(params.agentId));
   app.post<AgentRoute>(path + '/preview', async ({ params, body }, reply) => {
     const { voice, openAIKey } = ZoomPreviewRequest.parse(body);

@@ -26,7 +26,7 @@ beforeEach(() => {
   api.transcript.mockResolvedValue({
     meeting,
     segments: [
-      { speaker: 'room', startMs: 5_000, endMs: 6_000, text: 'Could we ship on Friday?' },
+      { speaker: 'room', speakerId: 'zoom-alice', speakerName: 'Alice', startMs: 5_000, endMs: 6_000, text: 'Could we ship on Friday?' },
       { speaker: 'agent', startMs: 7_000, endMs: 8_000, text: 'I will check the release plan.' },
     ],
     totalSegments: 3,
@@ -47,7 +47,7 @@ it('loads saved text only after the reader opens it, then pages by the returned 
   await screen.findByText('Could we ship on Friday?');
   expect(api.transcript).toHaveBeenCalledWith('nora', meeting.id, 0);
   expect(screen.getByText('00:05')).toBeTruthy();
-  expect(screen.getByText('Room')).toBeTruthy();
+  expect(screen.getByText('Alice')).toBeTruthy();
   expect(screen.getByText('Anima')).toBeTruthy();
 
   api.transcript.mockResolvedValueOnce({

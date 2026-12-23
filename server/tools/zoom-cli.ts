@@ -4,22 +4,22 @@ import { z } from 'zod';
 import { MeetingId } from '../../shared/meeting.js';
 import { MeetingOptions } from '../../shared/zoom.js';
 import { PATH_SAFE_ID } from '../../shared/path-ids.js';
-import { requestZoomJoin, requestZoomLeave, requestZoomStatus } from '../zoom/bridge.js';
+import { requestZoomJoin, requestZoomLeave, requestZoomShareScreen, requestZoomStatus } from '../zoom/bridge.js';
+import { ScreenCommand, type ScreenResult } from '../zoom/screen-command.js';
 import { meetingLink, ZoomError } from '../zoom/invite.js';
 import { readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
 import { cliError } from '../cli/cli-errors.js';
 
-const PrivateInvite = MeetingOptions.omit({ saveTranscript: true }).extend({
+const PrivateInvite = MeetingOptions.extend({
   meetingUrl: z.string(),
 });
 
 export function registerZoomCommands(program: Command): void {
   const zoom = program.command('zoom').description('Join a Zoom meeting or check this agent’s Zoom status.');
-  zoom.command('join [meeting-url]').description('Join a Zoom meeting link supplied by the agent.')
+  zoom.command('join [meeting-url]').description('Join a Zoom meeting.')
     .option('--stdin', 'read a private link or JSON containing meetingUrl, optional title and context from stdin')
     .option('--title <title>', 'a short title for meeting history, without links or passcodes')
     .option('--context <brief>', 'background safe to share with everyone in this meeting (up to 8000 characters)')
-    .option('--save-transcript', 'confirm everyone consented to a searchable local text transcript for this meeting')
     .action(async (meetingUrl: string | undefined, options: MeetingOptions & { stdin?: boolean }) => {
       try {
         const agentId = resolveToolAgentId({});
@@ -32,7 +32,7 @@ export function registerZoomCommands(program: Command): void {
           let json: unknown;
           try { json = JSON.parse(input); } catch { throw new ZoomError('Expected a link or JSON on stdin.'); }
           const invite = PrivateInvite.safeParse(json);
-          if (!invite.success) throw new ZoomError('Expected meetingUrl and optional title and context. Confirm transcription only with --save-transcript.');
+          if (!invite.success) throw new ZoomError('Expected meetingUrl and optional title and context.');
           meetingUrl = invite.data.meetingUrl;
           fields.context = invite.data.context;
           fields.title = invite.data.title;
@@ -69,7 +69,6 @@ export function registerZoomCommands(program: Command): void {
           `meeting ${meeting.state}`,
           ...(meeting.id ? [`ID ${meeting.id}`] : []),
           ...(meeting.title ? [`title ${JSON.stringify(meeting.title)}`] : []),
-          ...(meeting.saveTranscript !== undefined ? [`transcript ${meeting.saveTranscript ? 'saved' : 'not saved'}`] : []),
           ...(meeting.pendingRequests?.length ? [`pending ${meeting.pendingRequests.join(', ')}`] : []),
         ];
         console.log(`Zoom ${status.enabled ? 'enabled' : 'disabled'}; ${details.join('; ')}.`);
@@ -104,4 +103,92 @@ export function registerZoomCommands(program: Command): void {
         throw error;
       }
     });
+  zoom.command('share-screen [source] [value]').description('Share a window, display, or public webpage in the current Zoom meeting.')
+    .addHelpText('after', [
+      '', 'Sources and controls:',
+      '  list            List allowed Mac windows and displays (default).',
+      '  window <id>     Show one window from the list.',
+      '  display <id>    Show a whole display, including other apps.',
+      '  url <https-url> Show an embeddable public webpage.',
+      '  status          Check presentation status.',
+      '  stop            End the presentation and stay in the meeting.',
+    ].join('\n'))
+    .action(async (source: string | undefined, value: string | undefined) => {
+      try {
+        const agentId = resolveToolAgentId({});
+        if (!agentId || !PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom requires an agent identity from ANIMA_AGENT_ID.');
+        const command = parseScreenCommand(source, value);
+        const result = await runShareScreen(agentId, command);
+        printScreenResult(result);
+      } catch (error) {
+        if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
+        throw error;
+      }
+    });
+}
+
+function parseScreenCommand(source: string | undefined, value: string | undefined): ScreenCommand {
+  if (!source) {
+    return { kind: 'list' };
+  }
+  if (source === 'list' || source === 'status' || source === 'stop') {
+    if (value !== undefined) throw new ZoomError(`${source} does not take a value.`);
+    return { kind: source };
+  }
+  if (source === 'window' || source === 'display') {
+    if (!value || !/^\d+$/.test(value)) throw new ZoomError(`Use ${source} followed by its numeric ID from anima zoom share-screen list.`);
+    const id = Number(value);
+    if (!Number.isSafeInteger(id) || id < 1 || id > 0xffff_ffff) throw new ZoomError(`Use ${source} followed by a valid numeric ID.`);
+    return { kind: source, id };
+  }
+  if (source === 'url') {
+    if (!value) throw new ZoomError('Use url followed by an HTTPS webpage address.');
+    const command = { kind: 'url' as const, url: value };
+    if (!ScreenCommand.safeParse(command).success) {
+      throw new ZoomError('Use a public HTTPS webpage address without credentials, query parameters, or fragments.');
+    }
+    return command;
+  }
+  throw new ZoomError('Use share-screen list, window <id>, display <id>, url <https-url>, status, or stop.');
+}
+
+async function runShareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult> {
+  if (command.kind === 'list' || command.kind === 'status') return requestZoomShareScreen(agentId, command);
+  const effect = command.kind === 'stop' ? 'zoom.share_screen.stop' : 'zoom.share_screen.start';
+  return withToolActivity({
+    audit: { agentId },
+    effectType: effect,
+    basePayload: { tool: 'anima.zoom.share-screen', platform: 'zoom', source: command.kind },
+    op: async () => ({ result: await requestZoomShareScreen(agentId, command), completedPayload: { source: command.kind } }),
+  });
+}
+
+function printScreenResult(result: ScreenResult): void {
+  if (result.windows || result.displays) {
+    if (!result.windows?.length && !result.displays?.length) {
+      console.log('No shareable windows or displays are available.');
+      return;
+    }
+    for (const display of result.displays ?? []) console.log(`display ${display.id} ${display.width}×${display.height}`);
+    for (const window of result.windows ?? []) console.log(`window ${window.id} ${JSON.stringify(window.app)} ${JSON.stringify(window.title)}`);
+    return;
+  }
+  const source = result.source === 'url' ? 'webpage' : [result.source ?? 'screen', result.id].filter(Boolean).join(' ');
+  if (result.state === 'sharing') {
+    console.log(`Zoom accepted the request to share ${source}. Check with the room that the content is visible.`);
+    return;
+  }
+  if (result.state === 'idle') {
+    console.log('Zoom is not sharing a screen.');
+    return;
+  }
+  if (result.state === 'stopping') {
+    console.log('Zoom is stopping screen sharing.');
+    return;
+  }
+  if (result.state === 'starting') {
+    console.log(`Starting Zoom presentation of ${source}. Check anima zoom share-screen status in a few seconds.`);
+    return;
+  }
+  throw new ZoomError(result.error ?? 'Zoom could not update screen sharing.');
 }

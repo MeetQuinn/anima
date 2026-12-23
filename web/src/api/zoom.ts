@@ -1,5 +1,5 @@
 import { apiRequest, jsonInit } from './client';
-import type { MeetingOptions, ZoomSettingsRequest, ZoomStatus } from '@shared/zoom';
+import type { ZoomSettingsRequest, ZoomStatus } from '@shared/zoom';
 import type { LiveTranscript, MeetingActivitySummary, MeetingSummary, TranscriptFragment, ZoomActivity, ZoomConversation } from '@shared/meeting';
 
 const path = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/zoom`;
@@ -41,16 +41,12 @@ export function saveZoomSettings(agentId: string, input: ZoomSettingsRequest): P
   return apiRequest(path(agentId), jsonInit('PUT', input));
 }
 
-export function leaveZoomMeeting(agentId: string): Promise<ZoomStatus> {
-  return apiRequest(`${path(agentId)}/leave`, jsonInit('POST'));
+export function stopZoomSharing(agentId: string, meetingId: string): Promise<void> {
+  return apiRequest(`${path(agentId)}/meetings/${encodeURIComponent(meetingId)}/stop-sharing`, jsonInit('POST'));
 }
 
-export function joinZoomMeeting(agentId: string, meetingUrl: string, options?: MeetingOptions): Promise<ZoomStatus> {
-  const body: { meetingUrl: string; consent: true } & MeetingOptions = { meetingUrl, consent: true };
-  if (options?.title) body.title = options.title;
-  if (options?.context) body.context = options.context;
-  if (options?.saveTranscript) body.saveTranscript = true;
-  return apiRequest(`${path(agentId)}/join`, jsonInit('POST', body));
+export function leaveZoomMeeting(agentId: string): Promise<ZoomStatus> {
+  return apiRequest(`${path(agentId)}/leave`, jsonInit('POST'));
 }
 
 export async function previewZoomVoice(agentId: string, voice: 'bailin' | 'tanyang', openAIKey?: string): Promise<Blob> {

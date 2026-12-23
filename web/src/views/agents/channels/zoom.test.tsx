@@ -39,7 +39,6 @@ const active: Exclude<ZoomConversation, MeetingSummary> = {
   startedAt: '2026-12-21T10:00:00.000Z',
   state: 'speaking',
   title: 'Live design review',
-  saveTranscript: false,
 };
 
 const saved: MeetingSummary = {
@@ -138,14 +137,17 @@ it('opens a live meeting without loading Slack messages', async () => {
   expect(screen.getByRole('button', { name: 'Back to channel list' })).toBeTruthy();
 });
 
-it('drops live text when the same meeting ends without a saved transcript', async () => {
+it('opens the saved transcript in place when the live call ends', async () => {
   const client = renderAt(`/agents/nora/channels?c=zoom:${active.id}`);
   expect(await screen.findByText('Could we ship this Friday?')).toBeTruthy();
+  expect(screen.getByText('Live transcript')).toBeTruthy();
 
-  api.conversations.mockResolvedValueOnce([{ ...unsaved, id: active.id, title: active.title }]);
+  api.conversations.mockResolvedValueOnce([{ ...saved, id: active.id, title: active.title }]);
   await client.invalidateQueries({ queryKey: ['agent', 'nora', 'zoom', 'conversations'] });
   await waitFor(() => expect(screen.queryByText('Could we ship this Friday?')).toBeNull());
-  expect(api.transcript).not.toHaveBeenCalled();
+  expect(await screen.findByText('I will share the plan.')).toBeTruthy();
+  expect(screen.getByText('Transcript saved')).toBeTruthy();
+  expect(api.transcript).toHaveBeenCalledWith('nora', active.id, 0);
 });
 
 it('opens the saved dialogue directly on a meeting deep link', async () => {
@@ -157,7 +159,7 @@ it('opens the saved dialogue directly on a meeting deep link', async () => {
   expect(screen.getByRole('button', { name: 'Back to channel list' })).toBeTruthy();
 });
 
-it('pins the active call, keeps Slack in time order and returns from an unsaved meeting to the list', async () => {
+it('pins the active call, keeps Slack in time order and returns from an earlier unavailable transcript to the list', async () => {
   mockedChannels.mockResolvedValue({ channels: [{
     id: 'C-product', name: 'product', platform: 'slack', kind: 'channel', status: 'following',
     lastActivityAt: '2026-12-20T12:00:00.000Z',
@@ -170,6 +172,7 @@ it('pins the active call, keeps Slack in time order and returns from an unsaved 
   ]);
   fireEvent.click(screen.getByText(unsaved.title));
   expect(await screen.findByText('Nora was on Zoom for 10 min')).toBeTruthy();
+  expect(screen.getByText('This earlier meeting did not retain a transcript.')).toBeTruthy();
   expect(api.transcript).not.toHaveBeenCalled();
   expect(api.live).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Back to channel list' }));

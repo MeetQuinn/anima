@@ -1,8 +1,17 @@
+export interface MeetingPageOptions {
+  displayName: string;
+  avatarUrl?: string;
+  receiveScreen?: boolean;
+}
+
 // The Recall camera page and its AudioWorklet ship with the server, independent of the dashboard bundle.
-export function meetingPage(displayName: string, saveTranscript = false) {
-  const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+export function meetingPage({ displayName, avatarUrl, receiveScreen = false }: MeetingPageOptions) {
+  const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
   const name = escape(displayName);
   const initial = escape(Array.from(displayName)[0] ?? 'A');
+  const url = avatarUrl && URL.parse(avatarUrl);
+  const avatar = url && url.protocol === 'https:' && !url.username && !url.password
+    ? ` data-src="${escape(url.href)}"` : '';
   return String.raw`<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
@@ -10,22 +19,26 @@ export function meetingPage(displayName: string, saveTranscript = false) {
 <style>
   body { margin:0; height:100vh; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 45%,#144650,#092126 74%); color:#faf5eb; text-align:center; font:3.8vh sans-serif }
   .avatar { display:grid; place-items:center; margin:auto; height:39vh; font:600 20vh Georgia; color:#103740; background:#bde8df; width:39vh; border-radius:50%; border:0.7vh solid #d58a62; box-shadow:0 0 0 2.4vh #fdd1a815; transition:box-shadow .2s }
+  .avatar img { width:39vh; height:39vh; border-radius:50%; object-fit:cover }
   main[data-speaking] .avatar { box-shadow:0 0 0 2.4vh #ffaf725e,0 0 0 5vh #ffb88422 }
   h1 { margin:5vh auto 1vh; font:600 8vh Georgia,serif }
   b { font:500 3.4vh sans-serif; color:#fdb886; vertical-align:middle }
   small { color:#9ad5cc }
 </style>
-<main><div class="avatar">${initial}</div><h1>${name} <b>AI</b></h1><small>Connecting…</small>${saveTranscript ? '<p>Transcript saved locally in Anima</p>' : ''}</main>
+<main><div class="avatar"${avatar}>${initial}</div><h1>${name} <b>AI</b></h1><small>Connecting…</small></main>
 <audio autoplay></audio>
 <script type="module">
 const main = document.querySelector('main')
+const avatar = document.querySelector('.avatar')
+if (avatar.dataset.src) {
+  const image = new Image()
+  image.alt = ''
+  image.onload = () => avatar.replaceChildren(image)
+  image.src = avatar.dataset.src
+}
 const label = document.querySelector('small')
 const zh = navigator.language.toLowerCase().startsWith('zh')
-if (zh) {
-  document.documentElement.lang = 'zh'
-  const notice = document.querySelector('p')
-  if (notice) notice.textContent = '本场文字转写将保存在 Anima'
-}
+if (zh) document.documentElement.lang = 'zh'
 const listening = zh ? '正在听' : 'Listening'
 const speaking = zh ? '正在发言' : 'Speaking'
 const player = document.querySelector('audio')
@@ -33,7 +46,9 @@ const send = (type, ms) => fetch('event', { method:'POST', headers:{'Content-Typ
 const pc = new RTCPeerConnection()
 const events = pc.createDataChannel('oai-events')
 let mic, ctx, meter, uplink, source, statsTimer, failed = false, playing = false, voiced = false
-let incoming, direct, rawSocket, rawPath, retry, selected, nextFrame = 0
+let incoming, direct, rawSocket, rawPath, screenSocket, screenPath, retry, screenRetry, screenTimeout, selected, nextFrame = 0
+let screenCanvas, screenContext, screenTrack, screenSender
+let screenFrame = 0
 const seen = new Set()
 function report(type) {
   if (failed || seen.has(type)) return
@@ -50,7 +65,12 @@ function stop(type) {
   if (type) send(type)
   clearTimeout(statsTimer)
   clearTimeout(retry)
+  clearTimeout(screenRetry)
+  clearTimeout(screenTimeout)
   rawSocket?.close()
+  screenSocket?.close()
+  if (screenSender) void screenSender.replaceTrack(null).catch(() => {})
+  screenTrack?.stop()
   pc.close()
   mic?.getTracks().forEach(track => track.stop())
   uplink?.stream.getTracks().forEach(track => track.stop())
@@ -131,6 +151,59 @@ function listenForMix() {
     retry = setTimeout(listenForMix, 1000)
   }
 }
+function prepareScreen() {
+  if (!${receiveScreen}) return
+  screenCanvas = document.createElement('canvas')
+  screenCanvas.width = 960
+  screenCanvas.height = 540
+  screenContext = screenCanvas.getContext('2d', { alpha:false })
+  screenContext.fillStyle = '#000'
+  screenContext.fillRect(0,0,screenCanvas.width,screenCanvas.height)
+  screenTrack = screenCanvas.captureStream(2).getVideoTracks()[0]
+  screenSender = pc.addTransceiver('video', { direction:'sendonly' }).sender
+}
+function clearScreen() {
+  clearTimeout(screenTimeout)
+  screenFrame += 1
+  if (screenContext) {
+    screenContext.fillStyle = '#000'
+    screenContext.fillRect(0,0,screenCanvas.width,screenCanvas.height)
+  }
+  if (screenSender) void screenSender.replaceTrack(null).catch(() => {})
+}
+async function drawScreen(png) {
+  if (failed || !screenContext || !(png instanceof ArrayBuffer)) return
+  const frame = ++screenFrame
+  try {
+    const image = await createImageBitmap(new Blob([png], {type:'image/png'}))
+    if (frame !== screenFrame || failed) { image.close(); return }
+    const scale = Math.min(screenCanvas.width / image.width, screenCanvas.height / image.height)
+    const width = Math.round(image.width * scale)
+    const height = Math.round(image.height * scale)
+    screenContext.fillStyle = '#000'
+    screenContext.fillRect(0,0,screenCanvas.width,screenCanvas.height)
+    screenContext.drawImage(image, Math.round((screenCanvas.width - width)/2), Math.round((screenCanvas.height - height)/2), width, height)
+    image.close()
+    if (screenSender && screenTrack && screenSender.track !== screenTrack) await screenSender.replaceTrack(screenTrack)
+    clearTimeout(screenTimeout)
+    screenTimeout = setTimeout(clearScreen, 2500)
+  } catch { /* a malformed frame must never affect the voice session */ }
+}
+function listenForScreen() {
+  if (failed || !screenPath || !screenContext) return
+  const socket = screenSocket = new WebSocket('wss://' + location.host + screenPath)
+  socket.binaryType = 'arraybuffer'
+  socket.onmessage = ({data}) => {
+    if (failed || socket !== screenSocket) return
+    if (data === 'clear') clearScreen()
+    else void drawScreen(data)
+  }
+  socket.onclose = () => {
+    if (failed || socket !== screenSocket) return
+    clearScreen()
+    screenRetry = setTimeout(listenForScreen, 1000)
+  }
+}
 async function prepareAudio() {
   ctx = new AudioContext({sampleRate:48000, latencyHint:'interactive'})
   await ctx.resume()
@@ -197,6 +270,7 @@ async function start() {
   }
   await prepareAudio().catch(() => report('meter-failed'))
   if (failed) return
+  try { prepareScreen() } catch { /* video is optional and must never interrupt voice */ }
   const stream = uplink?.stream ?? mic
   if (!stream) return stop('mic-failed')
   pc.addTrack(stream.getAudioTracks()[0], stream)
@@ -212,8 +286,10 @@ async function start() {
   const response = await fetch('offer', {method:'POST', body:pc.localDescription.sdp, signal:AbortSignal.timeout(30000)})
   if (!response.ok) throw Error()
   rawPath = response.headers.get('X-Audio-Path')
+  screenPath = response.headers.get('X-Screen-Path')
   await pc.setRemoteDescription({ type:'answer', sdp:await response.text() })
   listenForMix()
+  listenForScreen()
 }
 start().catch(() => stop(mic ? 'peer-failed' : 'mic-failed'))
 </script>

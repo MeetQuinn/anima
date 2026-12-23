@@ -32,9 +32,14 @@ export interface AnimaRuntimeProfile {
   };
 }
 
-export function buildAnimaRuntimeProfile(profile: AnimaRuntimeProfile): string {
+export function promptIdentity(profile: Pick<AnimaRuntimeProfile, 'displayName' | 'role'>) {
   const name = profile.displayName.trim() || 'Anima agent';
   const role = stripTrailingPeriod(profile.role?.trim() || DEFAULT_ROLE);
+  return { name, role };
+}
+
+export function buildAnimaRuntimeProfile(profile: AnimaRuntimeProfile): string {
+  const { name, role } = promptIdentity(profile);
   const referencePaths = profile.referencePaths ?? resolveAnimaReferencePaths();
   return renderPromptTemplate(readBundledTemplate(), {
     docsPath: referencePaths.docsPath ?? '',

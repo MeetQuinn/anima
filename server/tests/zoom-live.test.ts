@@ -39,54 +39,70 @@ function liveOptions(WebSocketImpl: typeof WebSocket, overrides: Record<string, 
   } as Parameters<typeof openLive>[0];
 }
 
-test('GPT Live uses agent identity, meeting language, and a safe team default', { timeout: 5000 }, () =>
+test('GPT Live starts with the standing identity and delegates to the same agent’s work session', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
-    let config: unknown;
+    let instructions = '';
+    let startup = '';
     const connected = once(server, 'connection');
     const live = await openLive(liveOptions(WebSocketImpl, {
-      meeting: { title: 'Design review', context: 'Decide the mobile navigation.', saveTranscript: true },
+      role: 'Designer.',
+      meeting: { title: 'Design review', context: 'Ada was invited to lead the review.' },
       fetchImpl: async (_url: unknown, init: RequestInit) => {
-        config = JSON.parse(String(init.body)).session;
+        const { session } = JSON.parse(String(init.body));
+        assert.deepEqual(session.delegation, { type: 'client' });
+        instructions = session.instructions;
+        startup = JSON.stringify(session);
         return Response.json({ session: { id: 'live-brief' }, transport: { sdp: 'answer' } });
       },
     }));
     assert.equal(live.answer, 'answer');
-    const instructions = JSON.stringify(config);
-    assert.match(instructions, /Ada/);
-    assert.match(instructions, /gpt-live-1.2/);
-    assert.match(instructions, /\\"title\\":\\"Design review\\"/);
+    assert.deepEqual(instructions.split('\n\n').slice(0, 2), [
+      'You are Ada, Designer.',
+      'You are joining the Zoom meeting.',
+    ]);
+    assert.deepEqual(instructions.match(/^\w+ policy$/gm), ['Backchannel policy', 'Interruption policy', 'Delegation policy']);
+    assert.match(instructions, /your own ongoing Anima session/);
+    assert.match(instructions, /recent speech as text/);
+    assert.match(instructions, /Delegate to the backend/);
+    assert.match(instructions, /Do not delegate/);
+    assert.match(instructions, /changes and cancellations/);
+    assert.match(startup, /gpt-live-1\.2/);
+    assert.match(startup, /Design review/);
+    assert.match(startup, /Ada was invited to lead the review/);
+    assert.doesNotMatch(instructions, /Design review|lead the review/);
+    assert.match(instructions, /first person/);
     assert.match(instructions, /language of the meeting/);
-    assert.match(instructions, /team meeting\. Listen by default/);
-    assert.match(instructions, /A greeting is optional/);
-    assert.match(instructions, /skip the greeting entirely/);
-    assert.match(instructions, /first have a reason to speak.*save a local text transcript/);
-    assert.match(instructions, /Do not speak just to give this notice/);
-    assert.doesNotMatch(instructions, /你好|Chinese|Claude Code|Nora|test-private/);
+    assert.match(startup, /may be several people/);
+    assert.match(startup, /A greeting is optional/);
+    assert.match(instructions, /delegate a request to leave the meeting/);
+    assert.doesNotMatch(startup, /one or two short sentences|only when directly addressed|handoff|anima meeting context/i);
+    assert.doesNotMatch(startup, /transcri|consent|recording notice/i);
+    assert.doesNotMatch(startup, /你好|Chinese|Claude Code|Nora|test-private/);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('A one-on-one call allows a natural greeting without requiring one or announcing a transcript', { timeout: 5000 }, () =>
+test('A one-on-one call uses the standing role fallback and leaves the greeting optional', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let startup = '';
     const connected = once(server, 'connection');
     const live = await openLive(liveOptions(WebSocketImpl, {
-      audience: 'one-on-one',
+      audience: 'one-on-one', role: '',
       fetchImpl: async (_url: unknown, init: RequestInit) => {
         startup = JSON.stringify(JSON.parse(String(init.body)).session);
         return Response.json({ session: { id: 'live-solo' }, transport: { sdp: 'answer' } });
       },
     }));
+    assert.match(startup, /You are Ada, general-purpose Anima agent\./);
     assert.match(startup, /one-on-one conversation/);
     assert.match(startup, /A greeting is optional/);
-    assert.match(startup, /waiting for you, you may briefly greet/);
-    assert.match(startup, /A pause alone is not an invitation/);
-    assert.doesNotMatch(startup, /Introduce yourself briefly|save a local text transcript|Immediately say/);
+    assert.match(startup, /delegate a request to leave the meeting/);
+    assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|transcri|consent|recording notice/i);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('GPT Live emits every transcript fragment in memory, including when archival is disabled', { timeout: 5000 }, () =>
+test('GPT Live emits both sides of the conversation and drops duplicate fragments', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const transcript: Array<{ speaker: string; text: string; startMs: number; endMs: number }> = [];
     const connected = once(server, 'connection');
@@ -103,6 +119,36 @@ test('GPT Live emits every transcript fragment in memory, including when archiva
       { speaker: 'room', text: 'yes ', startMs: 10, endMs: 15 },
       { speaker: 'room', text: 'yes', startMs: 16, endMs: 22 },
       { speaker: 'agent', text: 'okay', startMs: 31, endMs: 44 },
+    ]);
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
+test('GPT Live keeps a timed Zoom display label on the matching room turn only', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    const transcript: Array<Record<string, unknown>> = [];
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl, {
+      onTranscript: (fragment: Record<string, unknown>) => transcript.push(fragment),
+    }));
+    const [peer] = await connected as [WebSocket];
+    const sent: Array<{ type: string; content: string }> = [];
+    peer.on('message', raw => sent.push(JSON.parse(raw.toString())));
+    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: true, atMs: 0 });
+    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: false, atMs: 150 });
+    live.setSpeakerSignal({ id: 'bob-id', name: 'Bob', active: true, atMs: 150 });
+    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: true, atMs: 300 });
+    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'alice-turn', delta: 'first', start_ms: 100, end_ms: 120 }));
+    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'bob-turn', delta: 'second', start_ms: 200, end_ms: 220 }));
+    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'handoff', delta: 'switch', start_ms: 80, end_ms: 280 }));
+    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'overlap', delta: 'both', start_ms: 440, end_ms: 470 }));
+    await until(() => transcript.length === 4 && sent.length >= 4);
+    assert.ok(sent.every(event => event.type === 'session.thinking.append'));
+    assert.match(sent[0]!.content, /Alice/);
+    assert.deepEqual(transcript, [
+      { speaker: 'room', speakerId: 'alice-id', speakerName: 'Alice', text: 'first', startMs: 100, endMs: 120 },
+      { speaker: 'room', speakerId: 'bob-id', speakerName: 'Bob', text: 'second', startMs: 200, endMs: 220 },
+      { speaker: 'room', text: 'switch', startMs: 80, endMs: 280 },
+      { speaker: 'room', text: 'both', startMs: 440, endMs: 470 },
     ]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
@@ -124,7 +170,7 @@ test('GPT Live forwards independent duplicate delegations without backend narrat
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('GPT Live confirms typed updates, rejects provider errors, and appends audience policy', { timeout: 5000 }, () =>
+test('GPT Live confirms typed updates, rejects provider errors, and updates audience context', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const connected = once(server, 'connection');
     const live = await openLive(liveOptions(WebSocketImpl));
@@ -155,7 +201,7 @@ test('GPT Live confirms typed updates, rejects provider errors, and appends audi
     await until(() => received.some((event) => event.type === 'session.instructions.append'));
     const audience = received.find(event => event.type === 'session.instructions.append');
     assert.equal(audience?.delegation_id, null);
-    assert.doesNotMatch(String(audience?.content), /greet|introduce yourself/i);
+    assert.equal(audience?.content, 'This is currently a one-on-one conversation.');
     assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => event.content), ['fact', 'Progress: halfway', 'Cancelled: superseded']);
     assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope', boundary]);
     const closed = once(peer, 'close'); live.close(); await closed;

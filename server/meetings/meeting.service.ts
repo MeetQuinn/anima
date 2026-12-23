@@ -20,16 +20,16 @@ export class MeetingCapture {
     this.store = new MeetingStore(agentId);
   }
 
-  static admitted(agentId: string, title: string | undefined, saveTranscript: boolean, id = newMeetingId()) {
+  static admitted(agentId: string, title: string | undefined, id = newMeetingId()) {
     return new MeetingCapture(agentId, {
       id,
-      startedAt: new Date().toISOString(), title: title ?? 'Zoom meeting', saveTranscript,
+      startedAt: new Date().toISOString(), title: title ?? 'Zoom meeting',
     });
   }
 
   // Keep disk I/O off the voice path. Each meeting owns its writer, even on a quick rejoin.
   receive(fragment: TranscriptFragment) {
-    if (!this.start.saveTranscript || this.stoppedAt) return;
+    if (this.stoppedAt || !fragment.text) return;
     this.buffer.push(fragment);
     if (this.buffer.length >= 64) this.flush();
     else this.flushTimer ??= setTimeout(() => this.flush(), 1000);
@@ -55,21 +55,12 @@ export class MeetingCapture {
   async finish(interrupted: boolean, activity?: { requests: MeetingActivityRequest[]; voiceConnectedAt?: string }) {
     this.stop();
     await this.writing;
-    const { id, startedAt, title, saveTranscript } = this.start;
-    let transcript: MeetingSummary['transcript'] = 'not_saved';
-    if (saveTranscript) {
-      const available = await this.store.hasTranscript(id);
-      transcript = !available ? 'unavailable' : interrupted || this.failed ? 'partial' : 'saved';
-    }
-    // A meeting without transcript consent may retain operational state, but never
-    // the question/reply text heard or spoken during the call.
-    const keepContent = transcript === 'saved' || transcript === 'partial';
-    const requests = (activity?.requests ?? []).map((request) => keepContent ? request : {
-      id: request.id, createdAt: request.createdAt, state: request.state,
-    });
+    const { id, startedAt, title } = this.start;
+    const available = await this.store.hasTranscript(id);
+    const transcript = !available ? 'unavailable' : interrupted || this.failed ? 'partial' : 'saved';
     const meeting: MeetingActivitySummary = {
       id, startedAt, title, endedAt: this.stoppedAt!, transcript,
-      requests,
+      requests: activity?.requests ?? [],
       ...(activity?.voiceConnectedAt ? { voiceConnectedAt: activity.voiceConnectedAt } : {}),
     };
     const saved = await this.store.insert(meeting);
@@ -88,7 +79,10 @@ export function segments(fragments: TranscriptFragment[], maxLength = 500) {
   const lines: TranscriptFragment[] = [];
   const latest = new Map<string, TranscriptFragment>();
   for (const fragment of [...fragments].sort((a, b) => a.startMs - b.startMs)) {
-    const previous = latest.get(fragment.speaker);
+    // Two people may have the same display name. Recall's participant ID keeps
+    // their adjacent turns distinct without treating either label as identity.
+    const key = fragment.speaker + ':' + (fragment.speakerId ?? '');
+    const previous = latest.get(key);
     // A quick reply in between starts a new turn even inside the pause
     // threshold. Simultaneous speech can still complete an overlapping line.
     const last = lines.at(-1);
@@ -99,7 +93,7 @@ export function segments(fragments: TranscriptFragment[], maxLength = 500) {
     } else {
       const line = { ...fragment };
       lines.push(line);
-      latest.set(fragment.speaker, line);
+      latest.set(key, line);
     }
   }
   return lines;
