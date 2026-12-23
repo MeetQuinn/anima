@@ -98,7 +98,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
   if (event.kind === 'meeting_joined') {
     return [
       'You joined a Zoom meeting. Your voice is already connected. No separate greeting or chat message is needed.',
-      'Anima automatically saves a searchable local text transcript. If anyone objects to transcription, leave the meeting.',
+      'If anyone objects to transcription, leave the meeting.',
       'Prioritize live requests alongside ongoing work. Keep private messages and unrelated tool output out of the room.',
       'As the discussion calls for it, share context safe for everyone with anima meeting context --meeting ' + event.meeting.id + ' --stdin.',
       JSON.stringify(event.meeting),

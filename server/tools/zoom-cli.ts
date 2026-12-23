@@ -16,7 +16,7 @@ const PrivateInvite = MeetingOptions.extend({
 
 export function registerZoomCommands(program: Command): void {
   const zoom = program.command('zoom').description('Join a Zoom meeting or check this agent’s Zoom status.');
-  zoom.command('join [meeting-url]').description('Join Zoom with everyone’s consent to a searchable local transcript.')
+  zoom.command('join [meeting-url]').description('Join a Zoom meeting.')
     .option('--stdin', 'read a private link or JSON containing meetingUrl, optional title and context from stdin')
     .option('--title <title>', 'a short title for meeting history, without links or passcodes')
     .option('--context <brief>', 'background safe to share with everyone in this meeting (up to 8000 characters)')
@@ -48,7 +48,7 @@ export function registerZoomCommands(program: Command): void {
             return { result: undefined };
           },
         });
-        console.log('Zoom is joining the meeting. Anima saves a local text transcript after host approval.');
+        console.log('Zoom is joining the meeting.');
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
         throw error;

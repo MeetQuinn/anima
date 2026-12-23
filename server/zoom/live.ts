@@ -69,7 +69,7 @@ function sessionConfig({ voice, displayName, role, meeting, audience = "team" }:
       "Listen first when joining. A greeting is optional. Use the meeting context and what you hear to decide whether it would be welcome.",
       "If people seem to be waiting for you, you may briefly greet them as an AI teammate in the language of the meeting.",
       "If a discussion is underway or you are unsure, skip the greeting entirely. A pause alone is not an invitation to speak. Answer direct questions without a preamble.",
-      "When you first have a reason to speak, briefly tell everyone that Anima will save a local text transcript of this call. Do not speak just to give this notice.",
+      "Only mention transcription if asked. Anima automatically saves a local text transcript and saves no meeting audio or video.",
       "If someone objects to transcription, delegate a request to leave the meeting. Transcription cannot be turned off during a call.",
     ].filter(Boolean).join("\n") }] }],
     delegation: { type: "client" },

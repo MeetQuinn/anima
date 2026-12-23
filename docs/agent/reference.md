@@ -273,8 +273,9 @@ INVITE
 ```
 
 Anima automatically saves a searchable local text transcript of each meeting.
-Confirm that everyone agrees to live audio and transcription before joining.
-Leave if anyone objects. Anima saves no meeting audio or video.
+The person who invites you handles notice and consent. Answer questions about
+transcription if asked. Leave if anyone objects to transcription. Anima saves
+no meeting audio or video.
 
 When meeting video is enabled, you can receive a shared screen or a selected
 participant camera as live visual context. A shared screen takes priority. In a

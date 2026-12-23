@@ -613,7 +613,7 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       const invite = { meetingUrl: link, title: '产品周会', context: '讨论 Zoom 的首版目标' };
       assert.doesNotMatch(await cli(['join', '--help']), /--save-transcript/);
       await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /saves a transcript automatically/);
-      assert.match(await cli(['join', '--stdin'], JSON.stringify(invite)), /joining.*local text transcript/);
+      assert.equal((await cli(['join', '--stdin'], JSON.stringify(invite))).trim(), 'Zoom is joining the meeting.');
       assert.match(await cli(['status']), /waiting_room/);
       await assert.rejects(cli(['join', link]), /Already in a Zoom meeting/);
       assert.equal(calls.joins, 1);
@@ -761,7 +761,9 @@ test('No Zoom instructions for absent or disabled integrations, independent of t
         assert.match(enabled, /anima meeting context/);
         assert.match(enabled, /480 characters and 500 GPT-Live tokens/);
         assert.match(enabled, /searchable local text transcript/);
-        assert.doesNotMatch(enabled, /--save-transcript/);
+        assert.match(enabled, /person who invites you handles notice and consent/);
+        assert.match(enabled, /Leave if anyone objects\s+to transcription/);
+        assert.doesNotMatch(enabled, /--save-transcript|Get everyone's\s+consent|Confirm that everyone agrees/i);
         assert.equal(enabled.includes('### Linear'), linear);
       }
     }

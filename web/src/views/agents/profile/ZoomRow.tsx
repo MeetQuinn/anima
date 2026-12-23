@@ -277,7 +277,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
     <div className="space-y-6">
       {data.lastError && data.lastError !== error && <ErrorNotice text={data.lastError} />}
       <ConnectionHeader title={`Zoom is ready for ${agentName}`}>
-        Ask {agentName} to join a meeting. Anima saves a searchable text transcript locally. Get everyone’s consent before inviting {agentName}.
+        Before you ask {agentName} to join a meeting, tell everyone that Anima saves a searchable text transcript locally and get their consent.
       </ConnectionHeader>
       <fieldset disabled={busy} className="space-y-3">
         <legend className="font-sans text-[12px] font-medium text-text">Voice</legend>
@@ -438,7 +438,7 @@ function PublicAddressNeeded() {
 }
 
 function ConsentCopy() {
-  return <p className="font-sans text-[12px] leading-relaxed text-text-subtle">Use only with everyone’s consent. The Zoom host approves recording permission for real-time voice. Recall processes meeting media in memory with zero media retention. Anima stores the meeting’s text transcript locally so the agent can revisit it. Audio, shared screens, and participant cameras can go to OpenAI for real-time understanding. Meeting usage may incur charges.</p>;
+  return <p className="font-sans text-[12px] leading-relaxed text-text-subtle">The person inviting the agent must tell everyone that Anima stores the meeting’s text transcript locally and get their consent. The Zoom host approves recording permission for real-time voice. Recall processes meeting media in memory with zero media retention. Audio, shared screens, and participant cameras can go to OpenAI for real-time understanding. Meeting usage may incur charges.</p>;
 }
 
 function ErrorNotice({ text }: { text: string }) {

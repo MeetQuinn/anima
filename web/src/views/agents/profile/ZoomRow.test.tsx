@@ -92,7 +92,7 @@ it('keeps Zoom management focused on settings and directs invitations to the age
   api.status.mockResolvedValue(enabled);
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
-  expect(screen.getByText(/Ask Nora to join a meeting/)).toBeTruthy();
+  expect(screen.getByText(/Before you ask Nora to join a meeting, tell everyone.*get their consent/)).toBeTruthy();
   expect(screen.getByText(/saves a searchable text transcript locally/)).toBeTruthy();
   expect(screen.getByLabelText('Voice')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'Disable Zoom' })).toBeTruthy();

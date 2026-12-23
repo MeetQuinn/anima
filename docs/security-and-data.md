@@ -76,8 +76,9 @@ transcript status and short excerpts of questions and prepared replies. When a
 call ends, the agent receives the meeting details and can look up the transcript.
 Anima does not generate an automatic summary.
 
-Confirm that everyone agrees to live audio and transcription before the agent joins.
-Anima relies on that confirmation and does not poll each participant.
+The person inviting the agent must explain that Anima saves a local text
+transcript and get everyone's consent to live audio and transcription before
+the agent joins. The agent is instructed to leave if anyone objects.
 
 The index and transcripts use file mode `0600`. The agent's meeting commands search
 its own records. Anyone with access to the same operating system account or its

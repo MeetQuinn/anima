@@ -86,13 +86,15 @@ for admission or audio permission, see elapsed time, stop sharing, or select **L
 Once it leaves, you can change its voice or disable Zoom. Disabling one agent keeps the
 shared keys.
 
-Get everyone's consent to live audio and transcription before inviting the agent.
-After host approval, Anima automatically saves a searchable local text transcript
-of participant and agent speech. The agent is prompted to mention this the first
-time it speaks. Recall processes meeting media in memory with zero media retention
-configured. Audio goes to OpenAI for real-time conversation. Anima does not save
-meeting audio or video. Treat
-answers spoken in the meeting as visible to everyone there.
+Before you invite the agent, tell everyone that Anima automatically saves a
+searchable local text transcript of the call. Get everyone's consent to live
+audio and transcription. The agent answers questions about transcription if
+asked and is instructed to leave if anyone objects.
+
+After host approval, Recall processes meeting media in memory with zero media
+retention configured. Audio goes to OpenAI for real-time conversation. Anima
+does not save meeting audio or video. Everyone in the meeting can hear the
+agent's answers.
 
 ## Ask about past meetings
 

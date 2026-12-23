@@ -59,14 +59,16 @@ test('GPT Live uses agent identity, meeting language, and a safe team default', 
     assert.match(instructions, /team meeting\. Listen by default/);
     assert.match(instructions, /A greeting is optional/);
     assert.match(instructions, /skip the greeting entirely/);
-    assert.match(instructions, /first have a reason to speak.*save a local text transcript/);
-    assert.match(instructions, /Do not speak just to give this notice/);
+    assert.match(instructions, /Only mention transcription if asked/);
+    assert.match(instructions, /automatically saves a local text transcript/);
+    assert.match(instructions, /objects to transcription, delegate a request to leave/);
+    assert.doesNotMatch(instructions, /first have a reason to speak|tell everyone that Anima/);
     assert.doesNotMatch(instructions, /你好|Chinese|Claude Code|Nora|test-private/);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('A one-on-one call discloses transcription on the first natural turn without forcing a greeting', { timeout: 5000 }, () =>
+test('A one-on-one call leaves the greeting optional and discusses transcription only on request', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let startup = '';
     const connected = once(server, 'connection');
@@ -81,9 +83,9 @@ test('A one-on-one call discloses transcription on the first natural turn withou
     assert.match(startup, /A greeting is optional/);
     assert.match(startup, /waiting for you, you may briefly greet/);
     assert.match(startup, /A pause alone is not an invitation/);
-    assert.match(startup, /first have a reason to speak.*save a local text transcript/);
-    assert.match(startup, /Do not speak just to give this notice/);
-    assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say/);
+    assert.match(startup, /Only mention transcription if asked/);
+    assert.match(startup, /objects to transcription, delegate a request to leave/);
+    assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|first have a reason to speak|tell everyone that Anima/);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
