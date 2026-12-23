@@ -9,6 +9,8 @@ export async function handleDocsClick(event: MouseEvent): Promise<void> {
   if (theme && homepage) {
     const dark = homepage.classList.toggle("night");
     theme.setAttribute("aria-checked", String(dark));
+    const table = homepage.querySelector<HTMLSourceElement>("source.night-table");
+    if (table) table.media = dark ? "all" : "not all";
     const reply = theme.querySelector(".reply");
     if (reply) reply.textContent = dark ? "How’s this?" : "Done! Try it.";
     return;

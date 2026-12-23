@@ -66,7 +66,8 @@ describe('public site', () => {
     const share = document.querySelector('#share')!
     const report = document.querySelector('#how .slack-scene .artifact-chip')?.textContent?.trim()
     expect(report).toBe('Renewals.xlsx')
-    expect(share.querySelector('.artifact-chip')?.textContent?.trim()).toBe(report)
+    expect(share.querySelector('.exchange')?.textContent).toContain('this week’s pipeline report')
+    expect(share.querySelector('.artifact-chip')?.textContent?.trim()).toBe('Pipeline.xlsx')
     expect(share.querySelector('.resources')?.textContent).toContain('CRM read access')
     const requests = Array.from(share.querySelectorAll('.delivery'))
     expect(
@@ -141,15 +142,22 @@ describe('public site', () => {
   it('lets the visitor try the dark mode example without changing the docs theme', () => {
     const theme = document.querySelector<HTMLButtonElement>('button[role="switch"]')!
     const root = document.getElementById('home')!
+    const [portrait, nightTable] = root.querySelectorAll<HTMLSourceElement>('#vision source')
+    expect(portrait?.srcset).toBe('/home/colleagues-mobile.svg')
+    expect(nightTable?.srcset).toBe('/home/table-night.svg')
+    expect(nightTable?.media).toBe('not all')
+    expect(root.querySelector('#vision img')?.getAttribute('src')).toBe('/home/table-day.svg')
     const initialTheme = document.documentElement.className
     expect(theme.getAttribute('aria-checked')).toBe('false')
     theme.querySelector('svg')!.dispatchEvent(new MouseEvent('click', { bubbles: true }))
     expect(root.classList.contains('night')).toBe(true)
+    expect(nightTable?.media).toBe('all')
     expect(theme.getAttribute('aria-checked')).toBe('true')
     expect(theme.textContent).toContain('How’s this?')
     expect(document.documentElement.className).toBe(initialTheme)
     theme.click()
     expect(root.classList.contains('night')).toBe(false)
+    expect(nightTable?.media).toBe('not all')
     expect(theme.getAttribute('aria-checked')).toBe('false')
     expect(theme.textContent).toContain('Done! Try it.')
   })
