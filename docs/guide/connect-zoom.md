@@ -115,6 +115,8 @@ words spoken during the call](/agent/reference#find-a-previous-meeting). It gets
 short notice when the call ends. It won't automatically send a recap.
 
 Activity and Conversations use Zoom display names when the speaking timeline
-matches one participant. Names are meeting labels and do not verify a person's
-identity. Overlapping or uncertain speech appears as **Room**. Timing is
-approximate and a transcript can miss words or attribute them incorrectly.
+matches one participant. In a one-on-one call, Anima can also use the only
+other participant's Zoom name when a speaker event is missing. Names do not
+verify a person's identity. Overlapping or uncertain speech appears as **Room**.
+The transcript can miss words or show the wrong name if Zoom reports a speaker
+change, arrival, or departure late.

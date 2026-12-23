@@ -36,13 +36,15 @@ function randomListenerPath() {
   return `/webhooks/zoom/${randomBytes(32).toString('base64url')}/listen`
 }
 
-function speakerSignal(data: { participant?: { name?: unknown }; timestamp?: { relative?: unknown } },
-  id: string, active: boolean): MeetingSpeakerSignal | undefined {
+function participantName(value: unknown) {
+  return typeof value === 'string' && value.trim() && value.length <= 160 && !/[\u0000-\u001f]/.test(value)
+    ? value.trim() : undefined
+}
+
+function speakerSignal(data: { timestamp?: { relative?: unknown } },
+  id: string, active: boolean, name?: string): MeetingSpeakerSignal | undefined {
   const seconds = data.timestamp?.relative
   if (id.length > 160 || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return
-  const rawName = data?.participant?.name
-  const name = typeof rawName === 'string' && rawName.trim() && rawName.length <= 160 && !/[\r\n\u0000-\u001f]/.test(rawName)
-    ? rawName.trim() : undefined
   return {
     id, ...(name ? { name } : {}), active,
     atMs: Math.round(seconds * 1000), receivedAtMs: performance.now(),
@@ -72,23 +74,32 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
   let seenAudio = false
   // Recall emits join events for everybody already in the call after the bot joins.
   // Until those arrive, use the more restrictive group-meeting policy.
-  const participants = new Set<string>()
+  const participants = new Map<string, string | undefined>()
   const activeSpeakers = new Map<string, MeetingSpeakerSignal>()
   const cameraOff = new Set<string>()
   let audience: ZoomAudience = 'team'
+  let soleParticipant: { id: string; name: string } | undefined
 
   function updateCamera() {
     if (!onCameraFocus) return
     const id = activeSpeakers.size === 1 ? activeSpeakers.keys().next().value
-      : !activeSpeakers.size && participants.size === 1 ? participants.values().next().value : undefined
+      : !activeSpeakers.size && participants.size === 1 ? participants.keys().next().value : undefined
     onCameraFocus(id && participants.has(id) && !cameraOff.has(id) ? id : undefined)
   }
 
   function updateAudience() {
     const next: ZoomAudience = participants.size === 1 ? 'one-on-one' : 'team'
-    if (next === audience) return
+    const id = participants.size === 1 ? participants.keys().next().value : undefined
+    const name = id && participants.get(id)
+    // Speaker events can precede the corresponding join. Never assign another
+    // participant's audio to the one person currently visible in the roster.
+    const sole = id && name && id.length <= 160 &&
+      (!activeSpeakers.size || (activeSpeakers.size === 1 && activeSpeakers.has(id)))
+      ? { id, name } : undefined
+    if (next === audience && sole?.id === soleParticipant?.id && sole?.name === soleParticipant?.name) return
     audience = next
-    onAudience?.(audience)
+    soleParticipant = sole
+    onAudience?.(audience, sole)
   }
   onAudience?.(audience)
 
@@ -118,8 +129,18 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
           const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId) : undefined
           // Recall's meeting_participants list excludes the Recall bot. Still ignore a
           // matching ID defensively if a platform ever reports it in participant events.
-          if (payload?.event === 'participant_events.join' && id && id !== botId) {
-            participants.add(id)
+          if (id && id !== botId && (payload.event === 'participant_events.join' ||
+              (payload.event === 'participant_events.update' && participants.has(id)))) {
+            const name = participantName(data.participant.name) ?? participants.get(id)
+            participants.set(id, name)
+            const active = activeSpeakers.get(id)
+            if (active && active.name !== name && canSend()) {
+              const signal = speakerSignal(data, id, true, name)
+              if (signal) {
+                activeSpeakers.set(id, signal)
+                onSpeaker?.(signal)
+              }
+            }
             updateAudience()
             updateCamera()
             return
@@ -138,23 +159,26 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
             participants.delete(id)
             cameraOff.delete(id)
             onScreenShare?.(id, false)
-            updateAudience()
             const active = activeSpeakers.get(id)
             if (active) {
               activeSpeakers.delete(id)
               const signal = speakerSignal(data, id, false)
               onSpeaker?.(signal ?? inactive(active))
             }
+            updateAudience()
             updateCamera()
             return
           }
           if (payload?.event === 'participant_events.speech_on' || payload?.event === 'participant_events.speech_off') {
             if (!id || !canSend()) return
-            const signal = speakerSignal(data, id, payload.event === 'participant_events.speech_on')
+            const name = participantName(data.participant.name) ?? participants.get(id)
+            const signal = speakerSignal(data, id, payload.event === 'participant_events.speech_on', name)
             if (signal && signal.id !== botId) {
+              if (name && participants.has(id)) participants.set(id, name)
               if (signal.active) activeSpeakers.set(signal.id, signal)
               else activeSpeakers.delete(signal.id)
               onSpeaker?.(signal)
+              updateAudience()
               updateCamera()
             }
             return
@@ -172,7 +196,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
         ws.on('close', () => {
           if (source === ws) {
             source = undefined
-            for (const id of participants) onScreenShare?.(id, false)
+            for (const id of participants.keys()) onScreenShare?.(id, false)
             participants.clear()
             for (const signal of activeSpeakers.values()) onSpeaker?.(inactive(signal))
             activeSpeakers.clear()

@@ -202,6 +202,7 @@ export class ZoomService {
     const { displayName, role } = agent.profile;
     const speakerSignals: MeetingSpeakerSignal[] = [];
     let audience: ZoomAudience = 'team';
+    let soleParticipant: { id: string; name: string; since: number } | undefined;
     let voice: Awaited<ReturnType<typeof openLive>> | undefined;
     const onEvent = (key: string) => {
       if (signal.aborted) return;
@@ -227,8 +228,10 @@ export class ZoomService {
         },
         canSend: () => run.authorized && !signal.aborted,
         getBotId: () => run.botId,
-        onAudience: (mode) => {
+        onAudience: (mode, participant) => {
           if (signal.aborted) return;
+          soleParticipant = participant && { ...participant, since: performance.now() };
+          if (audience === mode) return;
           audience = mode;
           voice?.setAudience(mode);
         },
@@ -238,11 +241,18 @@ export class ZoomService {
           const session = new MeetingSession(agentId, run.capture.start);
           run.session = session;
           const initialAudience = audience;
+          const voiceStart = performance.now();
           voice = await this.api.openLive({
             apiKey: openAIKey, offer, displayName, role, voice: settings.voice, signal, log: onEvent,
             meeting: options, audience: initialAudience,
             onTranscript: (fragment) => {
               if (!run.authorized || signal.aborted) return;
+              // Keep explicit speaker matches. A delayed group turn must never
+              // inherit the name of someone now alone in the meeting.
+              if (fragment.speaker === 'room' && !fragment.speakerId && !fragment.speakerName &&
+                  soleParticipant && voiceStart + fragment.startMs >= soleParticipant.since) {
+                fragment = { ...fragment, speakerId: soleParticipant.id, speakerName: soleParticipant.name };
+              }
               run.capture?.receive(fragment);
               session.hear(fragment);
             },

@@ -24,7 +24,7 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
     },
     async join({ meetingUrl, displayName, pageUrl, mixedAudioUrl, screenVideoUrl, minutes }: Join): Promise<string> {
       const endpoints = [{ type: 'websocket', url: mixedAudioUrl, events: [
-        'audio_mixed_raw.data', 'participant_events.join', 'participant_events.leave',
+        'audio_mixed_raw.data', 'participant_events.join', 'participant_events.update', 'participant_events.leave',
         'participant_events.speech_on', 'participant_events.speech_off',
       ] }];
       if (screenVideoUrl) {

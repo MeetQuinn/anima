@@ -633,6 +633,37 @@ test('Live conversation and saved history show the same chronological room and a
     assert.deepEqual(history?.segments, live?.segments);
   }));
 
+test('Zoom labels one-on-one speech without speaker events and keeps delayed group speech anonymous', () =>
+  fixture(async ({ zoom, media, sessions, control, audiences }) => {
+    await zoom.configure('nora', setup);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    stream.onAudience?.('one-on-one', { id: '1', name: 'Alice' });
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    const id = (await zoom.status('nora')).meeting!.id!;
+    const send = sessions[0]!.onTranscript;
+    send({ speaker: 'room', startMs: 0, endMs: 10, text: 'hi' });
+    send({ speaker: 'agent', startMs: 11, endMs: 20, text: 'hello' });
+    stream.onAudience?.('team');
+    send({ speaker: 'room', startMs: 21, endMs: 30, text: 'group' });
+    stream.onAudience?.('one-on-one', { id: '2', name: 'Bob' });
+    send({ speaker: 'room', startMs: 0, endMs: 5, text: 'delayed' });
+    send({ speaker: 'room', speakerId: '1', speakerName: 'Alice', startMs: 40, endMs: 50, text: 'identified' });
+    send({ speaker: 'room', startMs: 3000, endMs: 3100, text: 'solo' });
+    stream.onAudience?.('one-on-one', { id: '2', name: 'Bob Lee' });
+    send({ speaker: 'room', startMs: 3100, endMs: 3200, text: 'renamed' });
+    assert.deepEqual(audiences, ['team', 'one-on-one']);
+    const live = zoom.liveConversation('nora', id);
+    assert.deepEqual(live?.segments.map(({ text, speakerId, speakerName }) => [text, speakerId, speakerName]), [
+      ['hi', '1', 'Alice'], ['delayed', undefined, undefined], ['hello', undefined, undefined],
+      ['group', undefined, undefined], ['identified', '1', 'Alice'], ['solo', '2', 'Bob'], ['renamed', '2', 'Bob Lee'],
+    ]);
+    await zoom.leave('nora', id);
+    assert.deepEqual((await new MeetingHistory('nora').read(id))?.segments, live?.segments);
+  }));
+
 test('The full transcript stays searchable beyond the delegation time and size limits', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', setup);

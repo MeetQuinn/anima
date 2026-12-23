@@ -78,7 +78,8 @@ export function segments(fragments: TranscriptFragment[], maxLength = 500) {
     // threshold. Simultaneous speech can still complete an overlapping line.
     const last = lines.at(-1);
     const interrupted = last && previous && last !== previous && last.startMs >= previous.endMs && last.endMs <= fragment.startMs;
-    if (previous && !interrupted && fragment.startMs - previous.endMs < 1200 && previous.text.length < maxLength) {
+    if (previous && previous.speakerName === fragment.speakerName && !interrupted &&
+        fragment.startMs - previous.endMs < 1200 && previous.text.length < maxLength) {
       previous.text += fragment.text;
       previous.endMs = Math.max(previous.endMs, fragment.endMs);
     } else {

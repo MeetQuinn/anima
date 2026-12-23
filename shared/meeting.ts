@@ -45,8 +45,7 @@ export type ZoomConversation = Omit<ZoomActivity, 'requests'> | MeetingSummary;
 
 export const TranscriptFragment = z.object({
   speaker: z.enum(['room', 'agent']),
-  // Zoom display names are meeting-local labels. They are never a verified
-  // identity and are only present when the active-speaker timeline is clear.
+  // Zoom display names are meeting-local labels, never verified identities.
   speakerId: z.string().min(1).max(160).optional(),
   speakerName: z.string().min(1).max(160).optional(),
   startMs: z.number().nonnegative(),
