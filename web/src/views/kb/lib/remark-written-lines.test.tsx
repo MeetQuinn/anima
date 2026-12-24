@@ -53,4 +53,9 @@ describe('line ends in a written document', () => {
     expect(linesOf('负责人：小王\r\n状态：进行中')).toEqual(['负责人：小王', '状态：进行中']);
     expect(linesOf(`${'长'.repeat(40)}\r\n${'文'.repeat(40)}`)).toEqual(['长'.repeat(40) + '文'.repeat(40)]);
   });
+
+  it('counts a bare carriage return as a line end, as Markdown does', () => {
+    expect(linesOf('first\rsecond\n\nOwner: Mira\nStatus: live').at(-1)).toBe('Status: live');
+    expect(linesOf('Owner: Mira\rStatus: live')).toEqual(['Owner: Mira', 'Status: live']);
+  });
 });
