@@ -76,13 +76,20 @@ export function Section({ title, count, children }: { title: string; count?: num
 
 export function EditAffordance({
   onEdit,
+  label,
+  ref,
   children,
 }: {
   onEdit: () => void;
+  /** Names the action where the value alone wouldn't say what it is. */
+  label?: string;
+  ref?: React.Ref<HTMLDivElement>;
   children: React.ReactNode;
 }) {
   return (
     <div
+      ref={ref}
+      aria-label={label}
       role="button"
       tabIndex={0}
       onClick={onEdit}

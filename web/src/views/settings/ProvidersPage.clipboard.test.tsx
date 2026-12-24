@@ -67,13 +67,14 @@ vi.mock('@/api/system', () => ({
   submitProviderLoginCode: vi.fn(),
 }));
 
-function mountPage() {
+async function mountPage(open = 'Update Claude Code') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <ProvidersPage />
     </QueryClientProvider>,
   );
+  fireEvent.click(await screen.findByRole('button', { name: open }));
   return client;
 }
 
@@ -83,10 +84,6 @@ function copiedText() {
 
 describe('ProvidersPage clipboard actions', () => {
   beforeEach(() => {
-    localStorage.setItem(
-      'anima.usagePanel.expandedProviders',
-      JSON.stringify({ 'claude-code': true, 'codex-cli': true }),
-    );
     vi.clearAllMocks();
     // Browsers focus the temporary textarea on select(); jsdom does not.
     vi.spyOn(HTMLTextAreaElement.prototype, 'select').mockImplementation(function (this: HTMLTextAreaElement) {
@@ -113,8 +110,8 @@ describe('ProvidersPage clipboard actions', () => {
       return true;
     });
     useLegacyCopy(exec);
-    const client = mountPage();
-    const button = await screen.findByTitle('Copy update command');
+    const client = await mountPage();
+    const button = await screen.findByRole('button', { name: 'Copy update command' });
     button.focus();
     fireEvent.click(button);
     await screen.findByRole('button', { name: 'Copied' });
@@ -133,8 +130,8 @@ describe('ProvidersPage clipboard actions', () => {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
     const exec = vi.fn(() => true);
     useLegacyCopy(exec);
-    const client = mountPage();
-    fireEvent.click(await screen.findByTitle('Copy update command'));
+    const client = await mountPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy update command' }));
     await screen.findByRole('button', { name: 'Copied' });
     expect(writeText).toHaveBeenCalledExactlyOnceWith('claude update');
     expect(exec).toHaveBeenCalledExactlyOnceWith('copy');
@@ -147,8 +144,8 @@ describe('ProvidersPage clipboard actions', () => {
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
     const exec = vi.fn(() => true);
     useLegacyCopy(exec);
-    const client = mountPage();
-    fireEvent.click(await screen.findByTitle('Copy update command'));
+    const client = await mountPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy update command' }));
     await screen.findByRole('button', { name: 'Copied' });
     expect(writeText).toHaveBeenCalledExactlyOnceWith('claude update');
     expect(exec).not.toHaveBeenCalled();
@@ -158,15 +155,15 @@ describe('ProvidersPage clipboard actions', () => {
   it('shows a manual recovery message if copying fails, and permits retry', async () => {
     const exec = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true);
     useLegacyCopy(exec);
-    const client = mountPage();
-    const button = await screen.findByTitle('Copy update command');
+    const client = await mountPage();
+    const button = await screen.findByRole('button', { name: 'Copy update command' });
     button.focus();
     fireEvent.click(button);
     expect((await screen.findByRole('alert')).textContent).toMatch(/copy it manually/);
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
     expect(document.querySelector('textarea[readonly]')).toBeNull();
     expect(document.activeElement).toBe(button);
-    fireEvent.click(screen.getByTitle('Copy update command'));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy update command' }));
     await screen.findByRole('button', { name: 'Copied' });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(api.apply).not.toHaveBeenCalled();
@@ -174,8 +171,7 @@ describe('ProvidersPage clipboard actions', () => {
   });
 
   it('keeps the managed update confirmation separate from copying', async () => {
-    const client = mountPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Update' }));
+    const client = await mountPage('Update Codex CLI');
     expect(await screen.findByText('Update Codex CLI?')).toBeTruthy();
     expect(api.apply).not.toHaveBeenCalled();
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
@@ -186,8 +182,8 @@ describe('ProvidersPage clipboard actions', () => {
     let finish!: () => void;
     const writeText = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
     vi.stubGlobal('navigator', Object.create(navigator, { clipboard: { value: { writeText } } }));
-    const client = mountPage();
-    fireEvent.click(await screen.findByTitle('Copy update command'));
+    const client = await mountPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy update command' }));
     act(() => {
       client.setQueryData(queryKeys.providerCliStatus(), {
         operation: { status: 'idle' },
@@ -213,7 +209,7 @@ describe('ProvidersPage clipboard actions', () => {
       operation: { status: 'running', mode: 'device', code: 'SYNTH-OLD', startedAt: '2026-10-08T04:00:00Z' },
     };
     api.login.mockResolvedValue({ providers: [login] });
-    const client = mountPage();
+    const client = await mountPage('Continue Claude Code');
     fireEvent.click(await screen.findByTitle('Copy code'));
     act(() => {
       client.setQueryData(queryKeys.providerLogin(), {
@@ -250,7 +246,7 @@ describe('ProvidersPage clipboard actions', () => {
           return succeeds;
         }),
       );
-      const client = mountPage();
+      const client = await mountPage('Continue Claude Code');
       const button = await screen.findByTitle('Copy code');
       button.focus();
       fireEvent.click(button);

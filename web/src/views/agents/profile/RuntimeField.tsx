@@ -29,7 +29,7 @@ import {
 } from '@/lib/provider-availability';
 import { renderInlineCode } from '@/lib/inline-code';
 import { providerKindLabel, providerValueLabel } from '@/lib/provider-display';
-import { runtimeArgsFromEditor } from '@/components/usage/ProviderUnit';
+import { runtimeArgsFromEditor } from '@/components/usage/format';
 
 type AgentProvider = NonNullable<AgentConfig['provider']>;
 

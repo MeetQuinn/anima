@@ -3,6 +3,8 @@ import { Check, Copy, ExternalLink } from 'lucide-react';
 
 import type { ProviderLoginMode, ProviderLoginRow } from '@shared/provider-login';
 import { copyTextToClipboard } from '@/lib/clipboard';
+import { Button } from '@/components/ui/button';
+import { InlineError, dialogButton, fieldClass } from '@/views/agents/profile/Connection';
 
 // Sign-in block for one provider. Anima only relays what the provider CLI
 // prints: a link (browser flow, completes on this machine) or a link plus a
@@ -57,30 +59,15 @@ export function ProviderSignIn({
     }
   }
   const running = operation.status === 'running';
-  // Signed-in providers show only the status line (totoday 08-29). When the
-  // credential expires the CLI reports signed_out and the controls return.
-  const controlsVisible = login.state !== 'signed_in';
-  const stateLabel =
-    login.state === 'signed_in' ? 'Signed in' : login.state === 'signed_out' ? 'Not signed in' : 'Unknown';
-  const stateTone =
-    login.state === 'signed_in' ? 'text-text' : login.state === 'signed_out' ? 'text-health-warn' : 'text-text-muted';
   const expires = operation.expiresAt ? new Date(operation.expiresAt) : undefined;
 
-  return (
-    <div className="space-y-1.5" data-testid={`provider-sign-in-${login.provider}`}>
-      <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-        <span className="font-sans text-[10px] font-medium uppercase tracking-[0.08em] text-text-subtle">Sign-in</span>
-        <span className={`font-sans text-[12px] ${stateTone}`} title={login.state === 'signed_in' ? login.detail : undefined}>{stateLabel}</span>
-        {login.detail && login.state !== 'signed_out' && login.state !== 'signed_in' && (
-          <span className="min-w-0 truncate font-mono text-[10px] text-text-subtle" title={login.detail}>
-            {login.detail}
-          </span>
-        )}
-      </div>
+  if (login.state === 'signed_in' && !running && operation.status !== 'failed' && !error) return null;
 
+  return (
+    <div className="space-y-3 font-sans text-[13px] leading-5" data-testid={`provider-sign-in-${login.provider}`}>
       {running ? (
-        <div className="space-y-2 rounded-sm border border-border-soft bg-surface-elevated px-3 py-2.5">
-          <p className="font-sans text-[11px] leading-relaxed text-text-muted">
+        <div className="space-y-3 rounded-lg bg-surface-elevated px-4 py-3.5">
+          <p className="text-text-muted">
             {operation.mode === 'device'
               ? `Open the link on any device, enter the code, and sign in to ${label}.`
               : operation.mode === 'paste'
@@ -89,42 +76,35 @@ export function ProviderSignIn({
           </p>
           {operation.url ? (
             <a
-              className="inline-flex min-h-[44px] md:min-h-[36px] items-center gap-1.5 font-mono text-[11px] text-accent underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              className="inline-flex min-h-11 items-center gap-1.5 text-accent underline-offset-2 outline-none hover:underline focus-visible:outline focus-visible:outline-accent md:min-h-0"
               href={operation.url}
               rel="noreferrer"
               target="_blank"
             >
-              <ExternalLink className="h-3 w-3 shrink-0" />
-              <span className="break-all">{operation.url}</span>
+              <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
+              <span className="line-clamp-2 break-all">{operation.url}</span>
             </a>
           ) : (
-            <p className="font-sans text-[11px] text-text-subtle">Waiting for sign-in link…</p>
+            <p className="text-text-subtle">Waiting for sign-in link…</p>
           )}
           {operation.mode === 'device' && operation.code && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               <code
                 aria-label={`${label} one-time code`}
-                className="rounded-sm bg-surface px-2.5 py-1.5 font-mono text-[18px] font-semibold tracking-[0.12em] text-text"
+                className="font-mono text-[20px] font-semibold tracking-[0.12em] text-text"
               >
                 {operation.code}
               </code>
-              <button
-                type="button"
-                className="flex min-h-[44px] md:min-h-[36px] items-center gap-1 rounded-sm border border-border-soft px-2.5 font-sans text-[11px] text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                onClick={() => void copyCode()}
-                title="Copy code"
-              >
-                {copyStatus === 'copied' ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+              <Button variant="outline" className={dialogButton} onClick={() => void copyCode()} title="Copy code">
+                {copyStatus === 'copied' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 {copyStatus === 'copied' ? 'Copied' : 'Copy'}
-              </button>
+              </Button>
             </div>
           )}
-          {copyStatus === 'failed' && (
-            <p role="alert" className="font-sans text-[11px] text-health-error">Could not copy. Select and copy the code manually.</p>
-          )}
+          {copyStatus === 'failed' && <InlineError>Could not copy. Select and copy the code manually.</InlineError>}
           {operation.mode === 'paste' && operation.url && !operation.codeSubmittedAt && (
             <form
-              className="flex flex-wrap items-center gap-2"
+              className="flex items-center gap-2"
               onSubmit={(event) => {
                 event.preventDefault();
                 const code = pasted.trim();
@@ -135,91 +115,81 @@ export function ProviderSignIn({
                 aria-label={`${label} sign-in code`}
                 autoCapitalize="off"
                 autoComplete="off"
-                className="min-h-[44px] md:min-h-[36px] min-w-0 flex-1 rounded-sm border border-border-soft bg-surface px-3 font-mono text-[12px] text-text placeholder:text-text-subtle focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-wait disabled:opacity-60"
+                className={`${fieldClass} flex-1`}
                 disabled={busy}
                 onChange={(event) => setPasted(event.currentTarget.value)}
                 placeholder="Code from the sign-in page"
                 spellCheck={false}
                 value={pasted}
               />
-              <button type="submit" className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40" disabled={busy || !pasted.trim()}>
+              <Button type="submit" className={dialogButton} disabled={busy || !pasted.trim()}>
                 Submit code
-              </button>
+              </Button>
             </form>
           )}
           {operation.mode === 'paste' && operation.codeSubmittedAt && (
-            <p className="font-sans text-[11px] text-text-muted">{`Code sent. Waiting for ${label} to finish…`}</p>
+            <p className="text-text-muted">{`Code sent. Waiting for ${label} to finish…`}</p>
           )}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {expires ? (
-              <span className="font-sans text-[10px] text-text-subtle">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button variant="outline" className={dialogButton} disabled={busy} onClick={onCancel}>
+              Cancel sign-in
+            </Button>
+            {expires && (
+              <span className="text-text-subtle">
                 {`Expires at ${expires.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               </span>
-            ) : (
-              <span aria-hidden />
             )}
-            <button
-              type="button"
-              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={busy}
-              onClick={onCancel}
-            >
-              Cancel sign-in
-            </button>
           </div>
         </div>
-      ) : !controlsVisible ? null : (
-        <div className="flex flex-wrap items-center gap-2">
-          {browserCommand && (
-            <button
-              type="button"
-              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={busy}
-              onClick={() => onStart('browser')}
-              title={`Runs ${browserCommand} and opens the sign-in page in a browser on this machine`}
-            >
-              Sign in on this machine
-            </button>
-          )}
-          {deviceCommand && (
-            <button
-              type="button"
-              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={busy}
-              onClick={() => onStart('device')}
-              title={`Runs ${deviceCommand} to sign in on any device with a one-time code`}
-            >
-              Sign in with a code
-            </button>
-          )}
-          {pasteCommand && (
-            <button
-              type="button"
-              className="min-h-[44px] md:min-h-[36px] rounded-sm border border-border-soft px-3 font-sans text-[11px] font-medium text-text-muted hover:border-border hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:cursor-not-allowed disabled:opacity-40"
-              disabled={busy}
-              onClick={() => {
-                setPasted('');
-                onStart('paste');
-              }}
-              title={`Runs ${pasteCommand} and shows its sign-in link; you paste back the code the page gives you`}
-            >
-              Sign in
-            </button>
-          )}
-        </div>
+      ) : (
+        login.state !== 'signed_in' && (
+          <div className="flex flex-wrap items-center gap-2">
+            {browserCommand && (
+              <Button
+                className={dialogButton}
+                disabled={busy}
+                onClick={() => onStart('browser')}
+                title={`Runs ${browserCommand} and opens the sign-in page in a browser on this machine`}
+              >
+                Sign in on this machine
+              </Button>
+            )}
+            {deviceCommand && (
+              <Button
+                variant={browserCommand ? 'outline' : 'default'}
+                className={dialogButton}
+                disabled={busy}
+                onClick={() => onStart('device')}
+                title={`Runs ${deviceCommand} to sign in on any device with a one-time code`}
+              >
+                Sign in with a code
+              </Button>
+            )}
+            {pasteCommand && (
+              <Button
+                variant={browserCommand || deviceCommand ? 'outline' : 'default'}
+                className={dialogButton}
+                disabled={busy}
+                onClick={() => {
+                  setPasted('');
+                  onStart('paste');
+                }}
+                title={`Runs ${pasteCommand} and shows its sign-in link; you paste back the code the page gives you`}
+              >
+                Sign in
+              </Button>
+            )}
+          </div>
+        )
       )}
 
-      {operation.status === 'failed' && operation.error && (
-        <p className="font-sans text-[10px] leading-relaxed text-health-error">{operation.error}</p>
-      )}
-      {operation.status === 'cancelled' && !error && (
-        <p className="font-sans text-[10px] leading-relaxed text-text-subtle">Sign-in canceled.</p>
-      )}
-      {error && <p className="font-sans text-[10px] leading-relaxed text-health-error">{error}</p>}
-      {(running || controlsVisible) && (
-        <p className="font-sans text-[10px] leading-relaxed text-text-subtle">
-          Runs <code className="font-mono">{loginCommand}</code> on this machine. {label} stores your
-          credentials, and all agents using {label} share them.
+      {operation.status === 'failed' && operation.error && <InlineError>{operation.error}</InlineError>}
+      {operation.status === 'cancelled' && !error && <p className="text-text-subtle">Sign-in canceled.</p>}
+      {error && <InlineError>{error}</InlineError>}
+      {login.state !== 'signed_in' && (
+        <p className="text-text-subtle">
+          Runs <code className="font-mono text-[12px]">{loginCommand}</code> on this machine. {label} keeps the
+          sign-in, and every agent on {label} uses it.
         </p>
       )}
     </div>

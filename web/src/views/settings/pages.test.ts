@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import {
   DEFAULT_SETTINGS_PAGE,
-  SETTINGS_GROUPS,
   SETTINGS_PAGES,
   buildSettingsPath,
   isSettingsPageId,
@@ -19,12 +18,8 @@ import {
 // bounce `/settings` to an agent.
 
 describe('settings page grammar', () => {
-  it('lists every page exactly once across the two groups, System before Policies', () => {
-    expect(SETTINGS_GROUPS.map((g) => g.label)).toEqual(['System', 'Policies']);
-    const ids = SETTINGS_GROUPS.flatMap((g) => g.pages.map((p) => p.id));
-    expect(ids).toEqual(['server', 'providers', 'token-usage', 'outreach-limits']);
-    expect(new Set(ids).size).toBe(ids.length);
-    expect(SETTINGS_PAGES.map((p) => p.id)).toEqual(ids);
+  it('lists the pages, the first one being where the bare path goes', () => {
+    expect(SETTINGS_PAGES.map((p) => p.id)).toEqual(['server', 'providers', 'token-usage', 'outreach-limits']);
     expect(DEFAULT_SETTINGS_PAGE).toBe('server');
   });
 
