@@ -24,7 +24,6 @@ import type { ProviderLoginMode } from '@shared/provider-login';
 import type { ProviderCliRow } from '@shared/provider-cli';
 import type { ProviderContextLimitProvider } from '@shared/provider-context-limits';
 import type { ProviderUsageKind } from '@shared/provider-usage';
-import { providerCatalogEntry } from '@shared/provider-catalog';
 import { ProviderDialog } from '@/components/usage/ProviderDialog';
 import { ProviderRow } from '@/components/usage/ProviderRow';
 import { formatAgo } from '@/components/usage/format';
@@ -62,6 +61,7 @@ export default function ProvidersPage() {
   });
   const {
     data: runtimeCommands,
+    isError: runtimeCommandsFailed,
     isFetching: runtimeCommandsFetching,
     refetch: refetchRuntimeCommands,
   } = useQuery({
@@ -225,6 +225,8 @@ export default function ProvidersPage() {
   const visible = (cliData?.providers ?? []).filter((row) => row.state !== 'not_installed');
   const opened = visible.find((row) => row.provider === openProvider);
   const openedLimit = contextLimits?.providers.find((row) => row.provider === openProvider);
+  const openedCommand = runtimeCommands?.providers.find((row) => row.provider === openProvider);
+  const commandUnknown = runtimeCommandsFailed && !openedCommand ? 'Couldn’t load the launch command. Refresh to try again.' : undefined;
   const checkedAt = [...(usageData?.providers ?? []), ...visible]
     .map((row) => row.checkedAt)
     .filter((value): value is string => Boolean(value))
@@ -306,16 +308,9 @@ export default function ProvidersPage() {
           }
           contextLimitSaving={savingContextProvider === opened.provider}
           onContextLimitChange={(maxTokens) => openedLimit && void changeContextLimit(openedLimit.provider, maxTokens)}
-          runtimeCommand={
-            runtimeCommands?.providers.find((row) => row.provider === opened.provider) ?? {
-              args: [],
-              command: null,
-              defaultCommand: providerCatalogEntry(opened.provider)?.command ?? opened.provider,
-              provider: opened.provider,
-            }
-          }
+          runtimeCommand={openedCommand}
           runtimeCommandError={
-            runtimeCommandFailure?.provider === opened.provider ? runtimeCommandFailure.message : undefined
+            runtimeCommandFailure?.provider === opened.provider ? runtimeCommandFailure.message : commandUnknown
           }
           runtimeCommandSaving={savingRuntimeCommandProvider === opened.provider}
           onRuntimeCommandSave={(command, args) => void changeRuntimeCommand(opened.provider, command, args)}

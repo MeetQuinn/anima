@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderCliRow } from '@shared/provider-cli';
+import type { ProviderRuntimeCommandRow } from '@shared/provider-runtime-commands';
 import type { ProviderConnection, ProviderUsageRow } from '@shared/provider-usage';
 import { ProviderDialog } from './ProviderDialog';
 
@@ -37,8 +38,12 @@ function usage(extra: Partial<ProviderUsageRow> = {}): ProviderUsageRow {
     ...extra,
   };
 }
-function show(row: ProviderUsageRow) {
-  return render(
+const noCommand: ProviderRuntimeCommandRow = { provider: 'claude-code', command: null, defaultCommand: 'claude', args: [] };
+function dialog(
+  row: ProviderUsageRow,
+  launch: { runtimeCommand?: ProviderRuntimeCommandRow; runtimeCommandError?: string; onRuntimeCommandSave?: () => void } = { runtimeCommand: noCommand },
+) {
+  return (
     <ProviderDialog
       management={management}
       usage={row}
@@ -57,13 +62,14 @@ function show(row: ProviderUsageRow) {
       onUpdate={() => {}}
       contextLimitSaving={false}
       onContextLimitChange={() => {}}
-      runtimeCommand={{ provider: 'claude-code', command: null, defaultCommand: 'claude', args: [] }}
       runtimeCommandSaving={false}
       onRuntimeCommandSave={() => {}}
       onClose={() => {}}
-    />,
+      {...launch}
+    />
   );
 }
+const show = (row: ProviderUsageRow) => render(dialog(row));
 
 describe('ProviderDialog', () => {
   it('shows an API key and its endpoint without a sign-in, an invented quota or a claim that it works', () => {
@@ -113,5 +119,37 @@ describe('ProviderDialog', () => {
     expect(document.body.textContent).toContain(
       'This Antigravity CLI does not accept --settings, which the quota check needs; update it with agy update.',
     );
+  });
+
+  it('offers no launch command to edit until the saved one is known, then shows that one', () => {
+    const onRuntimeCommandSave = vi.fn();
+    const { rerender } = render(dialog(usage(), { onRuntimeCommandSave }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+
+    const stored = { ...noCommand, command: 'my-claude', args: ['--chrome'] };
+    rerender(dialog(usage(), { runtimeCommand: stored, onRuntimeCommandSave }));
+    const command = screen.getByRole('textbox', { name: 'Claude Code command' }) as HTMLInputElement;
+    const args = screen.getByRole('textbox', { name: 'Claude Code arguments' }) as HTMLTextAreaElement;
+    const save = screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect([command.value, args.value, save.disabled]).toEqual(['my-claude', '--chrome', true]);
+
+    // Editing one keeps the other.
+    fireEvent.change(args, { target: { value: '--chrome\n--verbose' } });
+    fireEvent.click(save);
+    expect(onRuntimeCommandSave).toHaveBeenCalledExactlyOnceWith('my-claude', ['--chrome', '--verbose']);
+
+    // Changed elsewhere meanwhile: the fields follow what is saved now.
+    rerender(dialog(usage(), { runtimeCommand: { ...stored, command: 'other-claude' }, onRuntimeCommandSave }));
+    expect([command.value, args.value, save.disabled]).toEqual(['other-claude', '--chrome', true]);
+  });
+
+  it('says so when the saved launch command could not be loaded, with nothing to overwrite it', () => {
+    render(dialog(usage(), { runtimeCommandError: 'Couldn’t load the launch command. Refresh to try again.' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
+    expect(screen.getByText('Couldn’t load the launch command. Refresh to try again.')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
   });
 });

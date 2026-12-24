@@ -5,7 +5,7 @@ description: Which actions the do-not-contact list blocks in Slack and Linear, h
 
 # Do-not-contact list
 
-Agents won’t DM, @mention or assign work to the people listed here. What these people write still reaches agents.
+Agents won't DM, @mention or assign work to the people listed here. What these people write still reaches agents.
 
 That's the rule as the dashboard shows it. Below is how to edit the list, and exactly what it blocks in Slack and Linear.
 

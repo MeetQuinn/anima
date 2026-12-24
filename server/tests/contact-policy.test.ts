@@ -324,5 +324,5 @@ test('group membership is rechecked at send time and a failed later page refuses
 
 test('the do-not-contact reference opens with the shipped heading and rule', async () => {
   const reference = await readFile(resolve('docs/reference/contact-limits.md'), 'utf8');
-  assert.ok(reference.includes('\n# Do-not-contact list\n\nAgents on this host connected to this workspace will not DM or @mention these people. Channel messages are unaffected.'));
+  assert.ok(reference.includes('\n# Do-not-contact list\n\nAgents won\'t DM, @mention or assign work to the people listed here. What these people write still reaches agents.'));
 });

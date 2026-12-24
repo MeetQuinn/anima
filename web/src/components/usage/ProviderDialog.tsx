@@ -66,7 +66,8 @@ export function ProviderDialog({
   contextLimitError?: string;
   contextLimitSaving: boolean;
   onContextLimitChange: (maxTokens: number | null) => void;
-  runtimeCommand: ProviderRuntimeCommandRow;
+  /** Missing until the saved command is known: an unanswered question must not look like "nothing saved". */
+  runtimeCommand?: ProviderRuntimeCommandRow;
   runtimeCommandError?: string;
   runtimeCommandSaving: boolean;
   onRuntimeCommandSave: (command: string | null, args: string[]) => void;
@@ -251,7 +252,11 @@ function ManualUpdate({ command, detail }: { command: string; detail?: string })
   );
 }
 
-/** How Anima starts the provider. Rarely touched, so it waits behind Advanced unless something is set. */
+/**
+ * How Anima starts the provider. Rarely touched, so it waits behind Advanced.
+ * Saving writes both fields, so there is nothing to edit until the saved ones are
+ * here, and a draft lasts only as long as the saved values it was made from.
+ */
 function LaunchCommand({
   label,
   stored,
@@ -260,17 +265,19 @@ function LaunchCommand({
   onSave,
 }: {
   label: string;
-  stored: ProviderRuntimeCommandRow;
+  stored?: ProviderRuntimeCommandRow;
   error?: string;
   saving: boolean;
   onSave: (command: string | null, args: string[]) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [command, setCommand] = useState(stored.command ?? '');
-  const [args, setArgs] = useState(stored.args.join('\n'));
-  const nextCommand = command.trim() || null;
-  const nextArgs = runtimeArgsFromEditor(args);
-  const changed = nextCommand !== stored.command || JSON.stringify(nextArgs) !== JSON.stringify(stored.args);
+  const source = JSON.stringify([stored?.command, stored?.args]);
+  const saved = { source, command: stored?.command ?? '', args: stored?.args.join('\n') ?? '' };
+  const [edit, setEdit] = useState(saved);
+  const draft = edit.source === source ? edit : saved;
+  const nextCommand = draft.command.trim() || null;
+  const nextArgs = runtimeArgsFromEditor(draft.args);
+  const changed = JSON.stringify([nextCommand, nextArgs]) !== source;
   const field = 'block font-sans text-[13px] leading-5 text-text-muted';
   return (
     <div>
@@ -283,7 +290,12 @@ function LaunchCommand({
         <ChevronRight aria-hidden className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
         Advanced
       </button>
-      {open && (
+      {open && !stored && (
+        <div className="mt-3">
+          {error ? <InlineError>{error}</InlineError> : <p role="status" className={field}>Loading…</p>}
+        </div>
+      )}
+      {open && stored && (
         <form
           className="mt-3 space-y-3"
           onSubmit={(event) => {
@@ -299,10 +311,10 @@ function LaunchCommand({
               autoComplete="off"
               className={`${fieldClass} mt-1.5 font-mono`}
               disabled={saving}
-              onChange={(event) => setCommand(event.currentTarget.value)}
+              onChange={(event) => setEdit({ ...draft, command: event.currentTarget.value })}
               placeholder={stored.defaultCommand}
               spellCheck={false}
-              value={command}
+              value={draft.command}
             />
           </label>
           <label className={field}>
@@ -313,11 +325,11 @@ function LaunchCommand({
               autoComplete="off"
               className={`${fieldClass} mt-1.5 !h-auto min-h-[72px] resize-y py-2 font-mono leading-relaxed`}
               disabled={saving}
-              onChange={(event) => setArgs(event.currentTarget.value)}
+              onChange={(event) => setEdit({ ...draft, args: event.currentTarget.value })}
               placeholder={stored.provider === 'claude-code' ? '--chrome' : '--flag'}
               rows={2}
               spellCheck={false}
-              value={args}
+              value={draft.args}
             />
           </label>
           <div className="flex items-center justify-between gap-4">
