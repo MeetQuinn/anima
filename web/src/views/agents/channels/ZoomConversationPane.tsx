@@ -1,6 +1,7 @@
 import { ChevronLeft, FileText } from 'lucide-react';
 import zoomMark from '@/assets/connections/zoom.svg';
 import type { ZoomConversation } from '@shared/meeting';
+import { IconButton } from '@/components/ui/button';
 import { DayDivider } from '@/components/TimelineRows';
 import { clockHM, dateTimeFull } from '@/lib/format';
 import { meetingDuration, meetingStates, transcriptLabel } from '@/lib/zoom-activity';
@@ -15,10 +16,7 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
   return (
     <div className="flex h-full min-w-0 flex-col bg-surface">
       <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border-soft px-4 md:h-11 md:px-6">
-        <button type="button" onClick={onBack} aria-label="Back to channel list"
-          className="-ml-2 grid size-11 shrink-0 place-items-center text-text-muted hover:text-text md:hidden">
-          <ChevronLeft className="size-5" aria-hidden />
-        </button>
+        <IconButton icon={ChevronLeft} label="Back to channel list" onClick={onBack} className="-ml-3 md:hidden" />
         <img src={zoomMark} alt="Zoom" className="size-5 shrink-0 rounded-sm" />
         <span role="heading" aria-level={2} className="min-w-0 flex-1 truncate type-ui font-medium text-text">{meeting.title || "Zoom meeting"}</span>
         <span className="shrink-0 type-meta text-text-muted">{transcriptLabel(meeting)}</span>

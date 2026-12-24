@@ -174,7 +174,7 @@ export function useAgentActions() {
             className="mt-2 inline-flex items-center gap-1 type-ui text-text underline decoration-text-subtle/40 underline-offset-2 transition-colors hover:decoration-text/40"
           >
             Open in Feishu console
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            <ExternalLink className="size-3.5 shrink-0" />
           </a>
         </>
       ) : (

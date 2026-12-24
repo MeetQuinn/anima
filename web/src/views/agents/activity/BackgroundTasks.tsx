@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { ChevronRight } from 'lucide-react';
 import type { Activity } from '@shared/activity';
 import type { AgentMessageRecord } from '@shared/messages';
 import type { ProviderBackgroundTask } from '@shared/snapshot';
@@ -11,6 +10,8 @@ import {
   backgroundTaskElapsed,
   backgroundTaskMessage,
 } from '@/lib/background-tasks';
+import { Pressable } from '@/components/ui/button';
+import { Turn } from '@/components/ui/disclosure';
 import { clockHM, dateTimeFull } from '@/lib/format';
 import { SubagentStreamSection } from './AuditRows';
 import { SurfaceText } from './Row';
@@ -48,7 +49,7 @@ export function BackgroundTasksPanel({
     <section
       id={id}
       aria-label="Background work"
-      className="mt-2 max-h-[50vh] overflow-y-auto rounded-sm border border-border-soft bg-surface"
+      className="mt-2 max-h-[50vh] overflow-y-auto rounded-md border border-border-soft bg-surface"
     >
       <p className="type-label px-3 pt-2 text-text-subtle">{summary}</p>
       <ul className="divide-y divide-border-soft/60">
@@ -81,16 +82,12 @@ function BackgroundTaskRow({
   ].filter(Boolean).join(' · ');
   return (
     <li>
-      <button
-        type="button"
+      <Pressable
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-hover"
+        className="flex w-full items-start gap-2 px-3 py-2 transition-colors hover:bg-surface-hover"
       >
-        <ChevronRight
-          aria-hidden
-          className={['mt-0.5 h-3 w-3 shrink-0 text-text-subtle transition-transform', open ? 'rotate-90' : ''].join(' ')}
-        />
+        <Turn open={open} className="mt-0.75" />
         <span className="type-label mt-px w-16 shrink-0 text-text-subtle">{kind}</span>
         <span className="min-w-0 flex-1">
           <span className="block truncate type-ui text-text">{task.description || kind}</span>
@@ -103,7 +100,7 @@ function BackgroundTaskRow({
             {meta}
           </span>
         </span>
-      </button>
+      </Pressable>
       {open && <BackgroundTaskDetail sources={sources} task={task} />}
     </li>
   );
@@ -121,7 +118,7 @@ function BackgroundTaskDetail({
   const stream = rows.length > 0 ? buildTaskStream(task.id, rows) : undefined;
   const label = 'text-text-subtle';
   return (
-    <div className="pb-2 pl-[2.75rem] pr-3 type-meta">
+    <div className="pb-2 pl-8.5 pr-3 type-meta">
       {task.description && <p className="mb-1 whitespace-pre-wrap break-words type-ui text-text">{task.description}</p>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-text-muted">
         <dt className={label}>Conversation</dt>

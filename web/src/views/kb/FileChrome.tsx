@@ -1,44 +1,30 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Code2, Copy, Download, ExternalLink, Link2, List, MoreHorizontal } from 'lucide-react';
+import { Check, Code2, Copy, Download, ExternalLink, Link2, List, MoreHorizontal } from 'lucide-react';
+import { Button, IconButton, onHover } from '@/components/ui/button';
+import { useCopy } from '@/components/ui/copy';
+import { Menu, MenuItem, MenuLink, MenuNote, MenuSeparator } from '@/components/ui/menu';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { formatBytes } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { headingHref, replaceLocationHash } from './lib/markdown-toc';
 import type { TocEntry } from './lib/markdown-toc';
 
+/** Copies a block of text. It floats over the block until the pointer is there, or stands in a bar of its own. */
 export function CopyButton({ text, variant = 'floating' }: { text: string; variant?: 'floating' | 'inline' }) {
-  const [copied, setCopied] = useState(false);
-  const timeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
-
-  const handleCopy = useCallback(() => {
-    copyTextToClipboard(text)
-      .then(() => {
-        setCopied(true);
-        if (timeoutRef.current) clearTimeout(timeoutRef.current);
-        timeoutRef.current = setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => {});
-  }, [text]);
-
-  useEffect(() => {
-    return () => {
-      if (timeoutRef.current) clearTimeout(timeoutRef.current);
-    };
-  }, []);
-
+  const { copy, copied } = useCopy(text);
+  const label = copied ? 'Copied' : 'Copy';
   return (
-    <button
-      onClick={handleCopy}
-      title={copied ? 'Copied' : 'Copy'}
-      aria-label={copied ? 'Copied' : 'Copy'}
-      className={
-        variant === 'floating'
-          ? 'type-meta absolute right-2 top-2 flex h-7 items-center gap-1 rounded-sm bg-surface-sunken/80 px-2 text-text-subtle opacity-0 transition-opacity hover:bg-surface-hover hover:text-text focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'
-          : 'type-meta flex h-7 items-center gap-1 rounded-sm px-2 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:text-text'
-      }
+    <Button
+      variant="quiet"
+      size="xs"
+      onClick={() => void copy()}
+      title={label}
+      aria-label={label}
+      className={variant === 'floating' ? cn('absolute right-2 top-2 bg-surface-sunken/80', onHover) : undefined}
     >
-      <Copy className="h-3 w-3" />
-      {copied && <span>Copied</span>}
-    </button>
+      <Copy aria-hidden="true" />
+      {copied && 'Copied'}
+    </Button>
   );
 }
 
@@ -100,169 +86,50 @@ export function FileOverflowMenu({
   downloadUrl: string | null;
   onViewSource?: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const copyTimeoutRef = useRef<ReturnType<typeof setTimeout>>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
-    };
-  }, []);
-
-  const handleCopy = useCallback(() => {
-    copyTextToClipboard(filePath)
-      .then(() => {
-        setCopied(true);
-        if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
-        copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
-      })
-      .catch(() => {});
-  }, [filePath]);
-
-  const itemClass =
-    'flex w-full items-center gap-2 px-3 py-2 text-left type-ui text-text-muted transition-colors hover:bg-surface-hover';
-
+  const { copy, copied } = useCopy(filePath);
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        title="More actions"
-        aria-label="More actions"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className={[
-          'flex min-h-11 shrink-0 items-center justify-center rounded-sm px-2 transition-colors',
-          open ? 'text-text' : 'text-text-subtle hover:bg-surface-hover hover:text-text-muted',
-        ].join(' ')}
-      >
-        <MoreHorizontal className="h-3.5 w-3.5" />
-      </button>
-      {open && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-sm border border-border-soft bg-surface shadow-deep"
-        >
-          {size !== undefined && (
-            <div className="border-b border-border-soft px-3 py-1.5 type-meta text-text-subtle">
-              {formatBytes(size)}
-            </div>
-          )}
-          {onViewSource && (
-            <button
-              role="menuitem"
-              onClick={() => {
-                setOpen(false);
-                onViewSource();
-              }}
-              className={itemClass}
-            >
-              <Code2 className="h-3.5 w-3.5 shrink-0" />
-              View source
-            </button>
-          )}
-          <button role="menuitem" onClick={handleCopy} className={itemClass}>
-            <Copy className="h-3.5 w-3.5 shrink-0" />
-            {copied ? 'Path copied' : 'Copy path'}
-          </button>
-          <a
-            role="menuitem"
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => setOpen(false)}
-            className={itemClass}
-          >
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-            Open raw
-          </a>
-          {downloadUrl && (
-            <a
-              role="menuitem"
-              href={downloadUrl}
-              download
-              onClick={() => setOpen(false)}
-              className={itemClass}
-            >
-              <Download className="h-3.5 w-3.5 shrink-0" />
-              Download
-            </a>
-          )}
-        </div>
+    <Menu trigger={<IconButton icon={MoreHorizontal} label="More actions" />}>
+      {onViewSource && (
+        <MenuItem icon={Code2} onClick={onViewSource}>
+          View source
+        </MenuItem>
       )}
-    </div>
+      <MenuItem icon={copied ? Check : Copy} keepOpen onClick={() => void copy()}>
+        {copied ? 'Path copied' : 'Copy path'}
+      </MenuItem>
+      <MenuLink icon={ExternalLink} href={rawUrl} target="_blank" rel="noreferrer">
+        Open raw
+      </MenuLink>
+      {downloadUrl && (
+        <MenuLink icon={Download} href={downloadUrl} download>
+          Download
+        </MenuLink>
+      )}
+      {size !== undefined && (
+        <>
+          <MenuSeparator />
+          <MenuNote>{formatBytes(size)}</MenuNote>
+        </>
+      )}
+    </Menu>
   );
 }
 
+/** The document's headings, where the page is too narrow to list them beside it. */
 export function TocButton({ entries }: { entries: TocEntry[] }) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  // Close when clicking outside the button + panel.
-  useEffect(() => {
-    if (!open) return;
-    function onDown(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-
   if (entries.length === 0) return null;
-
   return (
-    <div ref={containerRef} className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        title="Table of contents"
-        aria-label="Table of contents"
-        aria-expanded={open}
-        className={[
-          'flex min-h-11 shrink-0 items-center justify-center rounded-sm px-2 transition-colors',
-          open
-            ? 'text-text'
-            : 'text-text-subtle hover:bg-surface-hover hover:text-text-muted',
-        ].join(' ')}
-      >
-        <List className="h-3.5 w-3.5" />
-      </button>
-
-      {open && (
-        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-h-120 overflow-y-auto rounded-sm border border-border-soft bg-surface shadow-deep">
-          <nav className="py-1">
-            {entries.map((entry, i) => (
-              <a
-                key={i}
-                href={`#${entry.id}`}
-                onClick={(e) => {
-                  e.preventDefault();
-                  setOpen(false);
-                  window.history.replaceState(null, '', `#${entry.id}`);
-                  document.getElementById(entry.id)?.scrollIntoView({ behavior: 'smooth' });
-                }}
-                className="flex min-h-11 md:min-h-10 items-center type-ui text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
-                style={{ paddingLeft: `${0.75 + (entry.depth - 1) * 0.75}rem`, paddingRight: '0.75rem' }}
-              >
-                {entry.text}
-              </a>
-            ))}
-          </nav>
-        </div>
-      )}
-    </div>
+    <Menu trigger={<IconButton icon={List} label="Table of contents" />} className="max-h-120 w-72">
+      {entries.map((entry) => (
+        <MenuItem key={entry.line} onClick={() => goToHeading(entry.id)}>
+          <span style={{ paddingLeft: `${(entry.depth - 1) * 0.75}rem` }}>{entry.text}</span>
+        </MenuItem>
+      ))}
+    </Menu>
   );
+}
+
+function goToHeading(id: string) {
+  replaceLocationHash(id);
+  document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
 }

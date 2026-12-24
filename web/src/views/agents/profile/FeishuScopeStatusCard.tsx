@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2 } from 'lucide-react';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 
 import { fetchAgentFeishuScopeStatus } from '@/api/agents';
 import type { AgentFeishuScopeStatus } from '@shared/agent-config';
+import { Done } from '@/components/ui/notice';
 import type { ConnectionNote } from './Connection';
 import {
   FeishuRecommendedPermissionsChecklist,
@@ -43,7 +43,7 @@ export function feishuScopeNote({ data, isError, errorUpdateCount }: ScopeQuery)
 export function FeishuScopeStatusCard({ agentId }: Props) {
   const [recheckResult, setRecheckResult] = useState<RecheckResult | null>(null);
   const [showPerms, setShowPerms] = useState(false);
-  const successRef = useRef<HTMLDivElement>(null);
+  const successRef = useRef<HTMLParagraphElement>(null);
   const query = useQuery({
     queryKey: queryKeys.agentFeishuScopes(agentId),
     queryFn: () => fetchAgentFeishuScopeStatus(agentId),
@@ -87,15 +87,9 @@ export function FeishuScopeStatusCard({ agentId }: Props) {
 
   if (currentRecheckResult === 'granted') {
     return (
-      <p
-        ref={successRef}
-        tabIndex={-1}
-        role="status"
-        className="flex items-center gap-2 type-ui text-health-ok"
-      >
-        <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
+      <Done ref={successRef} tabIndex={-1}>
         All recommended permissions are enabled.
-      </p>
+      </Done>
     );
   }
 

@@ -9,11 +9,12 @@ import slackLogo from '@/assets/connections/slack.svg';
 import { queryKeys } from '@/lib/query-keys';
 import { agentChatKind } from '@shared/agent-transports';
 import type { WorkspacePlatform } from '@shared/server-settings';
-import { ConnectionHeader, ConnectionRow, StepActions, type StepAction } from './Connection';
+import { ConnectionHeader, ConnectionRow } from './Connection';
 import { FeishuConnectStepper } from './FeishuConnectStepper';
 import { LinearConnect } from './LinearRow';
 import { OwnerPickerForm } from './OwnerPickerForm';
 import { SlackConnectStepper } from './SlackConnectStepper';
+import { StepActions, type StepAction } from '@/components/ui/steps';
 
 /**
  * Where people talk to an agent. One is enough for it to start, and any can come

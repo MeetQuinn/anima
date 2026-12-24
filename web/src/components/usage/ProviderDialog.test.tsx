@@ -125,7 +125,7 @@ describe('ProviderDialog', () => {
     const onRuntimeCommandSave = vi.fn();
     const { rerender } = render(dialog(usage(), { onRuntimeCommandSave }));
     fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
-    expect(screen.getByText('Loading…')).toBeTruthy();
+    expect(screen.getByLabelText('Loading')).toBeTruthy();
     expect(screen.queryByRole('textbox')).toBeNull();
 
     const stored = { ...noCommand, command: 'my-claude', args: ['--chrome'] };

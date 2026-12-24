@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WrapText } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
+import { Button, onHover } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { CopyButton } from './FileChrome';
 import { lineFromHash } from './lib/markdown-toc';
 import { loadSessionWrap, saveSessionWrap } from './lib/view-prefs';
@@ -50,22 +52,17 @@ export function CodeView({ body, language }: { body: string; language: string })
   return (
     <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
       <div className="relative group min-h-0 flex-1 overflow-auto">
-        <button
-          type="button"
+        <Button
+          variant="quiet"
+          size="xs"
           onClick={toggleWrap}
           aria-label="Wrap lines"
           aria-pressed={wrap}
           title={wrap ? 'Unwrap lines' : 'Wrap lines'}
-          className={[
-            'type-meta absolute right-12 top-2 z-10 flex h-7 items-center gap-1 rounded-sm px-2 transition-opacity',
-            'opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100',
-            wrap
-              ? 'bg-accent-soft text-accent hover:bg-accent-soft'
-              : 'bg-surface-sunken/80 text-text-subtle hover:bg-surface-hover hover:text-text',
-          ].join(' ')}
+          className={cn('absolute right-12 top-2 z-10 bg-surface-sunken/80', onHover)}
         >
-          <WrapText className="h-3 w-3" />
-        </button>
+          <WrapText aria-hidden="true" />
+        </Button>
         <CopyButton text={body} />
         <Highlight code={body.replace(/\n$/, '')} language={language} theme={themes.github}>
           {({ className, style, tokens, getLineProps, getTokenProps }) => (

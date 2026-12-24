@@ -1,5 +1,7 @@
 import { MessageSquare, FileText, Hash, Bell, User } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { Pressable } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { parseLocation, AGENT_TABS, DEFAULT_TAB, type AgentTab } from '@/lib/url-state';
 
 // Order by lived usage (totoday's call): must stay in lockstep with
@@ -37,13 +39,14 @@ export default function MobileBottomNav() {
       {NAV.map((entry) => {
         const active = tab === entry.id;
         return (
-          <button
+          <Pressable
             key={entry.id}
+            aria-current={active ? 'page' : undefined}
             onClick={() => setTab(entry.id)}
-            className={[
-              'type-label relative flex flex-1 flex-col items-center gap-0.5 px-2 py-2.5 transition-colors',
+            className={cn(
+              'relative flex flex-1 flex-col items-center gap-0.5 px-2 py-2.5 type-label transition-colors',
               active ? 'text-text' : 'text-text-muted',
-            ].join(' ')}
+            )}
           >
             {active && (
               <span
@@ -51,9 +54,9 @@ export default function MobileBottomNav() {
                 className="absolute top-0 left-3 right-3 h-0.75 bg-accent"
               />
             )}
-            <entry.Icon className="h-5 w-5" />
+            <entry.Icon className="size-5" />
             <span>{entry.label}</span>
-          </button>
+          </Pressable>
         );
       })}
     </nav>

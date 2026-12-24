@@ -68,7 +68,7 @@ describe('Slack membership degradation', () => {
     expect(screen.getByText(
       'Couldn’t refresh Slack channels. This list may be incomplete.',
     )).toBeTruthy();
-    expect(screen.queryByText('Could not load channels')).toBeNull();
+    expect(screen.queryByText('Couldn’t load channels.')).toBeNull();
   });
 
   it('does not claim a degraded empty list is a healthy empty state', async () => {
@@ -161,7 +161,7 @@ describe('detail pane never instructs an action with no object', () => {
     cleanup();
     mockedFetchAgentChannels.mockRejectedValue(new Error('boom'));
     const { container: failed } = renderAt('/agents/scout/channels');
-    expect(await screen.findByText('Could not load channels')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t load channels.')).toBeTruthy();
     expect(detailText(failed)).not.toMatch(INSTRUCTS_PICKING_A_ROW);
   });
 

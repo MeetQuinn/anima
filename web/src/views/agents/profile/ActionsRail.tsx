@@ -9,35 +9,10 @@
  * itself is presentational; `ProfileActionsRail` is the connected surface the
  * Profile page mounts.
  */
-import { RefreshCw, RotateCcw, type LucideIcon } from 'lucide-react';
+import { RefreshCw, RotateCcw } from 'lucide-react';
 
+import { Button } from '@/components/ui/button';
 import { useAgentActions } from '@/hooks/useAgentActions';
-
-function RailButton({
-  label,
-  icon: Icon,
-  onSelect,
-  disabledReason,
-}: {
-  label: string;
-  icon: LucideIcon;
-  onSelect: () => void;
-  /** Set when the action can't run now; says why on hover. */
-  disabledReason?: string;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={Boolean(disabledReason)}
-      title={disabledReason}
-      onClick={onSelect}
-      className="flex h-9 w-full items-center gap-2.5 rounded-md border border-border-soft bg-surface px-3 text-left type-body font-medium text-text transition-colors hover:bg-surface-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface"
-    >
-      <Icon className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
-      {label}
-    </button>
-  );
-}
 
 export function ActionsRail({
   enabled,
@@ -57,14 +32,21 @@ export function ActionsRail({
   return (
     <aside aria-label="Agent actions" className="w-48 shrink-0 space-y-2">
       {showRestart && (
-        <RailButton
-          label="Restart agent"
-          icon={RefreshCw}
-          onSelect={onRestart}
-          disabledReason={enabled ? undefined : 'Enable this agent before restarting.'}
-        />
+        <Button
+          variant="outline"
+          disabled={!enabled}
+          title={enabled ? undefined : 'Enable this agent before restarting.'}
+          onClick={onRestart}
+          className="w-full justify-start gap-2.5 px-3"
+        >
+          <RefreshCw className="text-text-muted" aria-hidden="true" />
+          Restart agent
+        </Button>
       )}
-      <RailButton label="Rotate session" icon={RotateCcw} onSelect={onRotateSession} />
+      <Button variant="outline" onClick={onRotateSession} className="w-full justify-start gap-2.5 px-3">
+        <RotateCcw className="text-text-muted" aria-hidden="true" />
+        Rotate session
+      </Button>
     </aside>
   );
 }

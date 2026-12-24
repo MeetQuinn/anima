@@ -68,6 +68,9 @@ async function openDialog(action = 'Connect') {
   fireEvent.click(opener);
   return screen.findByRole('dialog', { name: 'Linear' });
 }
+function openDetails(dialog: HTMLElement) {
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Connection details' }));
+}
 function fillCredentials() {
   for (const [label, value] of [
     ['Client ID', 'client-id'],
@@ -377,11 +380,10 @@ it('connected: OAuth success is done, with facts, no delivery-test gate, and a c
   const fact = (label: string) => within(dialog).getByText(label).nextElementSibling!;
   expect(fact('Local listener').textContent).toBe('Listening');
   expect(fact('Last event').textContent).not.toBe('None yet');
-  expect(fact('Last event').getAttribute('title')).toBeTruthy();
-  const details = within(dialog).getByText('Connection details').closest('details')!;
-  expect(details.open).toBe(false);
-  expect(within(dialog).getByText('Local listener').closest('details')).toBe(details);
-  fireEvent.click(within(dialog).getByText('Connection details'));
+  expect(fact('Last event').querySelector('[title]')).toBeTruthy();
+  expect(within(dialog).getByText('Local listener').closest('[hidden]')).toBeTruthy();
+  openDetails(dialog);
+  expect(within(dialog).getByText('Local listener').closest('[hidden]')).toBeNull();
   expect(fact('Client ID').textContent).toBe('synthetic-client');
   // Stored and accepted: nothing to do, so no action is offered.
   expect(fact('Client secret').textContent).toBe('Stored on this machine');
@@ -428,7 +430,7 @@ it.each([
   await screen.findByText('Not receiving events');
   const dialog = await openDialog('Review');
   const alert = within(dialog).getByRole('alert');
-  expect(alert.closest('details')).toBeNull();
+  expect(alert.closest('[hidden]')).toBeNull();
   expect(alert.textContent).toContain('Anima can’t receive Linear events');
   expect(alert.textContent).toContain(message);
   expect(within(alert).queryByRole('link')).toBeNull();
@@ -503,7 +505,8 @@ it('an installation made before secrets were kept offers a quiet Add, checked by
   const dialog = await openDialog('Manage');
   expect(within(dialog).queryByRole('alert')).toBeNull();
   const fact = within(dialog).getByText('Client secret', { selector: 'dt' }).nextElementSibling as HTMLElement;
-  expect(fact.textContent).toBe('Not storedAdd');
+  expect(fact.textContent).toBe('Not stored');
+  openDetails(dialog);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add Client secret' }));
   const input = within(dialog).getByLabelText('Client secret') as HTMLInputElement;
   expect(input.type).toBe('text');
@@ -545,6 +548,7 @@ it.each([
   mount();
   await screen.findByText('Demo workspace');
   const dialog = await openDialog('Manage');
+  openDetails(dialog);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add Client secret' }));
   const input = within(dialog).getByLabelText('Client secret') as HTMLInputElement;
   fireEvent.change(input, { target: { value: 'synthetic-client-secret-sentinel' } });
@@ -566,6 +570,7 @@ it('a secret that does not match Linear’s rules is not sent', async () => {
   mount();
   await screen.findByText('Demo workspace');
   const dialog = await openDialog('Manage');
+  openDetails(dialog);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add Client secret' }));
   fireEvent.change(within(dialog).getByLabelText('Client secret'), { target: { value: 'has a space' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -638,6 +643,7 @@ it('a save whose answer is lost shows what was actually stored', async () => {
   mount();
   await screen.findByText('Demo workspace');
   const dialog = await openDialog('Manage');
+  openDetails(dialog);
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add Client secret' }));
   fireEvent.change(within(dialog).getByLabelText('Client secret'), { target: { value: 'synthetic-client-secret-sentinel' } });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -657,7 +663,7 @@ it('reauthorizes a connected app with stored credentials and shows missing permi
   await screen.findByText('Authorize again for new permissions');
   const dialog = await openDialog('Review');
   expect(within(dialog).queryByLabelText('Client secret')).toBeNull();
-  expect(within(dialog).getByRole('button', { name: 'Authorize again' }).closest('details')).toBeNull();
+  expect(within(dialog).getByRole('button', { name: 'Authorize again' }).closest('[hidden]')).toBeNull();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Authorize again' }));
   await waitFor(() => expect(api.open).toHaveBeenCalledWith(authorizationUrl));
   expect(api.reauthorize).toHaveBeenCalledWith('scout', { installationId: 'installation-1' });
@@ -675,7 +681,7 @@ it('asks only a legacy connection for the missing secret and clears it after sub
   mount();
   await screen.findByText('Demo workspace');
   const dialog = await openDialog('Review');
-  expect(within(dialog).getByRole('button', { name: 'Authorize again' }).closest('details')).toBeNull();
+  expect(within(dialog).getByRole('button', { name: 'Authorize again' }).closest('[hidden]')).toBeNull();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Authorize again' }));
   const input = within(dialog).getByLabelText('Client secret') as HTMLInputElement;
   fireEvent.change(input, { target: { value: 'has space' } });

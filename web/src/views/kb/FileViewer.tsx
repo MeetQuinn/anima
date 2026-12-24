@@ -9,6 +9,9 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { Highlight, themes } from 'prism-react-renderer';
 import { useNavigate } from 'react-router-dom';
+import { ButtonLink } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/link';
+import { Empty, InlineError } from '@/components/ui/notice';
 import { formatBytes } from '@/lib/format';
 import { parseFrontmatter } from '@shared/frontmatter';
 import type { FrontmatterEntry } from '@shared/frontmatter';
@@ -37,6 +40,18 @@ import type { HastElement } from './lib/kb-links';
 export { loadSessionViewMode, saveSessionViewMode } from './lib/view-prefs';
 import type { ViewMode } from './lib/view-prefs';
 export type { ViewMode } from './lib/view-prefs';
+
+/** Over a file shown in a frame of its own: the same file with the whole window to it. */
+function OpenInTab({ href }: { href: string }) {
+  return (
+    <div className="flex h-9 shrink-0 items-center justify-end border-b border-border-soft px-3">
+      <ButtonLink variant="quiet" size="xs" href={href}>
+        <ExternalLink aria-hidden="true" />
+        Open in new tab
+      </ButtonLink>
+    </div>
+  );
+}
 
 function childrenText(children: ReactNode): string {
   return Children.toArray(children)
@@ -500,7 +515,7 @@ export function FileContent({
         return (
           <blockquote className={`markdown-alert markdown-alert-${alert}`}>
             <p className="markdown-alert-title">
-              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
               {label}
             </p>
             {children}
@@ -575,13 +590,13 @@ export function FileContent({
 
   if (error) {
     return (
-      <div className="p-6 type-ui text-health-error">
-        Could not open <span className="type-code">{filePath}</span>: {error.message}
-      </div>
+      <InlineError className="p-6">
+        Couldn’t open <span className="type-code">{filePath}</span>: {error.message}
+      </InlineError>
     );
   }
   if (loading || !file) {
-    return <div className="p-6 type-ui text-text-subtle">Loading…</div>;
+    return <Empty className="p-6">Loading…</Empty>;
   }
 
   // HTML reports render as a real page in a sandboxed iframe (scripts run for
@@ -592,17 +607,7 @@ export function FileContent({
         {/* Thin toolbar: the in-app iframe sits beside the tree, so offer
             a pop-out to the full-width raw page — the same URL a share-link
             recipient opens. */}
-        <div className="flex h-8 shrink-0 items-center justify-end border-b border-border-soft px-3">
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="type-label flex items-center gap-1 rounded-sm px-2 py-0.5 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text-muted"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open in new tab
-          </a>
-        </div>
+        <OpenInTab href={rawUrl} />
         <iframe
           title={file.name}
           src={rawUrl}
@@ -629,17 +634,7 @@ export function FileContent({
   if (file.kind === 'video') {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex h-8 shrink-0 items-center justify-end border-b border-border-soft px-3">
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="type-label flex items-center gap-1 rounded-sm px-2 py-0.5 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text-muted"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open in new tab
-          </a>
-        </div>
+        <OpenInTab href={rawUrl} />
         <div className="flex min-h-0 flex-1 items-center justify-center bg-surface-sunken/30 p-6">
           <video
             key={rawUrl}
@@ -661,17 +656,7 @@ export function FileContent({
   if (file.kind === 'pdf') {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex h-8 shrink-0 items-center justify-end border-b border-border-soft px-3">
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="type-label flex items-center gap-1 rounded-sm px-2 py-0.5 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text-muted"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open in new tab
-          </a>
-        </div>
+        <OpenInTab href={rawUrl} />
         <iframe
           title={file.name}
           src={rawUrl}
@@ -685,14 +670,9 @@ export function FileContent({
     return (
       <div className="p-6 type-ui text-text-muted">
         This file is too large to preview ({formatBytes(file.size)}).{' '}
-        <a
-          href={rawUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent underline underline-offset-2"
-        >
+        <TextLink tone="accent" href={rawUrl} target="_blank" rel="noreferrer">
           Open raw file
-        </a>
+        </TextLink>
       </div>
     );
   }
@@ -701,14 +681,9 @@ export function FileContent({
     return (
       <div className="p-6 type-ui text-text-muted">
         This file can’t be previewed ({formatBytes(file.size)}).{' '}
-        <a
-          href={rawUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent underline underline-offset-2"
-        >
+        <TextLink tone="accent" href={rawUrl} target="_blank" rel="noreferrer">
           Download
-        </a>
+        </TextLink>
       </div>
     );
   }

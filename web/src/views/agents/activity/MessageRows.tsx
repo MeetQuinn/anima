@@ -28,7 +28,7 @@ function PlatformLink({ href, platform }: { href: string; platform?: string }) {
       onClick={(e) => e.stopPropagation()}
       className="inline-flex shrink-0 items-center self-center text-text-subtle opacity-30 transition-opacity hover:opacity-100 focus-visible:opacity-100"
     >
-      <ExternalLink className="h-3 w-3" />
+      <ExternalLink className="size-3" />
     </a>
   );
 }

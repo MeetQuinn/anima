@@ -14,7 +14,7 @@ function expectFloorPair(el: Element, desktop: string) {
 }
 
 describe('FileChrome touch-target floor', () => {
-  it('TOC entries carry the 44px floor and keep their 40px desktop height', () => {
+  it('TOC entries carry the 44px floor and keep their 32px desktop height', () => {
     render(
       <TocButton
         entries={[
@@ -24,8 +24,8 @@ describe('FileChrome touch-target floor', () => {
       />,
     );
     fireEvent.click(screen.getByTitle('Table of contents'));
-    const entries = screen.getAllByRole('link');
+    const entries = screen.getAllByRole('menuitem');
     expect(entries).toHaveLength(2);
-    for (const entry of entries) expectFloorPair(entry, '10');
+    for (const entry of entries) expectFloorPair(entry, '8');
   });
 });

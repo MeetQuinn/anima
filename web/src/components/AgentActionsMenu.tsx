@@ -1,19 +1,7 @@
-/**
- * ⋯ overflow menu for per-agent lifecycle actions — Disable/Enable, Rotate
- * session, Remove agent. Used in both AgentHeader (desktop) and MobileTopBar.
- *
- * Action logic (gating, confirms, side effects) lives in `useAgentActions`,
- * shared with the desktop Profile ActionsRail (task #185) so the two surfaces
- * cannot drift. This file owns only the dropdown chrome.
- *
- * Renders the trigger button inline; confirm overlay modals use `fixed` so
- * they appear above everything regardless of containing context.
- */
-import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   Clipboard,
-  ClipboardCheck,
   MoreHorizontal,
   Power,
   PowerOff,
@@ -21,21 +9,16 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import { Button } from './ui/button';
+
+import { IconButton } from './ui/button';
+import { Menu, MenuItem, MenuSeparator } from './ui/menu';
 import { useAgentActions } from '@/hooks/useAgentActions';
 
-// ── AgentActionsMenu ──────────────────────────────────────────────────────────
-
 /**
- * The ⋯ overflow menu for lifecycle actions. Renders a button + dropdown +
- * confirm overlay modals. Drop it anywhere in the header — the modals float
- * via fixed positioning.
- *
- * `buttonClassName` lets callers tweak sizing for desktop vs mobile contexts.
+ * What can be done with an agent, behind the ⋯ in its header. What each does, and when
+ * it asks first, is in `useAgentActions`, shared with the Profile page's own buttons.
  */
-export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?: string }) {
-  const menuRef = useRef<HTMLDivElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+export default function AgentActionsMenu() {
   const {
     agent,
     enabled,
@@ -53,143 +36,54 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
     goToProviderSettings,
     modal,
   } = useAgentActions();
-
-  // Click-outside to close the dropdown.
-  useEffect(() => {
-    if (!menuOpen) return;
-    function handle(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handle);
-    return () => document.removeEventListener('mousedown', handle);
-  }, [menuOpen]);
-
   if (!agent) return null;
 
   return (
     <>
-      <div className="relative" ref={menuRef}>
-        <Button
-          size="xs"
-          variant="quiet"
-          aria-label="More actions"
-          onClick={() => setMenuOpen((v) => !v)}
-          className={buttonClassName ?? 'min-h-11 min-w-11'}
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </Button>
-        {menuOpen && (
-          <div className="absolute right-0 top-full z-10 mt-1 min-w-45 rounded-sm border border-border-soft bg-surface py-1 shadow-deep">
-            {/* Disable / Enable — top, state-labeled, frequent + reversible.
-                Always clickable while running (totoday 08-17): the click opens
-                a notice dialog via requestDisable instead of a dead row. */}
-            {enabled ? (
-              <button
-                disabled={toggling}
-                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-50"
-                onClick={() => {
-                  setMenuOpen(false);
-                  requestDisable();
-                }}
-              >
-                <PowerOff className="h-3.5 w-3.5 shrink-0" />
-                {toggling ? 'Disabling…' : 'Disable'}
-              </button>
-            ) : (
-              <button
-                disabled={toggling}
-                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-50"
-                onClick={() => {
-                  setMenuOpen(false);
-                  void toggleEnabled(true);
-                }}
-              >
-                <Power className="h-3.5 w-3.5 shrink-0" />
-                {toggling ? 'Enabling…' : 'Enable'}
-              </button>
-            )}
-            {/* Rotate session */}
-            <button
-              className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text"
-              onClick={() => {
-                setMenuOpen(false);
-                confirmRotateSession();
-              }}
-            >
-              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-              Rotate session
-            </button>
-            {/* Restart — recovery for a hung agent. Provider failures suppress
-                this action because restart is not the remedy for account,
-                quota, or provider retry problems. Auth failures get an in-app
-                settings action; quota/rate guidance stays in the health banner.
-                Greyed when disabled: a
-                disabled agent has nothing running to restart. The 409 backstop
-                still surfaces in the confirm modal if state changes under us. */}
-            {providerAction ? (
-              <button
-                className="flex min-h-11 w-full items-start gap-2.5 px-3 py-2 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text"
-                onClick={() => {
-                  setMenuOpen(false);
-                  goToProviderSettings();
-                }}
-              >
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-health-error" />
-                <span className="flex min-w-0 flex-col">
-                  <span className="text-text">{providerAction.label}</span>
-                  <span className="mt-0.5 type-meta text-text-muted">
-                    {providerAction.description}
-                  </span>
-                </span>
-              </button>
-            ) : restartBlocked ? null : (
-              <button
-                disabled={!enabled}
-                title={!enabled ? 'Enable this agent before restarting.' : undefined}
-                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-muted"
-                onClick={() => {
-                  setMenuOpen(false);
-                  confirmRestart();
-                }}
-              >
-                <RefreshCw className="h-3.5 w-3.5 shrink-0" />
-                Restart agent
-              </button>
-            )}
-            <button
-              disabled={copyingDiagnostics}
-              className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-50"
-              onClick={() => {
-                void copyDiagnostics();
-              }}
-            >
-              {diagnosticsCopied ? (
-                <ClipboardCheck className="h-3.5 w-3.5 shrink-0 text-health-ok" />
-              ) : (
-                <Clipboard className="h-3.5 w-3.5 shrink-0" />
-              )}
-              {diagnosticsCopied ? 'Copied' : 'Copy diagnostics'}
-            </button>
-            {/* Divider */}
-            <div className="my-1 h-px bg-border-soft" />
-            {/* Remove agent — destructive, bottom */}
-            <button
-              className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-health-error hover:bg-health-error-soft"
-              onClick={() => {
-                setMenuOpen(false);
-                confirmRemove();
-              }}
-            >
-              <Trash2 className="h-4 w-4 shrink-0" />
-              Remove agent
-            </button>
-          </div>
+      <Menu className="max-w-72" trigger={<IconButton icon={MoreHorizontal} label="More actions" />}>
+        {enabled ? (
+          // Never greyed out while the agent works: the click says what has to happen first.
+          <MenuItem icon={PowerOff} disabled={toggling} onClick={requestDisable}>
+            {toggling ? 'Disabling…' : 'Disable'}
+          </MenuItem>
+        ) : (
+          <MenuItem icon={Power} disabled={toggling} onClick={() => void toggleEnabled(true)}>
+            {toggling ? 'Enabling…' : 'Enable'}
+          </MenuItem>
         )}
-      </div>
-
-      {/* Single confirm modal instance, driven by the useConfirm hook */}
+        <MenuItem icon={RotateCcw} onClick={confirmRotateSession}>
+          Rotate session
+        </MenuItem>
+        {/* A restart doesn't help with an account, a quota or a provider that is down. */}
+        {providerAction ? (
+          <MenuItem icon={AlertTriangle} note={providerAction.description} onClick={goToProviderSettings}>
+            {providerAction.label}
+          </MenuItem>
+        ) : (
+          !restartBlocked && (
+            <MenuItem
+              icon={RefreshCw}
+              disabled={!enabled}
+              title={enabled ? undefined : 'Enable this agent before restarting.'}
+              onClick={confirmRestart}
+            >
+              Restart agent
+            </MenuItem>
+          )
+        )}
+        <MenuItem
+          icon={diagnosticsCopied ? Check : Clipboard}
+          keepOpen
+          disabled={copyingDiagnostics}
+          onClick={() => void copyDiagnostics()}
+        >
+          {diagnosticsCopied ? 'Copied' : 'Copy diagnostics'}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem icon={Trash2} tone="danger" onClick={confirmRemove}>
+          Remove agent
+        </MenuItem>
+      </Menu>
       {modal}
     </>
   );

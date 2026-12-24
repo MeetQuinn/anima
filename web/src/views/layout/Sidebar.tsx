@@ -1,6 +1,6 @@
 import { useConnectionNow, useConnectionRevalidation } from '@/hooks/useConnectionNow';
 import { useState } from 'react';
-import { ChevronLeft, Plus, Settings } from 'lucide-react';
+import { ChevronLeft, Settings } from 'lucide-react';
 import {
   DndContext,
   closestCenter,
@@ -14,6 +14,9 @@ import { CSS } from '@dnd-kit/utilities';
 import { parseLocation } from '@/lib/url-state';
 import { useLocation, useNavigate } from 'react-router-dom';
 import AnimaIcon from '@/components/AnimaIcon';
+import { Avatar } from '@/components/ui/avatar';
+import { IconButton, Pressable } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { removeKb, renameKb } from '@/api/kb';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
@@ -30,19 +33,13 @@ import { agentHasConnectedTransport } from '@shared/agent-transports';
 import { AgentRow, StatusDot } from './sidebar/AgentRow';
 import { sidebarAgentStatus } from './sidebar/agent-row-status';
 import { KbRow, isKbActive } from './sidebar/KbRow';
+import { SidebarSection } from './sidebar/SidebarSection';
 import { agentOptionId, useSidebarAgentKeyboardNav } from './sidebar/useSidebarAgentKeyboardNav';
 import { AgentCreateModal } from './AgentCreateModalLazy';
-import {
-  AddKbModal,
-  ConfirmDeleteModal,
-  KebabDropdown,
-  RenameKbModal,
-} from './sidebar/KbModals';
+import { AddKbModal, ConfirmDeleteModal, RenameKbModal } from './sidebar/KbModals';
 import type { KbView } from '@shared/kb';
 import type { AgentConfig } from '@shared/agent-config';
-
-// Re-exports for MobileNavScreen — no import-path changes needed in consumers.
-export { AddKbModal } from './sidebar/KbModals';
+import { errorText } from '@/lib/error-text';
 
 // ---------------------------------------------------------------------------
 // SortableItem — thin wrapper that adds drag affordance to any sidebar row.
@@ -87,6 +84,25 @@ function SortableItem({
           next to the avatar. (Mobile keeps its always-on grip in
           MobileNavScreen, where there's no hover to reveal an affordance.) */}
       {children}
+    </div>
+  );
+}
+
+/** A face or an initial of the folded sidebar. */
+function RailTile({ active, className, children, ...props }: React.ComponentProps<'button'> & { active: boolean }) {
+  return (
+    <div className="relative flex w-full justify-center">
+      {active && <span aria-hidden className="absolute inset-y-2 left-0 w-0.5 bg-accent" />}
+      <Pressable
+        className={cn(
+          'relative flex size-11 items-center justify-center rounded-md transition-colors hover:bg-spine-elevated',
+          active && 'bg-spine-elevated',
+          className,
+        )}
+        {...props}
+      >
+        {children}
+      </Pressable>
     </div>
   );
 }
@@ -141,10 +157,6 @@ export default function Sidebar({
   // Edit-team modal (opened from a team row's pencil in the TeamSwitcher)
   const [editTeam, setEditTeam] = useState<TeamConfig | null>(null);
 
-  // Kebab menu
-  const [menuOpenId, setMenuOpenId] = useState<string | null>(null);
-  const [menuAnchorRect, setMenuAnchorRect] = useState<DOMRect | null>(null);
-
   // Delete modal
   const [deleteTarget, setDeleteTarget] = useState<KbView | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
@@ -162,18 +174,6 @@ export default function Sidebar({
     const from = `${pathname}${search}`;
     navigate(buildSettingsPath(), { state: rememberReturnTo(from) });
   };
-
-  function openKebab(e: React.MouseEvent<HTMLButtonElement>, id: string) {
-    e.stopPropagation();
-    const rect = e.currentTarget.getBoundingClientRect();
-    setMenuOpenId(id);
-    setMenuAnchorRect(rect);
-  }
-
-  function closeKebab() {
-    setMenuOpenId(null);
-    setMenuAnchorRect(null);
-  }
 
   async function executeRemove(id: string) {
     setDeleteBusy(true);
@@ -199,86 +199,60 @@ export default function Sidebar({
       queryClient.invalidateQueries({ queryKey: queryKeys.kbs() });
       setRenameTarget(null);
     } catch (err) {
-      setRenameError(err instanceof Error ? err.message : 'Rename failed');
+      setRenameError(errorText(err, 'Rename failed'));
     } finally {
       setRenameBusy(false);
     }
   }
 
-  // One collapsed-rail avatar. Shared by the flat (N=1) and grouped (N>=2) rail
-  // renderings so the avatar + status dot stay identical in both.
   const renderCollapsedAgent = (agent: AgentConfig) => {
     const active = agentId === agent.id;
     const enabled = agent.enabled !== false;
     const notConnected = enabled && !agentHasConnectedTransport(agent);
-    const color = agentColor(agentIndexMap.get(agent.id) ?? 0);
     const displayName = agentDisplayName(agent);
-    const avatarUrl = agentAvatarUrl(agent);
-    const initial = initialOf(displayName);
     const state =
       enabled && !notConnected
         ? sidebarAgentStatus(statusByAgentId.get(agent.id), now.getTime(), connectionRevalidatingAt)
         : undefined;
     const note = state?.note;
     return (
-      <div key={agent.id} className="relative w-full flex justify-center">
-        {active && (
-          <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-accent" />
-        )}
-        <button
-          onClick={() => setAgentId(agent.id)}
-          title={note ? `${displayName}: ${note.detail}` : displayName}
-          {...(state ? { 'aria-label': [displayName, state.label, note?.text].filter(Boolean).join(', ') } : {})}
-          className={[
-            'relative flex h-11 w-11 items-center justify-center rounded-sm transition-colors',
-            active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated',
-          ].join(' ')}
-        >
-          {avatarUrl ? (
-            <img
-              src={avatarUrl}
-              alt=""
-              className={[
-                'h-9 w-9 rounded-md object-cover ring-1 ring-avatar-ring-spine',
-                !enabled || notConnected ? 'opacity-40 grayscale' : '',
-              ].join(' ')}
-            />
-          ) : (
-            <span
-              className={[
-                'type-ui flex h-9 w-9 items-center justify-center rounded-md font-semibold text-white ring-1 ring-avatar-ring-spine',
-                !enabled || notConnected ? 'opacity-40' : '',
-              ].join(' ')}
-              style={{ background: color }}
-            >
-              {initial}
-            </span>
-          )}
+      <RailTile
+        key={agent.id}
+        active={active}
+        onClick={() => setAgentId(agent.id)}
+        title={note ? `${displayName}: ${note.detail}` : displayName}
+        aria-label={[displayName, state?.label, note?.text].filter(Boolean).join(', ')}
+      >
+          <Avatar
+            src={agentAvatarUrl(agent)}
+            name={displayName}
+            color={agentColor(agentIndexMap.get(agent.id) ?? 0)}
+            size={36}
+            ground="spine"
+            dim={!enabled || notConnected}
+          />
           {/* No room for words here: what the expanded row says under the name becomes a
               "!" with a tooltip, and it stands in for the dot unless the agent is at work. */}
           {note && (
             <span
               aria-hidden
-              className={[
-                'absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-page type-meta font-semibold text-page',
+              className={cn(
+                'absolute -right-0.5 -top-0.5 flex size-3.5 items-center justify-center rounded-full border border-page type-meta font-semibold text-page',
                 note.needsYou ? 'bg-health-error-on-spine' : 'bg-text-on-spine-muted',
-              ].join(' ')}
+              )}
             >
               !
             </span>
           )}
           {state && (!note || state.dot === 'working' || state.dot === 'background') && (
-            <span className="absolute bottom-0 right-0 flex h-3 w-3 items-center justify-center rounded-full bg-page">
+            <span className="absolute bottom-0 right-0 flex size-3 items-center justify-center rounded-full bg-page">
               <StatusDot dot={state.dot} title={state.label} />
             </span>
           )}
-        </button>
-      </div>
+      </RailTile>
     );
   };
 
-  // One expanded-sidebar agent row. Shared by the flat (N=1) and grouped (N>=2)
-  // renderings so the row markup stays identical in both.
   const renderAgentRow = (agent: AgentConfig) => {
     const status = statusByAgentId.get(agent.id);
     return (
@@ -318,40 +292,29 @@ export default function Sidebar({
           ].join(' ')}
         >
           {/* Header — Anima icon is the expand button */}
-          <button
+          <Pressable
             onClick={onToggle}
             title="Expand sidebar"
-            className="flex h-14 shrink-0 w-full items-center justify-center border-b border-spine-border hover:bg-spine-elevated transition-colors"
+            className="flex h-14 w-full shrink-0 items-center justify-center border-b border-spine-border transition-colors hover:bg-spine-elevated"
           >
-            <AnimaIcon className="h-4 w-4 text-accent" />
-          </button>
+            <AnimaIcon className="size-4 text-accent" />
+          </Pressable>
 
           {/* Scrollable nav items */}
           <div className="flex flex-1 flex-col items-center overflow-y-auto py-2 gap-2">
             {/* KB — initials on a plain tile, so the faces below stand out (ordered) */}
-            {orderedKbs.map((kb) => {
-              const active = isKbActive(pathname, kb.id);
-              const initial = initialOf(kb.label);
-              return (
-                <div key={kb.id} className="relative w-full flex justify-center">
-                  {active && (
-                    <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-accent" />
-                  )}
-                  <button
-                    onClick={() => navigate(`/kb/${kb.id}`)}
-                    title={kb.label}
-                    className={[
-                      'flex h-11 w-11 items-center justify-center rounded-sm transition-colors',
-                      active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated',
-                    ].join(' ')}
-                  >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-md type-name font-medium text-text-on-spine-muted ring-1 ring-avatar-ring-spine">
-                      {initial}
-                    </span>
-                  </button>
-                </div>
-              );
-            })}
+            {orderedKbs.map((kb) => (
+              <RailTile
+                key={kb.id}
+                active={isKbActive(pathname, kb.id)}
+                onClick={() => navigate(`/kb/${kb.id}`)}
+                title={kb.label}
+              >
+                <span className="flex size-9 items-center justify-center rounded-md type-name font-medium text-text-on-spine-muted ring-1 ring-avatar-ring-spine">
+                  {initialOf(kb.label)}
+                </span>
+              </RailTile>
+            ))}
 
             {/* Divider between KB and agents when both present */}
             {orderedKbs.length > 0 && orderedAgents.length > 0 && (
@@ -364,14 +327,7 @@ export default function Sidebar({
 
           {/* Footer — Settings. */}
           <div className="shrink-0 border-t border-spine-border py-1.5 flex flex-col items-center gap-1">
-            <button
-              onClick={openSettings}
-              title="Settings"
-              aria-label="Settings"
-              className="flex h-8 w-8 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
-            >
-              <Settings className="h-3.5 w-3.5" />
-            </button>
+            <IconButton icon={Settings} label="Settings" size="sm" ground="spine" onClick={openSettings} />
           </div>
         </div>
 
@@ -379,13 +335,14 @@ export default function Sidebar({
             the header reads clean (its own caret is the only chevron at rest);
             reveals on sidebar hover, and on keyboard focus so it stays reachable. */}
         {!collapsed && (
-          <button
+          <IconButton
+            icon={ChevronLeft}
+            label="Collapse sidebar"
+            size="sm"
+            ground="spine"
             onClick={onToggle}
-            className="absolute right-3 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity duration-150 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:opacity-100 group-hover/aside:opacity-100"
-            title="Collapse sidebar"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
+            className="absolute right-3 top-3.5 z-10 opacity-0 transition focus-visible:opacity-100 group-hover/aside:opacity-100"
+          />
         )}
 
         {/* ── EXPANDED CONTENT ────────────────────────────────────────────── */}
@@ -415,20 +372,12 @@ export default function Sidebar({
           />
 
           <div className="flex-1 overflow-y-auto p-3">
-            {/* Knowledge Base section */}
-            <div className="mb-4">
-              <div className="mb-2 flex items-center justify-between pl-3">
-                <span className="type-section text-text-on-spine-subtle">Knowledge bases</span>
-                <button
-                  onClick={() => setShowAddModal(true)}
-                  className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                  title="Add knowledge base"
-                  aria-label="Add knowledge base"
-                >
-                  <Plus className="h-3 w-3" />
-                </button>
-              </div>
-
+            <SidebarSection
+              title="Knowledge bases"
+              addLabel="Add knowledge base"
+              onAdd={() => setShowAddModal(true)}
+              empty={orderedKbs.length === 0}
+            >
               <div className="space-y-0.5">
                 <DndContext
                   sensors={sensors}
@@ -445,39 +394,24 @@ export default function Sidebar({
                           kb={kb}
                           active={isKbActive(pathname, kb.id)}
                           onClick={() => navigate(`/kb/${kb.id}`)}
-                          onMenu={(e) => openKebab(e, kb.id)}
+                          onRename={() => setRenameTarget(kb)}
+                          onRemove={() => setDeleteTarget(kb)}
                         />
                       </SortableItem>
                     ))}
                   </SortableContext>
                 </DndContext>
-
-                {orderedKbs.length === 0 && (
-                  <button
-                    onClick={() => setShowAddModal(true)}
-                    className="flex items-center gap-1.5 px-2 type-meta text-text-on-spine-subtle hover:text-text-on-spine"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Add knowledge base
-                  </button>
-                )}
               </div>
-            </div>
+            </SidebarSection>
 
-            {/* Agents section */}
-            <div className="mb-2 flex items-center justify-between pl-3">
-              <span className="type-section text-text-on-spine-subtle">Agents</span>
-              <button
-                onClick={() => setShowAddAgentModal(true)}
-                className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-                title="Add agent"
-                aria-label="Add agent"
-              >
-                <Plus className="h-3 w-3" />
-              </button>
-            </div>
+            <SidebarSection
+              title="Agents"
+              addLabel="Add agent"
+              onAdd={() => setShowAddAgentModal(true)}
+              empty={orderedAgents.length === 0}
+            >
             <div
-              className="rounded-sm"
+              className="rounded-md"
               aria-label="Agents"
               {...agentKeyboardNav.listboxProps}
             >
@@ -495,30 +429,21 @@ export default function Sidebar({
                   >
                     {orderedAgents.map(renderAgentRow)}
                   </SortableContext>
-                  {orderedAgents.length === 0 && (
-                    <button
-                      onClick={() => setShowAddAgentModal(true)}
-                      className="flex items-center gap-1.5 px-2 type-meta text-text-on-spine-subtle hover:text-text-on-spine"
-                    >
-                      <Plus className="h-3 w-3" />
-                      Add agent
-                    </button>
-                  )}
                 </div>
               </DndContext>
             </div>
+            </SidebarSection>
           </div>
 
           {/* Footer: Settings (server, providers, token usage, policies). */}
           <div className="border-t border-spine-border p-2">
-            <button
+            <Pressable
               onClick={openSettings}
-              className="type-label flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-2.5 text-left text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
-              title="Settings"
+              className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2.5 type-label text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
             >
-              <Settings className="h-3.5 w-3.5" />
-              <span>Settings</span>
-            </button>
+              <Settings className="size-3.5" aria-hidden="true" />
+              Settings
+            </Pressable>
           </div>
         </div>
       </aside>
@@ -533,23 +458,6 @@ export default function Sidebar({
             queryClient.invalidateQueries({ queryKey: queryKeys.kbs() });
             navigate(`/kb/${newId}`);
           }}
-        />
-      )}
-
-      {menuOpenId !== null && menuAnchorRect !== null && (
-        <KebabDropdown
-          anchorRect={menuAnchorRect}
-          onRename={() => {
-            const kb = orderedKbs.find((r) => r.id === menuOpenId);
-            closeKebab();
-            if (kb) setRenameTarget(kb);
-          }}
-          onDelete={() => {
-            const kb = orderedKbs.find((r) => r.id === menuOpenId);
-            closeKebab();
-            if (kb) setDeleteTarget(kb);
-          }}
-          onClose={closeKebab}
         />
       )}
 

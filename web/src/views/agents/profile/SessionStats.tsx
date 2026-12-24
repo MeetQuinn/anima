@@ -1,6 +1,6 @@
 import { formatTokens, formatUptime, shortIso } from '@/lib/format';
 import type { AgentSessionSummary, ProviderSessionStatsSummary } from '@shared/snapshot';
-import { STAT_GRID, Stat } from './Primitives';
+import { Stat, Stats } from '@/components/ui/rows';
 
 // Context occupancy gauge — % to compact (claude), % to a new session (agy with a
 // limit set, where Anima starts one because agy's ACP server doesn't compact there)
@@ -80,12 +80,12 @@ export function SessionSection({
 }) {
   const startedAt = session?.currentStartedAt ?? session?.createdAt;
   return (
-    <div className={`${STAT_GRID} pt-1`}>
+    <Stats className="pt-1">
       <ContextOccupancy stats={stats} />
       <Stat label="Compactions" value={stats?.sessionCompactionCount ?? '—'} />
       <Stat label="Started" value={startedAt ? shortIso(startedAt) : '—'}>
         {startedAt && `up ${formatUptime(startedAt, now)}`}
       </Stat>
-    </div>
+    </Stats>
   );
 }

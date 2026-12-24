@@ -1,6 +1,8 @@
 import { AlertCircle } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { Button } from '@/components/ui/button';
+
 // Shared full-height error fallback for ErrorBoundary (render errors) and
 // RouteErrorBoundary (route/chunk-load errors). The two boundaries had
 // copy-pasted this markup; only the recovery button differs, so the action is
@@ -8,7 +10,7 @@ import type { ReactNode } from 'react';
 export function ErrorFallback({ message, action }: { message: string; action: ReactNode }) {
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
-      <AlertCircle className="h-8 w-8 text-health-error" aria-hidden />
+      <AlertCircle className="size-8 text-health-error" aria-hidden />
       <div>
         <div className="type-name font-semibold text-text">Something went wrong</div>
         <div className="mt-1 type-code text-text-muted">{message}</div>
@@ -18,7 +20,7 @@ export function ErrorFallback({ message, action }: { message: string; action: Re
   );
 }
 
-// The recovery button both callers share (flex/gap are inert without an icon).
+/** The way back both callers offer. */
 export function ErrorFallbackButton({
   onClick,
   children,
@@ -27,11 +29,8 @@ export function ErrorFallbackButton({
   children: ReactNode;
 }) {
   return (
-    <button
-      onClick={onClick}
-      className="flex items-center gap-1.5 rounded-sm border border-border-soft bg-surface px-4 py-2 type-ui text-text hover:bg-surface-hover"
-    >
+    <Button variant="outline" onClick={onClick}>
       {children}
-    </button>
+    </Button>
   );
 }

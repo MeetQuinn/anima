@@ -3,6 +3,9 @@ import { Navigate, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ChartColumn, ChevronLeft, ChevronRight, Gauge, Server, ShieldOff } from 'lucide-react';
 
 import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { BackButton, Pressable } from '@/components/ui/button';
+import { List } from '@/components/ui/rows';
+import { SideRow } from '@/components/ui/side';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useProviderCliStatus } from '@/hooks/useProviderCliStatus';
 import { useUpdateAvailable } from '@/hooks/useRuntimeUpgrade';
@@ -85,15 +88,14 @@ export default function SettingsLayout() {
         className="flex w-60 shrink-0 flex-col border-r border-border-soft bg-surface-sunken"
       >
         <div className="flex h-13 shrink-0 items-center border-b border-border-soft px-3">
-          <button
-            type="button"
+          <Pressable
             onClick={goBack}
             aria-label="Back"
             className="flex h-9 items-center gap-1.5 rounded-md pl-1 pr-3 type-title text-text transition-colors hover:bg-surface-hover"
           >
             <ChevronLeft aria-hidden className="size-4 text-text-muted" />
             Settings
-          </button>
+          </Pressable>
         </div>
         <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
           {SETTINGS_PAGES.map((entry) => {
@@ -101,18 +103,15 @@ export default function SettingsLayout() {
             const active = entry.id === current;
             return (
               <li key={entry.id}>
-                <button
-                  type="button"
+                <SideRow
+                  active={active}
                   onClick={() => goPage(entry.id)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left type-body transition-colors ${
-                    active ? 'bg-surface font-medium text-text shadow-lift' : 'text-text-muted hover:bg-surface-hover hover:text-text'
-                  }`}
+                  className={active ? 'type-body font-medium' : 'type-body text-text-muted hover:text-text'}
                 >
                   <Icon aria-hidden className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   <UpdateMark page={entry.id} />
-                </button>
+                </SideRow>
               </li>
             );
           })}
@@ -184,14 +183,7 @@ function MobileBar({
   return (
     <header className="sticky top-0 z-10 grid h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-border-soft bg-surface px-3 pt-[env(safe-area-inset-top)]">
       <div className="flex justify-start">
-        <button
-          type="button"
-          onClick={onBack}
-          className="-ml-1 flex min-h-11 items-center gap-0.5 rounded-md pr-2 type-body text-text-muted"
-        >
-          <ChevronLeft aria-hidden className="size-5" />
-          {backLabel}
-        </button>
+        <BackButton onClick={onBack}>{backLabel}</BackButton>
       </div>
       <h1 className="type-title text-text">{title}</h1>
       <div className="flex justify-end">{children}</div>
@@ -210,25 +202,24 @@ function MobileList({
     <div className="flex h-dvh flex-col bg-surface text-text">
       <MobileBar title="Settings" backLabel="Back" onBack={onBack} />
       <nav aria-label="Settings" className="flex-1 overflow-y-auto pb-[env(safe-area-inset-bottom)]">
-        <ul className="divide-y divide-border-soft/60 border-b border-border-soft/60">
+        <List className="border-b border-border-soft/60">
           {SETTINGS_PAGES.map((entry) => {
             const Icon = PAGE_ICONS[entry.id];
             return (
               <li key={entry.id}>
-                <button
-                  type="button"
+                <Pressable
                   onClick={() => onSelect(entry.id)}
-                  className="flex min-h-14 w-full items-center gap-3.5 px-4 text-left type-body text-text active:bg-surface-hover"
+                  className="flex min-h-14 w-full items-center gap-3.5 px-4 type-body text-text active:bg-surface-hover"
                 >
                   <Icon aria-hidden className="size-5 shrink-0 text-text-muted" />
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   <UpdateMark page={entry.id} />
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-text-subtle" />
-                </button>
+                </Pressable>
               </li>
             );
           })}
-        </ul>
+        </List>
       </nav>
     </div>
   );

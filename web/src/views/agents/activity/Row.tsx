@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { AlertCircle, Bell, ChevronDown } from 'lucide-react';
+import { AlertCircle, Bell } from 'lucide-react';
+import { Turn } from '@/components/ui/disclosure';
 import type { SurfaceChip } from '@/lib/activity-feed';
 
 export const COLOR_OUTBOUND = 'var(--color-activity-outbound)';
@@ -17,7 +18,7 @@ export function SurfaceText({ chip }: { chip: SurfaceChip }) {
   const Icon = chip.kind === 'reminder' ? Bell : null;
   return (
     <span className="inline-flex items-center gap-1 text-text-muted">
-      {Icon && <Icon className="h-3 w-3 shrink-0" />}
+      {Icon && <Icon className="size-3 shrink-0" />}
       <span className="truncate">{chip.label}</span>
     </span>
   );
@@ -134,7 +135,7 @@ export function Row({
   const titleCluster = (
     <span className="flex shrink-0 items-baseline gap-x-2">
       {failed && (
-        <AlertCircle className="h-3.5 w-3.5 shrink-0 self-center text-health-error" aria-hidden />
+        <AlertCircle className="size-3.5 shrink-0 self-center text-health-error" aria-hidden />
       )}
       <span className={titleCls}>{title}</span>
     </span>
@@ -149,13 +150,7 @@ export function Row({
       </span>
     ) : null;
   const chevronNode = expandable ? (
-    <ChevronDown
-      className={[
-        'h-3 w-3 shrink-0 self-center text-text-subtle transition-transform',
-        expanded ? 'rotate-180' : '',
-      ].join(' ')}
-      aria-hidden
-    />
+    <Turn open={expanded} after className="size-3 self-center" />
   ) : null;
   const onToggle = () => setExpanded((v) => !v);
   const interactiveProps = useMemo(

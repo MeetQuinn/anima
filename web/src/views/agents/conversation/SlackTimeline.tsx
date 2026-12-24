@@ -6,6 +6,9 @@ import {
   SmilePlus,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Avatar } from '@/components/ui/avatar';
+import { Pressable } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/link';
 import { renderMrkdwn } from '@/lib/mrkdwn';
 import { emojiGlyph } from '@/lib/emoji';
 import { clockHM, dateTimeFull } from '@/lib/format';
@@ -16,7 +19,6 @@ import {
   isReplyMeta,
   threadDomId,
   threadMetaOf,
-  type Author,
   type MessageGroup,
   type ThreadContext,
   type ThreadParentInfo,
@@ -47,30 +49,6 @@ import type { SlackMessagePreview } from '@shared/inbox';
 // timeline chrome (day dividers, system-event pill) in
 // `@/components/TimelineRows`. This file is the message rendering only.
 // ---------------------------------------------------------------------------
-
-export function MsgAvatar({ author }: { author: Author }) {
-  if (author.avatarUrl) {
-    return (
-      <img
-        src={author.avatarUrl}
-        alt=""
-        className="h-9 w-9 shrink-0 rounded-md object-cover"
-        loading="lazy"
-      />
-    );
-  }
-  return (
-    <span
-      className={[
-        'flex h-9 w-9 shrink-0 items-center justify-center rounded-md type-ui font-semibold',
-        author.isAgent ? 'bg-accent-soft text-accent' : 'bg-surface-raised text-text-muted',
-      ].join(' ')}
-      aria-hidden
-    >
-      {author.initial}
-    </span>
-  );
-}
 
 // One message's content (text + files), avatar/byline handled by the group.
 export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId: string }) {
@@ -126,7 +104,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
   const glyph = item.emoji ? emojiGlyph(item.emoji) : undefined;
   return (
     <span className="inline-flex items-center gap-1.5 type-ui text-text-muted">
-      <SmilePlus className="h-3.5 w-3.5 text-text-subtle" aria-hidden />
+      <SmilePlus className="size-3.5 text-text-subtle" aria-hidden />
       {verb}
       {item.emoji &&
         (glyph ? (
@@ -162,18 +140,13 @@ function SlackPreviewCard({ preview }: { preview: SlackMessagePreview }) {
   return (
     <div className="max-w-full rounded-md border border-border-soft bg-surface-raised/65 px-3 py-2">
       <div className="mb-1 flex min-w-0 items-center gap-1.5 type-meta text-text-subtle">
-        <MessageSquareQuote className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <MessageSquareQuote className="size-3.5 shrink-0" aria-hidden />
         <span className="shrink-0 type-label font-semibold">Slack preview</span>
         {meta && <span className="min-w-0 truncate">· {meta}</span>}
         {preview.fromUrl && (
-          <a
-            className="ml-auto shrink-0 type-meta text-text-subtle underline-offset-2 hover:text-accent hover:underline"
-            href={preview.fromUrl}
-            rel="noreferrer"
-            target="_blank"
-          >
+          <TextLink href={preview.fromUrl} className="ml-auto shrink-0">
             Open
-          </a>
+          </TextLink>
         )}
       </div>
       <div className="whitespace-pre-wrap break-words type-ui text-text-muted">
@@ -240,27 +213,26 @@ function ThreadBackRef({ threadTs, parent }: { threadTs: string; parent?: Thread
   if (!parent) {
     return (
       <div className="flex items-center gap-1 type-meta text-text-subtle">
-        <CornerDownRight className="h-3 w-3 shrink-0 text-text-subtle" aria-hidden />
+        <CornerDownRight className="size-3 shrink-0 text-text-subtle" aria-hidden />
         <span>reply in thread</span>
       </div>
     );
   }
   return (
-    <button
-      type="button"
+    <Pressable
       onClick={() => flashThreadTarget(threadTs)}
       aria-label={`Jump to the message this replies to, by ${parent.author}`}
       className="group/threadref flex min-w-0 items-center gap-1 self-start rounded-sm type-meta text-text-subtle transition-colors hover:text-accent"
     >
       <CornerDownRight
-        className="h-3 w-3 shrink-0 text-text-subtle transition-colors group-hover/threadref:text-accent"
+        className="size-3 shrink-0 text-text-subtle transition-colors group-hover/threadref:text-accent"
         aria-hidden
       />
       <span className="min-w-0 truncate">
         re: <span className="font-medium text-text-muted">{parent.author}</span>
         {parent.snippet && <span> · “{parent.snippet}”</span>}
       </span>
-    </button>
+    </Pressable>
   );
 }
 
@@ -269,7 +241,7 @@ function ReplyCountBadge({ count, exact }: { count: number; exact: boolean }) {
   const noun = exact && count === 1 ? 'reply' : 'replies';
   return (
     <span className="inline-flex items-center gap-1 self-start type-meta text-text-subtle">
-      <MessageSquareReply className="h-3 w-3 shrink-0 text-text-subtle" aria-hidden />
+      <MessageSquareReply className="size-3 shrink-0 text-text-subtle" aria-hidden />
       {exact ? count : `${count}+`} {noun}
     </span>
   );
@@ -291,6 +263,7 @@ export function messageGroupRowPropsEqual(
     a.author.key !== b.author.key ||
     a.author.name !== b.author.name ||
     a.author.avatarUrl !== b.author.avatarUrl ||
+    a.author.color !== b.author.color ||
     a.surfaceKey !== b.surfaceKey ||
     a.surface?.label !== b.surface?.label ||
     a.surface?.channelId !== b.surface?.channelId ||
@@ -322,7 +295,7 @@ function MessageGroupRowImpl({
 }) {
   return (
     <div className="flex gap-2.5 px-1 py-1.5">
-      <MsgAvatar author={group.author} />
+      <Avatar src={group.author.avatarUrl} name={group.author.name} color={group.author.color} size={36} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className={`truncate type-ui font-semibold text-text${group.surface?.href ? ' max-w-[40%] shrink-0' : ''}`}>

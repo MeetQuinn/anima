@@ -47,12 +47,9 @@ vi.mock('@/hooks/useAgentDirectory', () => ({
 
 function openMenuAndClickDisable() {
   fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-  const disable = Array.from(document.querySelectorAll('button')).find(
-    (b) => b.textContent?.trim() === 'Disable',
-  );
-  expect(disable).toBeTruthy();
-  expect((disable as HTMLButtonElement).disabled).toBe(false);
-  fireEvent.click(disable!);
+  const disable = screen.getByRole('menuitem', { name: 'Disable' });
+  expect(disable.getAttribute('aria-disabled')).not.toBe('true');
+  fireEvent.click(disable);
 }
 
 describe('AgentActionsMenu Disable wiring (connected)', () => {
@@ -102,7 +99,7 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
     render(<AgentActionsMenu />);
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enable' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Enable' }));
     await waitFor(() => {
       expect(api.enableAgent.mock.calls).toEqual([['agent-1']]);
       expect(api.refreshDashboardData.mock.calls.length).toBe(1);
@@ -113,7 +110,7 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
   it('removes the agent only after its own confirmation, then leaves its page', async () => {
     render(<AgentActionsMenu />);
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Remove agent' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove agent' }));
     const dialog = await screen.findByRole('dialog', { name: 'Remove this agent?' });
     expect(api.removeAgent.mock.calls.length).toBe(0);
     fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Remove')!);
@@ -146,7 +143,7 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
 
       fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
       expect(screen.queryByText('Restart agent')).toBeNull();
-      const openProviders = screen.getByRole('button', { name: /Open Providers/ });
+      const openProviders = screen.getByRole('menuitem', { name: /Open Providers/ });
       expect(openProviders.textContent).toContain("Provider sign-in or credentials aren't working.");
 
       fireEvent.click(openProviders);
@@ -179,7 +176,7 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     expect(screen.queryByText('Restart agent')).toBeNull();
-    const checkRuntime = screen.getByRole('button', { name: /Check runtime settings/ });
+    const checkRuntime = screen.getByRole('menuitem', { name: /Check runtime settings/ });
     expect(checkRuntime.textContent).toContain("Provider sign-in or credentials aren't working.");
 
     fireEvent.click(checkRuntime);

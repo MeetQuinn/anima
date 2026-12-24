@@ -6,6 +6,8 @@ import { useQuery } from '@tanstack/react-query';
 import { fetchDashboardAuthSession, loginDashboard } from '@/api/auth';
 import AnimaIcon from '@/components/AnimaIcon';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/field';
+import { errorText } from '@/lib/error-text';
 
 export function LoginPage() {
   const navigate = useNavigate();
@@ -34,7 +36,7 @@ export function LoginPage() {
       await loginDashboard(password);
       navigate(nextPath, { replace: true });
     } catch (submitError) {
-      setError(submitError instanceof Error ? submitError.message : 'Sign-in failed');
+      setError(errorText(submitError, 'Sign-in failed'));
       passwordRef.current?.select();
     } finally {
       setSubmitting(false);
@@ -55,14 +57,14 @@ export function LoginPage() {
         </div>
 
         <form onSubmit={submit} className="space-y-3">
-          <input
+          <Input
             ref={passwordRef}
             aria-label="Password"
             aria-describedby={error ? 'login-error' : undefined}
             aria-invalid={error ? true : undefined}
             autoComplete="current-password"
             autoFocus
-            className="h-11 w-full rounded-md border border-border-soft bg-surface-raised px-3.5 type-body text-text transition-colors placeholder:text-text-subtle focus-visible:border-accent aria-invalid:border-health-error/60"
+            className="md:h-11"
             onChange={(event) => {
               setPassword(event.target.value);
               setError(null);
@@ -72,7 +74,7 @@ export function LoginPage() {
             type="password"
             value={password}
           />
-          <Button type="submit" disabled={submitting || password.length === 0} className="w-full type-body md:h-11">
+          <Button type="submit" disabled={submitting || password.length === 0} className="w-full md:h-11">
             {submitting ? 'Signing in…' : 'Sign in'}
           </Button>
           <p id="login-error" role="alert" className="min-h-5 text-center type-ui text-health-error">

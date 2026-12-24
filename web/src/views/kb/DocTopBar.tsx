@@ -2,6 +2,7 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import type { AgentHomeFile } from '@shared/kb';
+import { IconButton, Pressable } from '@/components/ui/button';
 import { dateTimeFull, formatRelativeShort } from '@/lib/format';
 
 import { nameOf } from './DocLists';
@@ -23,29 +24,21 @@ export function DocTopBar({
   const trail = file?.trail ?? [];
   return (
     <div className="flex h-14 shrink-0 items-center gap-1 pl-1 pr-3 type-body text-text-muted md:h-12 md:pl-5">
-      <button
-        type="button"
-        onClick={onBack}
-        aria-label="Back to all documents"
-        className="flex h-11 w-11 shrink-0 items-center justify-center text-text-muted hover:text-text md:hidden"
-      >
-        <ChevronLeft className="h-5 w-5" />
-      </button>
+      <IconButton icon={ChevronLeft} label="Back to all documents" onClick={onBack} className="md:hidden" />
       <nav aria-label="Where this document is" className="flex min-w-0 flex-1 items-center">
         {trail.map((node) => (
           <span key={node.path} className="hidden min-w-0 items-center md:flex">
             {node.page ? (
-              <button
-                type="button"
+              <Pressable
                 onClick={() => onOpen(node.page!)}
-                className="min-w-0 max-w-60 truncate rounded-sm px-1.5 py-1 hover:bg-surface-hover hover:text-text"
+                className="min-w-0 max-w-60 truncate rounded-md px-1.5 py-1 transition-colors hover:bg-surface-hover hover:text-text"
               >
                 {nameOf(node)}
-              </button>
+              </Pressable>
             ) : (
               <span className="min-w-0 max-w-60 truncate px-1.5 py-1 text-text-subtle">{nameOf(node)}</span>
             )}
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-subtle" />
+            <ChevronRight className="size-3.5 shrink-0 text-text-subtle" />
           </span>
         ))}
         {file && (

@@ -3,6 +3,8 @@ import { Select as SelectPrimitive } from '@base-ui/react/select';
 
 import { cn } from '@/lib/utils';
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from 'lucide-react';
+import { fieldBox } from './field';
+import { popup, popupItem } from './menu';
 
 const Select = SelectPrimitive.Root;
 
@@ -16,21 +18,14 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   );
 }
 
-function SelectTrigger({
-  className,
-  size = 'default',
-  children,
-  ...props
-}: SelectPrimitive.Trigger.Props & {
-  size?: 'sm' | 'default';
-}) {
+/** Closed, it is a field like the others. */
+function SelectTrigger({ className, children, ...props }: SelectPrimitive.Trigger.Props) {
   return (
     <SelectPrimitive.Trigger
       data-slot="select-trigger"
-      data-size={size}
       className={cn(
-        "flex min-w-0 w-fit items-center justify-between gap-1.5 rounded-md border border-border-soft bg-transparent py-2 pr-2 pl-2.5 type-ui whitespace-nowrap transition-colors select-none focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-health-error aria-invalid:ring-3 aria-invalid:ring-health-error/20 data-placeholder:text-text-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
-        size === 'sm' ? 'h-7 ' : 'h-11',
+        fieldBox,
+        'flex cursor-pointer items-center justify-between gap-1.5 whitespace-nowrap select-none data-placeholder:text-text-subtle [&_svg]:pointer-events-none [&_svg]:shrink-0',
         className,
       )}
       {...props}
@@ -92,7 +87,8 @@ function SelectContent({
           data-slot="select-content"
           data-align-trigger={alignItemWithTrigger}
           className={cn(
-            'relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-sm border border-border-soft bg-surface p-1 text-text shadow-deep',
+            popup,
+            'relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto',
             className,
           )}
           {...props}
@@ -126,7 +122,8 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
     <SelectPrimitive.Item
       data-slot="select-item"
       className={cn(
-        "relative flex min-h-11 md:min-h-8 w-full cursor-default items-center gap-1.5 rounded-sm py-1 pr-8 pl-1.5 type-body outline-hidden transition-colors select-none focus:bg-surface-hover focus:text-text data-selected:text-accent data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2",
+        popupItem,
+        'relative pr-8 outline-hidden focus:bg-surface-hover focus:text-text data-selected:text-accent [&_svg]:pointer-events-none *:[span]:last:flex *:[span]:last:items-center *:[span]:last:gap-2',
         className,
       )}
       {...props}

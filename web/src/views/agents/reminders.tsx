@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronDown } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
-import { Button } from '@/components/ui/button';
+import { Button, Pressable } from '@/components/ui/button';
+import { Turn } from '@/components/ui/disclosure';
+import { linkVariants } from '@/components/ui/link';
+import { Empty, InlineError } from '@/components/ui/notice';
+import { List, Section } from '@/components/ui/rows';
+import { Tag } from '@/components/ui/tag';
 import { fetchAgentReminders } from '@/api/agents';
 import { agentDisplayName } from '@/lib/agent-avatar';
 import { queryKeys } from '@/lib/query-keys';
@@ -10,7 +14,6 @@ import { formatRelativeShort } from '@/lib/format';
 import { useAgents } from '@/hooks/useAgentDirectory';
 import { useNow } from '@/hooks/useNow';
 import type { Reminder } from '@shared/reminder';
-import { Rows, Section } from './profile/Primitives';
 import { dateTime, describeSchedule, setElsewhere } from './reminder-schedule';
 
 // ── Reminders as a ledger ─────────────────────────────────────────────────────
@@ -36,18 +39,6 @@ function until(iso: string, now: Date): string {
   return days >= 14 ? `in ${days} days` : formatRelativeShort(iso, now);
 }
 
-/** Marks a reminder that runs a check first and wakes the agent only when it passes. */
-function PreflightTag() {
-  return (
-    <span
-      title="Runs a check first. The agent wakes only when it passes."
-      className="shrink-0 rounded-sm bg-surface-hover px-1.5 type-ui text-text-muted"
-    >
-      Preflight
-    </span>
-  );
-}
-
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <>
@@ -57,8 +48,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-const DETAIL_LINK =
-  'flex min-h-11 items-center text-text-muted underline decoration-text-subtle/40 underline-offset-2 transition-colors hover:text-text hover:decoration-text-muted md:min-h-0';
+const detailLink = linkVariants({ className: 'flex min-h-11 items-center text-text-muted md:min-h-0' });
 
 function Detail({ agentId, reminder, now }: { agentId: string; reminder: Reminder; now: Date }) {
   const { preflight, preflightLastResult: check, provenance, firedCount, lastFiredAt } = reminder;
@@ -102,13 +92,13 @@ function Detail({ agentId, reminder, now }: { agentId: string; reminder: Reminde
           {provenance && (
             <Link
               to={`/agents/${agentId}/channels?c=${encodeURIComponent(provenance.channelId)}`}
-              className={DETAIL_LINK}
+              className={detailLink}
             >
               View conversation
             </Link>
           )}
           {lastFiredAt && (
-            <Link to={`/agents/${agentId}/activity`} className={DETAIL_LINK}>
+            <Link to={`/agents/${agentId}/activity`} className={detailLink}>
               View activity
             </Link>
           )}
@@ -137,25 +127,28 @@ function ReminderRow({
   const [open, setOpen] = useState(false);
   const past = reminder.status !== 'scheduled';
   return (
-    <div>
-      <button
-        type="button"
+    <li>
+      <Pressable
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className={`group relative flex w-full items-baseline text-left ${
+        className={`group relative flex w-full items-baseline ${
           past ? 'flex-col py-2 md:flex-row md:gap-6' : 'gap-6 py-3'
         }`}
       >
         <span className="w-full min-w-0 flex-1">
           <span className="flex items-baseline gap-2.5">
             <span
-              className={`min-w-0 type-name transition-colors group-focus-visible:underline ${
+              className={`min-w-0 type-name transition-colors ${
                 past ? 'text-text-muted group-hover:text-text' : 'text-text'
               } ${open ? 'break-words' : past ? 'truncate' : 'line-clamp-3'}`}
             >
               {reminder.title}
             </span>
-            {reminder.preflight && <PreflightTag />}
+            {reminder.preflight && (
+              <span title="Runs a check first. The agent wakes only when it passes." className="shrink-0">
+                <Tag>Preflight</Tag>
+              </span>
+            )}
           </span>
           {line && (
             <span className="block type-ui text-text-muted">{line}</span>
@@ -170,17 +163,18 @@ function ReminderRow({
           </span>
         )}
         {/* Out in the margin, so the times end where the section rule ends. */}
-        <ChevronDown
-          aria-hidden
-          className={`absolute -right-5 size-3.5 text-text-subtle transition ${past ? 'top-3.25' : 'top-4.25'} ${
+        <Turn
+          open={open}
+          after
+          className={`absolute -right-5 ${past ? 'top-3.25' : 'top-4.25'} ${
             open
-              ? 'rotate-180'
+              ? ''
               : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-50'
           }`}
         />
-      </button>
+      </Pressable>
       {open && <Detail agentId={agentId} reminder={reminder} now={now} />}
-    </div>
+    </li>
   );
 }
 
@@ -274,16 +268,12 @@ export default function Reminders() {
     >
       <div className="max-w-3xl">
         {error && (
-          <p className="mb-6 type-ui text-health-error">
-            Couldn’t load reminders.
-          </p>
+          <InlineError className="mb-6">Couldn’t load reminders.</InlineError>
         )}
         {reminders && (
           <Section title="Active" count={active.length}>
             {active.length === 0 ? (
-              <p className="py-3 type-ui text-text-subtle">
-                No active reminders
-              </p>
+              <Empty className="py-3">No active reminders</Empty>
             ) : (
               <>
                 {waiting && (
@@ -291,7 +281,7 @@ export default function Reminders() {
                     {agentDisplayName(agent)} is off. Reminders wait until it is enabled again.
                   </p>
                 )}
-                <Rows>
+                <List>
                   {active.map((r) => (
                     <ActiveRow
                       key={r.reminderId}
@@ -301,7 +291,7 @@ export default function Reminders() {
                       waiting={waiting}
                     />
                   ))}
-                </Rows>
+                </List>
               </>
             )}
           </Section>
@@ -309,11 +299,11 @@ export default function Reminders() {
 
         {past.length > 0 && (
           <Section title="Past" count={past.length}>
-            <Rows>
+            <List>
               {visiblePast.map((r) => (
                 <PastRow key={r.reminderId} agentId={agentId} reminder={r} now={now} />
               ))}
-            </Rows>
+            </List>
             {past.length > PAST_PREVIEW && (
               <Button
                 variant="outline"

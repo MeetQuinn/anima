@@ -5,12 +5,15 @@ import { useNavigate, useNavigationType, useSearchParams } from 'react-router-do
 import { refetchIntervals } from '@/lib/query-keys';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useNow } from '@/hooks/useNow';
+import { Button, IconButton } from '@/components/ui/button';
+import { SearchField } from '@/components/ui/field';
+import { Empty, InlineError } from '@/components/ui/notice';
+import { SideRow } from '@/components/ui/side';
 
 import { DocRows, useDocDirectory } from './DocTree';
 import { DocSearchResults, RecentDocuments } from './DocLists';
 import { DocTopBar } from './DocTopBar';
 import type { DocSource } from './doc-source';
-import { DocSearchField } from './DocSearchField';
 import {
   FileContent,
   FileOverflowMenu,
@@ -21,6 +24,7 @@ import {
   lineFromHash,
 } from './FileViewer';
 import type { ViewMode } from './FileViewer';
+import { errorText } from '@/lib/error-text';
 
 // The list and the open document, for a Knowledge base and for an agent's home.
 
@@ -364,10 +368,8 @@ export function DocBrowser({
   const hasFilter = !!filterQuery.trim();
   const selectedPath = filePath ?? (showingReadme && !isMobile ? readmePath : rowToRestore);
   const HomeIcon = home === 'memory' ? Brain : House;
-  const quickRow = (active: boolean) =>
-    `my-px flex h-11 w-full items-center gap-2 rounded-md px-2 type-body font-medium text-text md:h-7.5 ${
-      active ? 'bg-surface shadow-lift [&_svg]:text-accent' : 'hover:bg-surface-hover'
-    }`;
+  // In line with the folders under them, which are set the same way.
+  const quickRow = 'gap-2 px-2 type-body font-medium [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-muted aria-current:[&_svg]:text-accent';
 
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
@@ -382,13 +384,7 @@ export function DocBrowser({
       >
         {title && (
           <header className="flex h-14 shrink-0 items-center px-2 md:h-12 md:px-4">
-            <button
-              onClick={() => navigate('/')}
-              className="flex h-11 w-9 shrink-0 items-center justify-center text-text-muted hover:text-text md:hidden"
-              aria-label="Back to home"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
+            <IconButton icon={ChevronLeft} label="Back to home" onClick={() => navigate('/')} className="md:hidden" />
             <span className="truncate type-title text-text">
               {title.text === undefined && !title.error ? (
                 <span className="inline-block h-[1em] w-28 animate-pulse rounded-sm bg-surface-sunken align-middle" />
@@ -399,44 +395,36 @@ export function DocBrowser({
           </header>
         )}
         <div className={`shrink-0 px-3 pb-2 ${title ? '' : 'pt-3'}`}>
-          <DocSearchField value={filterQuery} onChange={setFilterQuery} />
+          <SearchField label="Search documents" value={filterQuery} onChange={setFilterQuery} />
         </div>
         <div
           ref={treeRef}
           onKeyDown={handleTreeKeyDown}
-          className="min-h-0 flex-1 overflow-y-auto px-3 pb-6 "
+          className="min-h-0 flex-1 overflow-y-auto px-3 pb-6"
         >
           {hasFilter ? (
             <DocSearchResults source={source} query={filterQuery.trim()} selectedPath={selectedPath} onOpen={selectFile} />
           ) : (
             <>
               {readmePath && (
-                <button
-                  type="button"
+                <SideRow
+                  active={selectedPath === readmePath && !showingRecent}
                   onPointerEnter={() => prefetch(readmePath)}
                   onClick={() => selectFile(readmePath)}
-                  className={quickRow(selectedPath === readmePath && !showingRecent)}
+                  className={quickRow}
                 >
-                  <HomeIcon className="size-4 shrink-0 text-text-muted" />
+                  <HomeIcon aria-hidden="true" />
                   {home === 'memory' ? 'Memory' : 'Home'}
-                </button>
+                </SideRow>
               )}
-              <button
-                type="button"
-                onClick={() => navigate(`${source.home}?recent`)}
-                className={quickRow(showingRecent)}
-              >
-                <Clock3 className="size-4 shrink-0 text-text-muted" />
+              <SideRow active={showingRecent} onClick={() => navigate(`${source.home}?recent`)} className={quickRow}>
+                <Clock3 aria-hidden="true" />
                 Recently updated
-              </button>
+              </SideRow>
               <div className="mx-2 my-2.5 h-px bg-border-soft/70" />
-              {treeError && (
-                <div className="px-2 py-3 type-ui text-health-error">
-                  {treeError instanceof Error ? treeError.message : String(treeError)}
-                </div>
-              )}
+              {treeError && <InlineError className="px-2 py-3">{errorText(treeError)}</InlineError>}
               {!treeLoading && !treeError && rootEntries.length === 0 && !readmePath && (
-                <div className="px-2 py-3 type-ui text-text-subtle">No documents yet</div>
+                <Empty className="px-2 py-3">No documents yet</Empty>
               )}
               {!treeLoading && !treeError && (
                 <DocRows
@@ -467,32 +455,22 @@ export function DocBrowser({
         className={`relative min-w-0 flex-1 flex-col overflow-hidden ${mobileShowRight ? 'flex' : 'hidden md:flex'}`}
       >
         {!!title?.error && (
-          <div className="px-5 py-4 type-ui text-health-error">
-            Could not load knowledge base: {title.error instanceof Error ? title.error.message : String(title.error)}
-          </div>
+          <InlineError className="px-5 py-4">Couldn’t load this knowledge base: {errorText(title.error)}</InlineError>
         )}
         {showingRecent ? (
           <>
-            <button
-              onClick={() => navigate(source.home)}
-              className="flex h-14 w-14 shrink-0 items-center justify-center text-text-muted md:hidden"
-              aria-label="Back to all documents"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
+            <div className="flex h-14 shrink-0 items-center pl-1 md:hidden">
+              <IconButton icon={ChevronLeft} label="Back to all documents" onClick={() => navigate(source.home)} />
+            </div>
             <RecentDocuments source={source} onOpen={selectFile} />
           </>
         ) : shownPath ? (
           <>
             <DocTopBar file={shownFile} now={now} onBack={() => navigate(source.home)} onOpen={selectFile}>
               {isMarkdown && viewMode === 'code' && (
-                <button
-                  type="button"
-                  onClick={() => changeViewMode('preview')}
-                  className="h-8 shrink-0 rounded-md border border-border-strong px-3 type-ui font-medium text-text hover:bg-surface-hover"
-                >
+                <Button variant="outline" size="row" onClick={() => changeViewMode('preview')}>
                   Close source
-                </button>
+                </Button>
               )}
               <div className="md:hidden">
                 <TocButton entries={toc} />
@@ -522,11 +500,7 @@ export function DocBrowser({
             </div>
           </>
         ) : !treeLoading && !resumeTarget && !treeError ? (
-          <div className="p-8 type-body text-text-muted">
-            {rootEntries.length > 0
-              ? 'Pick a document to read it.'
-              : emptyNote}
-          </div>
+          <Empty className="p-8">{rootEntries.length > 0 ? 'Pick a document to read it.' : emptyNote}</Empty>
         ) : null}
       </section>
     </div>

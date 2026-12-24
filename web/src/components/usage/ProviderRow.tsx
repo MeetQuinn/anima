@@ -2,7 +2,7 @@ import type { ProviderCliRow } from '@shared/provider-cli';
 import type { ProviderLoginRow } from '@shared/provider-login';
 import type { ProviderUsageRow } from '@shared/provider-usage';
 import { ChevronRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { Button, coversRow, Pressable } from '@/components/ui/button';
 import { BrandIcon } from './BrandIcon';
 import { WindowRow } from './WindowRow';
 import { providerLine } from './format';
@@ -72,22 +72,21 @@ export function ProviderRow({
           )}
         </div>
         {/* The whole row is its hit area. */}
-        <button
-          type="button"
+        <Pressable
           aria-haspopup="dialog"
           aria-label={`Manage ${label}`}
           onClick={onOpen}
-          className="order-last inline-flex h-8 shrink-0 items-center rounded-md type-ui font-medium text-text-muted after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent"
+          className={`order-last inline-flex shrink-0 items-center ${coversRow} px-0`}
         >
           <ChevronRight className="size-4 text-text-subtle transition-colors group-hover:text-text" aria-hidden="true" />
-        </button>
+        </Pressable>
         {action && (
           <Button
             variant="outline"
             aria-label={`${action.label} ${label}`}
             onClick={action.run}
             size="row"
-            className="relative z-[1]"
+            className="relative z-1"
           >
             {action.label}
           </Button>

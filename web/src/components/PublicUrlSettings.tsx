@@ -1,12 +1,16 @@
 import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Loader2 } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { PublicUrl, type PublicUrlCheck } from '@shared/public-url';
 import { checkPublicUrl, fetchPublicUrl, publicUrlCheckKey, publicUrlKey, savePublicUrl } from '@/api/public-url';
 import { linearSetupKey } from '@/api/linear';
 import { Button } from '@/components/ui/button';
-import { ConnectionHeader, Notice, OwnPage, fieldClass, inlineAction } from '@/views/agents/profile/Connection';
-import { EditAffordance, Section } from '@/views/agents/profile/Primitives';
+import { Input } from '@/components/ui/field';
+import { TextLink } from '@/components/ui/link';
+import { Done, InlineError, Loading, LoadError, Notice, Working } from '@/components/ui/notice';
+import { Editable, Section } from '@/components/ui/rows';
+import { OwnPage } from '@/components/ui/steps';
+import { ConnectionHeader } from '@/views/agents/profile/Connection';
 
 /**
  * One input + Save for the instance-wide public address. Used on the Server
@@ -73,7 +77,7 @@ export function PublicAddressForm({
         Public address
       </label>
       <div className={`flex flex-col ${ownPage ? 'gap-4' : 'gap-2 md:flex-row'}`}>
-        <input
+        <Input
           id={inputId}
           type="url"
           inputMode="url"
@@ -90,10 +94,10 @@ export function PublicAddressForm({
             setSaved(false);
             setError('');
           }}
-          className={`${fieldClass} ${ownPage ? '!h-11 shrink-0' : 'md:flex-1'}`}
+          className={ownPage ? 'shrink-0 md:h-11' : 'md:flex-1'}
         />
         <div className="flex shrink-0 items-center gap-2">
-          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`flex-1 ${ownPage ? 'type-body md:h-11' : 'md:flex-none'}`}>
+          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`flex-1 ${ownPage ? 'md:h-11' : 'md:flex-none'}`}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
           {onCancel && (
@@ -104,15 +108,11 @@ export function PublicAddressForm({
         </div>
       </div>
       {error && (
-        <p id={errorId} role="alert" className="type-ui text-health-error">
-          {error}
-        </p>
+        <div id={errorId}>
+          <InlineError>{error}</InlineError>
+        </div>
       )}
-      {saved && !error && (
-        <p role="status" className="flex items-center gap-1.5 type-ui text-health-ok">
-          <Check className="size-3.5" aria-hidden="true" /> Saved for all agents
-        </p>
-      )}
+      {saved && !error && <Done>Saved for all agents</Done>}
     </form>
   );
 }
@@ -121,20 +121,9 @@ const REMOTE_ACCESS = 'https://anima.meetquinn.ai/guide/remote-access';
 const GUIDE = `${REMOTE_ACCESS}#give-anima-a-public-address`;
 const PASSWORD_GUIDE = `${REMOTE_ACCESS}#set-a-password`;
 
-const textLink =
-  'underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted';
-
-function GuideLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} target="_blank" rel="noreferrer" className={textLink}>
-      {children}
-    </a>
-  );
-}
-
 /** How to point an address here is a page of its own. */
 export function PublicAddressGuide() {
-  return <GuideLink href={GUIDE}>How to set one up</GuideLink>;
+  return <TextLink href={GUIDE}>How to set one up</TextLink>;
 }
 
 /** The first step of a platform that calls this computer, while there is no address to call. */
@@ -182,7 +171,7 @@ function OpenDashboardWarning() {
   return (
     <Notice title="Anyone can open the dashboard at this address">
       No sign-in was required, so anyone with this address can reach your agents and settings.{' '}
-      <GuideLink href={PASSWORD_GUIDE}>Set a password</GuideLink>, or put a sign-in gateway in front of it that lets{' '}
+      <TextLink href={PASSWORD_GUIDE}>Set a password</TextLink>, or put a sign-in gateway in front of it that lets{' '}
       /webhooks/ through.
     </Notice>
   );
@@ -209,7 +198,7 @@ function protection(check: PublicUrlCheck) {
   return (
     <>
       No dashboard password. {seen ? `The dashboard check ${seen}; access protection is unconfirmed.` : 'Access protection is unconfirmed.'}{' '}
-      <GuideLink href={PASSWORD_GUIDE}>Set a password</GuideLink>
+      <TextLink href={PASSWORD_GUIDE}>Set a password</TextLink>
     </>
   );
 }
@@ -232,27 +221,18 @@ function usePublicUrlCheck(publicUrl: string) {
 export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
   const check = usePublicUrlCheck(publicUrl);
   const again = (
-    <button
-      type="button"
-      disabled={check.isFetching}
-      onClick={() => void check.refetch()}
-      className={`${inlineAction} -my-3 md:-my-1`}
-    >
+    <Button variant="quiet" size="inline" disabled={check.isFetching} onClick={() => void check.refetch()}>
       Check again
-    </button>
+    </Button>
   );
   if (check.isPending || (check.isFetching && !check.data?.reachable)) {
     return (
-      <p role="status" className="flex items-center gap-1.5 type-ui text-text-muted">
-        <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Checking the address…
-      </p>
+      <Working>Checking the address…</Working>
     );
   }
   if (check.isError || !check.data) {
     return (
-      <p role="alert" className="type-ui text-health-error">
-        Couldn’t run the check. {again}
-      </p>
+      <InlineError>Couldn’t run the check. {again}</InlineError>
     );
   }
   const result = check.data;
@@ -306,26 +286,15 @@ export default function PublicUrlSettings() {
   return (
     <div id="public-url">
       <Section title="Public address">
-        {query.isPending && (
-          <p role="status" className="py-3 type-ui text-text-muted">
-            Loading…
-          </p>
-        )}
+        {query.isPending && <Loading />}
         {query.isError && (
-          <div className="flex items-center gap-3 py-2">
-            <p role="alert" className="type-ui text-health-error">
-              Couldn’t load the public address.
-            </p>
-            <Button variant="outline" size="row" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          </div>
+          <LoadError className="py-2" onRetry={() => void query.refetch()}>Couldn’t load the public address.</LoadError>
         )}
         {query.data && (
           <div className="space-y-2 py-3">
             {publicUrl && !editing ? (
               <>
-                <EditAffordance
+                <Editable
                   ref={address}
                   label={`Edit public address, ${publicUrl}`}
                   onEdit={() => {
@@ -334,12 +303,8 @@ export default function PublicUrlSettings() {
                   }}
                 >
                   <span className="break-all type-name text-text">{publicUrl}</span>
-                </EditAffordance>
-                {saved && (
-                  <p role="status" className="type-ui text-health-ok">
-                    Saved for all agents
-                  </p>
-                )}
+                </Editable>
+                {saved && <Done>Saved for all agents</Done>}
                 <PublicAddressCheck publicUrl={publicUrl} />
               </>
             ) : (

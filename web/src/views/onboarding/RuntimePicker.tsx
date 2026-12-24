@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { InlineError } from '@/components/ui/notice';
 import { renderInlineCode } from '@/lib/inline-code';
 import { providerLabelList, providerValueLabel } from '@/lib/provider-display';
-import { InlineError } from '@/views/agents/profile/Connection';
 import type { ProviderCatalogEntry } from '@shared/provider-catalog';
 import type { useRuntimePick } from './useRuntimePick';
+import { errorText } from '@/lib/error-text';
 
-const trigger =
-  '!h-11 w-full min-w-0 rounded-none border-0 px-3.5 type-body md:!h-10';
+// The frame around the three is the field's own.
+const trigger = 'rounded-none border-0 md:h-8.5';
 // The menu holds what its narrow trigger cuts off.
 const menu = 'w-auto min-w-(--anchor-width) max-w-[22rem]';
 
@@ -80,7 +81,7 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
       </div>
       {pick.checkError && (
         <InlineError>
-          Provider check failed: {pick.checkError instanceof Error ? pick.checkError.message : String(pick.checkError)}
+          Provider check failed: {errorText(pick.checkError)}
         </InlineError>
       )}
     </div>

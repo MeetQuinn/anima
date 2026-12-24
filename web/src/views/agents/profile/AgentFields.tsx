@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import { type ProviderAvailability, type ProviderCatalogEntry } from '@shared/provider-catalog';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
-import ConfirmModal from '@/components/ConfirmModal';
 import FolderDialog from '@/components/FolderDialog';
-import { EditAffordance, ErrorHint, Field, SavedHint } from './Primitives';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { Done, InlineError } from '@/components/ui/notice';
+import { Editable, NoValue, Row, RowNote } from '@/components/ui/rows';
 import { ANIMA_MANAGED_PROVIDER_ENV_KEYS } from '@shared/agent-config';
 import type { TeamConfig } from '@shared/server-settings';
 import { effortOptionsForSelectedModel, preferredEffort } from '@/lib/provider-availability';
+import { errorText } from '@/lib/error-text';
 export const RESERVED_ENV_KEYS = new Set<string>(ANIMA_MANAGED_PROVIDER_ENV_KEYS);
 
 // ── HomeRow ─────────────────────────────────────────────────────────────
@@ -31,7 +33,7 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
       setSaved(true);
       setTimeout(() => setSaved(false), 4000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -45,14 +47,12 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
 
   return (
     <>
-      <Field label="Home">
+      <Row label="Home">
         {pendingPath !== null ? (
           <div className="space-y-3">
             <div>
               <span className="block break-words type-code text-text">{pendingPath}</span>
-              <span className="type-meta text-text-muted">
-                Applies when this agent is idle.
-              </span>
+              <RowNote>Applies when this agent is idle.</RowNote>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <Button disabled={busy} onClick={() => void confirm()}>
@@ -61,23 +61,19 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
               <Button variant="quiet" disabled={busy} onClick={() => setPendingPath(null)}>
                 Cancel
               </Button>
-              {error && <ErrorHint message={error} />}
+              {error && <InlineError>{error}</InlineError>}
             </div>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <EditAffordance onEdit={openPicker}>
-              {value ? (
-                <span className="block break-words type-name text-text">{value}</span>
-              ) : (
-                <span className="type-name text-text-subtle">Not configured</span>
-              )}
-            </EditAffordance>
-            {saved && <SavedHint />}
-            {error && <ErrorHint message={error} />}
+            <Editable onEdit={openPicker}>
+              {value || <NoValue>Not configured</NoValue>}
+            </Editable>
+            {saved && <Done>Saved</Done>}
+            {error && <InlineError>{error}</InlineError>}
           </div>
         )}
-      </Field>
+      </Row>
 
       {showPicker && (
         <FolderDialog
@@ -134,7 +130,7 @@ export function TeamRow({
       setTimeout(() => setSaved(false), 4000);
       setEditing(false);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
       // Stay in edit mode so the error is visible next to the control.
     } finally {
       setBusy(false);
@@ -145,7 +141,7 @@ export function TeamRow({
   const currentName = teams.find((t) => t.id === value)?.name ?? value;
 
   return (
-    <Field label="Team">
+    <Row label="Team" field={editing}>
       {editing ? (
         <div className="flex flex-wrap items-center gap-2">
           <Select
@@ -156,28 +152,26 @@ export function TeamRow({
               if (!open && !committingRef.current) setEditing(false);
             }}
           >
-            <SelectTrigger className="h-11 w-52 type-ui md:h-8" disabled={busy}>
+            <SelectTrigger className="w-52" disabled={busy}>
               {currentName}
             </SelectTrigger>
             <SelectContent>
               {teams.map((t) => (
-                <SelectItem key={t.id} value={t.id} className="type-ui">
+                <SelectItem key={t.id} value={t.id}>
                   {t.name}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          {error && <ErrorHint message={error} />}
+          {error && <InlineError>{error}</InlineError>}
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <EditAffordance onEdit={() => setEditing(true)}>
-            <span className="type-name text-text">{currentName}</span>
-          </EditAffordance>
-          {saved && <SavedHint />}
+          <Editable onEdit={() => setEditing(true)}>{currentName}</Editable>
+          {saved && <Done>Saved</Done>}
         </div>
       )}
-    </Field>
+    </Row>
   );
 }
 
@@ -223,7 +217,7 @@ export function ConfirmRestartModal({
     ? ' It starts a fresh session. Memory and notes stay.'
     : '';
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open={true}
       title={isActive ? 'Save and apply when idle?' : 'Apply runtime changes?'}
       description={

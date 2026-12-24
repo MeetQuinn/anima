@@ -1,11 +1,11 @@
 import { useState, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import ConfirmModal from '@/components/ConfirmModal';
+import { ConfirmDialog } from '@/components/ui/dialog';
+import { errorText } from '@/lib/error-text';
 
 export interface ConfirmOptions {
   title: string;
   description: ReactNode;
-  size?: 'default' | 'large';
   confirmLabel?: string;
   busyLabel?: string;
   confirmVariant?: 'destructive' | 'default';
@@ -22,7 +22,7 @@ interface ConfirmState extends Omit<ConfirmOptions, 'onConfirm'> {
 }
 
 /**
- * Lightweight imperative confirm wrapper over the existing ConfirmModal shell.
+ * Lightweight imperative confirm wrapper over `ConfirmDialog`.
  *
  * Usage:
  *   const { confirm, modal } = useConfirm();
@@ -67,18 +67,17 @@ export function useConfirm() {
     } catch (err) {
       setState((prev) =>
         prev
-          ? { ...prev, busy: false, error: err instanceof Error ? err.message : String(err) }
+          ? { ...prev, busy: false, error: errorText(err) }
           : null,
       );
     }
   }, [state]);
 
   const modal = state ? (
-    <ConfirmModal
+    <ConfirmDialog
       open={state.open}
       title={state.title}
       description={state.description}
-      size={state.size}
       busy={state.busy}
       error={state.error}
       confirmLabel={state.confirmLabel}

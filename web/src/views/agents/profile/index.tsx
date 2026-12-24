@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { DialogShell } from '@/components/DialogShell';
+import { Dialog } from '@/components/ui/dialog';
+import { Empty, Notice } from '@/components/ui/notice';
+import { Editable, List, NoValue, Row, Rows, Section } from '@/components/ui/rows';
 import {
   fetchAgent,
   fetchAgentSession,
@@ -13,7 +16,7 @@ import {
 import { fetchProviderAvailability } from '@/api/system';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
-import { useAgentStatuses } from '@/hooks/useAgentDirectory';
+import { useAgentColor, useAgentStatuses } from '@/hooks/useAgentDirectory';
 import { useNow } from '@/hooks/useNow';
 import { providerCatalogForAvailability } from '@/lib/provider-availability';
 
@@ -22,7 +25,6 @@ import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formatRelative, shortIso } from '@/lib/format';
 import { agentAvatarUrl } from '@/lib/agent-avatar';
 import { feishuConsoleUrl } from '@/lib/feishu-console';
-import { EditAffordance, Field, ReadonlyValue, Rows, Section } from './Primitives';
 import { HomeRow, TeamRow } from './AgentFields';
 import { RuntimeRow } from './RuntimeField';
 import { ProfileHero } from './ProfileHero';
@@ -59,6 +61,7 @@ export default function Profile() {
     retry: false,
   });
   const { data: agentStatuses = [] } = useAgentStatuses();
+  const color = useAgentColor(agentId);
   const teams = useTeams();
   // Repairable team-reference warning for THIS agent (its teamId names a team
   // that no longer exists). Surfaced here, next to the Team field, rather than
@@ -110,7 +113,7 @@ export default function Profile() {
   if (agentNotFound) {
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-surface">
-        <span className="type-name text-text-muted">Agent not found.</span>
+        <Empty>Agent not found.</Empty>
       </div>
     );
   }
@@ -212,9 +215,8 @@ export default function Profile() {
       <div className="flex gap-12">
         <div className="min-w-0 max-w-3xl flex-1">
         {applyNotice && (
-          <div className="relative mb-8 rounded-sm border border-health-warn/30 bg-health-warn-soft px-4 py-3 pl-5">
-            <span aria-hidden className="absolute left-0 top-2 bottom-2 w-px bg-health-warn/60" />
-            <span className="type-name text-text">{applyNotice}</span>
+          <div className="mb-8">
+            <Notice tone="warn">{applyNotice}</Notice>
           </div>
         )}
 
@@ -225,6 +227,7 @@ export default function Profile() {
             full timestamps. */}
         <ProfileHero
           agent={agent}
+          color={color}
           onCommitName={(next) => commitProfile({ displayName: next })}
           onCommitRole={(next) => commitProfile({ role: next })}
         >
@@ -271,15 +274,6 @@ export default function Profile() {
           <Rows>
             <HomeRow value={agent.homePath ?? ''} onCommit={commitHomePath} />
             <TeamRow teams={teams} value={agent.teamId ?? DEFAULT_TEAM_ID} onCommit={commitTeam} />
-            {teamWarning && (
-              <div className="relative py-3 pl-5" role="status">
-                <span aria-hidden className="absolute left-0 top-3 bottom-3 w-px bg-health-warn/60" />
-                <span className="type-name text-text-muted">
-                  Team <span className="type-code text-text">"{teamWarning.teamId}"</span> no longer exists, so this
-                  agent is under the default team. Pick a team above to reassign it.
-                </span>
-              </div>
-            )}
             <RuntimeRow
               provider={agent.provider}
               providerOptions={providerOptions}
@@ -287,28 +281,22 @@ export default function Profile() {
               isActive={isActive}
               onCommit={commitRuntime}
             />
-            <Field label="Owner">
+            <Row label="Owner">
               {agent.owner ? (
                 (() => {
                   // One line like every other row: face, name, handle.
                   const owner = agent.owner;
                   const cell = (
                     <span className="flex items-center gap-2.5">
-                      {owner.avatarUrl ? (
-                        <img src={owner.avatarUrl} alt="" className="size-5 shrink-0 rounded-full object-cover ring-1 ring-text/10" />
-                      ) : (
-                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken type-meta font-semibold text-text-muted">
-                          {owner.displayName.charAt(0).toUpperCase()}
-                        </span>
-                      )}
+                      <Avatar src={owner.avatarUrl} name={owner.displayName} size={20} />
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                        <span className="type-name text-text">{owner.displayName}</span>
+                        <span>{owner.displayName}</span>
                         {owner.handle && <span className="type-ui text-text-subtle">@{owner.handle}</span>}
                       </span>
                     </span>
                   );
                   return slackConnected ? (
-                    <EditAffordance onEdit={() => setOwnerPickerOpen(true)}>{cell}</EditAffordance>
+                    <Editable onEdit={() => setOwnerPickerOpen(true)}>{cell}</Editable>
                   ) : (
                     cell
                   );
@@ -318,10 +306,16 @@ export default function Profile() {
                   Assign owner
                 </Button>
               ) : (
-                <ReadonlyValue />
+                <NoValue />
               )}
-            </Field>
+            </Row>
           </Rows>
+          {teamWarning && (
+            <Notice tone="warn">
+              Team <span className="type-code-inline text-text">{teamWarning.teamId}</span> no longer exists, so this agent
+              is under the default team. Pick a team above to reassign it.
+            </Notice>
+          )}
         </Section>
 
         {transportConnected && connections}
@@ -350,7 +344,7 @@ export default function Profile() {
 
         {/* Owner picker modal */}
         {ownerPickerOpen && slackConnected && (
-          <DialogShell
+          <Dialog
             title={agent.owner ? 'Change owner' : 'Assign owner'}
             size="sm"
             onClose={() => setOwnerPickerOpen(false)}
@@ -368,7 +362,7 @@ export default function Profile() {
                 showRationale={!agent.owner}
               />
             </div>
-          </DialogShell>
+          </Dialog>
         )}
 
         {/* ── THIS SESSION ──────────────────────────────────────────────────── */}
@@ -470,11 +464,11 @@ function Connections({
 
   return (
     <Section title={starting ? `Where will you talk to ${name}?` : 'Connections'}>
-      <Rows>
+      <List>
         {places.map((place) => rows[place])}
         {/* Zoom needs one of the others: someone has to send the agent the meeting link. */}
         {!starting && <ZoomRow key="zoom" agentId={agentId} agentName={name} />}
-      </Rows>
+      </List>
     </Section>
   );
 }

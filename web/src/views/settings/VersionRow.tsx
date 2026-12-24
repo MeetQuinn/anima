@@ -8,8 +8,10 @@ import { queryKeys } from '@/lib/query-keys';
 import { cancelThenSetQueryData } from '@/lib/query-write';
 import { queryClient } from '@/query-client';
 import type { RuntimeUpgradeOperation } from '@shared/runtime-upgrade';
-import { Button } from '@/components/ui/button';
-import { RowButton, RowNote, SettingRow } from './PageParts';
+import { Button, IconButton } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/link';
+import { InlineError } from '@/components/ui/notice';
+import { Row, RowNote } from '@/components/ui/rows';
 
 // The server keeps the last result until the next update, so a failure is news for
 // an hour; after that the offer itself is the way to try again.
@@ -43,16 +45,15 @@ export default function VersionRow({ version }: { version?: string }) {
   });
 
   const checkAgain = (
-    <button
-      type="button"
-      onClick={() => check.mutate()}
+    <IconButton
+      icon={RefreshCw}
+      label={check.isPending ? 'Checking for updates' : 'Check for updates'}
+      size="sm"
+      spinning={check.isPending}
       disabled={check.isPending}
-      aria-label={check.isPending ? 'Checking for updates' : 'Check for updates'}
-      title={check.isPending ? 'Checking for updates…' : 'Check for updates'}
-      className="-my-3 inline-flex size-11 items-center justify-center rounded-md text-text-subtle transition-colors hover:text-text disabled:cursor-default md:my-0 md:size-6"
-    >
-      <RefreshCw aria-hidden className={`size-3.5 ${check.isPending ? 'animate-spin' : ''}`} />
-    </button>
+      onClick={() => check.mutate()}
+      className="-my-3 md:-my-1"
+    />
   );
 
   let note: ReactNode;
@@ -69,7 +70,11 @@ export default function VersionRow({ version }: { version?: string }) {
     );
   } else if (status.operation.status === 'failed' && isFailureFresh(status.operation.completedAt)) {
     note = <UpdateFailed currentVersion={status.currentVersion} operation={status.operation} />;
-    action = <RowButton onClick={requestUpgrade}>Try again</RowButton>;
+    action = (
+      <Button variant="outline" size="row" onClick={requestUpgrade}>
+        Try again
+      </Button>
+    );
   } else if (status.state === 'unsupported') {
     note = <span title={status.unsupportedReason}>Managed updates unavailable</span>;
   } else if (status.state === 'available' && availableTarget) {
@@ -79,14 +84,7 @@ export default function VersionRow({ version }: { version?: string }) {
         {status.releaseNotesUrl && (
           <>
             {' '}
-            <a
-              href={status.releaseNotesUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="underline decoration-text-subtle/40 underline-offset-2 hover:text-text"
-            >
-              Release notes
-            </a>
+            <TextLink href={status.releaseNotesUrl}>Release notes</TextLink>
           </>
         )}
       </>
@@ -114,16 +112,12 @@ export default function VersionRow({ version }: { version?: string }) {
 
   return (
     <>
-      <SettingRow label="Version" action={action}>
+      <Row label="Version" action={action}>
         <span className="break-all">{version ?? status?.currentVersion ?? '—'}</span>
         {note && <RowNote>{note}</RowNote>}
         {check.isError && <RowNote>Update check failed. Showing last result.</RowNote>}
-        {applyError && (
-          <p role="alert" className="type-ui text-health-error">
-            {applyError}
-          </p>
-        )}
-      </SettingRow>
+        {applyError && <InlineError>{applyError}</InlineError>}
+      </Row>
       {phase === 'confirming' && availableTarget && (
         <BusyConfirmModal
           kind="upgrade"

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Check, Clipboard, ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
 import {
@@ -7,13 +7,14 @@ import {
   refreshAgentData,
   upgradeAgentSlackManifest,
 } from '@/api/agents';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { CopyButton, useCopy } from '@/components/ui/copy';
+import { Input } from '@/components/ui/field';
+import { InlineError } from '@/components/ui/notice';
+import { Step } from '@/components/ui/steps';
+import { errorText } from '@/lib/error-text';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
-import { copyTextToClipboard } from '@/lib/clipboard';
-import { fieldMono, InlineError } from './Connection';
-import { extractError } from './Primitives';
-import { Step } from './Steps';
 
 interface Props {
   agentId: string;
@@ -27,24 +28,11 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
     queryFn: () => fetchAgentSlackManifestUpdate(agentId),
   });
   const [botToken, setBotToken] = useState('');
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const copy = useCopy(data?.manifestUpdateYaml ?? '');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   if (!data?.needsUpdate) return null;
-
-  async function copyManifestUpdate() {
-    if (!data) return;
-    setCopyFailed(false);
-    try {
-      await copyTextToClipboard(data.manifestUpdateYaml);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2500);
-    } catch {
-      setCopyFailed(true);
-    }
-  }
 
   async function saveUpgrade() {
     if (!botToken.trim() || saving) return;
@@ -57,7 +45,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
       refreshAgentData(agentId);
       queryClient.invalidateQueries({ queryKey: queryKeys.agentSlackManifestUpdate(agentId) });
     } catch (err) {
-      setError(extractError(err));
+      setError(errorText(err));
     } finally {
       setSaving(false);
       onSavingChange?.(false);
@@ -72,22 +60,14 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
         <Step n={1} state="open" title="Replace the app manifest in Slack">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => void copyManifestUpdate()}>
-                {copied ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
-                {copied ? 'Copied' : 'Copy manifest'}
-              </Button>
+              <CopyButton copy={copy}>Copy manifest</CopyButton>
               {data.appManifestUrl && (
-                <a
-                  href={data.appManifestUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={buttonVariants({ variant: 'outline' })}
-                >
-                  Open in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
-                </a>
+                <ButtonLink variant="outline" href={data.appManifestUrl}>
+                  Open in Slack <ExternalLink aria-hidden="true" />
+                </ButtonLink>
               )}
             </div>
-            {copyFailed && (
+            {copy.failed && (
               <>
                 <InlineError>Couldn’t copy it. Copy it from here:</InlineError>
                 <pre className="max-h-52 overflow-auto rounded-md bg-surface-sunken px-3 py-2.5 type-code text-text-muted">
@@ -100,18 +80,13 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
         <Step n={2} state="open" title="Reinstall the app and paste its new token" last>
           <div className="space-y-3">
             {data.reinstallUrl && (
-              <a
-                href={data.reinstallUrl}
-                target="_blank"
-                rel="noreferrer"
-                className={buttonVariants({ variant: 'outline' })}
-              >
-                Reinstall <ExternalLink className="size-3.5" aria-hidden="true" />
-              </a>
+              <ButtonLink variant="outline" href={data.reinstallUrl}>
+                Reinstall <ExternalLink aria-hidden="true" />
+              </ButtonLink>
             )}
             <div className="flex gap-2">
-              <input
-                type="text"
+              <Input
+                mono
                 value={botToken}
                 onChange={(event) => {
                   setBotToken(event.target.value);
@@ -119,17 +94,10 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
                 }}
                 aria-label="Bot User OAuth Token"
                 placeholder="Bot User OAuth Token (xoxb-…)"
-                className={`${fieldMono} flex-1`}
+                className="flex-1"
               />
               <Button onClick={() => void saveUpgrade()} disabled={saving || !botToken.trim()}>
-                {saving ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" />
-                    Saving…
-                  </>
-                ) : (
-                  'Save'
-                )}
+                {saving ? 'Saving…' : 'Save'}
               </Button>
             </div>
             {error && <InlineError>{error}</InlineError>}

@@ -24,10 +24,13 @@ import type { ProviderLoginMode } from '@shared/provider-login';
 import type { ProviderCliRow } from '@shared/provider-cli';
 import type { ProviderContextLimitProvider } from '@shared/provider-context-limits';
 import type { ProviderUsageKind } from '@shared/provider-usage';
+import { IconButton } from '@/components/ui/button';
+import { Empty } from '@/components/ui/notice';
 import { ProviderDialog } from '@/components/usage/ProviderDialog';
 import { ProviderRow } from '@/components/usage/ProviderRow';
 import { formatAgo } from '@/components/usage/format';
 import { PageAction } from './PageParts';
+import { errorText } from '@/lib/error-text';
 
 /** Every provider on this computer, one row each. Whatever is behind a row opens in its dialog. */
 export default function ProvidersPage() {
@@ -122,7 +125,7 @@ export default function ProvidersPage() {
       queryClient.setQueryData(queryKeys.providerContextLimits(), next);
     } catch (error) {
       setContextLimitFailure({
-        message: error instanceof Error ? error.message : 'Could not save context limit',
+        message: errorText(error, 'Could not save context limit'),
         provider,
       });
     } finally {
@@ -143,9 +146,7 @@ export default function ProvidersPage() {
     } catch (error) {
       setRuntimeCommandFailure({
         message:
-          error instanceof Error
-            ? error.message
-            : 'Could not save command',
+          errorText(error, 'Could not save command'),
         provider,
       });
     } finally {
@@ -170,13 +171,14 @@ export default function ProvidersPage() {
     } catch (error) {
       setLoginFailure({
         message:
-          error instanceof Error
-            ? error.message
-            : action === 'cancel'
+          errorText(
+            error,
+            action === 'cancel'
               ? 'Could not cancel sign-in'
               : typeof action === 'object'
                 ? 'Could not send the code'
                 : 'Could not start sign-in',
+          ),
         provider,
       });
     } finally {
@@ -245,16 +247,15 @@ export default function ProvidersPage() {
             </span>
           )}
           {fetching && <span className="hidden type-ui text-text-subtle md:inline">Checking…</span>}
-          <button
-            type="button"
-            onClick={() => void refreshAll()}
-            disabled={fetching}
-            className="flex size-11 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text md:-mr-2 md:size-8"
-            aria-label="Refresh providers"
+          <IconButton
+            icon={RefreshCw}
+            label="Refresh providers"
             title="Refresh"
-          >
-            <RefreshCw className={`size-4 ${fetching ? 'animate-spin' : ''}`} aria-hidden="true" />
-          </button>
+            spinning={fetching}
+            disabled={fetching}
+            onClick={() => void refreshAll()}
+            className="md:-mr-2"
+          />
         </div>
       </PageAction>
 
@@ -286,7 +287,7 @@ export default function ProvidersPage() {
           ))}
         </ul>
       ) : (
-        <p className="type-body text-text-muted">No installed providers found.</p>
+        <Empty>No installed providers found.</Empty>
       )}
 
       {opened && (

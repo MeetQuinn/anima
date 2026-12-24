@@ -6,7 +6,8 @@ import { Row, SurfaceText, COLOR_OUTBOUND } from './Row';
 import type { ActivityFeedItem, SubagentStream } from '@/lib/activity-feed';
 import { shortenModelLabel, subagentDelegationLabel } from '@/lib/activity-feed';
 import type { Activity as ActivityRecord } from '@shared/activity';
-import { ChevronRight } from 'lucide-react';
+import { Pressable } from '@/components/ui/button';
+import { Turn } from '@/components/ui/disclosure';
 import { MessageOutRow, FileOutRow } from './MessageRows';
 import { SystemEventRow } from '@/components/TimelineRows';
 
@@ -168,26 +169,20 @@ function StepRowImpl({ item, time }: { item: StepItem; time: string }) {
         </span>
       ) : null}
       {hasSubagents && (
-        <button
+        <Pressable
           onClick={(e) => {
             e.stopPropagation();
             setStreamsOpen((v) => !v);
           }}
-          className="inline-flex shrink-0 items-center gap-0.5 type-label text-accent hover:text-accent"
+          className="inline-flex shrink-0 items-center gap-0.5 type-label text-accent"
           aria-expanded={streamsOpen}
           aria-label={streamsOpen ? 'Collapse subagent steps' : 'Expand subagent steps'}
         >
-          <ChevronRight
-            className={[
-              'h-2.5 w-2.5 transition-transform',
-              streamsOpen ? 'rotate-90' : '',
-            ].join(' ')}
-            aria-hidden
-          />
+          <Turn open={streamsOpen} className="size-3 text-current" />
           {item.subagentStreams!.length > 1
             ? `${item.subagentStreams!.length} subagents`
             : `${totalChildSteps} step${totalChildSteps !== 1 ? 's' : ''}`}
-        </button>
+        </Pressable>
       )}
     </span>
   );
@@ -271,7 +266,7 @@ function SubagentStreams({
   multipleStreams: boolean;
 }) {
   return (
-    <div className="ml-[2.5rem] mt-0.5 mb-2 border-l-2 border-spine-border/40 pl-3 md:ml-[3.5rem]">
+    <div className="ml-10 mt-0.5 mb-2 border-l-2 border-spine-border/40 pl-3 md:ml-14">
       {streams.map((stream) => (
         <SubagentStreamSection
           key={stream.subRunId}

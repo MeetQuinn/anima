@@ -1,18 +1,19 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Plus, Search } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import type { ContactPlatform, ContactWorkspace } from '@shared/do-not-contact';
 import {
   changeContactMember, changeLinearContactMember, fetchContactDirectory, fetchContactWorkspaces, fetchLinearContactDirectory,
 } from '@/api/do-not-contact';
 import linearLogo from '@/assets/connections/linear.svg';
 import slackLogo from '@/assets/connections/slack.svg';
-import ConfirmModal from '@/components/ConfirmModal';
-import { DialogShell } from '@/components/DialogShell';
-import { Button } from '@/components/ui/button';
-import { initialOf } from '@/lib/avatars';
-import { InlineError, Notice, fieldClass } from '@/views/agents/profile/Connection';
-import { PageAction, RowButton } from './PageParts';
+import { Avatar } from '@/components/ui/avatar';
+import { Button, onHover } from '@/components/ui/button';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
+import { SearchField } from '@/components/ui/field';
+import { TextLink } from '@/components/ui/link';
+import { Empty, InlineError, Notice } from '@/components/ui/notice';
+import { PageAction } from './PageParts';
 
 const workspacesKey = ['do-not-contact'] as const;
 const GUIDE = 'https://anima.meetquinn.ai/reference/contact-limits';
@@ -89,9 +90,9 @@ export default function OutreachLimitsPage() {
       </PageAction>
       <p className="max-w-[60ch] type-body text-text-muted">
         Agents won’t DM, @mention or assign work to the people listed here. What these people write still reaches agents.{' '}
-        <a className="whitespace-nowrap underline decoration-text-subtle/40 underline-offset-2 hover:text-text" href={GUIDE} target="_blank" rel="noreferrer">
+        <TextLink className="whitespace-nowrap" href={GUIDE}>
           What exactly is blocked
-        </a>
+        </TextLink>
       </p>
 
       {directories.map((directory) => directory.workspace.memberIds.length > 0 && (
@@ -105,24 +106,26 @@ export default function OutreachLimitsPage() {
       {listed.length > 0 ? (
         <ul aria-label="Do-not-contact list" className="divide-y divide-border-soft/60 border-y border-border-soft/60">
           {listed.map((entry) => (
-            <li key={entryKey(entry)} className="group/row flex min-h-16 items-center gap-4 py-3">
+            <li key={entryKey(entry)} className="group flex min-h-16 items-center gap-4 py-3">
               <Identity entry={entry} loading={entry.loading} />
-              <RowButton
+              <Button
+                variant="outline"
+                size="row"
                 aria-label={`Remove ${entry.person.name}`}
-                className="ml-auto shrink-0 transition-opacity md:opacity-0 md:focus-visible:opacity-100 md:group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
+                className={`ml-auto ${onHover}`}
                 onClick={() => { remove.reset(); setRemoving(entry); }}
               >
                 Remove
-              </RowButton>
+              </Button>
             </li>
           ))}
         </ul>
       ) : (
-        <p className="border-t border-border-soft/60 pt-6 type-body text-text-subtle">No one is listed. Agents can reach out to everyone.</p>
+        <Empty className="border-t border-border-soft/60 pt-6">No one is listed. Agents can reach out to everyone.</Empty>
       )}
 
       {adding && <AddPerson directories={directories.filter(({ workspace }) => workspace.canLookup)} onClose={() => setAdding(false)} />}
-      <ConfirmModal
+      <ConfirmDialog
         open={removing !== undefined}
         title={removing?.missing ? 'Remove this person?' : `Remove ${removing?.person.name}?`}
         description={removing && `Agents will be able to reach out to ${removing.missing ? removing.person.id : 'them'} in ${placeName(removing.workspace)} again.`}
@@ -153,20 +156,15 @@ function AddPerson({ directories, onClose }: { directories: Directory[]; onClose
   const loading = directories.some((directory) => directory.loading);
   const pending = add.isPending && add.variables ? entryKey(add.variables) : undefined;
   return (
-    <DialogShell title="Add person" closeLabel="Close Add person" initialFocus={searchRef} busy={add.isPending} onClose={onClose}>
+    <Dialog title="Add person" closeLabel="Close Add person" initialFocus={searchRef} busy={add.isPending} onClose={onClose}>
       <div className="space-y-3 pt-4">
-        <label className="relative block max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-surface">
-          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
-          <input
-            aria-label="Search people"
-            autoComplete="off"
-            ref={searchRef}
-            className={`${fieldClass} pl-9`}
-            placeholder="Name or @username"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </label>
+        <SearchField
+          ref={searchRef}
+          label="Search people"
+          value={search}
+          onChange={setSearch}
+          className="max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-surface"
+        />
         {directories.map((directory) => directory.failed && (
           <DirectoryNotice key={`${directory.workspace.platform}:${directory.workspace.id}`} directory={directory} />
         ))}
@@ -182,14 +180,16 @@ function AddPerson({ directories, onClose }: { directories: Directory[]; onClose
                     <Check aria-hidden className="size-4 text-health-ok" />Added
                   </span>
                 ) : (
-                  <RowButton
+                  <Button
+                    variant="outline"
+                    size="row"
                     aria-label={`Add ${entry.person.name}, ${placeName(entry.workspace)}`}
-                    className="ml-auto shrink-0"
+                    className="ml-auto"
                     disabled={add.isPending}
                     onClick={() => add.mutate(entry)}
                   >
                     {pending === key ? 'Adding…' : 'Add'}
-                  </RowButton>
+                  </Button>
                 )}
               </li>
             );
@@ -199,7 +199,7 @@ function AddPerson({ directories, onClose }: { directories: Directory[]; onClose
           {matches.length > RESULT_LIMIT && <li className="px-2 py-3 type-ui text-text-subtle">Keep typing to narrow the results.</li>}
         </ul>
       </div>
-    </DialogShell>
+    </Dialog>
   );
 }
 
@@ -218,13 +218,7 @@ function Identity({ entry: { workspace, person, missing }, loading = false }: { 
   return (
     <>
       <span className="relative shrink-0">
-        {person.avatarUrl ? (
-          <img src={person.avatarUrl} alt="" className="size-9 rounded-lg object-cover ring-1 ring-border-soft" />
-        ) : (
-          <span aria-hidden className="flex size-9 items-center justify-center rounded-lg bg-surface-raised type-body font-semibold text-text-muted ring-1 ring-border-soft">
-            {missing ? '?' : initialOf(person.name)}
-          </span>
-        )}
+        <Avatar src={person.avatarUrl} name={missing ? '?' : person.name} size={36} />
         <span className="absolute -bottom-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-white ring-1 ring-border-soft">
           <img src={logo} alt="" className="size-3" />
         </span>

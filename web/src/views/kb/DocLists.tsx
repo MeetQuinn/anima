@@ -1,13 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight } from 'lucide-react';
 
 import type { KbDocument, KbTreeNode } from '@shared/kb';
 import { dateLabel, dateTimeFull } from '@/lib/format';
 import { refetchIntervals } from '@/lib/query-keys';
+import { Pressable } from '@/components/ui/button';
+import { Turn } from '@/components/ui/disclosure';
+import { Empty, InlineError } from '@/components/ui/notice';
+import { SideRow } from '@/components/ui/side';
 
 import { folderLabel, words } from './DocTree';
 import type { DocSource } from './doc-source';
+import { errorText } from '@/lib/error-text';
+import { cn } from '@/lib/utils';
 
 /** What a file or folder is called outside the list: the same words as in it. */
 export function nameOf(node: Pick<KbTreeNode, 'name' | 'title'> & { type?: KbTreeNode['type'] }): string {
@@ -52,35 +57,32 @@ export function DocSearchResults({
     enabled: !!settled,
     placeholderData: (previous) => previous,
   });
-  const note = 'px-3 py-3 type-ui text-text-subtle';
-  if (error) return <div className={note}>{error instanceof Error ? error.message : String(error)}</div>;
-  if (!data) return <div className={note}>Searching…</div>;
-  if (data.matches.length === 0) return <div className={note}>Nothing is called “{data.query}”</div>;
+  if (error) return <InlineError className="p-2.5">{errorText(error)}</InlineError>;
+  if (!data) return <Empty className="p-2.5">Searching…</Empty>;
+  if (data.matches.length === 0) return <Empty className="p-2.5">Nothing is called “{data.query}”</Empty>;
   return (
     <>
       {data.matches.map((match) => {
         const where = trailText(match.trail);
         return (
-          <button
+          <SideRow
             key={match.path}
-            type="button"
+            active={match.path === selectedPath}
             data-tree-row
             data-path={match.path}
             data-type="file"
             onClick={() => onOpen(match.path)}
             title={match.path}
-            className={`flex w-full flex-col rounded-md px-3 py-1.75 text-left focus-visible:bg-surface-hover ${
-              match.path === selectedPath ? 'bg-surface shadow-lift' : 'hover:bg-surface-hover'
-            }`}
+            className="flex-col items-start gap-0 py-1.5"
           >
             <span className="w-full truncate type-body text-text">
               <Marked text={nameOf(match)} query={data.query} />
             </span>
             {where && <span className="w-full truncate type-ui text-text-subtle">{where}</span>}
-          </button>
+          </SideRow>
         );
       })}
-      {data.truncated && <div className={note}>There may be more. A longer name finds them.</div>}
+      {data.truncated && <Empty className="p-2.5">There may be more. A longer name finds them.</Empty>}
     </>
   );
 }
@@ -110,14 +112,12 @@ function dayItems(documents: KbDocument[]): DayItem[] {
 const clock = (iso: string) =>
   new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
 
+const recentRow = '-mx-3 flex w-[calc(100%+1.5rem)] items-baseline gap-4 rounded-md px-3 py-2 transition-colors hover:bg-surface-hover';
+
 function RecentRow({ doc, onOpen, inset }: { doc: KbDocument; onOpen: (path: string) => void; inset?: boolean }) {
   const where = inset ? '' : trailText(doc.trail);
   return (
-    <button
-      type="button"
-      onClick={() => onOpen(doc.path)}
-      className={`-mx-3 flex w-[calc(100%+1.5rem)] items-baseline gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-hover ${inset ? 'pl-9' : ''}`}
-    >
+    <Pressable onClick={() => onOpen(doc.path)} className={cn(recentRow, inset && 'pl-9')}>
       <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
         <span className="block min-w-0 truncate type-body text-text">{nameOf(doc)}</span>
         {where && <span className="block min-w-[25%] flex-1 truncate type-ui text-text-subtle">{where}</span>}
@@ -125,7 +125,7 @@ function RecentRow({ doc, onOpen, inset }: { doc: KbDocument; onOpen: (path: str
       <span title={dateTimeFull(doc.mtime!)} className="shrink-0 type-ui tabular-nums text-text-subtle">
         {clock(doc.mtime!)}
       </span>
-    </button>
+    </Pressable>
   );
 }
 
@@ -143,24 +143,17 @@ function RecentGroup({
   const where = trailText(trail.slice(0, item.folder.title ? -1 : -2));
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-        className="-mx-3 flex w-[calc(100%+1.5rem)] items-baseline gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-hover"
-      >
+      <Pressable onClick={() => setOpen(!open)} aria-expanded={open} className={recentRow}>
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
           <span className="flex min-w-0 items-center gap-1.5 type-body text-text">
             <span className="truncate">{name}</span>
             <span className="shrink-0 text-text-muted">· {item.documents.length} documents</span>
-            <ChevronRight
-              className={`h-3.5 w-3.5 shrink-0 text-text-subtle transition-transform ${open ? 'rotate-90' : ''}`}
-            />
+            <Turn open={open} />
           </span>
           {where && <span className="block min-w-0 flex-1 truncate type-ui text-text-subtle">{where}</span>}
         </span>
         <span className="shrink-0 type-ui tabular-nums text-text-subtle">{clock(item.documents[0]!.mtime!)}</span>
-      </button>
+      </Pressable>
       {open && item.documents.map((doc) => <RecentRow key={doc.path} doc={doc} onOpen={onOpen} inset />)}
     </>
   );
@@ -184,9 +177,9 @@ export function RecentDocuments({ source, onOpen }: { source: DocSource; onOpen:
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-16 pt-3 md:px-14 md:pb-24 md:pt-12">
       <div className="mx-auto w-full max-w-215">
         <h1 className="doc-title">Recently updated</h1>
-        {error && <p className="type-body text-health-error">{String(error)}</p>}
+        {error && <InlineError>{errorText(error)}</InlineError>}
         {data && days.length === 0 && (
-          <p className="type-body text-text-muted">Nothing changed in the last two weeks.</p>
+          <Empty>Nothing changed in the last two weeks.</Empty>
         )}
         {days.map(({ day, items }) => (
           <section key={day} className="mt-8">

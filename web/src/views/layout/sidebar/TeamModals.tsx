@@ -1,14 +1,14 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { createTeam, updateTeam, type TeamConfig } from '@/api/teams';
-import { DialogShell } from '@/components/DialogShell';
 import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { FormField, Input } from '@/components/ui/field';
+import { InlineError } from '@/components/ui/notice';
 import { queryKeys } from '@/lib/query-keys';
 import { queryClient } from '@/query-client';
-import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
 import { slugify } from './utils';
-
-const label = 'mb-1.5 block type-ui text-text-muted';
+import { errorText } from '@/lib/error-text';
 
 /** A folder named after the team, until the reader says otherwise. */
 const homeFor = (name: string) => (/[a-z0-9]/i.test(name) ? `~/${slugify(name)}` : '');
@@ -35,7 +35,7 @@ function TeamModal({
   const [error, setError] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
-  const id = useId();
+  const form = useId();
 
   const values = { name: name.trim(), home: home.trim() };
   const changed = values.name !== team?.name || values.home !== team?.home;
@@ -52,14 +52,14 @@ function TeamModal({
       onSaved(saved);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : team ? 'Could not save team' : 'Could not create team');
+      setError(errorText(cause, team ? 'Could not save team' : 'Could not create team'));
       setBusy(false);
     }
   }
 
   return (
     <>
-      <DialogShell
+      <Dialog
         title={team ? 'Edit team' : 'New team'}
         size="sm"
         busy={busy}
@@ -70,55 +70,50 @@ function TeamModal({
             <Button variant="quiet" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" form={`${id}form`} disabled={!canSubmit}>
+            <Button type="submit" form={form} disabled={!canSubmit}>
               {team ? (busy ? 'Saving…' : 'Save') : busy ? 'Creating…' : 'Create team'}
             </Button>
           </>
         }
       >
-        <form id={`${id}form`} onSubmit={submit} className="space-y-5 pt-4">
-          <div>
-            <label htmlFor={`${id}name`} className={label}>
-              Name
-            </label>
-            <input
-              id={`${id}name`}
-              ref={nameRef}
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              disabled={busy}
-              autoComplete="off"
-              placeholder="Content"
-              className={fieldClass}
-            />
-          </div>
-          <div>
-            <label htmlFor={`${id}home`} className={label}>
-              Home folder
-            </label>
-            <div className="flex gap-2">
-              <input
-                id={`${id}home`}
-                aria-describedby={`${id}hint`}
-                value={home}
-                onChange={(event) => setHome(event.target.value)}
+        <form id={form} onSubmit={submit} className="space-y-5 pt-4">
+          <FormField label="Name">
+            {(field) => (
+              <Input
+                {...field}
+                ref={nameRef}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
                 disabled={busy}
                 autoComplete="off"
-                spellCheck={false}
-                placeholder="~/content"
-                className={fieldClass}
+                placeholder="Content"
               />
-              <Button variant="outline" disabled={busy} onClick={() => setPicking(true)} className="px-3.5 md:h-9">
-                Browse
-              </Button>
-            </div>
-            <p id={`${id}hint`} className="mt-2 type-ui text-text-subtle">
-              {team ? 'New agents go here. Existing agents stay where they are.' : 'New agents in this team go here.'}
-            </p>
-          </div>
+            )}
+          </FormField>
+          <FormField
+            label="Home folder"
+            hint={team ? 'New agents go here. Existing agents stay where they are.' : 'New agents in this team go here.'}
+          >
+            {(field) => (
+              <div className="flex gap-2">
+                <Input
+                  {...field}
+                  value={home}
+                  onChange={(event) => setHome(event.target.value)}
+                  disabled={busy}
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="~/content"
+                />
+                <Button variant="outline" disabled={busy} onClick={() => setPicking(true)}>
+                  Browse
+                </Button>
+              </div>
+            )}
+          </FormField>
           {error && <InlineError>{error}</InlineError>}
         </form>
-      </DialogShell>
+      </Dialog>
       {picking && (
         <FolderDialog
           title="Choose home folder"

@@ -1,103 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { X } from 'lucide-react';
+import { useState } from 'react';
 
-/**
- * The one `aria-modal` dialog in web/src that does not use `useDialogFocus`.
- *
- * It hand-rolls the same three guarantees below (initial focus on Close, Tab
- * containment, focus restored to the opener) and predates the shared hook. The
- * duplication is deliberate and was reviewed: this lightbox is opened by its own
- * trigger and owns its Escape handling, and it never nests: `FileViewer` is its
- * only render site (a pane, not a dialog), so no `useDialogFocus` instance is
- * ever mounted around it. Adopting the hook would churn a working surface to
- * make a count come out even. Not a migration target.
- *
- * Note for anyone auditing adoption: this comment puts the string
- * `useDialogFocus` in a file that does not import it, so a bare
- * `git grep -l useDialogFocus` lists this file as a consumer and hides the very
- * exception the comment exists to record. Match the import, not the name.
- */
+import { Pressable } from '@/components/ui/button';
+import { Lightbox } from '@/components/ui/lightbox';
+
+/** A picture in a document. Pressing it shows it as large as it goes. */
 export function ImageLightbox({ src, alt }: { src: string; alt: string }) {
   const [open, setOpen] = useState(false);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-
-  const openLightbox = useCallback(() => {
-    previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setOpen(true);
-  }, []);
-
-  const closeLightbox = useCallback(() => {
-    setOpen(false);
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        closeLightbox();
-      } else if (e.key === 'Tab') {
-        e.preventDefault();
-        closeButtonRef.current?.focus();
-      }
-    }
-    closeButtonRef.current?.focus();
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      previousFocusRef.current?.focus();
-    };
-  }, [closeLightbox, open]);
-
   return (
     <>
-      <img
-        src={src}
-        alt={alt}
-        onClick={openLightbox}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openLightbox();
-          }
-        }}
-        role="button"
-        tabIndex={0}
+      <Pressable
+        onClick={() => setOpen(true)}
         aria-label={alt ? `Open image: ${alt}` : 'Open image'}
-        className="max-w-full cursor-zoom-in rounded-sm"
-      />
+        className="inline-block max-w-full cursor-zoom-in align-middle"
+      >
+        <img src={src} alt={alt} className="max-w-full rounded-lg" />
+      </Pressable>
       {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={alt ? `Image preview: ${alt}` : 'Image preview'}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
-          onClick={closeLightbox}
-        >
-          <button
-            ref={closeButtonRef}
-            onClick={(e) => {
-              e.stopPropagation();
-              closeLightbox();
-            }}
-            aria-label="Close image preview"
-            title="Close"
-            className="absolute right-4 top-4 flex min-h-11 min-w-11 items-center justify-center rounded-sm bg-black/40 text-white transition-colors hover:bg-black/60 focus-visible:bg-black/60"
-          >
-            <X className="h-4 w-4" />
-          </button>
-          <img
-            src={src}
-            alt={alt}
-            className="max-h-full max-w-full object-contain"
-            onClick={(e) => e.stopPropagation()}
-          />
-          {alt && (
-            <div className="type-ui absolute bottom-4 left-4 right-4 rounded-sm bg-black/45 px-3 py-2 text-center text-white">
-              {alt}
-            </div>
-          )}
-        </div>
+        <Lightbox src={src} name={alt} onClose={() => setOpen(false)}>
+          {alt}
+        </Lightbox>
       )}
     </>
   );

@@ -1,10 +1,12 @@
 import { useState } from 'react';
-import { Check, Copy, ExternalLink } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 
 import type { ProviderLoginMode, ProviderLoginRow } from '@shared/provider-login';
-import { copyTextToClipboard } from '@/lib/clipboard';
 import { Button } from '@/components/ui/button';
-import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
+import { CopyButton, useCopy } from '@/components/ui/copy';
+import { Input } from '@/components/ui/field';
+import { TextLink } from '@/components/ui/link';
+import { InlineError } from '@/components/ui/notice';
 
 // Sign-in block for one provider. Anima only relays what the provider CLI
 // prints: a link (browser flow, completes on this machine) or a link plus a
@@ -45,19 +47,7 @@ export function ProviderSignIn({
     pasteCommand ??
     `${login.command} login`;
   const [pasted, setPasted] = useState('');
-  const [codeCopy, setCodeCopy] = useState<{ code: string; status: 'copied' | 'failed' }>();
-  const copyStatus = codeCopy?.code === operation.code ? codeCopy?.status : undefined;
-
-  async function copyCode(): Promise<void> {
-    const code = operation.code!;
-    setCodeCopy(undefined);
-    try {
-      await copyTextToClipboard(code);
-      setCodeCopy({ code, status: 'copied' });
-    } catch {
-      setCodeCopy({ code, status: 'failed' });
-    }
-  }
+  const copy = useCopy(operation.code ?? '');
   const running = operation.status === 'running';
   const expires = operation.expiresAt ? new Date(operation.expiresAt) : undefined;
 
@@ -75,15 +65,10 @@ export function ProviderSignIn({
                 : 'Finish signing in on this machine’s browser. This updates automatically when you’re done.'}
           </p>
           {operation.url ? (
-            <a
-              className="inline-flex min-h-11 items-center gap-1.5 text-accent underline-offset-2 hover:underline md:min-h-0"
-              href={operation.url}
-              rel="noreferrer"
-              target="_blank"
-            >
+            <TextLink tone="accent" className="inline-flex min-h-11 items-center gap-1.5 md:min-h-0" href={operation.url}>
               <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
               <span className="line-clamp-2 break-all">{operation.url}</span>
-            </a>
+            </TextLink>
           ) : (
             <p className="text-text-subtle">Waiting for sign-in link…</p>
           )}
@@ -95,13 +80,10 @@ export function ProviderSignIn({
               >
                 {operation.code}
               </code>
-              <Button variant="outline" onClick={() => void copyCode()} title="Copy code">
-                {copyStatus === 'copied' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                {copyStatus === 'copied' ? 'Copied' : 'Copy'}
-              </Button>
+              <CopyButton copy={copy} title="Copy code" />
             </div>
           )}
-          {copyStatus === 'failed' && <InlineError>Could not copy. Select and copy the code manually.</InlineError>}
+          {copy.failed && <InlineError>Could not copy. Select and copy the code manually.</InlineError>}
           {operation.mode === 'paste' && operation.url && !operation.codeSubmittedAt && (
             <form
               className="flex items-center gap-2"
@@ -111,11 +93,12 @@ export function ProviderSignIn({
                 if (code) onSubmitCode(code);
               }}
             >
-              <input
+              <Input
+                mono
                 aria-label={`${label} sign-in code`}
                 autoCapitalize="off"
                 autoComplete="off"
-                className={`${fieldClass} flex-1`}
+                className="flex-1"
                 disabled={busy}
                 onChange={(event) => setPasted(event.currentTarget.value)}
                 placeholder="Code from the sign-in page"
@@ -136,7 +119,7 @@ export function ProviderSignIn({
                 {`Expires at ${expires.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               </span>
             )}
-            <Button variant="quiet" className="-mr-3 ml-auto px-3" disabled={busy} onClick={onCancel}>
+            <Button variant="quiet" className="-mr-4 ml-auto" disabled={busy} onClick={onCancel}>
               Cancel sign-in
             </Button>
           </div>

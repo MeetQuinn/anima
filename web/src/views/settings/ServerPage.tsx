@@ -7,8 +7,7 @@ import { useNow } from '@/hooks/useNow';
 import ApiKeySettings from '@/components/ApiKeySettings';
 import PublicUrlSettings from '@/components/PublicUrlSettings';
 import RestartButton from '@/components/RestartButton';
-import { Rows } from '@/views/agents/profile/Primitives';
-import { SettingRow } from './PageParts';
+import { Rows, Row } from '@/components/ui/rows';
 import VersionRow from './VersionRow';
 
 const HEALTH = {
@@ -51,25 +50,23 @@ export default function ServerPage() {
 
   return (
     <div className={`transition-opacity duration-150 ease-out ${ready ? 'opacity-100' : 'opacity-0'}`}>
-      <dl>
-        <Rows>
-          <SettingRow label="Status" action={<RestartButton />}>
-            <span aria-hidden className={`mr-2 inline-block size-2 rounded-full align-middle ${health.dot}`} />
-            {health.label}
-            {info?.startedAt && (
-              <span className="ml-2 type-ui text-text-subtle" title={shortIso(info.startedAt)}>
-                up {formatUptime(info.startedAt, now)}
-              </span>
-            )}
-          </SettingRow>
-          <VersionRow version={info?.version && info.version !== '0.0.0' ? info.version : info?.track} />
-          {info && (
-            <SettingRow label="Home">
-              <span className="break-all">{info.animaHome}</span>
-            </SettingRow>
+      <Rows labels="over">
+        <Row label="Status" action={<RestartButton />}>
+          <span aria-hidden className={`mr-2 inline-block size-2 rounded-full align-middle ${health.dot}`} />
+          {health.label}
+          {info?.startedAt && (
+            <span className="ml-2 type-ui text-text-subtle" title={shortIso(info.startedAt)}>
+              up {formatUptime(info.startedAt, now)}
+            </span>
           )}
-        </Rows>
-      </dl>
+        </Row>
+        <VersionRow version={info?.version && info.version !== '0.0.0' ? info.version : info?.track} />
+        {info && (
+          <Row label="Home">
+            <span className="break-all">{info.animaHome}</span>
+          </Row>
+        )}
+      </Rows>
       <div className="mt-11">
         <PublicUrlSettings />
       </div>

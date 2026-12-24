@@ -1,9 +1,14 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { fetchAgentSlackUsers, setAgentOwner, refreshDashboardData } from '@/api/agents';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Checkbox, Input, Textarea } from '@/components/ui/field';
+import { popup, popupItem } from '@/components/ui/menu';
+import { InlineError, LoadError, Working } from '@/components/ui/notice';
+import { StepActions } from '@/components/ui/steps';
 import type { SlackUserCandidate } from '@shared/agent-config';
-import { fieldClass, StepActions } from './Connection';
+import { errorText } from '@/lib/error-text';
 
 // ---------------------------------------------------------------------------
 // Rationale blurb — shown in onboarding step 3 and Profile entry point
@@ -88,7 +93,7 @@ export function OwnerPickerForm({
       .then((users) => { if (!cancelled) { setCandidates(users); setLoading(false); } })
       .catch((err) => {
         if (!cancelled) {
-          setLoadError(err instanceof Error ? err.message : 'Could not load Slack members');
+          setLoadError(errorText(err, 'Could not load Slack members'));
           setLoading(false);
         }
       });
@@ -256,7 +261,7 @@ export function OwnerPickerForm({
       refreshDashboardData();
       onConfirm();
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Could not assign owner');
+      setSaveError(errorText(err, 'Could not assign owner'));
     } finally {
       setSaving(false);
     }
@@ -270,7 +275,7 @@ export function OwnerPickerForm({
     return (
       <div className="space-y-3">
         {showRationale && <Rationale />}
-        <div className="type-ui text-text-muted">Loading Slack members…</div>
+        <Working>Loading Slack members…</Working>
       </div>
     );
   }
@@ -279,20 +284,17 @@ export function OwnerPickerForm({
     return (
       <div className="space-y-2">
         {showRationale && <Rationale />}
-        <div className="type-ui text-health-error">{loadError}</div>
-        <Button
-          variant="outline"
-          size="row"
-          onClick={() => {
+        <LoadError
+          onRetry={() => {
             setLoading(true);
             setLoadError(undefined);
             fetchAgentSlackUsers(agentId)
               .then((users) => { setCandidates(users); setLoading(false); })
-              .catch((err) => { setLoadError(err instanceof Error ? err.message : 'Could not load Slack members'); setLoading(false); });
+              .catch((err) => { setLoadError(errorText(err, 'Could not load Slack members')); setLoading(false); });
           }}
         >
-          Retry
-        </Button>
+          {loadError}
+        </LoadError>
       </div>
     );
   }
@@ -307,7 +309,7 @@ export function OwnerPickerForm({
 
       {/* Combobox */}
       <div ref={containerRef} className="relative">
-        <input
+        <Input
           ref={inputRef}
           role="combobox"
           aria-expanded={isOpen}
@@ -315,7 +317,6 @@ export function OwnerPickerForm({
           aria-activedescendant={activeDescendant}
           aria-autocomplete="list"
           aria-haspopup="listbox"
-          type="text"
           value={inputValue}
           onChange={handleInputChange}
           onFocus={handleInputFocus}
@@ -324,12 +325,11 @@ export function OwnerPickerForm({
           onKeyDown={handleKeyDown}
           placeholder={selectedUser ? selectedUser.displayName : 'Search by name or handle…'}
           disabled={saving}
-          className={fieldClass}
         />
         {/* Show selected badge inside the input row when closed + selected */}
         {selectedUser && !isOpen && (
           <div className="pointer-events-none absolute inset-y-0 right-2 flex items-center">
-            <Check className="h-3.5 w-3.5 text-accent" />
+            <Check className="size-3.5 text-accent" />
           </div>
         )}
 
@@ -340,10 +340,10 @@ export function OwnerPickerForm({
             id={listboxId}
             role="listbox"
             aria-label="Slack members"
-            className="fixed z-50 overflow-y-auto rounded-md border border-border-soft bg-surface py-1 shadow-deep"
+            className={`fixed z-50 overflow-y-auto ${popup}`}
           >
             {filtered.length === 0 ? (
-              <div role="status" className="px-3 py-2 type-ui text-text-muted">
+              <div role="status" className="px-2.5 py-2 type-ui text-text-muted">
                 {candidates.length === 0 ? 'No Slack members found.' : 'No matching members.'}
               </div>
             ) : (
@@ -358,27 +358,15 @@ export function OwnerPickerForm({
                     aria-selected={selected}
                     onMouseDown={(e) => { e.preventDefault(); handleSelect(user); }}
                     onClick={() => handleSelect(user)}
-                    className={[
-                      'flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors',
-                      highlighted ? 'bg-accent-soft' : selected ? 'bg-accent-soft' : 'hover:bg-surface-hover',
-                    ].join(' ')}
+                    data-highlighted={highlighted || undefined}
+                    className={`${popupItem} hover:bg-surface-hover`}
                   >
-                    {user.avatarUrl ? (
-                      <img src={user.avatarUrl} alt="" className="h-6 w-6 shrink-0 rounded-sm object-cover" />
-                    ) : (
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-surface-sunken type-meta font-semibold text-text-muted">
-                        {user.displayName.charAt(0).toUpperCase()}
-                      </span>
-                    )}
+                    <Avatar src={user.avatarUrl} name={user.displayName} size={24} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate type-name text-text">
-                        {user.displayName}
-                      </span>
-                      {user.handle && (
-                        <span className="block type-ui text-text-muted">@{user.handle}</span>
-                      )}
+                      <span className="block truncate">{user.displayName}</span>
+                      {user.handle && <span className="block text-text-muted">@{user.handle}</span>}
                     </span>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                    {selected && <Check className="text-accent" aria-hidden="true" />}
                   </div>
                 );
               })
@@ -388,41 +376,29 @@ export function OwnerPickerForm({
       </div>
 
       {/* Intro toggle */}
-      <label className="flex cursor-pointer items-center gap-2.5">
-        <input
-          type="checkbox"
-          checked={introduce}
-          onChange={(e) => setIntroduce(e.target.checked)}
-          disabled={saving}
-          className="h-4 w-4 accent-accent"
-        />
-        <span className="type-ui text-text">
-          {selectedUser ? (
-            <>
-              Introduce itself to <span className="font-medium">{selectedUser.displayName}</span> in a DM
-            </>
-          ) : (
-            'Introduce itself to the owner in a DM'
-          )}
-        </span>
-      </label>
+      <Checkbox checked={introduce} onChange={(e) => setIntroduce(e.target.checked)} disabled={saving}>
+        {selectedUser ? (
+          <>
+            Introduce itself to <span className="font-medium">{selectedUser.displayName}</span> in a DM
+          </>
+        ) : (
+          'Introduce itself to the owner in a DM'
+        )}
+      </Checkbox>
 
       {/* Opener textarea — gated on introduce ON */}
       {introduce && (
-        <textarea
+        <Textarea
           value={openerNote}
           onChange={(e) => setOpenerNote(e.target.value)}
           aria-label="Context for the agent’s intro (optional)"
           placeholder="Add context, e.g. here to help with code review"
           rows={2}
-          className={`${fieldClass} block !h-auto resize-none py-2`}
         />
       )}
 
       {/* Error */}
-      {saveError && (
-        <div className="type-ui text-health-error">{saveError}</div>
-      )}
+      {saveError && <InlineError>{saveError}</InlineError>}
 
       {/* Actions */}
       <StepActions skip={onSkip && { label: skipLabel, disabled: saving, onClick: onSkip }}>

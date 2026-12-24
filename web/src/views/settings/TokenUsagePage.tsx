@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 
 import type { AgentTokenUsageSummary } from '@shared/agent-token-usage';
 import { currentTokenUsageRange, fetchAgentTokenUsage } from '@/api/token-usage';
-import { initialOf } from '@/lib/avatars';
+import { Avatar } from '@/components/ui/avatar';
+import { agentColor } from '@/lib/avatars';
 import { formatTokens } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import {
@@ -71,7 +72,7 @@ export default function TokenUsagePage() {
                 className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-4 gap-y-1.5 rounded-md px-3 py-2.5 transition-colors hover:bg-surface-hover md:grid-cols-[11rem_minmax(0,1fr)_4.5rem_2.75rem] md:py-2"
               >
                 <span className="flex min-w-0 items-center gap-3">
-                  <Avatar agent={agent} />
+                  <Avatar src={agent.avatarUrl} name={agent.agentName} color={agentColor(data.agents.indexOf(agent))} />
                   <span className="truncate type-name text-text">{agent.agentName}</span>
                 </span>
                 <span aria-hidden className="col-span-3 row-start-2 md:col-span-1 md:row-start-auto">
@@ -92,19 +93,6 @@ export default function TokenUsagePage() {
         </ul>
       )}
     </div>
-  );
-}
-
-function Avatar({ agent }: { agent: AgentTokenUsageSummary }) {
-  return agent.avatarUrl ? (
-    <img src={agent.avatarUrl} alt="" className="size-8 shrink-0 rounded-md object-cover ring-1 ring-border-soft" />
-  ) : (
-    <span
-      aria-hidden
-      className="flex size-8 shrink-0 items-center justify-center rounded-md bg-surface-raised type-ui font-semibold text-text-muted ring-1 ring-border-soft"
-    >
-      {initialOf(agent.agentName)}
-    </span>
   );
 }
 
