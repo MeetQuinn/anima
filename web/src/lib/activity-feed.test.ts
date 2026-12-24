@@ -563,6 +563,35 @@ describe('buildMessageFeed', () => {
     expect(reactionOut.emoji).toBe('eyes');
     expect(reactionOut.surface).toEqual({ channelId: 'C123', kind: 'channel', label: '#build' });
   });
+
+  it('shows an edited message once, where it was sent, with its newest words', () => {
+    const record = (messageId: string, messageTs: string, minute: number, extra = {}): AgentMessageRecord => ({
+      channelId: 'C123',
+      direction: 'out',
+      kind: 'message',
+      messageId,
+      messageTs,
+      source: { id: messageId, kind: 'activity' },
+      text: messageId,
+      timestamp: `2026-07-04T16:0${minute}:00.000Z`,
+      ...extra,
+    });
+    const items = buildMessageFeed({
+      entries: [
+        record('second edit', '1.1', 4, { isEdit: true }),
+        record('first edit', '1.1', 3, { isEdit: true }),
+        record('same time, other channel', '1.1', 2, { channelId: 'C999' }),
+        record('first words', '1.1', 1, { threadTs: '1.0' }),
+        record('its original is on an older page', '0.5', 5, { isEdit: true }),
+      ],
+    });
+
+    expect(items.map((item) => item.kind === 'message-out' && [item.text, item.isEdit, item.threadTs, item.timestamp.slice(14, 16)])).toEqual([
+      ['second edit', true, '1.0', '01'],
+      ['same time, other channel', false, undefined, '02'],
+      ['its original is on an older page', true, undefined, '05'],
+    ]);
+  });
 });
 
 it('Linear input and reply remain Linear session surfaces without Slack links', () => {
