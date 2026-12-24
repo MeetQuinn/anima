@@ -100,7 +100,8 @@ function cursorOffset(cursor: string | undefined): number {
 /** The documents changed in the last two weeks, newest first. Agents' notes to themselves are left out. */
 export async function recentDocuments(root: string): Promise<KbDocument[]> {
   const since = Date.now() - RECENT_DAYS * 86_400_000;
-  const changed = (await walkDocuments(root, await agentFolders(root))).filter((doc) => doc.mtimeMs > since);
+  const { documents } = await walkDocuments(root, { skip: await agentFolders(root) });
+  const changed = documents.filter((doc) => doc.mtimeMs > since);
   changed.sort((a, b) => b.mtimeMs - a.mtimeMs);
   return withTitles(root, changed.slice(0, RECENT_LIMIT));
 }
@@ -129,7 +130,7 @@ export async function searchFolder(
   const query = rawQuery.trim();
   if (!query) return { query, matches: [], scanned: 0, truncated: false };
   const lowered = query.toLocaleLowerCase();
-  const documents = await walkDocuments(root);
+  const { documents, truncated: walkTruncated } = await walkDocuments(root, { shouldStop });
   const agents = [...(await agentFolders(root))].map((folder) => folder + sep);
   const ranked: Array<{ doc: WalkedDocument; rank: number; length: number }> = [];
   const titles: Array<string | undefined> = [];
@@ -151,7 +152,7 @@ export async function searchFolder(
   ranked.sort((a, b) => a.rank - b.rank || a.length - b.length || b.doc.mtimeMs - a.doc.mtimeMs);
   const matches: DocumentSearch['matches'] = await withTitles(root, ranked.slice(0, SEARCH_LIMIT).map((item) => item.doc));
   let scanned = documents.length;
-  let truncated = ranked.length > SEARCH_LIMIT;
+  let truncated = walkTruncated || ranked.length > SEARCH_LIMIT;
 
   const addFiles = async (alsoAside: boolean) => {
     const found = await searchFileNames(
