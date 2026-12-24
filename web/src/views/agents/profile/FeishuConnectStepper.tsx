@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check } from 'lucide-react';
 
 import {
@@ -7,7 +7,7 @@ import {
   startAgentFeishuAppRegistration,
 } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { buttonRow, dialogButton, InlineError, Notice, textAction } from './Connection';
+import { dialogButton, InlineError, Notice, StepActions, type StepAction } from './Connection';
 import {
   isFeishuRegistrationActive,
   useFeishuRegistrationPoll,
@@ -24,6 +24,8 @@ import type { AgentFeishuRegisterAppStatus } from '@shared/agent-config';
 interface Props {
   agentId: string;
   agentName?: string;
+  /** To the choice of places. */
+  back?: StepAction;
   /** How it connected: only an app Anima made knows its owner and greets them. */
   onConnect?: (source: 'registerApp' | 'manual') => void;
 }
@@ -33,7 +35,7 @@ type ExistingModeReason = 'manual' | 'failed';
 
 const CREATE_APP_FALLBACK_ERROR = 'Couldn’t create your Feishu app.';
 
-export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
+export function FeishuConnectStepper({ agentId, agentName, back, onConnect }: Props) {
   const defaultBotName = agentName?.trim() || 'Anima {user}';
   const [setupMode, setSetupMode] = useState<SetupMode>('create');
   const [existingReason, setExistingReason] = useState<ExistingModeReason>('manual');
@@ -50,7 +52,7 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
   const slowTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const disabled = saving || !appId.trim() || !appSecret.trim();
-  const registrationActive = isFeishuRegistrationActive(registration);
+  const registrationActive = Boolean(isFeishuRegistrationActive(registration));
   const verificationUrl = registration?.verificationUrl;
   const showingQr = Boolean(registrationActive && verificationUrl);
 
@@ -192,61 +194,69 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
     void handleRegisterApp();
   }
 
-  const useExisting = (
-    <Button type="button" variant="outline" className={dialogButton} onClick={() => showExistingCredentials('manual')}>
-      Use an existing app
-    </Button>
-  );
-
-  return (
-    <div className="space-y-5">
-      {setupMode === 'create' &&
-        (showingQr && verificationUrl ? (
-          <FeishuConnectAffordances verificationUrl={verificationUrl}>{useExisting}</FeishuConnectAffordances>
-        ) : (
-          <div className="space-y-3">
-            <p className="font-sans text-[13px] leading-5 text-text-muted">
-              Anima creates the app. You confirm it by scanning a code with Feishu.
-            </p>
-            <div className={buttonRow}>
-              <Button
-                className={dialogButton}
-                onClick={() => void handleRegisterApp()}
-                disabled={registering || !!registrationActive}
-              >
-                {registering || registrationActive ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
-              </Button>
-              {useExisting}
-            </div>
-            {(registering || registrationActive) && registeringSlow && <FeishuSlowLine />}
-          </div>
-        ))}
-
-      {setupMode === 'existing' && (
-        <ExistingCredentialsForm
-          appId={appId}
-          appSecret={appSecret}
-          disabled={disabled}
-          reason={existingReason}
-          saving={saving}
-          onAppId={setAppId}
-          onAppSecret={setAppSecret}
-          onBack={showCreate}
-          onRetry={retryCreateApp}
-          onSubmit={() => void handleConnect()}
-        />
-      )}
-
+  const useExisting = { label: 'Use an existing app', onClick: () => showExistingCredentials('manual') };
+  const creating = registering || registrationActive;
+  // Above the buttons: they end the step.
+  const outcome = (
+    <>
       {error && !(setupMode === 'existing' && existingReason === 'failed' && error === CREATE_APP_FALLBACK_ERROR) && (
         <InlineError>{error}</InlineError>
       )}
-
       {saved && (
         <div className="flex items-center gap-2 rounded-sm border border-health-ok/30 bg-health-ok-soft px-4 py-3">
           <Check className="h-4 w-4 text-health-ok" />
           <span className="font-serif text-[13px] text-text">Feishu app saved.</span>
         </div>
       )}
+    </>
+  );
+
+  if (setupMode === 'existing')
+    return (
+      <ExistingCredentialsForm
+        appId={appId}
+        appSecret={appSecret}
+        back={back}
+        disabled={disabled}
+        outcome={outcome}
+        reason={existingReason}
+        saving={saving}
+        onAppId={setAppId}
+        onAppSecret={setAppSecret}
+        onCreate={showCreate}
+        onRetry={retryCreateApp}
+        onSubmit={() => void handleConnect()}
+      />
+    );
+
+  if (showingQr && verificationUrl)
+    return (
+      <FeishuConnectAffordances
+        verificationUrl={verificationUrl}
+        actions={(open) => (
+          <StepActions back={back} other={useExisting}>
+            {open}
+          </StepActions>
+        )}
+      >
+        {outcome}
+      </FeishuConnectAffordances>
+    );
+
+  return (
+    <div>
+      <div className="space-y-3">
+        <p className="font-sans text-[13px] leading-5 text-text-muted">
+          Anima creates the app. You confirm it by scanning a code with Feishu.
+        </p>
+        {creating && registeringSlow && <FeishuSlowLine />}
+        {outcome}
+      </div>
+      <StepActions back={back} other={useExisting}>
+        <Button onClick={() => void handleRegisterApp()} disabled={creating}>
+          {creating ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
+        </Button>
+      </StepActions>
     </div>
   );
 }
@@ -254,10 +264,12 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
 function ExistingCredentialsForm({
   appId,
   appSecret,
+  back,
   disabled,
+  outcome,
   onAppId,
   onAppSecret,
-  onBack,
+  onCreate,
   onRetry,
   onSubmit,
   reason,
@@ -265,10 +277,12 @@ function ExistingCredentialsForm({
 }: {
   appId: string;
   appSecret: string;
+  back?: StepAction;
   disabled: boolean;
+  outcome: ReactNode;
   onAppId: (value: string) => void;
   onAppSecret: (value: string) => void;
-  onBack: () => void;
+  onCreate: () => void;
   onRetry: () => void;
   onSubmit: () => void;
   reason: ExistingModeReason;
@@ -279,9 +293,9 @@ function ExistingCredentialsForm({
       {reason === 'failed' && (
         <Notice title="Anima couldn’t create the app">
           <p>Try again, or connect an app you already have.</p>
-          <button type="button" className={textAction} onClick={onRetry} disabled={saving}>
+          <Button type="button" variant="outline" className={`${dialogButton} mt-2.5`} onClick={onRetry} disabled={saving}>
             Try again
-          </button>
+          </Button>
         </Notice>
       )}
       <FeishuExistingCredentialsCard
@@ -292,12 +306,10 @@ function ExistingCredentialsForm({
         onAppId={onAppId}
         onAppSecret={onAppSecret}
         onSubmit={onSubmit}
+        back={back}
+        other={reason === 'manual' ? { label: 'Create a new app', onClick: onCreate } : undefined}
       >
-        {reason === 'manual' && (
-          <Button type="button" variant="outline" className={dialogButton} onClick={onBack}>
-            Create a new app
-          </Button>
-        )}
+        {outcome}
       </FeishuExistingCredentialsCard>
     </div>
   );

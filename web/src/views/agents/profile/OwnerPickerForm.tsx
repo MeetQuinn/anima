@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 import { fetchAgentSlackUsers, setAgentOwner, refreshDashboardData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
@@ -138,13 +138,35 @@ export function OwnerPickerForm({
       : undefined;
 
   // Scroll highlighted option into view when keyboard navigating past the
-  // max-h-52 visible window.
+  // visible window.
   useEffect(() => {
     if (!isOpen || highlightIdx < 0) return;
     document.getElementById(optionId(filtered[highlightIdx]?.slackUserId ?? ''))
       ?.scrollIntoView({ block: 'nearest' });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [highlightIdx, isOpen]);
+
+  // The list hangs from the field but outside the dialog's edge, which would cut it.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    function place() {
+      const field = inputRef.current?.getBoundingClientRect();
+      const list = listboxRef.current;
+      if (!field || !list) return;
+      const top = field.bottom + 4;
+      list.style.top = `${top}px`;
+      list.style.left = `${field.left}px`;
+      list.style.width = `${field.width}px`;
+      list.style.maxHeight = `min(14rem, ${window.innerHeight - top - 12}px)`;
+    }
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [isOpen]);
 
   // ---------------------------------------------------------------------------
   // Combobox handlers
@@ -318,7 +340,7 @@ export function OwnerPickerForm({
             id={listboxId}
             role="listbox"
             aria-label="Slack members"
-            className="absolute left-0 right-0 top-full z-50 mt-1 max-h-52 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-deep"
+            className="fixed z-50 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-deep"
           >
             {filtered.length === 0 ? (
               <div role="status" className="px-3 py-2 font-sans text-[12px] text-text-muted">
@@ -403,7 +425,7 @@ export function OwnerPickerForm({
       )}
 
       {/* Actions */}
-      <StepActions other={onSkip && { label: skipLabel, disabled: saving, onClick: onSkip }}>
+      <StepActions skip={onSkip && { label: skipLabel, disabled: saving, onClick: onSkip }}>
         <Button onClick={() => void handleConfirm()} disabled={saving || !selectedId}>
           {saving ? 'Saving…' : submitLabel}
         </Button>

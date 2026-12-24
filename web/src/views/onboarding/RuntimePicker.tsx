@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { renderInlineCode } from '@/lib/inline-code';
 import { providerLabelList, providerValueLabel } from '@/lib/provider-display';
-import { InlineError, textAction } from '@/views/agents/profile/Connection';
+import { dialogButton, InlineError } from '@/views/agents/profile/Connection';
 import type { ProviderCatalogEntry } from '@shared/provider-catalog';
 import type { useRuntimePick } from './useRuntimePick';
 
@@ -22,9 +23,9 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
           No providers detected. Install {providerLabelList(pick.providers)} first.
         </p>
         {first && <p>{renderInlineCode(first.hint)}</p>}
-        <button type="button" disabled={pick.checking} onClick={pick.checkAgain} className={textAction}>
+        <Button variant="outline" disabled={pick.checking} onClick={pick.checkAgain} className={`${dialogButton} mt-2`}>
           {pick.checking ? 'Checking…' : 'Check again'}
-        </button>
+        </Button>
       </div>
     );
   }

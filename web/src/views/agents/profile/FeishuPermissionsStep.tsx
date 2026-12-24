@@ -9,7 +9,7 @@ import {
   FeishuRecommendedPermissionsChecklist,
   recommendedScopesForDisplay,
 } from './FeishuRecommendedPermissionsChecklist';
-import { StepActions } from './Connection';
+import { dialogButton } from './Connection';
 import { queryKeys } from '@/lib/query-keys';
 import { FEISHU_RECOMMENDED_SCOPES, type AgentFeishuScopeStatus } from '@shared/agent-config';
 
@@ -92,9 +92,7 @@ export function RecommendedPermissionsState({
             )}
           </>
         }
-        footer={
-          <StepActions other={{ label: 'Skip for now', onClick: () => setSkipModal(true) }} />
-        }
+        onSkip={() => setSkipModal(true)}
       />
 
       {skipModal && (
@@ -165,15 +163,11 @@ function SkipWarningDialog({
             </p>
           </div>
         </div>
-        <div className="flex items-center justify-end gap-4 pt-0.5">
-          <button
-            type="button"
-            onClick={onSkipAnyway}
-            className="font-sans text-[12px] text-text-muted underline decoration-text-subtle/40 underline-offset-2 transition-colors hover:text-text"
-          >
+        <div className="flex items-center justify-end gap-2 pt-0.5">
+          <Button variant="ghost" className={`${dialogButton} text-text-muted`} onClick={onSkipAnyway}>
             Skip anyway
-          </button>
-          <Button ref={initialFocusRef} size="sm" onClick={onKeepSettingUp}>
+          </Button>
+          <Button ref={initialFocusRef} className={dialogButton} onClick={onKeepSettingUp}>
             Continue setup
           </Button>
         </div>

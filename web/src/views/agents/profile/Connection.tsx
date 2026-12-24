@@ -239,31 +239,47 @@ export const textAction =
   '-mr-2 ml-auto inline-flex min-h-[44px] shrink-0 items-center rounded-md px-2 font-sans text-[13px] font-medium leading-5 text-text-muted outline-none transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:min-h-7';
 
 /**
- * What a step ends with: the button that moves on and, framed, what else can be done.
+ * What a step ends with, in three weights: ink moves on, a frame is another way that
+ * also gets there, and bare text leaves the step (`skip`, `back`).
  * On a page of its own they fill the column, one under the other. In a dialog they sit
- * at the bottom right, where every dialog has them, and the way back is on the left.
+ * at the bottom right, where every dialog has them, and the way back is on the left;
+ * on a phone a dialog is a page too, and they stack.
  * On a page the way back is above the step (`PageBack`).
  */
-export function StepActions({ back, other, children }: { back?: StepAction; other?: StepAction; children?: ReactNode }) {
+export function StepActions({
+  back,
+  skip,
+  other,
+  children,
+}: {
+  back?: StepAction;
+  skip?: StepAction;
+  other?: StepAction;
+  children?: ReactNode;
+}) {
+  const own = useContext(OwnPage);
   const second = other && (
     <Button type="button" variant="outline" disabled={other.disabled} onClick={other.onClick}>
       {other.label}
     </Button>
   );
-  if (useContext(OwnPage))
-    return children || second ? (
+  const leave = (action: StepAction, className = '') => (
+    <Button type="button" variant="ghost" disabled={action.disabled} onClick={action.onClick} className={`text-text-muted ${className}`}>
+      {action.label}
+    </Button>
+  );
+  if (own)
+    return children || second || skip ? (
       <div className="mt-7 grid gap-2.5 [&>*]:h-11 [&>*]:w-full [&>*]:text-[14px]">
         {children}
         {second}
+        {skip && leave(skip)}
       </div>
     ) : null;
   return (
-    <div className="-mx-5 -mb-6 mt-6 flex items-center justify-end gap-2 border-t border-border-soft px-5 py-3.5 md:-mx-7 md:-mb-7 md:px-7 [&>*]:px-4 md:[&>*]:h-9">
-      {back && (
-        <Button type="button" variant="outline" disabled={back.disabled} onClick={back.onClick} className="mr-auto">
-          {back.label}
-        </Button>
-      )}
+    <div className="-mx-5 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t border-border-soft px-5 py-3.5 md:-mx-7 md:-mb-7 md:flex-row md:items-center md:justify-end md:px-7 [&>*]:px-4 md:[&>*]:h-9">
+      {back && leave(back, 'md:-ml-4 md:mr-auto')}
+      {skip && leave(skip, children || second ? '' : 'md:-mr-4')}
       {second}
       {children}
     </div>

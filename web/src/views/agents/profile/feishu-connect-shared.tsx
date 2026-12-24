@@ -4,7 +4,7 @@ import { QRCode } from 'react-qr-code';
 
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { buttonRow, dialogButton, fieldClass, quietLink } from './Connection';
+import { fieldClass, quietLink, StepActions, type StepAction } from './Connection';
 
 export const FEISHU_CONNECT_SLOW_SOFTEN_MS = 15_000;
 
@@ -37,35 +37,51 @@ export function FeishuSlowLine() {
 }
 
 /** The new app waits to be confirmed in Feishu: scanned from here, or opened on the phone itself. */
-export function FeishuConnectAffordances({ verificationUrl, children }: { verificationUrl: string; children?: ReactNode }) {
+export function FeishuConnectAffordances({
+  verificationUrl,
+  actions,
+  children,
+}: {
+  verificationUrl: string;
+  /** What the step ends with; on a phone, around the button that opens Feishu. */
+  actions: (open?: ReactNode) => ReactNode;
+  children?: ReactNode;
+}) {
   const isMobile = useIsMobile();
 
   if (isMobile) {
     return (
-      <div className="space-y-3">
-        <p className={sentence}>Confirm the new app in Feishu to finish connecting.</p>
-        <Button className={dialogButton} render={<a href={verificationUrl} rel="noreferrer" target="_blank" />}>
-          Open Feishu
-          <ExternalLink className="size-3.5" aria-hidden />
-        </Button>
-        <div>{children}</div>
+      <div>
+        <div className="space-y-3">
+          <p className={sentence}>Confirm the new app in Feishu to finish connecting.</p>
+          {children}
+        </div>
+        {actions(
+          <Button render={<a href={verificationUrl} rel="noreferrer" target="_blank" />}>
+            Open Feishu
+            <ExternalLink className="size-3.5" aria-hidden />
+          </Button>,
+        )}
       </div>
     );
   }
 
   return (
-    <div className="flex items-center gap-6">
-      <span className="shrink-0 rounded-lg border border-border-soft bg-white p-3">
-        <QRCode value={verificationUrl} size={144} bgColor="#ffffff" fgColor="#1c1a17" level="M" />
-      </span>
-      <div className="flex flex-col items-start gap-2.5">
-        <p className="font-serif text-[15px] leading-6 text-text">Scan with Feishu to confirm the new app.</p>
-        <a className={`${quietLink} gap-1.5`} href={verificationUrl} rel="noreferrer" target="_blank">
-          Open in your browser
-          <ExternalLink className="size-3" aria-hidden />
-        </a>
-        {children}
+    <div>
+      <div className="flex items-center gap-6">
+        <span className="shrink-0 rounded-lg border border-border-soft bg-white p-3">
+          <QRCode value={verificationUrl} size={144} bgColor="#ffffff" fgColor="#1c1a17" level="M" />
+        </span>
+        <div className="flex flex-col items-start gap-2.5">
+          <p className="font-serif text-[15px] leading-6 text-text">Scan with Feishu to confirm the new app.</p>
+          <a className={`${quietLink} gap-1.5`} href={verificationUrl} rel="noreferrer" target="_blank">
+            Open in your browser
+            <ExternalLink className="size-3" aria-hidden />
+          </a>
+          {children}
+        </div>
       </div>
+      {actions()}
     </div>
   );
 }
@@ -78,6 +94,8 @@ export function FeishuExistingCredentialsCard({
   onAppSecret,
   onSubmit,
   saving,
+  back,
+  other,
   children,
 }: {
   appId: string;
@@ -87,29 +105,33 @@ export function FeishuExistingCredentialsCard({
   onAppSecret: (value: string) => void;
   onSubmit: () => void;
   saving: boolean;
+  back?: StepAction;
   /** The other way to connect, beside this one. */
+  other?: StepAction;
+  /** What came of the last try. */
   children?: ReactNode;
 }) {
   return (
     <form
-      className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
     >
-      <FeishuCredentialField label="App ID" placeholder="cli_…" value={appId} onChange={onAppId} />
-      <FeishuCredentialField label="App Secret" secret value={appSecret} onChange={onAppSecret} />
-      <p className={sentence}>
-        Find these under Credentials &amp; Basic Info in the Feishu Developer Console. The app must
-        receive events over a long-lived connection.
-      </p>
-      <div className={buttonRow}>
-        <Button type="submit" className={dialogButton} disabled={disabled}>
-          {saving ? <FeishuConnectingAppLabel /> : 'Connect Feishu app'}
-        </Button>
+      <div className="space-y-4">
+        <FeishuCredentialField label="App ID" placeholder="cli_…" value={appId} onChange={onAppId} />
+        <FeishuCredentialField label="App Secret" secret value={appSecret} onChange={onAppSecret} />
+        <p className={sentence}>
+          Find these under Credentials &amp; Basic Info in the Feishu Developer Console. The app must
+          receive events over a long-lived connection.
+        </p>
         {children}
       </div>
+      <StepActions back={back} other={other}>
+        <Button type="submit" disabled={disabled}>
+          {saving ? <FeishuConnectingAppLabel /> : 'Connect Feishu app'}
+        </Button>
+      </StepActions>
     </form>
   );
 }

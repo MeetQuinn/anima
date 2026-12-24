@@ -2,7 +2,7 @@ import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode, t
 import { Navigate, useNavigate, type NavigateOptions } from 'react-router-dom';
 import { awaitAgentsRefresh, createAgent, refreshDashboardData } from '@/api/agents';
 import AnimaIcon from '@/components/AnimaIcon';
-import { DialogShell } from '@/components/DialogShell';
+import { DialogHeader, DialogShell } from '@/components/DialogShell';
 import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
 import { useAgents } from '@/hooks/useAgentDirectory';
@@ -98,7 +98,7 @@ export function AgentCreateFlow({
       >
         <div className="pt-2">
           <PlaceList onChoose={setPlace} />
-          <StepActions other={{ label: 'Do this later', onClick: () => void leave() }} />
+          <StepActions skip={{ label: 'Do this later', onClick: () => void leave() }} />
         </div>
       </Frame>
     );
@@ -115,6 +115,7 @@ export function AgentCreateFlow({
         agentId={agent.id}
         agentName={agent.name}
         place={place}
+        back={connected ? undefined : { label: 'Back', disabled: busy, onClick: () => setPlace(null) }}
         onBusyChange={setBusy}
         onConnected={() => setConnected(true)}
         onDone={(result) => void leave(result)}
@@ -268,14 +269,19 @@ interface FrameProps {
   children: ReactNode;
 }
 
-const arrives = 'animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-300 motion-reduce:animate-none';
+const arrives = 'animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none';
 
-function DialogFrame({ title, announce, lead, busy, initialFocus, onBack, onClose, children }: FrameProps) {
+// Its Back is at the end of the step, beside the button that moves on.
+function DialogFrame({ title, announce, lead, busy, initialFocus, onClose, children }: FrameProps) {
   return (
-    <DialogShell title={title ?? announce ?? ''} hideTitle={!title} busy={busy} initialFocus={initialFocus} onClose={onClose}>
-      {lead && <p className="font-sans text-[14px] leading-6 text-text-muted">{lead}</p>}
+    <DialogShell title={title ?? announce ?? ''} hideTitle={!title || !!lead} busy={busy} initialFocus={initialFocus} onClose={onClose}>
+      {lead && (
+        <DialogHeader>
+          <h3 className="font-serif text-[20px] font-semibold leading-8 text-text">{title}</h3>
+          <p className="font-sans text-[14px] leading-6 text-text-muted">{lead}</p>
+        </DialogHeader>
+      )}
       {children}
-      {onBack && <StepActions back={{ label: 'Back', disabled: busy, onClick: onBack }} />}
     </DialogShell>
   );
 }

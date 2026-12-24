@@ -8,7 +8,7 @@ import linearLogo from '@/assets/connections/linear.svg';
 import slackLogo from '@/assets/connections/slack.svg';
 import { queryKeys } from '@/lib/query-keys';
 import type { WorkspacePlatform } from '@shared/server-settings';
-import { ConnectionHeader, ConnectionRow } from './Connection';
+import { ConnectionHeader, ConnectionRow, StepActions, type StepAction } from './Connection';
 import { FeishuConnectStepper } from './FeishuConnectStepper';
 import { RecommendedPermissionsState } from './FeishuPermissionsStep';
 import { LinearConnect } from './LinearRow';
@@ -74,6 +74,7 @@ export function PlaceConnect({
   agentName,
   avatarUrl,
   place,
+  back,
   onBusyChange,
   onConnected,
   onDone,
@@ -82,6 +83,8 @@ export function PlaceConnect({
   agentName: string;
   avatarUrl?: string;
   place: Place;
+  /** To the choice of places, until this one is connected. */
+  back?: StepAction;
   onBusyChange?: (busy: boolean) => void;
   /** The place is connected; what follows is about people, and can be skipped. */
   onConnected?: () => void;
@@ -105,7 +108,12 @@ export function PlaceConnect({
 
   if (place === 'linear')
     // Linear's own page finishes this one and returns to the agent's Profile.
-    return <LinearConnect agentId={agentId} agentName={agentName} avatarUrl={avatarUrl} onBusyChange={onBusyChange} />;
+    return (
+      <>
+        <LinearConnect agentId={agentId} agentName={agentName} avatarUrl={avatarUrl} onBusyChange={onBusyChange} />
+        {back && <StepActions back={back} />}
+      </>
+    );
 
   if (place === 'feishu')
     return (
@@ -120,6 +128,7 @@ export function PlaceConnect({
           <FeishuConnectStepper
             agentId={agentId}
             agentName={agentName}
+            back={back}
             onConnect={(source) => void handleConnected(source, 'feishu')}
           />
         )}
@@ -139,6 +148,7 @@ export function PlaceConnect({
       ) : (
         <SlackConnectStepper agentId={agentId} onConnect={() => void handleConnected('manual', 'slack')} />
       )}
+      {!connected && back && <StepActions back={back} />}
     </div>
   );
 }

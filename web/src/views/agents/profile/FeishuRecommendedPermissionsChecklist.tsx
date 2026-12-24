@@ -9,7 +9,7 @@ import {
   type AgentFeishuScopeAuthUrl,
   type AgentFeishuScopeStatus,
 } from '@shared/agent-config';
-import { dialogButton, Notice } from './Connection';
+import { dialogButton, Notice, StepActions } from './Connection';
 import { feishuOfficialScopeName } from './feishu-scope-names';
 import { Step } from './Steps';
 
@@ -78,8 +78,8 @@ interface ChecklistProps {
   isRechecking: boolean;
   /** Small status line under the steps (last-check / could-not-check). */
   statusLine?: ReactNode;
-  /** On a step of its own, already named by its heading, with this under it (the Skip control). */
-  footer?: ReactNode;
+  /** On a step of its own, already named by its heading: it ends with the check, or without it. */
+  onSkip?: () => void;
 }
 
 export function FeishuRecommendedPermissionsChecklist({
@@ -92,7 +92,7 @@ export function FeishuRecommendedPermissionsChecklist({
   onRecheck,
   isRechecking,
   statusLine,
-  footer,
+  onSkip,
 }: ChecklistProps) {
   const open = showPerms || confirmedMissing;
   const permissionLinks = authUrls?.length
@@ -100,13 +100,32 @@ export function FeishuRecommendedPermissionsChecklist({
     : authUrl
       ? [{ authUrl, label: 'Recommended permissions', scopes: [] }]
       : [];
+  // aria-disabled, not disabled: a focused button that turns disabled drops focus to
+  // the page, out of the dialog.
+  const check = (
+    <Button
+      variant={onSkip ? 'default' : 'outline'}
+      onClick={() => {
+        if (!isRechecking) onRecheck();
+      }}
+      aria-disabled={isRechecking}
+      className={`${dialogButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+    >
+      <RotateCw className={`size-3.5 ${isRechecking ? 'animate-spin' : ''}`} aria-hidden="true" />
+      {isRechecking ? 'Checking…' : confirmedMissing ? 'Recheck permissions' : 'Check permissions'}
+    </Button>
+  );
   return (
-    <section className={`space-y-4 ${footer ? '' : 'border-y border-border-soft py-5'}`}>
-      {!footer && (
+    <section className={onSkip ? '' : 'space-y-4 border-y border-border-soft py-5'}>
+      {!onSkip && (
         <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Authorize Feishu permissions</h4>
       )}
 
-      {confirmedMissing && <RecheckMissingVerdict anyGranted={scopes.some((s) => s.granted)} />}
+      {confirmedMissing && (
+        <div className={onSkip && 'mb-4'}>
+          <RecheckMissingVerdict anyGranted={scopes.some((s) => s.granted)} />
+        </div>
+      )}
 
       <ol>
         <Step n={1} state="open" title="Add the permissions">
@@ -157,26 +176,18 @@ export function FeishuRecommendedPermissionsChecklist({
             </ul>
           )}
         </Step>
-        <Step n={2} state="open" title="Publish a new app version" />
-        <Step n={3} state="open" title="Verify" last>
-          {/* aria-disabled, not disabled: a focused button that turns
-              disabled drops focus to the page, out of the dialog. */}
-          <Button
-            variant="outline"
-            onClick={() => {
-              if (!isRechecking) onRecheck();
-            }}
-            aria-disabled={isRechecking}
-            className={`${dialogButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
-          >
-            <RotateCw className={`size-3.5 ${isRechecking ? 'animate-spin' : ''}`} aria-hidden="true" />
-            {isRechecking ? 'Checking…' : confirmedMissing ? 'Recheck permissions' : 'Check permissions'}
-          </Button>
-          {statusLine}
+        <Step n={2} state="open" title="Publish a new app version" last={!!onSkip}>
+          {onSkip && statusLine}
         </Step>
+        {!onSkip && (
+          <Step n={3} state="open" title="Verify" last>
+            {check}
+            {statusLine}
+          </Step>
+        )}
       </ol>
 
-      {footer}
+      {onSkip && <StepActions skip={{ label: 'Skip for now', onClick: onSkip }}>{check}</StepActions>}
     </section>
   );
 }
