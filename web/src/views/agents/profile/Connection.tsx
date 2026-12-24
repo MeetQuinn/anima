@@ -1,5 +1,5 @@
 import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react';
-import { AlertTriangle, ChevronLeft } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronLeft } from 'lucide-react';
 import { DialogHeader, DialogShell } from '@/components/DialogShell';
 import { Button } from '@/components/ui/button';
 
@@ -309,6 +309,16 @@ export interface StepAction {
 
 export const fieldClass =
   'h-[44px] w-full min-w-0 rounded-lg border border-border bg-surface-raised px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:font-sans placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-9';
+
+/** The system's own list (48 voices, a phone's wheel) behind a field that looks like the others. */
+export function NativeSelect({ className = '', ...props }: ComponentProps<'select'>) {
+  return (
+    <span className={`relative flex min-w-0 ${className}`}>
+      <select className={`${fieldClass} cursor-pointer appearance-none truncate pr-9`} {...props} />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
+    </span>
+  );
+}
 
 export function ConnectionDialog({
   platform,

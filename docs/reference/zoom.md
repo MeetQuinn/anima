@@ -20,7 +20,7 @@ If your proxy uses a strict list of paths, these are under `/webhooks/zoom/<toke
 
 ## Accounts and keys
 
-One Recall API key, its region, and one OpenAI project key with access to GPT Live apply to every teammate in this Anima home. Replacing a key changes it for everyone. Turning Zoom off for one teammate keeps the keys.
+One Recall API key, its region, and one OpenAI project key with access to GPT Live apply to every teammate in this Anima home. They're in **Settings > Server**, under **API keys**. Replacing a key changes it for everyone, and has to wait until no teammate is in a call. A key for another Recall region needs that region selected with it. Turning Zoom off for one teammate keeps the keys.
 
 Previewing a voice makes a short paid request to OpenAI. A call can incur both Recall and OpenAI charges.
 

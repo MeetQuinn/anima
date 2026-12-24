@@ -1,4 +1,5 @@
 import { agentAvatarUrl } from '../../shared/agent-transports.js';
+import type { ApiKeys, ApiKeysRequest } from '../../shared/api-keys.js';
 import type { LiveQuery, LiveTranscript, MeetingUpdate, ZoomActivity } from '../../shared/meeting.js';
 import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
@@ -94,7 +95,7 @@ export class ZoomService {
       receiveScreen: agent.zoom?.receiveScreen ?? false,
       receiveCamera: !!agent.zoom?.receiveScreen && !!agent.zoom.receiveCamera,
       localPresentation: agent.zoom?.localPresentation ?? 'off',
-      publicUrl: publicUrl ?? null, region: home.region,
+      publicUrl: publicUrl ?? null,
       hasRecallKey: !!home.recallKey, hasOpenAIKey: !!home.openAIKey,
       meeting: meeting ? {
         state: meeting.state, startedAt: meeting.startedAt, id: meeting.meetingId,
@@ -106,33 +107,45 @@ export class ZoomService {
     };
   }
 
+  async apiKeys(): Promise<ApiKeys> {
+    const { recallKey, openAIKey, region } = await zoomHomeStore.read();
+    return { recall: recallKey ? { region } : null, openAI: !!openAIKey };
+  }
+
+  // Every agent's calls use the same keys, so none may be running while one changes.
+  async saveApiKeys({ recall, openAI }: ApiKeysRequest): Promise<ApiKeys> {
+    if (this.saving) throw new ZoomError('Zoom settings are being saved. Try again.', 409);
+    this.saving = true;
+    try {
+      if (this.meetings.size) throw new ZoomError('Wait until all meetings end to change the API keys.', 409);
+      if (recall) {
+        try {
+          await this.api.createRecall({ apiKey: recall.key, region: recall.region }).check();
+        } catch {
+          throw new ZoomError('Could not verify the Recall key. Check the region and key.');
+        }
+      }
+      await zoomHomeStore.update((home) => ({
+        ...home,
+        ...(recall && { recallKey: recall.key, region: recall.region }),
+        ...(openAI && { openAIKey: openAI.key }),
+      }));
+      return await this.apiKeys();
+    } finally {
+      this.saving = false;
+    }
+  }
+
   async configure(agentId: string, input: ZoomSettingsRequest): Promise<ZoomStatus> {
     if (this.saving) throw new ZoomError('Zoom settings are being saved. Try again.', 409);
     this.saving = true;
     try {
       const current = await this.status(agentId);
       if (current.meeting) throw new ZoomError('Leave this meeting before changing Zoom settings.', 409);
-      const region = input.region ?? current.region;
-      const changed = input.recallKey || input.openAIKey || region !== current.region;
-      if (changed && this.meetings.size) throw new ZoomError('Wait until all meetings end to change shared keys.', 409);
-      if (region !== current.region && !input.recallKey) throw new ZoomError('Enter a Recall key for the new region.');
-      if (input.enabled && (!current.publicUrl || !(input.openAIKey || current.hasOpenAIKey)
-        || !(input.recallKey || current.hasRecallKey))) {
+      if (input.enabled && !(current.publicUrl && current.hasRecallKey && current.hasOpenAIKey)) {
         throw new ZoomError('Set the public address and both API keys first.');
       }
-      if (input.recallKey) {
-        try {
-          await this.api.createRecall({ apiKey: input.recallKey, region }).check();
-        } catch {
-          throw new ZoomError('Could not verify the Recall key. Check the region and key.');
-        }
-      }
       if (input.enabled) await this.ensureBridge();
-      if (changed) {
-        await zoomHomeStore.update((home) => ({
-          ...home, region, recallKey: input.recallKey ?? home.recallKey, openAIKey: input.openAIKey ?? home.openAIKey,
-        }));
-      }
       await new AgentService(agentId).updateConfig((agent) => {
         const receiveScreen = input.enabled && (input.receiveScreen ?? agent.zoom?.receiveScreen ?? false);
         return {
@@ -163,10 +176,10 @@ export class ZoomService {
     });
   }
 
-  async preview(agentId: string, voice: ZoomVoice, openAIKey?: string): Promise<Buffer> {
+  async preview(agentId: string, voice: ZoomVoice): Promise<Buffer> {
     await new AgentService(agentId).getConfig();
-    const apiKey = openAIKey ?? (await zoomHomeStore.read()).openAIKey;
-    if (!apiKey) throw new ZoomError('Enter the OpenAI project key first.');
+    const { openAIKey: apiKey } = await zoomHomeStore.read();
+    if (!apiKey) throw new ZoomError('Add the OpenAI key in Settings → Server first.');
     if (this.previewing) throw new ZoomError('A preview is already playing.', 409);
     this.previewing = true;
     try {
@@ -187,7 +200,7 @@ export class ZoomService {
     const settings = agent.zoom;
     if (!agent.enabled || !settings?.enabled) throw new ZoomError('Enable this agent and Zoom under Profile → Connections → Zoom first.', 409);
     const { recallKey, openAIKey, region } = home;
-    if (!publicUrl || !recallKey || !openAIKey) throw new ZoomError('Finish Zoom setup in Profile → Connections → Zoom first.');
+    if (!publicUrl || !recallKey || !openAIKey) throw new ZoomError('Set the public address and both API keys in Settings → Server first.');
     await this.ensureBridge();
     if (this.saving || this.closing) throw new ZoomError('Zoom setup is changing. Try again shortly.', 409);
     if (this.meetings.has(agentId) || home.bots.some((bot) => bot.agentId === agentId)) throw new ZoomError('Already in a Zoom meeting. Leave it before joining another.', 409);

@@ -4,6 +4,7 @@ import { fetchServerInfo, pingHealth } from '@/api/system';
 import { shortIso, formatUptime } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { useNow } from '@/hooks/useNow';
+import ApiKeySettings from '@/components/ApiKeySettings';
 import PublicUrlSettings from '@/components/PublicUrlSettings';
 import RestartButton from '@/components/RestartButton';
 import { Rows } from '@/views/agents/profile/Primitives';
@@ -16,13 +17,14 @@ const HEALTH = {
   error: { label: 'Unreachable', dot: 'bg-health-error' },
 };
 
-/** What this computer runs: how it is, which version, where it lives, and where it can be reached. */
+/** What this computer runs: how it is, which version, where it lives, where it can be reached, and its keys at other companies. */
 export default function ServerPage() {
   const queryClient = useQueryClient();
-  // Agents' Linear dialogs link here by anchor: bring the public address into view.
+  // Agents' dialogs link here by anchor: bring the section they name into view.
   useEffect(() => {
-    if (window.location.hash !== '#public-url') return;
-    document.getElementById('public-url')?.scrollIntoView?.({ block: 'start' });
+    const section = window.location.hash.slice(1);
+    if (section !== 'public-url' && section !== 'api-keys') return;
+    document.getElementById(section)?.scrollIntoView?.({ block: 'start' });
   }, []);
   const { data: healthOk } = useQuery({
     queryKey: queryKeys.health(),
@@ -70,6 +72,9 @@ export default function ServerPage() {
       </dl>
       <div className="mt-11">
         <PublicUrlSettings />
+      </div>
+      <div className="mt-11">
+        <ApiKeySettings />
       </div>
     </div>
   );

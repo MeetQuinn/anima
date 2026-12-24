@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
   stop: vi.fn(),
   preview: vi.fn(),
   refresh: vi.fn(),
+  saveKeys: vi.fn(),
 }));
 
 vi.mock('@/api/zoom', () => ({
@@ -21,6 +22,7 @@ vi.mock('@/api/zoom', () => ({
   stopZoomSharing: api.stop,
   previewZoomVoice: api.preview,
 }));
+vi.mock('@/api/api-keys', () => ({ apiKeysKey: ['server', 'api-keys'], fetchApiKeys: vi.fn(), saveApiKeys: api.saveKeys }));
 vi.mock('@/api/agents', () => ({ refreshAgentData: api.refresh }));
 
 const disabled: ZoomStatus = {
@@ -29,7 +31,6 @@ const disabled: ZoomStatus = {
   publicUrl: 'https://anima.example.com',
   hasRecallKey: false,
   hasOpenAIKey: false,
-  region: 'ap-northeast-1',
   meeting: null,
   lastError: null,
 };
@@ -53,26 +54,40 @@ beforeEach(() => {
   api.leave.mockResolvedValue(enabled);
 });
 
-it('enables Zoom with blank, shared-key inputs and an explicit region', async () => {
+it('asks once for the keys every agent shares, then only for the voice', async () => {
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Enable Zoom' }));
-  expect((screen.getByLabelText(/Recall API key/) as HTMLInputElement).value).toBe('');
-  expect((screen.getByLabelText(/OpenAI API key/) as HTMLInputElement).value).toBe('');
-  fireEvent.change(screen.getByLabelText(/Recall API key/), { target: { value: 'recall-private-test-key' } });
-  fireEvent.change(screen.getByLabelText(/OpenAI API key/), { target: { value: 'openai-private-test-key' } });
+  const recall = screen.getByLabelText('Recall API key') as HTMLInputElement;
+  const openAI = screen.getByLabelText('OpenAI API key') as HTMLInputElement;
+  expect([recall.type, recall.value, openAI.type, openAI.value]).toEqual(['password', '', 'password', '']);
+  expect(screen.queryByLabelText('Voice')).toBeNull();
+  fireEvent.change(recall, { target: { value: 'recall-private-test-key' } });
+  fireEvent.change(openAI, { target: { value: 'openai-private-test-key' } });
   fireEvent.change(screen.getByLabelText('Recall region'), { target: { value: 'eu-central-1' } });
+
+  api.saveKeys.mockRejectedValueOnce(new Error('Could not verify the Recall key. Check the region and key.'));
+  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Could not verify the Recall key/);
+  expect(recall.value).toBe('recall-private-test-key');
+
+  api.saveKeys.mockResolvedValue({ recall: { region: 'eu-central-1' }, openAI: true });
+  api.status.mockResolvedValue({ ...enabled, enabled: false });
+  fireEvent.click(screen.getByRole('button', { name: 'Save and continue' }));
+  expect(await screen.findByLabelText('Voice')).toBeTruthy();
+  expect(api.saveKeys).toHaveBeenLastCalledWith({
+    recall: { key: 'recall-private-test-key', region: 'eu-central-1' },
+    openAI: { key: 'openai-private-test-key' },
+  });
+  expect(screen.queryByLabelText(/API key/)).toBeNull();
+  // Consent is the one thing to know before turning it on.
+  expect(screen.getByText(/get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI\./)).toBeTruthy();
   fireEvent.click(screen.getByRole('dialog').querySelector('button[type="submit"]')!);
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', {
     enabled: true,
     voice: 'bailin',
-    region: 'eu-central-1',
     receiveScreen: true,
     receiveCamera: true,
-    recallKey: 'recall-private-test-key',
-    openAIKey: 'openai-private-test-key',
   }));
-  // Consent is the one thing to know before turning it on.
-  expect(screen.getByText(/get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI\./)).toBeTruthy();
 });
 
 it('keeps a live meeting single-purpose and lets the owner leave it', async () => {
@@ -131,7 +146,7 @@ it('follows a voice changed by the agent while Manage is open and previews only 
   expect(api.preview).not.toHaveBeenCalled();
   api.preview.mockRejectedValueOnce(new Error('test'));
   fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-  expect(api.preview).toHaveBeenCalledWith('nora', 'marin', undefined);
+  expect(api.preview).toHaveBeenCalledWith('nora', 'marin');
   expect(await screen.findByRole('alert')).toBeTruthy();
 });
 

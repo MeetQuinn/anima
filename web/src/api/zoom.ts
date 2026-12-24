@@ -49,10 +49,10 @@ export function leaveZoomMeeting(agentId: string): Promise<ZoomStatus> {
   return apiRequest(`${path(agentId)}/leave`, jsonInit('POST'));
 }
 
-export async function previewZoomVoice(agentId: string, voice: ZoomVoice, openAIKey?: string): Promise<Blob> {
+export async function previewZoomVoice(agentId: string, voice: ZoomVoice): Promise<Blob> {
   const response = await fetch(`${path(agentId)}/preview`, {
     cache: 'no-store',
-    ...jsonInit('POST', { voice, ...(openAIKey ? { openAIKey } : {}) }),
+    ...jsonInit('POST', { voice }),
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
