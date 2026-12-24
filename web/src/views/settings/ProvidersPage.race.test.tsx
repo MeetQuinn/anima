@@ -102,7 +102,7 @@ describe('ProvidersPage out-of-band writes vs in-flight polls', () => {
 
   it('keeps the Refresh result for CLI status when an older poll lands after it', async () => {
     const client = renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Kimi Code' }));
     expect(await screen.findByText('1.1.0 is available')).toBeTruthy();
     expect(cliApi.fetch).toHaveBeenCalledTimes(1);
 
@@ -132,7 +132,7 @@ describe('ProvidersPage out-of-band writes vs in-flight polls', () => {
   it('keeps the cancelled sign-in when an older login poll lands after it', async () => {
     loginApi.fetch.mockReset().mockResolvedValueOnce(login('running'));
     const client = renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue Kimi Code' }));
     expect(await screen.findByRole('button', { name: 'Cancel sign-in' })).toBeTruthy();
     expect(loginApi.fetch).toHaveBeenCalledTimes(1);
 

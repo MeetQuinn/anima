@@ -1,14 +1,13 @@
 import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check } from 'lucide-react';
 import { PublicUrl, type PublicUrlCheck } from '@shared/public-url';
 import { checkPublicUrl, fetchPublicUrl, publicUrlCheckKey, publicUrlKey, savePublicUrl } from '@/api/public-url';
 import { linearSetupKey } from '@/api/linear';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/field';
 import { TextLink } from '@/components/ui/link';
-import { Done, InlineError, Loading, LoadError, Notice, Working } from '@/components/ui/notice';
-import { Editable, Section } from '@/components/ui/rows';
+import { Done, InlineError, LoadError, Notice, Working } from '@/components/ui/notice';
+import { Editable, Row, RowNote } from '@/components/ui/rows';
 import { OwnPage } from '@/components/ui/steps';
 import { ConnectionHeader } from '@/views/agents/profile/Connection';
 
@@ -120,6 +119,7 @@ export function PublicAddressForm({
 const REMOTE_ACCESS = 'https://anima.meetquinn.ai/guide/remote-access';
 const GUIDE = `${REMOTE_ACCESS}#give-anima-a-public-address`;
 const PASSWORD_GUIDE = `${REMOTE_ACCESS}#set-a-password`;
+const SIGN_IN_GUIDE = `${REMOTE_ACCESS}#if-you-want-the-whole-dashboard-there-too`;
 
 /** How to point an address here is a page of its own. */
 export function PublicAddressGuide() {
@@ -164,42 +164,36 @@ function failureText(check: PublicUrlCheck): string {
 }
 
 /**
- * Shown when the check opened the dashboard through the address without signing
- * in. A warning only: Anima serves the address either way.
+ * Whether requests through the saved address arrive at this dashboard, and whether
+ * the dashboard opens there without signing in: Anima serves the address either way.
+ * It does not cover the runtime's receiver or the app in Linear; "Last event" on a
+ * connected agent is that evidence. Runs when shown and after every save.
  */
-function OpenDashboardWarning() {
-  return (
-    <Notice title="Anyone can open the dashboard at this address">
-      No sign-in was required, so anyone with this address can reach your agents and settings.{' '}
-      <TextLink href={PASSWORD_GUIDE}>Set a password</TextLink>, or put a sign-in gateway in front of it that lets{' '}
-      /webhooks/ through.
-    </Notice>
+function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
+  const check = usePublicUrlCheck(publicUrl);
+  const again = (
+    <Button variant="quiet" size="inline" disabled={check.isFetching} onClick={() => void check.refetch()}>
+      Check again
+    </Button>
   );
-}
-
-/**
- * Something in front asked for credentials (401) or refused (403). A redirect alone
- * is not that: an ordinary host or path redirect answers 3xx too.
- */
-const asksFirst = (status: number) => status === 401 || status === 403;
-const redirected = (status: number) => status >= 300 && status < 400;
-
-/**
- * What the check saw at a reachable address that did not open the dashboard. Only
- * a 401 or 403 is reported as something asking first; any other answer, such as a
- * redirect, an error or an unexpected page, leaves the question open.
- */
-function protection(check: PublicUrlCheck) {
-  if (check.passwordSet) return 'A password protects it.';
-  const status = check.dashboard?.status;
-  const seen = status === undefined ? undefined : redirected(status) ? `was redirected (HTTP ${status})` : `returned HTTP ${status}`;
-  if (status !== undefined && asksFirst(status))
-    return `No dashboard password. The address asked for sign-in or refused access (HTTP ${status}).`;
+  if (check.isPending || (check.isFetching && isWrong(check.data))) return <Working>Checking the address…</Working>;
+  if (check.isError) return <InlineError>Couldn’t run the check. {again}</InlineError>;
+  const { reachable, dashboard } = check.data;
+  if (reachable && !dashboard?.open) return <Done>It works</Done>;
   return (
-    <>
-      No dashboard password. {seen ? `The dashboard check ${seen}; access protection is unconfirmed.` : 'Access protection is unconfirmed.'}{' '}
-      <TextLink href={PASSWORD_GUIDE}>Set a password</TextLink>
-    </>
+    <div className="space-y-2.5">
+      {!reachable && (
+        <Notice title="Not reachable">
+          {failureText(check.data)} {again}
+        </Notice>
+      )}
+      {dashboard?.open && (
+        <Notice title="Anyone can open the dashboard at this address">
+          <TextLink href={PASSWORD_GUIDE}>Set a password</TextLink>, or{' '}
+          <TextLink href={SIGN_IN_GUIDE}>put a sign-in page in front of it</TextLink>. {reachable && again}
+        </Notice>
+      )}
+    </div>
   );
 }
 
@@ -212,58 +206,20 @@ function usePublicUrlCheck(publicUrl: string) {
   });
 }
 
-/**
- * Whether requests through the saved address arrive at this dashboard, and whether
- * the dashboard opens there without signing in. It does not cover the runtime's
- * receiver or the app in Linear; "Last event" on a connected agent is that
- * evidence. Runs when shown and after every save.
- */
-export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
-  const check = usePublicUrlCheck(publicUrl);
-  const again = (
-    <Button variant="quiet" size="inline" disabled={check.isFetching} onClick={() => void check.refetch()}>
-      Check again
-    </Button>
-  );
-  if (check.isPending || (check.isFetching && !check.data?.reachable)) {
-    return (
-      <Working>Checking the address…</Working>
-    );
-  }
-  if (check.isError || !check.data) {
-    return (
-      <InlineError>Couldn’t run the check. {again}</InlineError>
-    );
-  }
-  const result = check.data;
-  const open = result.dashboard?.open === true;
-  return (
-    <div className="space-y-2.5">
-      {result.reachable ? (
-        <p role="status" className="type-ui text-text-muted">
-          <Check className="mr-1.5 inline size-3.5 text-health-ok" aria-hidden="true" />
-          Reaches this dashboard. {!open && protection(result)} {again}
-        </p>
-      ) : (
-        <Notice title="Not reachable">
-          {failureText(result)} {again}
-        </Notice>
-      )}
-      {open && <OpenDashboardWarning />}
-    </div>
-  );
+const isWrong = (check?: PublicUrlCheck) => Boolean(check && (!check.reachable || check.dashboard?.open));
+
+/** False until the check finds something wrong. After that it stays, so checking again shows the answer. */
+function useTrouble(publicUrl: string) {
+  const { data, isError } = usePublicUrlCheck(publicUrl);
+  const wrong = isError || isWrong(data);
+  const [trouble, setTrouble] = useState(wrong);
+  if (wrong && !trouble) setTrouble(true);
+  return trouble || wrong;
 }
 
-/**
- * The same check where the address is not the subject: nothing until it finds
- * something wrong. After that it stays, so checking again shows the answer.
- */
+/** The check where the address is not the subject: nothing until it finds something wrong. */
 export function PublicAddressTrouble({ publicUrl, children }: { publicUrl: string; children: ReactNode }) {
-  const { data, isError } = usePublicUrlCheck(publicUrl);
-  const wrong = isError || Boolean(data && (!data.reachable || data.dashboard?.open));
-  const [shown, setShown] = useState(wrong);
-  if (wrong && !shown) setShown(true);
-  if (!shown) return null;
+  if (!useTrouble(publicUrl)) return null;
   return (
     <div className="space-y-1 border-t border-border-soft pt-4">
       {children}
@@ -272,67 +228,99 @@ export function PublicAddressTrouble({ publicUrl, children }: { publicUrl: strin
   );
 }
 
-export default function PublicUrlSettings() {
+/**
+ * The dashboard has no password, and the check saw no one ask for a sign-in (401) or
+ * refuse (403) at the address. Any other answer, such as a redirect or an error, may
+ * or may not be something in front of it, so this says only what is known.
+ */
+function mayBeOpen(check?: PublicUrlCheck) {
+  const status = check?.dashboard?.status;
+  return Boolean(check?.reachable && !check.passwordSet && !check.dashboard?.open && status !== 401 && status !== 403);
+}
+
+/** Under the saved address: nothing while it works, unless it was saved just now. */
+function SavedAddressNote({ publicUrl, justSaved }: { publicUrl: string; justSaved: boolean }) {
+  const { data } = usePublicUrlCheck(publicUrl);
+  const trouble = useTrouble(publicUrl);
+  return (
+    <>
+      {(justSaved || trouble) && (
+        <div className="mt-1.5">
+          <PublicAddressCheck publicUrl={publicUrl} />
+        </div>
+      )}
+      {mayBeOpen(data) && (
+        <RowNote>
+          The dashboard has no password. <TextLink href={PASSWORD_GUIDE}>Set a password</TextLink>
+        </RowNote>
+      )}
+    </>
+  );
+}
+
+/** Where Linear and Zoom reach this computer, for every agent. */
+export function PublicAddressRow() {
   const [editing, setEditing] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const address = useRef<HTMLDivElement>(null);
+  const [justSaved, setJustSaved] = useState(false);
+  // The keyboard comes back to what opened the field.
+  const opener = useRef<HTMLElement>(null);
   const wasEditing = useRef(false);
   useEffect(() => {
-    if (!editing && wasEditing.current) address.current?.focus();
+    if (!editing && wasEditing.current) opener.current?.focus();
     wasEditing.current = editing;
   }, [editing]);
+  const opens = (element: HTMLElement | null) => {
+    opener.current = element;
+  };
+  function edit() {
+    setJustSaved(false);
+    setEditing(true);
+  }
   const query = useQuery({ queryKey: publicUrlKey, queryFn: fetchPublicUrl, retry: false });
   const publicUrl = query.data?.publicUrl;
   return (
-    <div id="public-url">
-      <Section title="Public address">
-        {query.isPending && <Loading />}
-        {query.isError && (
-          <LoadError className="py-2" onRetry={() => void query.refetch()}>Couldn’t load the public address.</LoadError>
-        )}
-        {query.data && (
-          <div className="space-y-2 py-3">
-            {publicUrl && !editing ? (
-              <>
-                <Editable
-                  ref={address}
-                  label={`Edit public address, ${publicUrl}`}
-                  onEdit={() => {
-                    setSaved(false);
-                    setEditing(true);
-                  }}
-                >
-                  <span className="break-all type-name text-text">{publicUrl}</span>
-                </Editable>
-                {saved && <Done>Saved for all agents</Done>}
-                <PublicAddressCheck publicUrl={publicUrl} />
-              </>
-            ) : (
-              <>
-                <p className="pb-1 type-ui text-text-muted">
-                  {publicUrl ? (
-                    'If you change this address, update existing Linear apps’ webhook and callback URLs too.'
-                  ) : (
-                    <>
-                      Linear and Zoom need an address that reaches this computer. Slack doesn’t.{' '}
-                      <PublicAddressGuide />
-                    </>
-                  )}
-                </p>
-                <PublicAddressForm
-                  initial={publicUrl}
-                  autoFocus={editing}
-                  onCancel={publicUrl ? () => setEditing(false) : undefined}
-                  onSaved={() => {
-                    setSaved(true);
-                    setEditing(false);
-                  }}
-                />
-              </>
-            )}
-          </div>
-        )}
-      </Section>
-    </div>
+    <Row
+      id="public-url"
+      label="Public address"
+      field={editing}
+      action={
+        query.data &&
+        !publicUrl &&
+        !editing && (
+          <Button ref={opens} variant="outline" size="row" onClick={edit}>
+            Add address
+          </Button>
+        )
+      }
+    >
+      {query.isError && !query.data && (
+        <LoadError onRetry={() => void query.refetch()}>Couldn’t load the public address.</LoadError>
+      )}
+      {query.data && !editing && !publicUrl && 'Lets Linear and Zoom reach this computer'}
+      {!editing && publicUrl && (
+        <>
+          <Editable ref={opens} label={`Edit public address, ${publicUrl}`} onEdit={edit}>
+            <span className="break-all">{publicUrl}</span>
+          </Editable>
+          <SavedAddressNote key={publicUrl} publicUrl={publicUrl} justSaved={justSaved} />
+        </>
+      )}
+      {editing && (
+        <>
+          <PublicAddressForm
+            initial={publicUrl}
+            autoFocus
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setJustSaved(true);
+              setEditing(false);
+            }}
+          />
+          <RowNote className="mt-2">
+            {publicUrl ? 'Update the webhook and callback URLs in your Linear apps too.' : <PublicAddressGuide />}
+          </RowNote>
+        </>
+      )}
+    </Row>
   );
 }

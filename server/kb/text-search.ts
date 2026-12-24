@@ -127,7 +127,7 @@ interface Query {
 
 // Matched on the text as written, never on a lowercased copy: "İ" is two characters in lower case, and every place after it moves.
 function queryOf(typed: string): Query {
-  const parts = typed.toLowerCase().split(/\s+/);
+  const parts = typed.split(/\s+/);
   const exact = (part: string) => part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
   const phrase = parts.map(exact).join('\\s+');
   return {
@@ -135,7 +135,7 @@ function queryOf(typed: string): Query {
     inHeading: new RegExp(`^\\s{0,3}#{1,6}\\s.*${phrase}`, 'im'),
     words: [...new Set(parts)]
       .sort((a, b) => b.length - a.length)
-      .map((part) => new RegExp(/^[a-z0-9]/.test(part) ? `(?<![a-z0-9])${exact(part)}` : exact(part), 'gi')),
+      .map((part) => new RegExp(/^[a-z0-9]/i.test(part) ? `(?<![a-z0-9])${exact(part)}` : exact(part), 'gi')),
   };
 }
 

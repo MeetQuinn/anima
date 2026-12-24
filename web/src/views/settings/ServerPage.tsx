@@ -5,7 +5,7 @@ import { shortIso, formatUptime } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import { useNow } from '@/hooks/useNow';
 import ApiKeySettings from '@/components/ApiKeySettings';
-import PublicUrlSettings from '@/components/PublicUrlSettings';
+import { PublicAddressRow } from '@/components/PublicUrlSettings';
 import RestartButton from '@/components/RestartButton';
 import { Rows, Row } from '@/components/ui/rows';
 import VersionRow from './VersionRow';
@@ -66,10 +66,8 @@ export default function ServerPage() {
             <span className="break-all">{info.animaHome}</span>
           </Row>
         )}
+        <PublicAddressRow />
       </Rows>
-      <div className="mt-11">
-        <PublicUrlSettings />
-      </div>
       <div className="mt-11">
         <ApiKeySettings />
       </div>

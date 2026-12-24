@@ -141,6 +141,8 @@ test('no document can break a search: letters that grow in lower case, and a lin
   await withFolder([], async (root) => {
     await writeFile(join(root, 'team.md'), 'İnsan Kaynakları, İSG ve İdari İşler İletişim: Ali\n');
     assert.deepEqual((await searchText(root, 'ali')).matches.map(({ snippet }) => snippet), ['…İSG ve İdari İşler İletişim: Ali']);
+    assert.deepEqual((await searchText(root, 'İdari')).matches.map(({ path }) => path), ['team.md']);
+    assert.deepEqual((await searchText(root, 'ALI İnsan')).matches.map(({ path }) => path), ['team.md']);
     // Each of these took from seconds to minutes when every place was compared with every other.
     await writeFile(join(root, 'data.md'), '{"blue":1,"whale":2},'.repeat(45_000));
     await writeFile(join(root, 'marks.md'), `${'<!-- [a](<b '.repeat(80_000)} blue whale`);

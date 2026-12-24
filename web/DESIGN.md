@@ -40,7 +40,7 @@ Three inks: `text-text` for what matters, `text-text-muted` for labels and notes
 - Corners: `rounded-sm` for tags and code, `rounded-md` for what you press or type in, `rounded-lg` for dialogs, menus and pictures.
 - Shadows: `shadow-lift` for the selected row, `shadow-deep` for menus. Nothing else floats.
 - Spacing is Tailwind's 4px scale. No pixel values in brackets.
-- Heights: 44px for anything pressed on a phone. Above that, 36px in forms and dialogs, 32px in rows and lists, 28px in a header. The parts already do this.
+- Heights: 44px for anything pressed on a phone. Above that, 36px in forms and dialogs, 32px in rows and lists, 28px in a header, and 40px in a menu of a few pages that never grows. The parts already do this.
 - Icons are lucide: `size-3` beside small text, `size-3.5` in a button or a row, `size-4` on their own, `size-5` on their own on a phone.
 - Separate with space first, then a hairline. A frame is for something you can press or type in.
 
@@ -53,6 +53,7 @@ What a button does decides its weight:
 | `default`     | Moves on. At most one per screen                         | Save, Continue      |
 | `outline`     | Another way that also gets there, or acts on the spot    | Upload, Restart     |
 | `quiet`       | Leaves                                                   | Cancel, Skip, Back  |
+| `offer`       | Something new that can wait, in a list                   | Update              |
 | `destructive` | Can't be taken back. Only as the last step of a question | Remove in a confirm |
 
 Only a link that opens another page is underlined (`TextLink`).
@@ -62,16 +63,18 @@ Where it stands:
 - **Dialog:** moving on is at the bottom right, Cancel or Skip to its left, Back or Disconnect at the bottom left.
 - **Full page, and any page on a phone:** buttons fill the column, one under the other. Back is at the top.
 - **Row or list:** at the end of the row, size `row`.
+- **A row that opens a dialog:** `RowButton`. The whole row is pressed. It ends in a small icon, or in a button that says what to do ("Connect") when something there needs the user. An arrow is only for what opens in place, or for the next page on a phone.
 - **Numbered step:** under the step it belongs to.
 - Changing a value that is seldom changed: press the value itself (`Editable`). The pencil shows on hover.
 
 ## Putting a page together
 
 - `Section` is a part of a page. `Rows` and `Row` are facts about one thing. `List` is things of one kind.
-- A list beside the page it opens is a sunken column of `SideRow`s; a tree is `TreeRow`s.
+- A list beside the page it opens is a sunken column of `SideRow`s, in size `menu` when it is a few pages that never grow; a tree is `TreeRow`s.
 - What few people need goes behind a `Disclosure` named "Advanced".
 - One control that stays in place is better than a second one that appears.
 - What the whole server shares is set in Settings, not inside one agent.
+- What works needs no words. A line under a value is for what is wrong, and what to do about it.
 - Don't write "not connected" or "not enabled" beside a button that says "Connect" or "Enable".
 
 ## While it loads, when it is empty, when it fails

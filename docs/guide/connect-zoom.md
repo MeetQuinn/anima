@@ -56,7 +56,7 @@ Anima writes down what's said in a call and saves it on your computer. Tell peop
 
 ## Choose what it can see
 
-Open **Manage** on the Zoom row before the call and set **Meeting video**:
+Open the **Zoom** row before the call and set **Meeting video**:
 
 - **Off.** It only listens.
 - **Shared screens only.** It can talk about what someone is sharing.
@@ -86,6 +86,6 @@ If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words 
 | It says it's busy            | It's in another call. It can only join one at a time.                     |
 | It joined but doesn't answer | Check that you approved the recording request in Zoom, then say its name. |
 | It can't show a web page     | Some sites don't allow it. Ask it to share the browser window instead.    |
-| You want it out of the call  | Ask it to leave, or open **Manage** on the Zoom row and select **Leave**. |
+| You want it out of the call  | Ask it to leave, or open the **Zoom** row and select **Leave**.           |
 
 For the exact routes, permissions, and limits, see the [Zoom reference](../reference/zoom.md).

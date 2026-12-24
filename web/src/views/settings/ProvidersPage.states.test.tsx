@@ -178,13 +178,13 @@ describe('ProvidersPage version slot', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close Claude Code' }));
 
     // Update on a provider that has to be updated by hand opens its dialog, where the way to do it is.
-    fireEvent.click(screen.getByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in Kimi Code' }));
     expect(await screen.findByText('1.1.0 is available')).toBeTruthy();
   });
 
   it('offers the provider sign-in for a supported provider and starts the device flow', async () => {
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Kimi Code' }));
     expect(await screen.findByText('Not signed in')).toBeTruthy();
     // Plain-text button tooltips must not contain literal Markdown backticks.
     const browserButton = screen.getByRole('button', { name: 'Sign in on this machine' });
@@ -258,7 +258,7 @@ describe('ProvidersPage version slot', () => {
       claude({ status: 'idle' }) as unknown as Awaited<ReturnType<typeof loginApi.fetch>>,
     );
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Claude Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Claude Code' }));
     const block = within(await screen.findByTestId('provider-sign-in-claude-code'));
     // One sign-in, named after what it runs; the Codex-shaped pair is not offered.
     const signIn = block.getByRole('button', { name: 'Sign in' });
@@ -320,7 +320,7 @@ describe('ProvidersPage version slot', () => {
       kimi({ completedAt: '2026-07-13T03:00:00.000Z', mode: 'device', startedAt: '2026-07-13T02:59:00.000Z', status: 'succeeded' }, 'signed_out') as unknown as Rows,
     );
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Kimi Code' }));
     const signIn = await screen.findByRole('button', { name: 'Sign in with a code' });
     expect(refresh).not.toHaveBeenCalled();
 
@@ -374,7 +374,7 @@ describe('ProvidersPage version slot', () => {
     });
     renderPanel();
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in Kimi Code' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
 
     const command = screen.getByRole('textbox', { name: 'Kimi Code command' });

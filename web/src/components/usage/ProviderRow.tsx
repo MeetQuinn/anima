@@ -1,8 +1,7 @@
 import type { ProviderCliRow } from '@shared/provider-cli';
 import type { ProviderLoginRow } from '@shared/provider-login';
 import type { ProviderUsageRow } from '@shared/provider-usage';
-import { ChevronRight } from 'lucide-react';
-import { Button, coversRow, Pressable } from '@/components/ui/button';
+import { Button, RowButton } from '@/components/ui/button';
 import { BrandIcon } from './BrandIcon';
 import { WindowRow } from './WindowRow';
 import { providerLine } from './format';
@@ -47,13 +46,7 @@ export function ProviderRow({
       : signingIn
         ? { text: 'Waiting for you to sign in…' }
         : providerLine(usage);
-  const action = installing
-    ? null
-    : signingIn || login?.state === 'signed_out'
-      ? { label: signingIn ? 'Continue' : 'Sign in', run: onOpen }
-      : management.updateAvailable
-        ? { label: 'Update', run: onUpdate }
-        : null;
+  const signIn = !installing && (signingIn ? 'Continue' : login?.state === 'signed_out' && 'Sign in');
 
   return (
     <li className="group relative py-4">
@@ -71,29 +64,15 @@ export function ProviderRow({
             )
           )}
         </div>
-        {/* The whole row is its hit area. */}
-        <Pressable
-          aria-haspopup="dialog"
-          aria-label={`Manage ${label}`}
-          onClick={onOpen}
-          className={`order-last inline-flex shrink-0 items-center ${coversRow} px-0`}
-        >
-          <ChevronRight className="size-4 text-text-subtle transition-colors group-hover:text-text" aria-hidden="true" />
-        </Pressable>
-        {action && (
-          <Button
-            variant="outline"
-            aria-label={`${action.label} ${label}`}
-            onClick={action.run}
-            size="row"
-            className="relative z-1"
-          >
-            {action.label}
+        {!installing && !signIn && management.updateAvailable && (
+          <Button variant="offer" aria-label={`Update ${label}`} onClick={onUpdate} size="row" className="z-1">
+            Update
           </Button>
         )}
+        <RowButton verb={signIn || 'Manage'} of={label} variant={signIn ? 'outline' : 'quiet'} onClick={onOpen} />
       </div>
       {!usageLoading && usage && usage.windows.length > 0 && usage.status === 'available' && (
-        <div className="mt-3 grid gap-x-10 gap-y-3 pl-15 sm:grid-cols-2 md:pr-8">
+        <div className="mt-3 grid gap-x-10 gap-y-3 pl-15 sm:grid-cols-2">
           {usage.windows.map((w) => (
             <WindowRow key={w.label} w={w} now={now} />
           ))}

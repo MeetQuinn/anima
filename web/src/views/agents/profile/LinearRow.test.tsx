@@ -152,7 +152,7 @@ it('shows whether Linear can reach the public address while connecting', async (
   expect(alert.textContent).toContain('A sign-in page or access rule answered (HTTP 302). Bypass /webhooks/ in your gateway');
   api.check.mockResolvedValueOnce({ publicUrl: setup.publicUrl, reachable: true, status: 200, passwordSet: true, checkedAt: '2026-11-03T00:00:01Z' });
   fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
-  await within(dialog).findByText(/Reaches this dashboard\./);
+  await within(dialog).findByText('It works');
   expect(api.check).toHaveBeenCalledTimes(2);
 });
 

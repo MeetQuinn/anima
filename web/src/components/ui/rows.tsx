@@ -57,12 +57,15 @@ export function Rows({
  * a face or a logo.
  */
 export function Row({
+  id,
   label,
   labelFor,
   field = false,
   action,
   children,
 }: {
+  /** What a link to this row names. */
+  id?: string;
   label: string;
   /** The field the label names. */
   labelFor?: string;
@@ -74,6 +77,7 @@ export function Row({
 }) {
   return (
     <div
+      id={id}
       className={cn(
         'grid items-start gap-x-3 py-3 md:gap-x-4',
         action ? 'grid-cols-[6rem_minmax(0,1fr)_auto]' : 'grid-cols-[6rem_minmax(0,1fr)]',

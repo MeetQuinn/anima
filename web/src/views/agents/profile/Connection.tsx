@@ -1,15 +1,14 @@
 import { useContext, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
-import { Button, coversRow, onHover } from '@/components/ui/button';
+import { RowButton } from '@/components/ui/button';
 import { Dialog, DialogHeader } from '@/components/ui/dialog';
 import { OwnPage, PageHeading } from '@/components/ui/steps';
-import { cn } from '@/lib/utils';
 
 // Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
 // row with the same anatomy: the platform's own logo and name, one line on where
 // it is connected, and a single action that opens the platform's dialog. A
-// connected row stays quiet and offers Manage on hover. A row that isn't connected
+// connected row stays quiet and ends in an icon. A row that isn't connected
 // says what the agent can do there, never "not connected": its button already says
 // so. One that needs the user says why and shows its button, so the same situation
 // reads the same on every platform.
@@ -78,24 +77,13 @@ export function ConnectionRow({
           ))}
         </p>
       </div>
-      {/* The whole row is the button's hit area. */}
       {!loading && (
-        <Button
+        <RowButton
+          verb={verb}
+          of={label}
           variant={quiet ? 'quiet' : primary ? 'default' : 'outline'}
-          aria-haspopup="dialog"
-          aria-label={`${verb} ${label}`}
           onClick={onAction}
-          className={cn(
-            coversRow,
-            quiet
-              ? cn(onHover, 'not-data-disabled:hover:bg-transparent')
-              : primary
-                ? 'group-hover:bg-text/85'
-                : 'group-hover:bg-surface-hover',
-          )}
-        >
-          {verb}
-        </Button>
+        />
       )}
     </li>
   );

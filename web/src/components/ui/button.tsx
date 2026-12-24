@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { ChevronLeft, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -10,6 +10,7 @@ import { cn } from '@/lib/utils';
  *   default  (ink)     moves on. One per screen or dialog.
  *   outline  (framed)  another way to get there, or something to do on the spot.
  *   quiet    (text)    leaves: Cancel, Back, Skip for now. Also a small action in a line.
+ *   offer     (pill)   something new that can wait, in a list: Update.
  *   destructive        in place of ink, when what it does can't be taken back.
  * Underlines are for links, which open another page.
  *
@@ -28,6 +29,7 @@ const variants = cva(
           'border-border-soft bg-surface text-text not-data-disabled:hover:bg-surface-hover aria-expanded:bg-surface-hover',
         quiet:
           'text-text-muted not-data-disabled:hover:bg-surface-hover not-data-disabled:hover:text-text aria-expanded:bg-surface-hover aria-expanded:text-text aria-pressed:bg-accent-soft aria-pressed:text-accent',
+        offer: 'rounded-full bg-surface-hover text-text not-data-disabled:hover:bg-border-soft',
         destructive: 'bg-health-error-soft text-health-error not-data-disabled:hover:bg-health-error-soft/70',
       },
       size: {
@@ -38,6 +40,10 @@ const variants = cva(
         inline: '-my-3 h-11 gap-1 px-2 md:-my-1 md:h-7',
       },
     },
+    compoundVariants: [
+      // Low, so that a column of them stays light. What a thumb hits is 44px.
+      { variant: 'offer', size: 'row', class: 'relative h-7 px-3.5 after:absolute after:inset-x-0 after:-inset-y-2.25 md:h-7' },
+    ],
     defaultVariants: {
       variant: 'default',
       size: 'default',
@@ -151,6 +157,48 @@ export function Pressable({ className, type = 'button', ...props }: ComponentPro
 export const onHover =
   'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100';
 
-/** On the button of a row that opens as a whole: the `relative` row around it is what you press. */
-export const coversRow =
-  'h-8 px-3 after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent md:h-8';
+const onRow = {
+  default: 'group-hover:bg-text/85',
+  outline: 'group-hover:bg-surface-hover',
+  quiet: '-mx-2 size-8 px-0 text-text-subtle not-data-disabled:hover:bg-transparent group-hover:text-text',
+};
+
+/**
+ * Opens the dialog of the row it ends. The whole row, a `group relative`, is what you
+ * press. Where something there needs the user it is a button that says what; everywhere
+ * else it is `quiet`, a small icon. Not an arrow: that opens what is under it.
+ */
+export function RowButton({
+  verb,
+  of,
+  variant,
+  ...props
+}: Omit<ButtonPrimitive.Props, 'className' | 'children'> & {
+  verb: string;
+  /** What the row is about. The two together name the button: "Manage Slack". */
+  of: string;
+  variant: keyof typeof onRow;
+}) {
+  return (
+    <Button
+      variant={variant}
+      size="row"
+      aria-haspopup="dialog"
+      aria-label={`${verb} ${of}`}
+      className={cn(
+        'after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent',
+        onRow[variant],
+      )}
+      {...props}
+    >
+      {variant === 'quiet' ? (
+        // Above the row's hit area, so its name shows on hover.
+        <span title={verb} className="relative z-1 flex p-2">
+          <SlidersHorizontal aria-hidden="true" className="size-4" />
+        </span>
+      ) : (
+        verb
+      )}
+    </Button>
+  );
+}

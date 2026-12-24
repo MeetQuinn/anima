@@ -5,7 +5,7 @@ import { Pressable } from './button';
 
 /**
  * A line of a list beside the page it opens, on sunken paper: 44px on a phone and 32px
- * above. The one whose page is open lies on the page's own paper.
+ * above, or 40px in a menu. The one whose page is open lies on the page's own paper.
  */
 export function sideRow(active: boolean, className?: string) {
   return cn(
@@ -15,11 +15,20 @@ export function sideRow(active: boolean, className?: string) {
   );
 }
 
-export function SideRow({ active = false, className, ...props }: ComponentProps<'button'> & { active?: boolean }) {
+export function SideRow({
+  active = false,
+  size = 'list',
+  className,
+  ...props
+}: ComponentProps<'button'> & {
+  active?: boolean;
+  /** `menu` is for a handful of pages that are always the same, `list` for anything that grows. */
+  size?: 'list' | 'menu';
+}) {
   return (
     <Pressable
       aria-current={active ? 'page' : undefined}
-      className={sideRow(active, cn('gap-2.5 px-2.5 text-text', className))}
+      className={sideRow(active, cn('px-2.5 text-text', size === 'menu' ? 'gap-3 md:min-h-10' : 'gap-2.5', className))}
       {...props}
     />
   );
