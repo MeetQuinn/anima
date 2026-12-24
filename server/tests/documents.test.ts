@@ -105,6 +105,11 @@ test('the file whose whole path was typed comes before any that only ends like i
     assert.deepEqual(await found(`${root}/b/_scratch/notes/plan.md`), ['b/_scratch/notes/plan.md']);
     assert.deepEqual(await found('b/_scratch/notes/'), ['b/_scratch/notes/plan.md']);
     assert.deepEqual(await found('c/notes/plan.md'), ['a/notes/plan.md']);
+    // Through a linked folder it is listed by the path it opens by; through one that leads out, not at all.
+    await symlink(join(root, 'b/_scratch/notes'), join(root, 'b/linked'));
+    await symlink(dirname(process.execPath), join(root, 'b/out'));
+    assert.deepEqual(await found('b/linked/plan.md'), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found(`b/out/${basename(process.execPath)}`), []);
     // One that ends like it and says it is still found in the text.
     await writeFile(join(root, 'a/notes/index.md'), '# Index\n\nSee b/notes/index.md\n');
     assert.deepEqual(await found('b/notes/index.md'), ['b/notes/index.md']);

@@ -1,6 +1,6 @@
 import { lstat, realpath } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { basename, join, sep } from 'node:path';
+import { basename, join, relative, sep } from 'node:path';
 
 export interface PathQuery {
   /**
@@ -45,7 +45,8 @@ export function pathQuery(root: string, typed: string): PathQuery | undefined {
     lookUp: async (before) => {
       for (const { index, tail } of tails) {
         if (index >= before) break;
-        if (await isFileInside(root, tail)) return { path: tail, dropped: index };
+        const path = await fileInside(root, tail);
+        if (path) return { path, dropped: index };
       }
       return undefined;
     },
@@ -56,12 +57,18 @@ export function pathQuery(root: string, typed: string): PathQuery | undefined {
   };
 }
 
-/** A file of this folder. One reached through a link that leads out of it is not. */
-async function isFileInside(root: string, path: string): Promise<boolean> {
+/**
+ * Where a file of this folder really is: with its own capitals, and past a
+ * linked folder, as that is the path it opens by. One reached through a link
+ * that leads out of the folder is not of it.
+ */
+async function fileInside(root: string, path: string): Promise<string | undefined> {
   try {
     const absPath = join(root, path);
-    return (await lstat(absPath)).isFile() && (await realpath(absPath)).startsWith((await realpath(root)) + sep);
+    if (!(await lstat(absPath)).isFile()) return undefined;
+    const [realRoot, real] = await Promise.all([realpath(root), realpath(absPath)]);
+    return real.startsWith(realRoot + sep) ? relative(realRoot, real) : undefined;
   } catch {
-    return false;
+    return undefined;
   }
 }
