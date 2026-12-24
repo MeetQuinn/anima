@@ -40,5 +40,17 @@ describe('line ends in a written document', () => {
         '**Usage:** headers, navigation and business cards, wherever the full name has the room it needs\n**Size:** 200 by 60',
       ),
     ).toHaveLength(2);
+    expect(linesOf(`${'长'.repeat(60)}\n**尺寸：** 200 乘 60`)).toHaveLength(2);
+  });
+
+  it('leaves a line end written as a character reference alone', () => {
+    expect(linesOf('hello&#10;world')).toEqual(['hello world']);
+    expect(linesOf('[a&NewLine;b](https://example.com) &#13;&#10; second\nThird')).toHaveLength(1);
+    expect(linesOf('One &#10; two *three*\n**Status:** live')).toHaveLength(2);
+  });
+
+  it('reads Windows line ends the same way', () => {
+    expect(linesOf('负责人：小王\r\n状态：进行中')).toEqual(['负责人：小王', '状态：进行中']);
+    expect(linesOf(`${'长'.repeat(40)}\r\n${'文'.repeat(40)}`)).toEqual(['长'.repeat(40) + '文'.repeat(40)]);
   });
 });
