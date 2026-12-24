@@ -86,11 +86,21 @@ export default function FolderDialog({
   const parent = selected && short?.startsWith('~/') && !short.includes('/.') ? selected : (root ?? '');
 
   function toggle(path: string, open = !opened.has(path)) {
+    if (creating) return;
     setCreated(undefined);
     const next = new Set(opened);
     if (open) next.add(path);
     else next.delete(path);
     setToggled(next);
+    // Closing a folder takes the name field inside it off the screen.
+    if (!open && naming && `${parent}/`.startsWith(`${path}/`)) stopNaming();
+  }
+
+  function startNaming() {
+    // The selected folder can be out of sight, in a folder closed since.
+    if (root && parent !== root) setToggled(new Set([...opened, ...foldersAbove(parent, root), parent]));
+    setCreated(undefined);
+    setName('');
   }
 
   function stopNaming(cancelled = false) {
@@ -152,6 +162,7 @@ export default function FolderDialog({
     created,
     start,
     onSelect: (path) => {
+      if (creating) return;
       setPicked(path);
       toggle(path);
       stopNaming();
@@ -162,7 +173,7 @@ export default function FolderDialog({
   return (
     <DialogShell
       title={title}
-      busy={busy}
+      busy={busy || creating}
       onClose={onClose}
       footer={
         <>
@@ -176,10 +187,7 @@ export default function FolderDialog({
                 variant="ghost"
                 autoFocus={backToButton}
                 disabled={busy || !root}
-                onClick={() => {
-                  if (parent !== root) toggle(parent, true);
-                  setName('');
-                }}
+                onClick={startNaming}
                 className="-ml-2.5 mr-auto px-2.5 text-text-muted md:h-9"
               >
                 <FolderPlus strokeWidth={1.6} aria-hidden />
@@ -328,7 +336,7 @@ function NewFolderRow({
           readOnly={disabled}
           onChange={(event) => onChange(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || disabled) return;
             event.preventDefault();
             onCancel();
           }}
