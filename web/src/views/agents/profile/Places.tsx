@@ -94,6 +94,8 @@ export function PlaceConnect({
   const { label, logo } = PLACES[place];
 
   async function handleConnected(source: 'registerApp' | 'manual', chat: WorkspacePlatform) {
+    // At once: from here there is no going back to another place.
+    onConnected?.();
     refreshAgentData(agentId);
     // The next agent is offered this team's chat first. Nothing here waits on it.
     void saveWorkspacePlatform(chat)
@@ -102,7 +104,6 @@ export function PlaceConnect({
     // The shell has to know the agent is connected before anything navigates to it.
     await awaitAgentsRefresh().catch(() => undefined);
     setConnected(source);
-    onConnected?.();
   }
 
   if (place === 'linear')
