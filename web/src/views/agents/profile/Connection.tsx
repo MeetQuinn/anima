@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, type Ref } from 'react';
+import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { DialogHeader, DialogShell } from '@/components/DialogShell';
 
@@ -6,14 +6,17 @@ import { DialogHeader, DialogShell } from '@/components/DialogShell';
 // row with the same anatomy: the platform's own logo and name, one line on where
 // it is connected, and a single action that opens the platform's dialog. A
 // connected row stays quiet and offers Manage on hover. A row that isn't connected
-// has no line: its button already says so. One that needs the user says why and
-// shows its button, so the same situation reads the same on every platform.
+// says what the agent can do there, never "not connected": its button already says
+// so. One that needs the user says why and shows its button, so the same situation
+// reads the same on every platform.
 // Handles, IDs and secondary actions live in the dialog.
 
-function Logo({ src, fills = false }: { src: string; fills?: boolean }) {
+function Logo({ src, fills = false, large = false }: { src: string; fills?: boolean; large?: boolean }) {
   return (
-    <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white ring-1 ring-border-soft">
-      <img src={src} alt="" className={fills ? 'size-full' : 'size-6'} />
+    <span
+      className={`flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-border-soft ${large ? 'size-14 rounded-xl' : 'size-11 rounded-[11px]'}`}
+    >
+      <img src={src} alt="" className={fills ? 'size-full' : large ? 'size-8' : 'size-6'} />
     </span>
   );
 }
@@ -30,6 +33,7 @@ export function ConnectionRow({
   notes = [],
   action,
   loading = false,
+  primary = false,
   onAction,
 }: {
   label: string;
@@ -40,13 +44,15 @@ export function ConnectionRow({
   connected: boolean;
   /** The workspace name, when the platform reports one. */
   workspace?: string;
-  /** Said when not connected and the button alone would mislead, e.g. "Unavailable". */
+  /** Said when not connected: what the agent does there, or why the button alone would mislead. */
   status?: string;
   notes?: ConnectionNote[];
   /** What the action is called when nothing needs the user (or to connect). */
   action: string;
   /** The state is not known yet: no action, rather than one that may be wrong. */
   loading?: boolean;
+  /** The one to start with when nothing is connected. */
+  primary?: boolean;
   onAction: () => void;
 }) {
   const needsUser = connected && notes.length > 0;
@@ -78,7 +84,9 @@ export function ConnectionRow({
           className={`inline-flex h-8 shrink-0 items-center rounded-md border px-3 font-sans text-[13px] font-medium outline-none transition after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent ${
             quiet
               ? 'border-transparent text-text-muted opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
-              : 'border-border bg-surface text-text'
+              : primary
+                ? 'border-transparent bg-primary text-primary-foreground group-hover:bg-primary/85'
+                : 'border-border bg-surface text-text group-hover:bg-surface-elevated'
           }`}
         >
           {verb}
@@ -87,6 +95,20 @@ export function ConnectionRow({
     </div>
   );
 }
+
+/** On a page of its own a step opens at the page's scale: the mark, then the headline under it. */
+export function PageHeading({ mark, title, children }: { mark: ReactNode; title: string; children?: ReactNode }) {
+  return (
+    <header className="pb-2">
+      <span className="flex size-14 items-center">{mark}</span>
+      <h1 className="display mt-5 text-balance text-[30px] font-semibold leading-[1.15] text-text">{title}</h1>
+      {children && <div className="mt-2.5 font-sans text-[15px] leading-6 text-text-muted">{children}</div>}
+    </header>
+  );
+}
+
+/** True where a platform's steps are the page itself, not a dialog over one. */
+export const OwnPage = createContext(false);
 
 /** Opens a platform's dialog with the same mark as its row. */
 export function ConnectionHeader({
@@ -102,6 +124,12 @@ export function ConnectionHeader({
   title: string;
   children?: ReactNode;
 }) {
+  if (useContext(OwnPage))
+    return (
+      <PageHeading mark={<Logo src={logo} fills={logoFills} large />} title={title}>
+        {children}
+      </PageHeading>
+    );
   return (
     <DialogHeader>
       <div className={`flex gap-4 ${children ? 'items-start' : 'items-center'}`}>

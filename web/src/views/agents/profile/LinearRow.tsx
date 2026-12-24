@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronRight } from 'lucide-react';
 import {
   fetchLinearSetup,
@@ -96,38 +96,17 @@ function noticeFor(data: LinearStatus | undefined): Trouble | null {
   return null;
 }
 
-export function LinearRow({
-  agentId,
-  agentName = agentId,
-  avatarUrl,
-  initialOpen = false,
-}: {
-  agentId: string;
-  agentName?: string;
-  /** Prefilled as the new app's icon when it is a public image. */
-  avatarUrl?: string;
-  /** Open the dialog on mount, e.g. when returning from Linear's authorization page. */
-  initialOpen?: boolean;
-}) {
+/** One agent's Linear connection: what it is now, and what can be done to it. */
+function useLinearConnection(agentId: string) {
   const status = useQuery({
     queryKey: ['agent', agentId, 'linear'],
     queryFn: () => fetchLinearStatus(agentId),
     refetchInterval: 5000,
     retry: false,
   });
-  const [open, setOpen] = useState(initialOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const data = status.data;
-  const connected = data?.state === 'connected';
-  const notice = noticeFor(data);
-  const clientRejected = connected && Boolean(data.clientRejected);
-  const attention =
-    status.isError ||
-    data?.state === 'revoked' ||
-    data?.listenerStatus?.state === 'failed' ||
-    clientRejected ||
-    Boolean(notice && !connected);
 
   useEffect(() => {
     if (data?.state === 'connected' || data?.state === 'revoked') refreshAgentData(agentId);
@@ -183,11 +162,77 @@ export function LinearRow({
       setBusy(false);
     }
   }
-  const close = useCallback(() => {
+  return { status, busy, error, clearError: () => setError(''), install, reauthorize, remove };
+}
+
+/** The Linear dialog's body on its own, for a flow that already has a frame around it. */
+export function LinearConnect({
+  agentId,
+  agentName,
+  avatarUrl,
+  onBusyChange,
+}: {
+  agentId: string;
+  agentName: string;
+  avatarUrl?: string;
+  onBusyChange?: (busy: boolean) => void;
+}) {
+  const linear = useLinearConnection(agentId);
+  useEffect(() => onBusyChange?.(linear.busy), [linear.busy, onBusyChange]);
+  return <LinearDialogBody agentId={agentId} agentName={agentName} avatarUrl={avatarUrl} linear={linear} />;
+}
+
+export function LinearRow({
+  agentId,
+  agentName = agentId,
+  avatarUrl,
+  initialOpen = false,
+  onArrive,
+  offer,
+}: {
+  agentId: string;
+  agentName?: string;
+  /** Prefilled as the new app's icon when it is a public image. */
+  avatarUrl?: string;
+  /** Open the dialog on mount, e.g. when returning from Linear's authorization page. */
+  initialOpen?: boolean;
+  /**
+   * Back from Linear, connected, and it is the first place this agent has: the page
+   * moves on to where its work shows, as it does for a chat, instead of opening the dialog.
+   */
+  onArrive?: () => void;
+  /** What the agent does in Linear, said while it isn't connected. */
+  offer?: string;
+}) {
+  const linear = useLinearConnection(agentId);
+  const { status, busy, clearError } = linear;
+  const [open, setOpen] = useState(initialOpen);
+  const data = status.data;
+  const connected = data?.state === 'connected';
+  const notice = noticeFor(data);
+  const clientRejected = connected && Boolean(data.clientRejected);
+  const attention =
+    status.isError ||
+    data?.state === 'revoked' ||
+    data?.listenerStatus?.state === 'failed' ||
+    clientRejected ||
+    Boolean(notice && !connected);
+  // An app that already heard from Linear is an old one, authorized again.
+  const arrived = Boolean(
+    initialOpen && onArrive && connected && !attention && !data.needsReauthorization && !data.lastSignedWebhookAt,
+  );
+  const left = useRef(false);
+  useEffect(() => {
+    if (!arrived || left.current) return;
+    left.current = true;
+    onArrive?.();
+  }, [arrived, onArrive]);
+
+  function close() {
     if (busy) return;
-    setError('');
+    clearError();
     setOpen(false);
-  }, [busy]);
+  }
 
   const rowAction = connected ? 'Manage' : attention && data ? 'Review' : 'Connect';
   const notes: ConnectionNote[] = [];
@@ -211,25 +256,14 @@ export function LinearRow({
         connected={connected}
         workspace={data?.workspaceName}
         loading={status.isPending}
-        status={status.isError && !data ? 'Unavailable' : undefined}
+        status={status.isError && !data ? 'Unavailable' : attention ? undefined : offer}
         notes={notes}
         action={rowAction}
         onAction={() => setOpen(true)}
       />
-      {open && (
+      {open && !arrived && !(onArrive && status.isPending) && (
         <ConnectionDialog platform="Linear" busy={busy} onClose={close}>
-          <LinearDialogBody
-            agentId={agentId}
-            agentName={agentName}
-            avatarUrl={avatarUrl}
-            status={status}
-            notice={notice}
-            busy={busy}
-            error={error}
-            onInstall={install}
-            onReauthorize={reauthorize}
-            onRemove={remove}
-          />
+          <LinearDialogBody agentId={agentId} agentName={agentName} avatarUrl={avatarUrl} linear={linear} />
         </ConnectionDialog>
       )}
     </>
@@ -240,25 +274,15 @@ function LinearDialogBody({
   agentId,
   agentName,
   avatarUrl,
-  status,
-  notice,
-  busy,
-  error,
-  onInstall,
-  onReauthorize,
-  onRemove,
+  linear,
 }: {
   agentId: string;
   agentName: string;
   avatarUrl?: string;
-  status: UseQueryResult<LinearStatus>;
-  notice: Trouble | null;
-  busy: boolean;
-  error: string;
-  onInstall: (input: LinearInstallRequest) => Promise<void>;
-  onReauthorize: (input: LinearReauthorizeRequest) => Promise<void>;
-  onRemove: () => Promise<void>;
+  linear: ReturnType<typeof useLinearConnection>;
 }) {
+  const { status, busy, error, install: onInstall, reauthorize: onReauthorize, remove: onRemove } = linear;
+  const notice = noticeFor(status.data);
   const setup = useQuery({ queryKey: linearSetupKey, queryFn: fetchLinearSetup, retry: false });
   const noticeRef = useRef<HTMLDivElement>(null);
   const data = status.data;
@@ -283,6 +307,7 @@ function LinearDialogBody({
     return (
       <ConnectedView
         agentId={agentId}
+        agentName={agentName}
         data={data}
         busy={busy}
         error={error}
@@ -359,6 +384,7 @@ function PublicAddressStep({ onSaved }: { onSaved: () => void }) {
 
 function ConnectedView({
   agentId,
+  agentName,
   data,
   busy,
   error,
@@ -367,6 +393,7 @@ function ConnectedView({
   onChanged,
 }: {
   agentId: string;
+  agentName: string;
   data: LinearStatus;
   busy: boolean;
   error: string;
@@ -391,7 +418,10 @@ function ConnectedView({
           : 'Unknown';
   return (
     <div className="space-y-5">
-      <ConnectionHeader logo={linearLogo} problem={data.clientRejected} title={`Connected to ${data.workspaceName ?? 'Linear'}`} />
+      <ConnectionHeader logo={linearLogo} problem={data.clientRejected} title={`Connected to ${data.workspaceName ?? 'Linear'}`}>
+        {/* Nothing has come from Linear yet: say how the first piece of work reaches it. */}
+        {!authorizationNeedsAttention && !data.lastSignedWebhookAt && `Assign ${agentName} an issue, or mention it in a comment.`}
+      </ConnectionHeader>
 
       {listener?.state === 'failed' && (
         <Notice title="Anima can’t receive Linear events">{listenerFailures[listener.reason ?? 'other']}</Notice>

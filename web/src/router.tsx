@@ -10,9 +10,8 @@ import RouteErrorBoundary from './components/RouteErrorBoundary';
 // both the dynamic import and the Suspense boundary internally. No manual
 // React.lazy() or <Suspense> needed at the route level.
 //
-// /onboarding is a standalone root-level route — accessible at any time
-// (e.g. for testing) without needing agents.length === 0. Layout redirects
-// here automatically on first run.
+// /onboarding is a standalone root-level route for the first agent. Layout
+// redirects here while there is none, and it sends anyone who has one back.
 // ---------------------------------------------------------------------------
 
 export const router = createBrowserRouter([

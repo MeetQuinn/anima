@@ -9,7 +9,7 @@ import {
   updateAgentProfile,
   updateAgentProvider,
 } from '@/api/agents';
-import { fetchProviderAvailability, fetchWorkspacePlatform } from '@/api/system';
+import { fetchProviderAvailability } from '@/api/system';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
 import { useAgentStatuses } from '@/hooks/useAgentDirectory';
@@ -17,7 +17,7 @@ import { useNow } from '@/hooks/useNow';
 import { providerCatalogForAvailability } from '@/lib/provider-availability';
 
 import { providerCatalog } from '@shared/provider-catalog';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formatRelative, shortIso } from '@/lib/format';
 import { agentAvatarUrl } from '@/lib/agent-avatar';
 import { feishuConsoleUrl } from '@/lib/feishu-console';
@@ -29,18 +29,18 @@ import { useTeams, useTeamWarnings } from '@/hooks/useTeams';
 import { assignAgentTeam } from '@/api/teams';
 import { DEFAULT_TEAM_ID } from '@shared/server-settings';
 import { SessionSection } from './SessionStats';
-import { SlackConnectStepper } from './SlackConnectStepper';
-import { FeishuConnectStepper } from './FeishuConnectStepper';
 import { SlackRow } from './SlackRow';
 import { FeishuRow } from './FeishuRow';
 import { LinearRow } from './LinearRow';
 import { ZoomRow } from './ZoomRow';
+import { PLACES, PlaceConnect, useLinearOffer, usePlaceOrder, type Place } from './Places';
+import { ConnectionDialog, ConnectionRow } from './Connection';
 import { SkillsSection } from './SkillsSection';
 import { ProfileActionsRail } from './ActionsRail';
 import { AgentUsageSection } from '@/components/token-usage/AgentUsageSection';
 import { OwnerPickerForm } from './OwnerPickerForm';
 import { agentFeishuConnected, agentHasConnectedTransport, agentSlackConnected } from '@shared/agent-transports';
-import type { AgentUpdateProviderRequest } from '@shared/agent-config';
+import type { AgentConfig, AgentUpdateProviderRequest } from '@shared/agent-config';
 
 export default function Profile() {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -58,10 +58,6 @@ export default function Profile() {
     retry: false,
   });
   const { data: agentStatuses = [] } = useAgentStatuses();
-  const { data: workspacePlatform = 'slack' } = useQuery({
-    queryKey: queryKeys.workspacePlatform(),
-    queryFn: fetchWorkspacePlatform,
-  });
   const teams = useTeams();
   // Repairable team-reference warning for THIS agent (its teamId names a team
   // that no longer exists). Surfaced here, next to the Team field, rather than
@@ -80,6 +76,11 @@ export default function Profile() {
     queryFn: () => fetchAgentSession(agentId!),
     enabled: !!agentId,
   });
+
+  // Held here, not in the Connections section: that section moves down the page the
+  // moment the agent is connected, while the dialog still has the owner to ask for.
+  const [connecting, setConnecting] = useState<{ agentId: string; place: Place; first: boolean } | null>(null);
+  const navigate = useNavigate();
 
   // Owner picker (reset when agent changes via key prop on OwnerPickerForm).
   const [ownerPickerOpen, setOwnerPickerOpen] = useState(false);
@@ -123,10 +124,7 @@ export default function Profile() {
   const sessionsArchived = session?.archived?.length ?? 0;
   const createdAt = agent.createdAt ?? session?.createdAt;
   const slackConnected = agentSlackConnected(agent);
-  const feishuConnected = agentFeishuConnected(agent);
   const transportConnected = agentHasConnectedTransport(agent);
-  const showFeishuSetup = feishuConnected || (!transportConnected && workspacePlatform === 'feishu');
-  const showSlackSetup = !feishuConnected && (slackConnected || (!transportConnected && workspacePlatform === 'slack'));
 
   // Per-row commit: sends only the changed fields to the owning profile/provider API.
   async function commitProfile(
@@ -190,6 +188,17 @@ export default function Profile() {
     refreshAgentData(agentId);
   }
 
+  const connections = (
+    <Connections
+      key={agentId}
+      agent={agent}
+      agentId={agentId}
+      linearReturn={linearReturn}
+      starting={!transportConnected}
+      onConnect={(place) => setConnecting({ agentId, place, first: !transportConnected })}
+    />
+  );
+
   return (
     <div ref={containerRef} className="absolute inset-0 overflow-y-auto bg-surface px-6 py-8 md:px-10 md:py-8">
       {/* Two columns at lg: content keeps its measure; the Actions rail
@@ -248,6 +257,9 @@ export default function Profile() {
             </div>
           </div>
         </ProfileHero>
+
+        {/* Until it is connected the agent can't work, so that comes first. */}
+        {!transportConnected && connections}
 
         {/* ── SETUP ─────────────────────────────────────────────────────────── */}
         <Section title="Setup">
@@ -311,35 +323,26 @@ export default function Profile() {
           </Rows>
         </Section>
 
-        {/* ── CONNECTIONS ───────────────────────────────────────────────────── */}
-        {/* Where teammates reach this agent. One row per platform, same anatomy;
-          details and maintenance open from the row's single action. */}
-        <Section title="Connections">
-          <Rows>
-            {slackConnected && (
-              <SlackRow
-                agentId={agentId}
-                appId={agent.slack.appId}
-                workspaceName={agent.slack.workspaceName}
-              />
-            )}
-            {feishuConnected && (
-              <FeishuRow agentId={agentId} consoleUrl={feishuConsoleUrl(agent.feishu)} />
-            )}
-            <LinearRow
-              key={agentId}
+        {transportConnected && connections}
+
+        {connecting?.agentId === agentId && (
+          <ConnectionDialog platform={PLACES[connecting.place].label} onClose={() => setConnecting(null)}>
+            <PlaceConnect
               agentId={agentId}
               agentName={agent.profile.displayName || agentId}
-              avatarUrl={agentAvatarUrl(agent)}
-              initialOpen={linearReturn}
+              place={connecting.place}
+              onDone={({ place, greets }) => {
+                setConnecting(null);
+                refreshAgentData(agentId);
+                // The first place starts the agent, so go and watch it; a later one changes nothing here.
+                if (connecting.first)
+                  void navigate(`/agents/${agentId}/activity`, {
+                    state: place === 'feishu' ? { onboardingConnected: 'feishu', feishuGreetingBanner: greets } : undefined,
+                  });
+              }}
             />
-            <ZoomRow
-              key={`${agentId}-zoom`}
-              agentId={agentId}
-              agentName={agent.profile.displayName || agentId}
-            />
-          </Rows>
-        </Section>
+          </ConnectionDialog>
+        )}
 
         {/* Owner picker modal */}
         {ownerPickerOpen && slackConnected && (
@@ -377,37 +380,98 @@ export default function Profile() {
           <AgentUsageSection agentId={agentId} />
         </Section>
 
-        {/* ── SLACK (connect flow only - the connected state is a row in
-            Connections above) ─────────────────────────────────────────────── */}
-        {showSlackSetup && !slackConnected && (
-          <Section title="Slack">
-            <SlackConnectStepper agentId={agentId} onConnect={() => refreshAgentData(agentId)} />
-          </Section>
-        )}
-
-        {/* ── FEISHU (connect flow only - the connected state is a row in
-            Connections above) ─────────────────────────────────────────────── */}
-        {showFeishuSetup && !feishuConnected && (
-          <Section title="Feishu">
-            <FeishuConnectStepper
-              key={agentId}
-              agentId={agentId}
-              agentName={agent.profile.displayName}
-              onConnect={() => refreshAgentData(agentId)}
-            />
-          </Section>
-        )}
-
         {/* ── SKILLS ────────────────────────────────────────────────────────── */}
         <Section title="Skills">
           <SkillsSection agentId={agentId} homePath={agent.homePath ?? ''} />
         </Section>
         </div>
         <div className="hidden lg:block">
-          <ProfileActionsRail />
+          {/* Nothing runs before it is connected, so there is nothing to restart. */}
+          {transportConnected && <ProfileActionsRail />}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Where people reach this agent. One row per platform, same anatomy; details and
+ * maintenance open from the row's single action.
+ */
+function Connections({
+  agent,
+  agentId,
+  linearReturn,
+  starting,
+  onConnect,
+}: {
+  agent: AgentConfig;
+  agentId: string;
+  linearReturn: boolean;
+  /** Nothing is connected yet: this is the agent's next step, not a list of settings. */
+  starting: boolean;
+  onConnect: (place: Place) => void;
+}) {
+  const navigate = useNavigate();
+  const places = usePlaceOrder();
+  const linearOffer = useLinearOffer();
+  const name = agent.profile.displayName || agentId;
+  const slackConnected = agentSlackConnected(agent);
+  const feishuConnected = agentFeishuConnected(agent);
+
+  const rows: Record<Place, ReactElement | null> = {
+    slack: slackConnected ? (
+      <SlackRow key="slack" agentId={agentId} appId={agent.slack.appId} workspaceName={agent.slack.workspaceName} />
+    ) : (
+      offer('slack')
+    ),
+    feishu: feishuConnected ? (
+      <FeishuRow key="feishu" agentId={agentId} consoleUrl={feishuConsoleUrl(agent.feishu)} />
+    ) : (
+      offer('feishu')
+    ),
+    linear: (
+      <LinearRow
+        key="linear"
+        agentId={agentId}
+        agentName={name}
+        avatarUrl={agentAvatarUrl(agent)}
+        initialOpen={linearReturn}
+        onArrive={
+          linearReturn && !slackConnected && !feishuConnected
+            ? () => void navigate(`/agents/${agentId}/activity`, { replace: true })
+            : undefined
+        }
+        offer={linearOffer}
+      />
+    ),
+  };
+
+  function offer(place: 'slack' | 'feishu') {
+    // An agent has one team chat: with one connected, the other isn't on offer.
+    if (slackConnected || feishuConnected) return null;
+    return (
+      <ConnectionRow
+        key={place}
+        label={PLACES[place].label}
+        logo={PLACES[place].logo}
+        connected={false}
+        status={PLACES[place].offer}
+        action="Connect"
+        primary={starting && places[0] === place}
+        onAction={() => onConnect(place)}
+      />
+    );
+  }
+
+  return (
+    <Section title={starting ? `Where will you talk to ${name}?` : 'Connections'}>
+      <Rows>
+        {places.map((place) => rows[place])}
+        {/* Zoom needs one of the others: someone has to send the agent the meeting link. */}
+        {!starting && <ZoomRow key="zoom" agentId={agentId} agentName={name} />}
+      </Rows>
+    </Section>
   );
 }
 

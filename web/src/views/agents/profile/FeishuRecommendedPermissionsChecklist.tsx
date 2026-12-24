@@ -78,7 +78,7 @@ interface ChecklistProps {
   isRechecking: boolean;
   /** Small status line under the steps (last-check / could-not-check). */
   statusLine?: ReactNode;
-  /** On its own card, with this under it (the onboarding Skip control). */
+  /** On a step of its own, already named by its heading, with this under it (the Skip control). */
   footer?: ReactNode;
 }
 
@@ -101,8 +101,10 @@ export function FeishuRecommendedPermissionsChecklist({
       ? [{ authUrl, label: 'Recommended permissions', scopes: [] }]
       : [];
   return (
-    <section className={`space-y-4 border-border-soft ${footer ? 'rounded-lg border px-4 py-4' : 'border-y py-5'}`}>
-      <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Authorize Feishu permissions</h4>
+    <section className={`space-y-4 ${footer ? '' : 'border-y border-border-soft py-5'}`}>
+      {!footer && (
+        <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Authorize Feishu permissions</h4>
+      )}
 
       {confirmedMissing && <RecheckMissingVerdict anyGranted={scopes.some((s) => s.granted)} />}
 

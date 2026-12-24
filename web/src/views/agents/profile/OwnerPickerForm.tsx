@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { fetchAgentSlackUsers, setAgentOwner, refreshDashboardData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
 import type { SlackUserCandidate } from '@shared/agent-config';
-import { fieldClass } from './Connection';
+import { fieldClass, quietLink } from './Connection';
 
 // ---------------------------------------------------------------------------
 // Rationale blurb — shown in onboarding step 3 and Profile entry point
@@ -403,25 +403,14 @@ export function OwnerPickerForm({
       )}
 
       {/* Actions */}
-      <div className="space-y-2">
-        <Button
-          className={onSkip ? 'w-full' : 'ml-auto flex px-4 md:h-9'}
-          onClick={() => void handleConfirm()}
-          disabled={saving || !selectedId}
-        >
+      <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${onSkip ? '' : 'justify-end'}`}>
+        <Button className="px-4 md:h-9" onClick={() => void handleConfirm()} disabled={saving || !selectedId}>
           {saving ? 'Saving…' : submitLabel}
         </Button>
         {onSkip && (
-          <div className="text-center">
-            <button
-              type="button"
-              onClick={onSkip}
-              disabled={saving}
-              className="font-sans text-[12px] text-text-muted underline decoration-text-muted/40 underline-offset-2 hover:text-text hover:decoration-text/40 transition-colors"
-            >
-              {skipLabel}
-            </button>
-          </div>
+          <button type="button" onClick={onSkip} disabled={saving} className={quietLink}>
+            {skipLabel}
+          </button>
         )}
       </div>
     </div>

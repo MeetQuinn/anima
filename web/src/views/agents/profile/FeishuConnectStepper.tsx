@@ -7,6 +7,7 @@ import {
   startAgentFeishuAppRegistration,
 } from '@/api/agents';
 import { Button } from '@/components/ui/button';
+import { dialogButton, InlineError, Notice, quietLink } from './Connection';
 import {
   isFeishuRegistrationActive,
   useFeishuRegistrationPoll,
@@ -23,7 +24,8 @@ import type { AgentFeishuRegisterAppStatus } from '@shared/agent-config';
 interface Props {
   agentId: string;
   agentName?: string;
-  onConnect?: () => void;
+  /** How it connected: only an app Anima made knows its owner and greets them. */
+  onConnect?: (source: 'registerApp' | 'manual') => void;
 }
 
 type SetupMode = 'create' | 'existing';
@@ -72,7 +74,7 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
         setSaved(true);
         clearSlowTimer();
         refreshDashboardData();
-        onConnect?.();
+        onConnect?.('registerApp');
       }
       if (next.state === 'failed') {
         clearSlowTimer();
@@ -122,7 +124,7 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
         setSaved(true);
         clearSlowTimer();
         refreshDashboardData();
-        onConnect?.();
+        onConnect?.('registerApp');
       } else if (next.state === 'failed') {
         clearSlowTimer();
         setExistingReason('failed');
@@ -159,7 +161,7 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
       setSaved(true);
       setAppSecret('');
       refreshDashboardData();
-      onConnect?.();
+      onConnect?.('manual');
     } catch (err) {
       setError(
         err instanceof Error
@@ -190,41 +192,35 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
     void handleRegisterApp();
   }
 
+  const useExisting = (
+    <button type="button" className={quietLink} onClick={() => showExistingCredentials('manual')}>
+      Use an existing app
+    </button>
+  );
+
   return (
     <div className="space-y-5">
-      {setupMode === 'create' && (
-        <>
-          {showingQr && verificationUrl ? (
-            <FeishuConnectAffordances frame="card" verificationUrl={verificationUrl} />
-          ) : (
-            <div className="rounded-sm border border-border-soft bg-surface-elevated px-4 py-3">
+      {setupMode === 'create' &&
+        (showingQr && verificationUrl ? (
+          <FeishuConnectAffordances verificationUrl={verificationUrl}>{useExisting}</FeishuConnectAffordances>
+        ) : (
+          <div className="space-y-3">
+            <p className="font-sans text-[13px] leading-5 text-text-muted">
+              Anima creates the app. You confirm it by scanning a code with Feishu.
+            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Button
-                className="w-full"
+                className={dialogButton}
                 onClick={() => void handleRegisterApp()}
                 disabled={registering || !!registrationActive}
               >
-                {registering || registrationActive ? (
-                  <FeishuCreatingAppLabel />
-                ) : (
-                  'Create Feishu app'
-                )}
+                {registering || registrationActive ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
               </Button>
-              {(registering || registrationActive) && registeringSlow && (
-                <div className="mt-2">
-                  <FeishuSlowLine />
-                </div>
-              )}
+              {useExisting}
             </div>
-          )}
-          <button
-            type="button"
-            className="font-sans text-[12px] text-text-muted underline decoration-text-muted/40 underline-offset-2 transition-colors hover:text-text hover:decoration-text/40"
-            onClick={() => showExistingCredentials('manual')}
-          >
-            Use an existing app
-          </button>
-        </>
-      )}
+            {(registering || registrationActive) && registeringSlow && <FeishuSlowLine />}
+          </div>
+        ))}
 
       {setupMode === 'existing' && (
         <ExistingCredentialsForm
@@ -242,7 +238,7 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
       )}
 
       {error && !(setupMode === 'existing' && existingReason === 'failed' && error === CREATE_APP_FALLBACK_ERROR) && (
-        <p className="font-sans text-[12px] text-health-error">{error}</p>
+        <InlineError>{error}</InlineError>
       )}
 
       {saved && (
@@ -279,37 +275,29 @@ function ExistingCredentialsForm({
   saving: boolean;
 }) {
   return (
-    <div className="space-y-3">
-      {reason === 'manual' && (
-        <button
-          type="button"
-          className="font-sans text-[12px] text-text-muted underline decoration-text-muted/40 underline-offset-2 transition-colors hover:text-text hover:decoration-text/40"
-          onClick={onBack}
-        >
-          Create a new Feishu app
-        </button>
-      )}
+    <div className="space-y-5">
       {reason === 'failed' && (
-        <div className="rounded-sm border border-border-soft bg-surface px-4 py-3">
-          <Button className="w-full" onClick={onRetry} disabled={saving}>
-            Retry creating app
-          </Button>
-        </div>
+        <Notice title="Anima couldn’t create the app">
+          <p>Try again, or connect an app you already have.</p>
+          <button type="button" className={`${quietLink} mt-1`} onClick={onRetry} disabled={saving}>
+            Try again
+          </button>
+        </Notice>
       )}
       <FeishuExistingCredentialsCard
         appId={appId}
         appSecret={appSecret}
-        description={
-          reason === 'failed'
-            ? 'Automatic setup failed. Retry above, or enter an existing app’s credentials below.'
-            : undefined
-        }
         disabled={disabled}
         saving={saving}
         onAppId={onAppId}
         onAppSecret={onAppSecret}
         onSubmit={onSubmit}
       />
+      {reason === 'manual' && (
+        <button type="button" className={quietLink} onClick={onBack}>
+          Create a new Feishu app
+        </button>
+      )}
     </div>
   );
 }
