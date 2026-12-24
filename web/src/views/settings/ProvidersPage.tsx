@@ -24,10 +24,13 @@ import type { ProviderLoginMode } from '@shared/provider-login';
 import type { ProviderCliRow } from '@shared/provider-cli';
 import type { ProviderContextLimitProvider } from '@shared/provider-context-limits';
 import type { ProviderUsageKind } from '@shared/provider-usage';
+import { IconButton } from '@/components/ui/button';
+import { Empty } from '@/components/ui/notice';
 import { ProviderDialog } from '@/components/usage/ProviderDialog';
 import { ProviderRow } from '@/components/usage/ProviderRow';
 import { formatAgo } from '@/components/usage/format';
 import { PageAction } from './PageParts';
+import { errorText } from '@/lib/error-text';
 
 /** Every provider on this computer, one row each. Whatever is behind a row opens in its dialog. */
 export default function ProvidersPage() {
@@ -122,7 +125,7 @@ export default function ProvidersPage() {
       queryClient.setQueryData(queryKeys.providerContextLimits(), next);
     } catch (error) {
       setContextLimitFailure({
-        message: error instanceof Error ? error.message : 'Could not save context limit',
+        message: errorText(error, 'Couldn’t save the context limit.'),
         provider,
       });
     } finally {
@@ -143,9 +146,7 @@ export default function ProvidersPage() {
     } catch (error) {
       setRuntimeCommandFailure({
         message:
-          error instanceof Error
-            ? error.message
-            : 'Could not save command',
+          errorText(error, 'Couldn’t save the command.'),
         provider,
       });
     } finally {
@@ -170,13 +171,14 @@ export default function ProvidersPage() {
     } catch (error) {
       setLoginFailure({
         message:
-          error instanceof Error
-            ? error.message
-            : action === 'cancel'
-              ? 'Could not cancel sign-in'
+          errorText(
+            error,
+            action === 'cancel'
+              ? 'Couldn’t cancel the sign-in.'
               : typeof action === 'object'
-                ? 'Could not send the code'
-                : 'Could not start sign-in',
+                ? 'Couldn’t send the code.'
+                : 'Couldn’t start the sign-in.',
+          ),
         provider,
       });
     } finally {
@@ -240,21 +242,20 @@ export default function ProvidersPage() {
       <PageAction>
         <div className="flex items-center gap-2">
           {checkedAt && !fetching && (
-            <span className="hidden font-sans text-[13px] text-text-subtle md:inline">
+            <span className="hidden type-ui text-text-subtle md:inline">
               Checked {formatAgo(checkedAt, now)}
             </span>
           )}
-          {fetching && <span className="hidden font-sans text-[13px] text-text-subtle md:inline">Checking…</span>}
-          <button
-            type="button"
-            onClick={() => void refreshAll()}
-            disabled={fetching}
-            className="flex size-11 items-center justify-center rounded-md text-text-muted outline-none transition-colors hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-accent md:-mr-2 md:size-8"
-            aria-label="Refresh providers"
+          {fetching && <span className="hidden type-ui text-text-subtle md:inline">Checking…</span>}
+          <IconButton
+            icon={RefreshCw}
+            label="Refresh providers"
             title="Refresh"
-          >
-            <RefreshCw className={`size-4 ${fetching ? 'animate-spin' : ''}`} aria-hidden="true" />
-          </button>
+            spinning={fetching}
+            disabled={fetching}
+            onClick={() => void refreshAll()}
+            className="md:-mr-2"
+          />
         </div>
       </PageAction>
 
@@ -262,7 +263,7 @@ export default function ProvidersPage() {
         <ul aria-hidden className="-mt-2 divide-y divide-border-soft/60">
           {[0, 1, 2, 3].map((row) => (
             <li key={row} className="flex animate-pulse items-center gap-4 py-4">
-              <span className="size-11 rounded-[11px] bg-surface-hover" />
+              <span className="size-11 rounded-lg bg-surface-hover" />
               <span className="space-y-2">
                 <span className="block h-4 w-28 rounded-sm bg-surface-hover" />
                 <span className="block h-3 w-44 rounded-sm bg-surface-hover" />
@@ -286,7 +287,7 @@ export default function ProvidersPage() {
           ))}
         </ul>
       ) : (
-        <p className="font-sans text-[14px] leading-6 text-text-muted">No installed providers found.</p>
+        <Empty>No installed providers found.</Empty>
       )}
 
       {opened && (

@@ -371,15 +371,11 @@ describe('activity author builders', () => {
       key: 'agent',
       name: 'Ada Agent',
       avatarUrl: 'https://example.test/avatar.png',
-      initial: 'A',
-      isAgent: true,
     });
     expect(resolveAuthor(inbound)).toEqual({
       key: 'in:U123',
       name: 'Grace Hopper',
       avatarUrl: 'https://example.test/user.png',
-      initial: 'G',
-      isAgent: false,
     });
     expect(resolveAuthor({ kind: 'message-out', text: 'ok', timestamp: '2026-07-04T10:01:00.000Z', surface: { kind: 'dm', label: '@totoday' }, isEdit: false })).toBe(agentAuthor);
     expect(resolveSurface(inbound)).toEqual({

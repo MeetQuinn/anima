@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { InlineError } from '@/components/ui/notice';
 import { renderInlineCode } from '@/lib/inline-code';
 import { providerLabelList, providerValueLabel } from '@/lib/provider-display';
-import { InlineError } from '@/views/agents/profile/Connection';
 import type { ProviderCatalogEntry } from '@shared/provider-catalog';
 import type { useRuntimePick } from './useRuntimePick';
+import { errorText } from '@/lib/error-text';
 
-const trigger =
-  '!h-[44px] w-full min-w-0 rounded-none border-0 px-3.5 text-[14px] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40 md:!h-10';
+// The frame around the three is the field's own.
+const trigger = 'rounded-none border-0 md:h-8.5';
 // The menu holds what its narrow trigger cuts off.
 const menu = 'w-auto min-w-(--anchor-width) max-w-[22rem]';
 
@@ -18,7 +19,7 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
     // Claude Code first: it is what a new agent would have started on.
     const [first] = pick.missing;
     return (
-      <div className="space-y-1 rounded-lg bg-health-warn-soft/70 px-3.5 py-3 font-sans text-[13px] leading-5 text-text-muted">
+      <div className="space-y-1 rounded-md bg-health-warn-soft/70 px-3.5 py-3 type-ui text-text-muted">
         <p className="font-medium text-health-warn-ink">
           No providers detected. Install {providerLabelList(pick.providers)} first.
         </p>
@@ -35,7 +36,7 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
       <div
         role="group"
         aria-labelledby={labelledBy}
-        className="flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface-raised sm:flex-row sm:divide-x sm:divide-y-0"
+        className="flex flex-col divide-y divide-border-soft overflow-hidden rounded-md border border-border-soft bg-surface-raised sm:flex-row sm:divide-x sm:divide-y-0"
       >
         <Pick
           wide
@@ -52,7 +53,7 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
                     <span className="text-text-muted">
                       {hint.label} ({hint.status})
                     </span>
-                    <span className="text-[12px] leading-4 text-text-subtle">{renderInlineCode(hint.hint)}</span>
+                    <span className="type-ui text-text-subtle">{renderInlineCode(hint.hint)}</span>
                   </span>
                 ) : (
                   entry.label
@@ -80,7 +81,7 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
       </div>
       {pick.checkError && (
         <InlineError>
-          Provider check failed: {pick.checkError instanceof Error ? pick.checkError.message : String(pick.checkError)}
+          Provider check failed: {errorText(pick.checkError)}
         </InlineError>
       )}
     </div>

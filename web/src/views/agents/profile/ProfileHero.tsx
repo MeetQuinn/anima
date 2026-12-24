@@ -1,9 +1,12 @@
 import { useState } from 'react';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Input } from '@/components/ui/field';
+import { Done, InlineError } from '@/components/ui/notice';
+import { Editable, NoValue } from '@/components/ui/rows';
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
-import { EditAffordance, ErrorHint, SavedHint } from './Primitives';
 import type { AgentConfig } from '@shared/agent-config';
+import { errorText } from '@/lib/error-text';
 
 // ── ProfileHero ───────────────────────────────────────────────────────────────
 //
@@ -60,7 +63,7 @@ function HeroEditable({
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(errorText(e));
     } finally {
       setBusy(false);
     }
@@ -93,61 +96,48 @@ function HeroEditable({
         <Button variant="quiet" disabled={busy} onClick={() => setEditing(false)}>
           Cancel
         </Button>
-        {error && <ErrorHint message={error} />}
+        {error && <InlineError>{error}</InlineError>}
       </div>
     );
   }
   return (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <EditAffordance onEdit={begin}>{display(value, !value)}</EditAffordance>
-      {saved && <SavedHint />}
+      <Editable onEdit={begin}>{display(value, !value)}</Editable>
+      {saved && <Done>Saved</Done>}
     </div>
   );
 }
 
 export function ProfileHero({
   agent,
+  color,
   onCommitName,
   onCommitRole,
   children,
 }: {
   agent: AgentConfig;
+  /** The agent's own colour, under its initial. */
+  color?: string;
   onCommitName: (next: string) => Promise<void>;
   onCommitRole: (next: string) => Promise<void>;
   /** Quiet lifecycle meta line, rendered under the role at hero scale. */
   children?: React.ReactNode;
 }) {
-  const displayName = agentDisplayName(agent);
-  const avatarUrl = agentAvatarUrl(agent);
   return (
     <div className="flex items-center gap-5 md:gap-6">
-      {avatarUrl ? (
-        <img
-          src={avatarUrl}
-          alt=""
-          className="h-20 w-20 shrink-0 rounded-xl object-cover ring-1 ring-text/10 md:h-24 md:w-24"
-        />
-      ) : (
-        <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-muted font-serif text-[32px] font-semibold text-text-muted ring-1 ring-border-soft md:h-24 md:w-24">
-          {displayName.charAt(0).toUpperCase()}
-        </span>
-      )}
+      <Avatar src={agentAvatarUrl(agent)} name={agentDisplayName(agent)} color={color} size={96} />
       <div className="min-w-0 flex-1">
         <HeroEditable
           value={agent.profile?.displayName ?? ''}
           placeholder="Agent name"
           ariaLabel="Agent name"
-          inputClassName="h-9 w-64 max-w-full font-serif text-[18px] font-semibold"
+          inputClassName="w-64 max-w-full type-title"
           onCommit={onCommitName}
           display={(shown, empty) =>
             empty ? (
-              <span className="display text-[24px] font-semibold italic tracking-tight text-text-subtle md:text-[28px]">
-                Unnamed
-              </span>
+              <span className="type-page text-text-subtle">Unnamed</span>
             ) : (
-              <span className="display block truncate text-[24px] font-semibold leading-tight tracking-tight text-text md:text-[28px]">
-                {shown}
-              </span>
+              <span className="block truncate type-page text-text">{shown}</span>
             )
           }
         />
@@ -156,16 +146,12 @@ export function ProfileHero({
             value={agent.profile?.role ?? ''}
             placeholder="Add a role"
             ariaLabel="Agent role"
-            inputClassName="h-8 w-full max-w-md font-serif text-[14px]"
+            inputClassName="max-w-md type-name"
             onCommit={onCommitRole}
             display={(shown, empty) =>
-              empty ? (
-                <span className="font-serif text-[14px] italic text-text-subtle">No role</span>
-              ) : (
-                <span className="block break-words font-serif text-[14px] leading-snug text-text-muted md:text-[15px]">
-                  {shown}
-                </span>
-              )
+              <span className="block break-words type-name text-text-muted">
+                {empty ? <NoValue>No role</NoValue> : shown}
+              </span>
             }
           />
         </div>

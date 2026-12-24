@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Folder, FolderOpen, FolderPlus } from 'lucide-react';
+import { Folder, FolderOpen, FolderPlus } from 'lucide-react';
 
 import { createDirectory, fetchKbBrowse } from '@/api/kb';
 import { queryKeys } from '@/lib/query-keys';
-import { DialogShell } from './DialogShell';
-import { Button } from './ui/button';
-
-const INDENT = 18;
-const indent = (depth: number) => ({ paddingLeft: depth * INDENT + 8 });
+import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/field';
+import { Empty, InlineError } from '@/components/ui/notice';
+import { TreeName, TreeRow, treeIndent } from '@/components/ui/tree';
+import { errorText } from '@/lib/error-text';
 
 /** Every folder on the way down to `path`, from just under `root`. */
 function foldersAbove(path: string | undefined, root: string): string[] {
@@ -124,7 +125,7 @@ export default function FolderDialog({
       setCreated(path);
       stopNaming();
     } catch (cause) {
-      setNameError(cause instanceof Error ? cause.message : 'Could not create the folder');
+      setNameError(errorText(cause, 'Couldn’t create the folder.'));
     } finally {
       setCreating(false);
     }
@@ -171,16 +172,14 @@ export default function FolderDialog({
   };
 
   return (
-    <DialogShell
+    <Dialog
       title={title}
       busy={busy || creating}
       onClose={onClose}
       footer={
         <>
           {error ? (
-            <p role="alert" className="mr-auto min-w-0 font-sans text-[13px] leading-5 text-health-error first-letter:uppercase">
-              {error}
-            </p>
+            <InlineError className="mr-auto min-w-0 first-letter:uppercase">{error}</InlineError>
           ) : (
             !naming && (
               <Button
@@ -190,7 +189,7 @@ export default function FolderDialog({
                 onClick={startNaming}
                 className="-ml-2.5 mr-auto px-2.5"
               >
-                <FolderPlus strokeWidth={1.6} aria-hidden />
+                <FolderPlus aria-hidden />
                 New folder
               </Button>
             )
@@ -210,13 +209,13 @@ export default function FolderDialog({
         </>
       }
     >
-      <p className="z-10 truncate bg-surface py-2 font-sans text-[13px] leading-5 text-text-muted max-md:sticky max-md:top-0" title={selected}>
+      <p className="z-10 truncate bg-surface py-2 type-ui text-text-muted max-md:sticky max-md:top-0" title={selected}>
         {short ?? (startFolder.isLoading ? '\u00a0' : 'Choose a folder on this computer.')}
       </p>
-      <div onKeyDown={onKeyDown} className="-mx-2 mt-0.5 md:-mb-7 md:h-[400px] md:max-h-[54vh] md:overflow-y-auto md:pb-3">
+      <div onKeyDown={onKeyDown} className="-mx-2 mt-0.5 md:-mb-7 md:h-100 md:max-h-[54vh] md:overflow-y-auto md:pb-3">
         <Folders path="" depth={0} tree={tree} root={root} />
       </div>
-    </DialogShell>
+    </Dialog>
   );
 }
 
@@ -230,9 +229,9 @@ function Folders({ path, depth, tree, root }: { path: string; depth: number; tre
   if (query.isPending) return null;
   if (query.error) {
     return (
-      <p role="alert" style={indent(depth)} className="py-1.5 font-sans text-[13px] text-health-error">
-        {query.error.message}
-      </p>
+      <div style={treeIndent(depth)} className="py-1.5">
+        <InlineError>{errorText(query.error)}</InlineError>
+      </div>
     );
   }
   return (
@@ -242,9 +241,9 @@ function Folders({ path, depth, tree, root }: { path: string; depth: number; tre
         <FolderRow key={entry.path} {...entry} depth={depth} tree={tree} />
       ))}
       {query.data.entries.length === 0 && !naming && (
-        <p style={indent(depth)} className="py-1 pl-7 font-sans text-[13px] leading-6 text-text-subtle">
-          No folders inside
-        </p>
+        <div style={treeIndent(depth)}>
+          <Empty className="py-1.5 pl-6.5">No folders inside</Empty>
+        </div>
       )}
     </>
   );
@@ -261,44 +260,25 @@ function FolderRow({ name, path, depth, tree }: { name: string; path: string; de
   }, [isStart]);
   return (
     <>
-      <div
+      <TreeRow
         ref={row}
-        style={indent(depth)}
-        className={`group/row my-px flex min-h-[44px] scroll-my-12 items-center gap-1.5 rounded-md pr-2 md:h-[30px] md:min-h-0 ${
-          selected ? 'bg-surface-hover' : 'hover:bg-surface-elevated'
-        }`}
+        depth={depth}
+        name={name}
+        open={open}
+        onToggle={() => tree.onToggle(path)}
+        icon={<Icon className={`size-4 ${selected ? 'text-accent' : 'fill-border-soft/55 text-text-muted'}`} />}
+        className={`scroll-my-12 ${selected ? 'bg-surface-hover' : 'hover:bg-surface-hover'}`}
       >
-        <button
-          type="button"
-          tabIndex={-1}
-          onClick={() => tree.onToggle(path)}
-          aria-label={open ? `Close ${name}` : `Open ${name}`}
-          aria-expanded={open}
-          className="flex size-5 shrink-0 items-center justify-center rounded text-text-subtle hover:text-text"
-        >
-          <Icon
-            strokeWidth={1.6}
-            className={`size-[15px] [@media(hover:hover)]:group-hover/row:hidden ${
-              selected ? 'text-accent' : 'fill-border-soft/55 text-text-muted'
-            }`}
-          />
-          <ChevronRight
-            className={`hidden size-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover/row:block ${open ? 'rotate-90' : ''}`}
-          />
-        </button>
-        <button
-          type="button"
+        <TreeName
           data-folder={path}
           autoFocus={tree.created === path}
           aria-pressed={selected}
           onClick={() => tree.onSelect(path)}
-          className={`min-w-0 flex-1 truncate text-left font-sans text-[15px] leading-[44px] text-text outline-none focus-visible:underline md:text-[14px] md:leading-[30px] ${
-            selected ? 'font-medium' : ''
-          }`}
+          className={selected ? 'font-medium' : undefined}
         >
           {name}
-        </button>
-      </div>
+        </TreeName>
+      </TreeRow>
       {open && <Folders path={path} depth={depth + 1} tree={tree} />}
     </>
   );
@@ -322,12 +302,9 @@ function NewFolderRow({
   onCancel: () => void;
 }) {
   return (
-    <form id="new-folder" onSubmit={onSubmit} style={indent(depth)} className="my-px pr-2">
-      <div className="flex min-h-[44px] items-center gap-1.5 md:min-h-[30px]">
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          <Folder strokeWidth={1.6} className="size-[15px] fill-border-soft/55 text-text-muted" />
-        </span>
-        <input
+    <form id="new-folder" onSubmit={onSubmit}>
+      <TreeRow depth={depth} name="New folder" icon={<Folder className="size-4 fill-border-soft/55 text-text-muted" />}>
+        <Input
           autoFocus
           aria-label="New folder name"
           aria-invalid={error ? true : undefined}
@@ -340,13 +317,13 @@ function NewFolderRow({
             event.preventDefault();
             onCancel();
           }}
-          className="-ml-1.5 h-9 min-w-0 flex-1 rounded-md border border-accent bg-surface-raised px-1.5 font-sans text-[16px] text-text outline-none placeholder:text-text-subtle aria-invalid:border-health-error md:h-[28px] md:text-[14px]"
+          className="-ml-1.5 h-9 w-auto flex-1 px-1.5 md:h-7"
         />
-      </div>
+      </TreeRow>
       {error && (
-        <p role="alert" className="py-1 pl-6 font-sans first-letter:uppercase text-[13px] leading-5 text-health-error">
-          {error}
-        </p>
+        <div style={treeIndent(depth)}>
+          <InlineError className="py-1 pl-6.5 first-letter:uppercase">{error}</InlineError>
+        </div>
       )}
     </form>
   );

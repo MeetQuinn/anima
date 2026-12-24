@@ -5,22 +5,18 @@ import { zoomVoices } from '@shared/zoom-voices';
 import type { ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
 import { MissingKeysForm, type KeyService } from '@/components/ApiKeySettings';
 import { PublicAddressStep } from '@/components/PublicUrlSettings';
-import { Button } from '@/components/ui/button';
+import { Button, Pressable } from '@/components/ui/button';
+import { NativeSelect } from '@/components/ui/field';
+import { TextLink } from '@/components/ui/link';
+import { InlineError, LoadError, Notice } from '@/components/ui/notice';
+import { Row, RowNote, Rows } from '@/components/ui/rows';
+import { StepActions } from '@/components/ui/steps';
 import { useNow } from '@/hooks/useNow';
 import { refreshAgentData } from '@/api/agents';
 import { fetchZoomStatus, leaveZoomMeeting, previewZoomVoice, saveZoomSettings, stopZoomSharing, zoomStatusKey } from '@/api/zoom';
 import zoomLogo from '@/assets/connections/zoom.svg';
-import {
-  ConnectionDialog,
-  ConnectionFooter,
-  ConnectionHeader,
-  ConnectionRow,
-  InlineError,
-  NativeSelect,
-  Notice,
-  StepActions,
-  type ConnectionNote,
-} from './Connection';
+import { ConnectionDialog, ConnectionFooter, ConnectionHeader, ConnectionRow, type ConnectionNote } from './Connection';
+import { errorText } from '@/lib/error-text';
 
 const voicesByLanguage = [...new Set(zoomVoices.map((voice) => voice.language))].map((language) => ({
   language,
@@ -39,7 +35,7 @@ function meetingCopy(state: NonNullable<ZoomStatus['meeting']>['state']) {
     connecting: 'Connecting voice',
     speaking: 'In the meeting',
     leaving: 'Leaving the meeting',
-    leave_failed: 'Could not confirm exit',
+    leave_failed: 'Couldn’t confirm exit',
   }[state];
 }
 
@@ -80,12 +76,7 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
         <ConnectionDialog platform="Zoom" busy={busy} onClose={close}>
           {!data ? (
             <ConnectionHeader logo={zoomLogo} logoFills title="Zoom">
-              <span className="flex items-center gap-3">
-                Couldn’t read Zoom settings.
-                <Button variant="outline" size="row" onClick={() => void status.refetch()}>
-                  Try again
-                </Button>
-              </span>
+              <LoadError onRetry={() => void status.refetch()}>Couldn’t read Zoom settings.</LoadError>
             </ConnectionHeader>
           ) : data.enabled ? (
             <ZoomManage
@@ -152,7 +143,7 @@ function useZoomMeeting(agentId: string) {
       await leaveZoomMeeting(agentId);
       await refresh();
     } catch {
-      setError('Could not confirm that the agent left. Check the Zoom meeting, then try again.');
+      setError('Couldn’t confirm that the agent left. Check the Zoom meeting, then try again.');
     } finally {
       setBusy(false);
     }
@@ -191,19 +182,18 @@ function ZoomMeetingPresence({ agentId, agentName, data, busy, error, setError, 
 
   return (
     <>
-      <button
-        type="button"
+      <Pressable
         aria-haspopup="dialog"
         aria-label={`${agentName} is On Zoom · ${elapsed}`}
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-health-ok-soft px-3 font-sans text-[12px] font-medium text-health-ok transition-colors hover:bg-health-ok-soft/70 focus-visible:outline focus-visible:outline-accent"
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-health-ok-soft px-3 type-ui font-medium text-health-ok transition-colors hover:bg-health-ok-soft/70"
       >
         <Video className="size-3.5" aria-hidden="true" />
         <span>On Zoom</span>
         {meeting.presentation?.source && <MonitorUp className="size-3.5" aria-label="Screen sharing" />}
-        <span className="border-l border-health-ok/30 pl-1.5 font-mono text-[11px] tabular-nums">{elapsed}</span>
+        <span className="border-l border-health-ok/30 pl-1.5 type-code tabular-nums">{elapsed}</span>
         <ChevronDown className="size-3.5" aria-hidden="true" />
-      </button>
+      </Pressable>
       {open && (
         <ConnectionDialog platform="Zoom" busy={busy} onClose={() => { if (!busy) { setError(''); setOpen(false); } }}>
           <MeetingCard agentId={agentId} data={data} busy={busy} onLeave={onLeave} error={error} />
@@ -229,7 +219,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
       });
       await onChanged();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Zoom could not be enabled. Check the public address and keys.');
+      setError(errorText(reason, 'Couldn’t enable Zoom. Check the public address and keys.'));
     } finally {
       setBusy(false);
     }
@@ -242,7 +232,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
         <VoiceSetting agentId={agentId} voice={voice} onVoice={setVoice} />
       </Settings>
       {/* The one thing the people in the meeting need to hear from whoever enables this. */}
-      <p className="font-sans text-[13px] leading-5 text-text-muted">
+      <p className="type-ui text-text-muted">
         Before it joins a call, get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI.
       </p>
       {error && <Notice>{error}</Notice>}
@@ -265,7 +255,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       await saveZoomSettings(agentId, { enabled: true, ...changes });
       await onChanged();
     } catch {
-      setError('Zoom settings could not be updated. Try again.');
+      setError('Couldn’t save. Try again.');
     } finally {
       setPendingVoice(undefined);
       setBusy(false);
@@ -278,7 +268,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       await saveZoomSettings(agentId, { enabled: false });
       await onChanged();
     } catch {
-      setError('Zoom could not be disabled.');
+      setError('Couldn’t disable Zoom.');
     } finally {
       setBusy(false);
     }
@@ -286,13 +276,14 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
 
   if (data.meeting) return <MeetingCard agentId={agentId} data={data} busy={busy} onLeave={onLeave} error={error} />;
 
+  const presenting = presentHint(data.localPresentation, agentName);
   return (
     <div className="space-y-5">
       <ConnectionHeader logo={zoomLogo} logoFills title={`Zoom is ready for ${agentName}`} />
       {data.lastError && data.lastError !== error && <Notice>{data.lastError}</Notice>}
       <Settings disabled={busy}>
         <VoiceSetting agentId={agentId} voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
-        <Setting label="Meeting video" htmlFor={`${id}-video`}>
+        <Row label="Meeting video" labelFor={`${id}-video`} field>
           <NativeSelect
             id={`${id}-video`}
             value={meetingVideoValue(data)}
@@ -302,12 +293,8 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
             <option value="screens">Shared screens only</option>
             <option value="screens-and-cameras">Shared screens and cameras</option>
           </NativeSelect>
-        </Setting>
-        <Setting
-          label="Present from this Mac"
-          htmlFor={`${id}-present`}
-          hint={presentHint(data.localPresentation, agentName)}
-        >
+        </Row>
+        <Row label="Present from this Mac" labelFor={`${id}-present`} field>
           <NativeSelect
             id={`${id}-present`}
             value={data.localPresentation ?? 'off'}
@@ -317,7 +304,8 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
             <option value="windows">Windows only</option>
             <option value="displays">Windows and displays</option>
           </NativeSelect>
-        </Setting>
+          {presenting && <RowNote className="mt-1.5">{presenting}</RowNote>}
+        </Row>
       </Settings>
       {error && <Notice>{error}</Notice>}
       <ConnectionFooter>
@@ -329,27 +317,13 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
   );
 }
 
-/** The rows of a settings dialog: name left, control right, its small print under the control. */
 function Settings({ disabled, children }: { disabled: boolean; children: ReactNode }) {
   return (
-    <fieldset disabled={disabled} className="min-w-0 divide-y divide-border-soft/60 border-y border-border-soft/60">
-      {children}
-    </fieldset>
-  );
-}
-
-function Setting({ label, htmlFor, hint, children }: { label: string; htmlFor?: string; hint?: ReactNode; children: ReactNode }) {
-  const Label = htmlFor ? 'label' : 'span';
-  return (
-    <div className="grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[9rem_1fr]">
-      <Label htmlFor={htmlFor} className="font-sans text-[13px] leading-5 text-text-muted md:py-2">
-        {label}
-      </Label>
-      <div className="min-w-0 space-y-2">
+    <fieldset disabled={disabled} className="min-w-0">
+      <Rows labels="over" ruled>
         {children}
-        {hint && <p className="font-sans text-[12px] leading-[18px] text-text-subtle">{hint}</p>}
-      </div>
-    </div>
+      </Rows>
+    </fieldset>
   );
 }
 
@@ -375,7 +349,7 @@ function VoiceSetting({ agentId, voice, onVoice }: { agentId: string; voice: Zoo
     }
   }
   return (
-    <Setting label="Voice" htmlFor={id}>
+    <Row label="Voice" labelFor={id} field>
       <div className="flex gap-2">
         <NativeSelect id={id} value={voice} onChange={(event) => onVoice(event.target.value as ZoomVoice)} className="flex-1">
           {voicesByLanguage.map(({ language, voices }) => (
@@ -385,19 +359,16 @@ function VoiceSetting({ agentId, voice, onVoice }: { agentId: string; voice: Zoo
           ))}
         </NativeSelect>
         <Button variant="outline" title="Costs a little OpenAI usage" onClick={() => void preview()} disabled={previewing}>
-          <Volume2 className="size-3.5" aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}
+          <Volume2 aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}
         </Button>
       </div>
       {previewFailed && (
-        <InlineError>
+        <InlineError className="mt-1.5">
           Voice preview could not play. Check the OpenAI key in{' '}
-          <a href="/settings/server#api-keys" className="underline underline-offset-2">
-            Settings → Server
-          </a>
-          .
+          <TextLink href="/settings/server#api-keys">Settings → Server</TextLink>.
         </InlineError>
       )}
-    </Setting>
+    </Row>
   );
 }
 
@@ -428,7 +399,7 @@ function MeetingCard({ agentId, data, busy, error, onLeave }: { agentId: string;
       {live && meeting.id && meeting.presentation && meeting.presentation.state !== 'idle' &&
         <PresentationControl agentId={agentId} meetingId={meeting.id} presentation={meeting.presentation} />}
       <div className="flex items-center justify-between border-t border-border-soft/60 pt-4">
-        <span className="font-sans text-[13px] tabular-nums text-text-muted">{elapsed} of 60 min</span>
+        <span className="type-ui tabular-nums text-text-muted">{elapsed} of 60 min</span>
         <Button variant="destructive" disabled={busy || meeting.state === 'leaving'} onClick={onLeave}>
           <Square className="size-3" aria-hidden="true" /> {meeting.state === 'leave_failed' ? 'Retry leave' : 'Leave'}
         </Button>
@@ -453,8 +424,8 @@ function PresentationControl({ agentId, meetingId, presentation }: {
   const label = stopping ? 'Stopping…' : presentation.state === 'starting' ? 'Starting…'
     : presentation.state === 'failed' ? 'Screen sharing' : 'Sharing';
   return (
-    <div className="space-y-2 font-sans text-[13px] text-text">
-      {presentation.source && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-elevated py-2 pl-3.5 pr-2">
+    <div className="space-y-2 type-ui text-text">
+      {presentation.source && <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-sunken py-2 pl-3.5 pr-2">
         <span className="flex items-center gap-2" role="status">
           <MonitorUp className="size-4" aria-hidden="true" /> {label} · {target}
         </span>

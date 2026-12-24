@@ -25,6 +25,10 @@ export const router = createBrowserRouter([
     lazy: () => import('./views/onboarding').then((m) => ({ Component: m.OnboardingPage })),
     errorElement: <RouteErrorBoundary />,
   },
+  // Every part of the app on one page. A production build leaves it out.
+  ...(import.meta.env.MODE === 'production'
+    ? []
+    : [{ path: 'design', lazy: () => import('./views/design').then((m) => ({ Component: m.default })) }]),
   {
     path: '/',
     element: <Layout />,

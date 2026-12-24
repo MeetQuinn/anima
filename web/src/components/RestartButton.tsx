@@ -5,6 +5,8 @@ import { useAgents, useAgentStatuses } from '@/hooks/useAgentDirectory';
 import { agentDisplayName } from '@/lib/agent-avatar';
 import { BusyConfirmModal, ProgressOverlay } from './restart-shared';
 import { Button } from './ui/button';
+import { InlineError } from './ui/notice';
+import { errorText } from '@/lib/error-text';
 
 type Phase = 'idle' | 'restarting' | 'recovered' | 'failed';
 
@@ -44,7 +46,7 @@ export default function RestartButton() {
       startedAt.current = Date.now();
       setPhase('restarting');
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(errorText(err));
       setPhase('failed');
     }
   }
@@ -89,11 +91,11 @@ export default function RestartButton() {
           disabled={phase === 'restarting'}
           size="row"
         >
-          <RefreshCw className={`size-3.5 ${phase === 'restarting' ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <RefreshCw className={phase === 'restarting' ? 'animate-spin' : undefined} aria-hidden="true" />
           {phase === 'restarting' ? 'Restarting…' : 'Restart'}
         </Button>
         {phase === 'failed' && error && (
-          <p role="alert" className="max-w-64 text-right font-sans text-[13px] leading-5 text-health-error">{error}</p>
+          <InlineError className="max-w-64 text-right">{error}</InlineError>
         )}
       </div>
       {confirmOpen && (

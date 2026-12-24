@@ -1,5 +1,10 @@
 import { FolderTree, MoreHorizontal } from 'lucide-react';
+
+import { IconButton, onHover, Pressable } from '@/components/ui/button';
+import { Menu, MenuItem } from '@/components/ui/menu';
+import { cn } from '@/lib/utils';
 import type { KbView } from '@shared/kb';
+import { SpineRow } from './SpineRow';
 
 // Match a KB only on a full path segment, so `/kb/quinn-curriculum` does not
 // mark `/kb/quinn` active (a bare `startsWith` prefix-matches sibling ids).
@@ -8,69 +13,56 @@ export function isKbActive(pathname: string, id: string): boolean {
   return pathname === base || pathname.startsWith(`${base}/`);
 }
 
-// ---------------------------------------------------------------------------
-// KB row — icon + label, shared by the desktop sidebar and the mobile nav
-// screen so the two lists stay one family. Colors are spine-side on both
-// surfaces; `touch` switches to taller rows with grip clearance (mobile).
-// The kebab (rename/delete) renders only when `onMenu` is provided.
-// ---------------------------------------------------------------------------
+/** A knowledge base in the sidebar, and in the phone's list (`touch`), which has no menu. */
 export function KbRow({
   kb,
   active,
   onClick,
-  onMenu,
+  onRename,
+  onRemove,
   touch = false,
 }: {
   kb: KbView;
   active: boolean;
   onClick: () => void;
-  onMenu?: (e: React.MouseEvent<HTMLButtonElement>) => void;
+  onRename?: () => void;
+  onRemove?: () => void;
   touch?: boolean;
 }) {
   return (
-    <div
-      className={[
-        'group relative flex w-full items-center rounded-sm transition-colors',
-        active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/60',
-      ].join(' ')}
-    >
-      {active && (
-        <span
-          aria-hidden
-          className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent"
-        />
-      )}
-      <button
+    <SpineRow active={active}>
+      <Pressable
         onClick={onClick}
-        className={[
-          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset',
-          touch ? 'min-h-[44px] py-3 pl-6 pr-3' : 'min-h-[40px] px-3 py-2',
-        ].join(' ')}
+        className={cn(
+          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5',
+          touch ? 'min-h-11 py-3 pl-6 pr-3' : 'min-h-10 px-3 py-2',
+        )}
       >
         {/* As wide as an agent's avatar, so both lists' names start on one line. */}
         <span className="flex w-8 shrink-0 justify-center">
-          <FolderTree className="h-4 w-4 text-text-on-spine-muted" />
+          <FolderTree className="size-4 text-text-on-spine-muted" />
         </span>
-        <span
-          className={[
-            'truncate font-serif leading-tight text-text-on-spine',
-            touch ? 'text-[15px]' : 'text-[14px]',
-            active ? 'font-semibold' : 'font-medium',
-          ].join(' ')}
-        >
+        <span className={cn('truncate type-name text-text-on-spine', active ? 'font-semibold' : 'font-medium')}>
           {kb.label}
         </span>
-      </button>
-      {onMenu && (
-        <button
-          onClick={onMenu}
-          className="mr-1 flex min-h-[40px] w-8 shrink-0 items-center justify-center rounded-sm text-text-on-spine-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent"
-          title="Knowledge base options"
-          aria-label="Knowledge base options"
-        >
-          <MoreHorizontal className="h-3.5 w-3.5" />
-        </button>
+      </Pressable>
+      {onRename && onRemove && (
+        // A press in the menu is not the start of a drag of the row.
+        <div onPointerDown={(event) => event.stopPropagation()} className="mr-1 flex shrink-0">
+          <Menu
+            ground="spine"
+            className="min-w-34"
+            trigger={
+              <IconButton icon={MoreHorizontal} label="Knowledge base options" size="sm" ground="spine" className={onHover} />
+            }
+          >
+            <MenuItem onClick={onRename}>Rename</MenuItem>
+            <MenuItem tone="danger" onClick={onRemove}>
+              Remove
+            </MenuItem>
+          </Menu>
+        </div>
       )}
-    </div>
+    </SpineRow>
   );
 }

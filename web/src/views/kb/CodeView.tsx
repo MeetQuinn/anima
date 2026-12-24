@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { WrapText } from 'lucide-react';
 import { Highlight, themes } from 'prism-react-renderer';
+import { Button, onHover } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import { CopyButton } from './FileChrome';
 import { lineFromHash } from './lib/markdown-toc';
 import { loadSessionWrap, saveSessionWrap } from './lib/view-prefs';
@@ -50,27 +52,22 @@ export function CodeView({ body, language }: { body: string; language: string })
   return (
     <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto">
       <div className="relative group min-h-0 flex-1 overflow-auto">
-        <button
-          type="button"
+        <Button
+          variant="quiet"
+          size="xs"
           onClick={toggleWrap}
           aria-label="Wrap lines"
           aria-pressed={wrap}
           title={wrap ? 'Unwrap lines' : 'Wrap lines'}
-          className={[
-            'chrome absolute right-12 top-2 z-10 flex h-7 items-center gap-1 rounded-sm px-2 text-[11px] transition-opacity',
-            'opacity-0 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100',
-            wrap
-              ? 'bg-accent/10 text-accent hover:bg-accent/15'
-              : 'bg-surface-elevated/80 text-text-subtle hover:bg-surface-elevated hover:text-text',
-          ].join(' ')}
+          className={cn('absolute right-12 top-2 z-10 bg-surface-sunken/80', onHover)}
         >
-          <WrapText className="h-3 w-3" />
-        </button>
+          <WrapText aria-hidden="true" />
+        </Button>
         <CopyButton text={body} />
         <Highlight code={body.replace(/\n$/, '')} language={language} theme={themes.github}>
           {({ className, style, tokens, getLineProps, getTokenProps }) => (
             <pre
-              className={`${className} min-h-full font-mono text-[12.5px] leading-relaxed ${wrap ? '' : 'w-max'}`}
+              className={`${className} min-h-full type-code ${wrap ? '' : 'w-max'}`}
               style={{
                 ...style,
                 background: 'transparent',
@@ -93,7 +90,7 @@ export function CodeView({ body, language }: { body: string; language: string })
                         lineClass ?? '',
                         'flex px-5',
                         wrap ? '' : 'min-w-full',
-                        active ? 'bg-accent/10' : '',
+                        active ? 'bg-accent-soft' : '',
                       ]
                         .join(' ')
                         .trim()}
@@ -107,7 +104,7 @@ export function CodeView({ body, language }: { body: string; language: string })
                         title={`Link to line ${n}`}
                         className={[
                           'mr-4 inline-block w-8 shrink-0 select-none text-right tabular-nums transition-colors',
-                          active ? 'text-accent' : 'text-text-subtle/50 hover:text-text-muted',
+                          active ? 'text-accent' : 'text-text-subtle hover:text-text-muted',
                         ].join(' ')}
                       >
                         {n}

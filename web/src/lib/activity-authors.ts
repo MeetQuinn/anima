@@ -1,5 +1,4 @@
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
-import { initialOf } from '@/lib/avatars';
 import {
   inboundAuthorName,
   inboundSlackUserId,
@@ -14,6 +13,7 @@ import type { AgentConfig } from '@shared/agent-config';
 export function buildActivityAuthorResolvers(input: {
   agent: AgentConfig | undefined;
   agentId: string | undefined;
+  color?: string;
 }): {
   agentAuthor: Author;
   resolveAuthor: AuthorResolver;
@@ -25,8 +25,7 @@ export function buildActivityAuthorResolvers(input: {
     key: 'agent',
     name: agentDisplay,
     ...(agentAvatar ? { avatarUrl: agentAvatar } : {}),
-    initial: initialOf(agentDisplay),
-    isAgent: true,
+    ...(input.color ? { color: input.color } : {}),
   };
   const resolveAuthor: AuthorResolver = (item) => {
     if (isRuntimePost(item)) return RUNTIME_AUTHOR;
@@ -37,8 +36,6 @@ export function buildActivityAuthorResolvers(input: {
       key: `in:${uid ?? name}`,
       name,
       ...(item.avatarUrl ? { avatarUrl: item.avatarUrl } : {}),
-      initial: initialOf(name),
-      isAgent: false,
     };
   };
   const resolveSurface: SurfaceResolver = (item) => {

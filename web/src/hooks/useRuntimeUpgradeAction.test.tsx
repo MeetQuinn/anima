@@ -108,7 +108,7 @@ it('reports an in-progress update on 409 conflict and uses plain fallback copy f
 
   api.apply.mockRejectedValueOnce('unexpected');
   await act(async () => view.result.current.performUpgrade());
-  expect(view.result.current.applyError).toBe('Update failed to start.');
+  expect(view.result.current.applyError).toBe('Couldn’t start the update.');
   view.unmount();
   view.client.clear();
 });

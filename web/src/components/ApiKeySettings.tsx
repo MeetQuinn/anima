@@ -4,9 +4,12 @@ import type { ApiKeysRequest } from '@shared/api-keys';
 import { ZoomRegion } from '@shared/zoom';
 import { apiKeysKey, fetchApiKeys, saveApiKeys } from '@/api/api-keys';
 import { Button } from '@/components/ui/button';
-import { fieldClass, InlineError, NativeSelect, StepActions } from '@/views/agents/profile/Connection';
-import { EditAffordance, extractError, Rows, Section } from '@/views/agents/profile/Primitives';
-import { RowButton, RowNote, SettingRow } from '@/views/settings/PageParts';
+import { Input, NativeSelect } from '@/components/ui/field';
+import { TextLink } from '@/components/ui/link';
+import { InlineError, Loading, LoadError } from '@/components/ui/notice';
+import { Editable, Row, RowNote, Rows, Section } from '@/components/ui/rows';
+import { StepActions } from '@/components/ui/steps';
+import { errorText } from '@/lib/error-text';
 
 const regionNames: Record<ZoomRegion, string> = {
   'ap-northeast-1': 'Tokyo',
@@ -47,7 +50,7 @@ function useKeyForm(ask: KeyService[], initialRegion: ZoomRegion, onSaved: () =>
       client.setQueryData(apiKeysKey, await saveApiKeys(keys));
       await onSaved();
     } catch (reason) {
-      setError(extractError(reason));
+      setError(errorText(reason));
     } finally {
       setBusy(false);
     }
@@ -79,7 +82,7 @@ function KeyField({
 }) {
   return (
     <div className="flex flex-col gap-2 md:flex-row">
-      <input
+      <Input
         id={id}
         type="password"
         autoComplete="off"
@@ -88,7 +91,7 @@ function KeyField({
         disabled={busy}
         placeholder={`Paste the ${services[service].name} key`}
         onChange={(event) => onChange({ [service]: event.target.value })}
-        className={`${fieldClass} md:flex-1`}
+        className="md:flex-1"
       />
       {service === 'recall' && (
         <NativeSelect
@@ -113,14 +116,11 @@ function KeyField({
 /** The page at the other company where the key is made. Recall has one for each region. */
 function KeySource({ service, region }: { service: KeyService; region: ZoomRegion }) {
   return (
-    <a
+    <TextLink
       href={service === 'recall' ? `https://${region}.recall.ai/dashboard/developers/api-keys` : 'https://platform.openai.com/api-keys'}
-      target="_blank"
-      rel="noreferrer"
-      className="underline decoration-text-subtle/40 underline-offset-2 outline-none hover:text-text hover:decoration-text-muted focus-visible:outline focus-visible:outline-accent"
     >
       Get a key
-    </a>
+    </TextLink>
   );
 }
 
@@ -130,28 +130,23 @@ export function MissingKeysForm({ ask, onSaved }: { ask: KeyService[]; onSaved: 
   const id = useId();
   return (
     <form onSubmit={(event) => void form.save(event)} className="space-y-5">
-      <div className="divide-y divide-border-soft/60 border-y border-border-soft/60">
+      <Rows labels="over" ruled>
         {ask.map((service, index) => (
-          <div key={service} className="grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[9rem_1fr]">
-            <label htmlFor={id + service} className="font-sans text-[13px] leading-5 text-text-muted md:py-2">
-              {services[service].name} API key
-            </label>
-            <div className="space-y-2">
-              <KeyField
-                id={id + service}
-                service={service}
-                draft={form.draft}
-                onChange={form.change}
-                busy={form.busy}
-                autoFocus={index === 0}
-              />
-              <p className="font-sans text-[12px] leading-[18px] text-text-subtle">
-                {services[service].does}. <KeySource service={service} region={form.draft.region} />
-              </p>
-            </div>
-          </div>
+          <Row key={service} label={`${services[service].name} API key`} labelFor={id + service} field>
+            <KeyField
+              id={id + service}
+              service={service}
+              draft={form.draft}
+              onChange={form.change}
+              busy={form.busy}
+              autoFocus={index === 0}
+            />
+            <RowNote className="mt-1.5">
+              {services[service].does}. <KeySource service={service} region={form.draft.region} />
+            </RowNote>
+          </Row>
         ))}
-      </div>
+      </Rows>
       {form.error && <InlineError>{form.error}</InlineError>}
       <StepActions>
         <Button type="submit" disabled={!form.complete || form.busy}>
@@ -181,7 +176,17 @@ function KeyRow({ service, saved, region }: { service: KeyService; saved: boolea
     setEditing(true);
   }
   return (
-    <SettingRow label={name} action={!saved && !editing && <RowButton ref={opens} onClick={edit}>Add key</RowButton>}>
+    <Row
+      label={name}
+      action={
+        !saved &&
+        !editing && (
+          <Button ref={opens} variant="outline" size="row" onClick={edit}>
+            Add key
+          </Button>
+        )
+      }
+    >
       <div>{does}</div>
       {editing ? (
         <KeyEditor
@@ -196,8 +201,8 @@ function KeyRow({ service, saved, region }: { service: KeyService; saved: boolea
       ) : (
         saved && (
           <RowNote>
-            <EditAffordance ref={opens} label={`Change the ${name} key`} onEdit={edit}>
-              <span className="mr-2.5 tracking-[0.08em]" aria-hidden="true">
+            <Editable ref={opens} label={`Change the ${name} key`} onEdit={edit}>
+              <span className="mr-2.5" aria-hidden="true">
                 ••••••••••
               </span>
               {justSaved ? (
@@ -207,11 +212,11 @@ function KeyRow({ service, saved, region }: { service: KeyService; saved: boolea
               ) : (
                 region && regionNames[region]
               )}
-            </EditAffordance>
+            </Editable>
           </RowNote>
         )
       )}
-    </SettingRow>
+    </Row>
   );
 }
 
@@ -264,26 +269,15 @@ export default function ApiKeySettings() {
   return (
     <div id="api-keys">
       <Section title="API keys">
-        {query.isPending && (
-          <p role="status" className="py-3 font-sans text-[13px] text-text-muted">
-            Loading…
-          </p>
-        )}
+        {query.isPending && <Loading />}
         {query.isError && !keys && (
-          <div className="flex items-center gap-3 py-2">
-            <InlineError>Couldn’t load the API keys.</InlineError>
-            <Button variant="outline" size="row" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          </div>
+          <LoadError className="py-2" onRetry={() => void query.refetch()}>Couldn’t load the API keys.</LoadError>
         )}
         {keys && (
-          <dl>
-            <Rows>
-              <KeyRow service="recall" saved={Boolean(keys.recall)} region={keys.recall?.region} />
-              <KeyRow service="openAI" saved={keys.openAI} />
-            </Rows>
-          </dl>
+          <Rows labels="over">
+            <KeyRow service="recall" saved={Boolean(keys.recall)} region={keys.recall?.region} />
+            <KeyRow service="openAI" saved={keys.openAI} />
+          </Rows>
         )}
       </Section>
     </div>

@@ -3,18 +3,18 @@ import { describe, expect, it } from 'vitest';
 
 import { TocButton } from './FileChrome';
 
-// The touch-target floor is a PAIR: `min-h-[44px]` for the mobile floor and a
+// The touch-target floor is a PAIR: `min-h-11` for the mobile floor and a
 // `md:` override that restores the desktop density (#680/#683 house rule,
 // enforced on PR #705). A bare bump to 44 would pass the first assertion and
 // silently regress desktop; a bare desktop value would pass the second and
 // leave 28px tabs under a thumb. Both halves are pinned on purpose.
 function expectFloorPair(el: Element, desktop: string) {
-  expect(el.classList.contains('min-h-[44px]')).toBe(true);
-  expect(el.classList.contains(`md:min-h-[${desktop}]`)).toBe(true);
+  expect(el.classList.contains('min-h-11')).toBe(true);
+  expect(el.classList.contains(`md:min-h-${desktop}`)).toBe(true);
 }
 
 describe('FileChrome touch-target floor', () => {
-  it('TOC entries carry the 44px floor and keep their 40px desktop height', () => {
+  it('TOC entries carry the 44px floor and keep their 32px desktop height', () => {
     render(
       <TocButton
         entries={[
@@ -24,8 +24,8 @@ describe('FileChrome touch-target floor', () => {
       />,
     );
     fireEvent.click(screen.getByTitle('Table of contents'));
-    const entries = screen.getAllByRole('link');
+    const entries = screen.getAllByRole('menuitem');
     expect(entries).toHaveLength(2);
-    for (const entry of entries) expectFloorPair(entry, '40px');
+    for (const entry of entries) expectFloorPair(entry, '8');
   });
 });

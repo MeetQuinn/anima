@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { Pressable } from '@/components/ui/button';
 import { dedentBlock, stripQuotes } from '@shared/frontmatter';
 import type { FrontmatterEntry } from '@shared/frontmatter';
 
@@ -21,16 +22,15 @@ const nameOf = (key: string) => {
 function LongProperty({ name, value }: { name: string; value: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <button
-      type="button"
+    <Pressable
       onClick={() => setOpen(!open)}
       aria-expanded={open}
       title={open ? undefined : 'Show all'}
-      className="flex w-full items-baseline gap-2 text-left"
+      className="flex w-full items-baseline gap-2"
     >
       <span className="shrink-0 text-text-subtle">{name}</span>
       <span className={open ? 'whitespace-pre-wrap break-words' : 'min-w-0 truncate'}>{value}</span>
-    </button>
+    </Pressable>
   );
 }
 
@@ -44,7 +44,7 @@ export function DocProperties({ entries }: { entries: FrontmatterEntry[] }) {
   const short = shown.filter((entry) => entry.value.length <= SHORT && !entry.value.includes('\n'));
   const long = shown.filter((entry) => !short.includes(entry));
   return (
-    <div className="mb-8 space-y-1 font-sans text-[14px] leading-6 text-text-muted">
+    <div className="mb-8 space-y-1 type-body text-text-muted">
       {short.length > 0 && (
         <div className="flex flex-wrap gap-x-6">
           {short.map((entry) => (

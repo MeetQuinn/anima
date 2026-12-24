@@ -1,15 +1,15 @@
 import { useRef } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Loader2 } from 'lucide-react';
 import zoomMark from '@/assets/connections/zoom.svg';
 import type { MeetingSummary, TranscriptFragment } from '@shared/meeting';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Empty, LoadError, Working } from '@/components/ui/notice';
+import { useAgentColor } from '@/hooks/useAgentDirectory';
 import { fetchLiveZoomConversation, fetchZoomTranscript } from '@/api/zoom';
-import { initialOf } from '@/lib/avatars';
-import { MsgAvatar } from './SlackTimeline';
 import { useStickToBottom } from '../activity/useStickToBottom';
 
-type Speaker = { agentName?: string; avatarUrl?: string };
+type Speaker = { agentName?: string; avatarUrl?: string; color?: string };
 type Reader = Speaker & { agentId: string };
 
 function transcriptTime(milliseconds: number) {
@@ -18,7 +18,7 @@ function transcriptTime(milliseconds: number) {
 }
 
 // The same row as every other conversation, so a meeting reads like a channel.
-function Speech({ segments, agentName = 'Anima', avatarUrl }: Speaker & { segments: TranscriptFragment[] }) {
+function Speech({ segments, agentName = 'Anima', avatarUrl, color }: Speaker & { segments: TranscriptFragment[] }) {
   return (
     <ol aria-label="Meeting dialogue">
       {segments.map((segment, index) => {
@@ -27,13 +27,13 @@ function Speech({ segments, agentName = 'Anima', avatarUrl }: Speaker & { segmen
         const picture = agent ? avatarUrl : segment.speakerName ? undefined : zoomMark;
         return (
           <li key={`${segment.speaker}:${segment.speakerId ?? ''}:${segment.startMs}:${index}`} className="flex gap-2.5 px-1 py-1.5">
-            <MsgAvatar author={{ key: name, name, initial: initialOf(name), isAgent: agent, ...(picture ? { avatarUrl: picture } : {}) }} />
-            <div className="min-w-0 flex-1 font-sans">
+            <Avatar src={picture} name={name} color={agent ? color : undefined} size={36} />
+            <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
-                <span className="truncate text-[13px] font-semibold text-text">{name}</span>
-                <time className="shrink-0 text-[11px] text-text-subtle" title="Time in the meeting">{transcriptTime(segment.startMs)}</time>
+                <span className="truncate type-ui font-semibold text-text">{name}</span>
+                <time className="shrink-0 type-meta text-text-subtle" title="Time in the meeting">{transcriptTime(segment.startMs)}</time>
               </div>
-              <p className="mt-0.5 whitespace-pre-wrap text-[14px] leading-relaxed text-text [overflow-wrap:anywhere]">{segment.text.trim()}</p>
+              <p className="mt-0.5 whitespace-pre-wrap type-body text-text [overflow-wrap:anywhere]">{segment.text.trim()}</p>
             </div>
           </li>
         );
@@ -47,6 +47,7 @@ function noop() {}
 // The live reader is mounted only for the currently open, connected meeting.
 // The persisted reader takes over after the meeting ends.
 export function LiveZoomSpeech({ agentId, meetingId, ...speaker }: Reader & { meetingId: string }) {
+  const color = useAgentColor(agentId);
   const query = useQuery({
     queryKey: ['agent', agentId, 'zoom', 'meeting', meetingId, 'live'],
     queryFn: () => fetchLiveZoomConversation(agentId, meetingId),
@@ -56,10 +57,10 @@ export function LiveZoomSpeech({ agentId, meetingId, ...speaker }: Reader & { me
   });
   const lines = query.data?.segments ?? [];
   const speech = query.isError
-    ? <p role="status" className="text-[13px] text-health-warn-ink">Reconnecting to live captions…</p>
+    ? <p role="status" className="type-ui text-health-warn-ink">Reconnecting to live captions…</p>
     : lines.length
-      ? <Speech {...speaker} segments={lines} />
-      : <p className="font-serif text-[14px] italic text-text-muted">{query.isPending ? 'Connecting to live captions…' : 'Waiting for speech…'}</p>;
+      ? <Speech {...speaker} color={color} segments={lines} />
+      : <p className="type-ui text-text-muted">{query.isPending ? 'Connecting to live captions…' : 'Waiting for speech…'}</p>;
   return (
     <LiveScroll meetingId={meetingId} loading={query.isPending} contentKey={`${lines.length}:${lines.at(-1)?.endMs}`}>
       {speech}
@@ -84,6 +85,7 @@ function LiveScroll({ meetingId, loading, contentKey, children }: {
 }
 
 export function ZoomTranscript({ agentId, meeting, ...speaker }: Reader & { meeting: MeetingSummary }) {
+  const color = useAgentColor(agentId);
   const available = meeting.transcript === 'saved' || meeting.transcript === 'partial';
   const query = useInfiniteQuery({
     queryKey: ['agent', agentId, 'zoom', 'meeting', meeting.id, 'transcript'],
@@ -98,19 +100,16 @@ export function ZoomTranscript({ agentId, meeting, ...speaker }: Reader & { meet
   const segments = query.data?.pages.flatMap(page => page.segments) ?? [];
   const partial = meeting.transcript === 'partial';
   return (
-    <section className="font-sans" aria-label="Meeting transcript">
-      {partial && <p className="mb-3 text-[12px] text-text-muted">Partial transcript. Some speech may be missing.</p>}
-      {query.isPending && <p className="flex items-center gap-1.5 text-[12px] text-text-subtle"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Loading transcript…</p>}
-      {segments.length > 0 && <Speech {...speaker} segments={segments} />}
+    <section aria-label="Meeting transcript">
+      {partial && <p className="mb-3 type-ui text-text-muted">Partial transcript. Some speech may be missing.</p>}
+      {query.isPending && <Working>Loading transcript…</Working>}
+      {segments.length > 0 && <Speech {...speaker} color={color} segments={segments} />}
       {query.isError && (
-        <div className="flex items-center gap-3">
-          <p className="text-[12px] text-health-error" role="alert">Couldn’t load this transcript.</p>
-          <Button variant="outline" size="row" onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>
-            Try again
-          </Button>
-        </div>
+        <LoadError onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>
+          Couldn’t load this transcript.
+        </LoadError>
       )}
-      {query.data && segments.length === 0 && <p className="text-[12px] text-text-subtle">No saved speech was available for this meeting.</p>}
+      {query.data && segments.length === 0 && <Empty>No saved speech was available for this meeting.</Empty>}
       {query.hasNextPage && !query.isFetchNextPageError && (
         <Button variant="outline" size="row" className="mt-3" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading…' : 'Load more'}

@@ -9,6 +9,9 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { Highlight, themes } from 'prism-react-renderer';
 import { useNavigate } from 'react-router-dom';
+import { ButtonLink } from '@/components/ui/button';
+import { TextLink } from '@/components/ui/link';
+import { Empty, InlineError } from '@/components/ui/notice';
 import { formatBytes } from '@/lib/format';
 import { parseFrontmatter } from '@shared/frontmatter';
 import type { FrontmatterEntry } from '@shared/frontmatter';
@@ -37,6 +40,18 @@ import type { HastElement } from './lib/kb-links';
 export { loadSessionViewMode, saveSessionViewMode } from './lib/view-prefs';
 import type { ViewMode } from './lib/view-prefs';
 export type { ViewMode } from './lib/view-prefs';
+
+/** Over a file shown in a frame of its own: the same file with the whole window to it. */
+function OpenInTab({ href }: { href: string }) {
+  return (
+    <div className="flex h-9 shrink-0 items-center justify-end border-b border-border-soft px-3">
+      <ButtonLink variant="quiet" size="xs" href={href}>
+        <ExternalLink aria-hidden="true" />
+        Open in new tab
+      </ButtonLink>
+    </div>
+  );
+}
 
 function childrenText(children: ReactNode): string {
   return Children.toArray(children)
@@ -500,7 +515,7 @@ export function FileContent({
         return (
           <blockquote className={`markdown-alert markdown-alert-${alert}`}>
             <p className="markdown-alert-title">
-              <Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <Icon className="size-4 shrink-0" aria-hidden="true" />
               {label}
             </p>
             {children}
@@ -525,8 +540,8 @@ export function FileContent({
         if (lang === 'mermaid') {
           return (
             <div className="kb-markdown-code-block group">
-              <div className="chrome flex min-h-9 items-center justify-between gap-2 border-b border-border-soft/70 bg-surface-raised/45 px-2 py-1">
-                <span className="rounded-sm px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-subtle">
+              <div className="flex min-h-9 items-center justify-between gap-2 border-b border-border-soft/70 bg-surface-raised/45 px-2 py-1">
+                <span className="rounded-sm px-1.5 py-0.5 type-label text-text-subtle">
                   mermaid
                 </span>
                 <CopyButton text={codeText} variant="inline" />
@@ -537,9 +552,9 @@ export function FileContent({
         }
         return (
           <div className="kb-markdown-code-block group">
-            <div className="chrome flex min-h-9 items-center justify-between gap-2 border-b border-border-soft/70 bg-surface-raised/45 px-2 py-1">
+            <div className="flex min-h-9 items-center justify-between gap-2 border-b border-border-soft/70 bg-surface-raised/45 px-2 py-1">
               {lang ? (
-                <span className="rounded-sm px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-text-subtle">
+                <span className="rounded-sm px-1.5 py-0.5 type-label text-text-subtle">
                   {lang}
                 </span>
               ) : (
@@ -553,7 +568,7 @@ export function FileContent({
             <Highlight code={codeText.replace(/\n$/, '')} language={lang || 'text'} theme={themes.github}>
               {({ className, style, tokens, getLineProps, getTokenProps }) => (
                 <pre
-                  className={`${className} font-mono text-[0.82em] leading-[1.55]`}
+                  className={`${className} md-code`}
                   style={{ ...style, background: 'transparent', margin: 0 }}
                 >
                   {tokens.map((line, i) => (
@@ -575,13 +590,13 @@ export function FileContent({
 
   if (error) {
     return (
-      <div className="p-6 font-sans text-[13px] text-health-error">
-        Could not open <span className="font-mono">{filePath}</span>: {error.message}
-      </div>
+      <InlineError className="p-6">
+        Couldn’t open <span className="type-code">{filePath}</span>: {error.message}
+      </InlineError>
     );
   }
   if (loading || !file) {
-    return <div className="p-6 font-sans text-[13px] text-text-subtle">Loading…</div>;
+    return <Empty className="p-6">Loading…</Empty>;
   }
 
   // HTML reports render as a real page in a sandboxed iframe (scripts run for
@@ -592,17 +607,7 @@ export function FileContent({
         {/* Thin toolbar: the in-app iframe sits beside the tree, so offer
             a pop-out to the full-width raw page — the same URL a share-link
             recipient opens. */}
-        <div className="flex h-8 shrink-0 items-center justify-end border-b border-border-soft px-3">
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="chrome flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text-muted"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open in new tab
-          </a>
-        </div>
+        <OpenInTab href={rawUrl} />
         <iframe
           title={file.name}
           src={rawUrl}
@@ -616,7 +621,7 @@ export function FileContent({
   if (file.kind === 'image') {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex flex-1 items-center justify-center overflow-auto bg-surface-elevated/30 p-6">
+        <div className="flex flex-1 items-center justify-center overflow-auto bg-surface-sunken/30 p-6">
           <ImageLightbox src={rawUrl} alt={file.name} />
         </div>
       </div>
@@ -629,18 +634,8 @@ export function FileContent({
   if (file.kind === 'video') {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex h-8 shrink-0 items-center justify-end border-b border-border-soft px-3">
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="chrome flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text-muted"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open in new tab
-          </a>
-        </div>
-        <div className="flex min-h-0 flex-1 items-center justify-center bg-surface-elevated/30 p-6">
+        <OpenInTab href={rawUrl} />
+        <div className="flex min-h-0 flex-1 items-center justify-center bg-surface-sunken/30 p-6">
           <video
             key={rawUrl}
             src={rawUrl}
@@ -661,21 +656,11 @@ export function FileContent({
   if (file.kind === 'pdf') {
     return (
       <div className="flex h-full flex-col">
-        <div className="flex h-8 shrink-0 items-center justify-end border-b border-border-soft px-3">
-          <a
-            href={rawUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="chrome flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] uppercase tracking-[0.08em] text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text-muted"
-          >
-            <ExternalLink className="h-3 w-3" />
-            Open in new tab
-          </a>
-        </div>
+        <OpenInTab href={rawUrl} />
         <iframe
           title={file.name}
           src={rawUrl}
-          className="min-h-0 w-full flex-1 border-0 bg-surface-elevated/30"
+          className="min-h-0 w-full flex-1 border-0 bg-surface-sunken/30"
         />
       </div>
     );
@@ -683,32 +668,22 @@ export function FileContent({
 
   if (file.truncated) {
     return (
-      <div className="p-6 font-sans text-[13px] text-text-muted">
+      <div className="p-6 type-ui text-text-muted">
         This file is too large to preview ({formatBytes(file.size)}).{' '}
-        <a
-          href={rawUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent underline underline-offset-2"
-        >
+        <TextLink tone="accent" href={rawUrl} target="_blank" rel="noreferrer">
           Open raw file
-        </a>
+        </TextLink>
       </div>
     );
   }
 
   if (file.kind === 'binary' || file.content === undefined) {
     return (
-      <div className="p-6 font-sans text-[13px] text-text-muted">
+      <div className="p-6 type-ui text-text-muted">
         This file can’t be previewed ({formatBytes(file.size)}).{' '}
-        <a
-          href={rawUrl}
-          target="_blank"
-          rel="noreferrer"
-          className="text-accent underline underline-offset-2"
-        >
+        <TextLink tone="accent" href={rawUrl} target="_blank" rel="noreferrer">
           Download
-        </a>
+        </TextLink>
       </div>
     );
   }
@@ -740,11 +715,11 @@ export function FileContent({
                 80px slack as before. */}
             <div
               className={[
-                'mx-auto flex w-full max-w-[1024px] gap-12',
-                showTocRail ? '@min-[1372px]:max-w-[1292px]' : '',
+                'mx-auto flex w-full max-w-256 gap-12',
+                showTocRail ? '@min-[1372px]:max-w-323' : '',
               ].join(' ')}
             >
-              <div className="w-full min-w-0 max-w-[1024px] flex-1">
+              <div className="w-full min-w-0 max-w-256 flex-1">
                 {titleLine === undefined && (
                   <>
                     <h1 className="doc-title">{file.title ?? file.name.replace(/\.(md|markdown)$/i, '')}</h1>
@@ -774,7 +749,7 @@ export function FileContent({
               {showTocRail && (
                 <nav
                   aria-label="On this page"
-                  className="sticky top-0 hidden max-h-[calc(100vh-120px)] w-[220px] shrink-0 self-start overflow-y-auto pt-2 @min-[1372px]:block"
+                  className="sticky top-0 hidden max-h-[calc(100dvh-7.5rem)] w-55 shrink-0 self-start overflow-y-auto pt-2 @min-[1372px]:block"
                 >
                   <OutlineLinks entries={outline} activeId={activeHeadingId} onOpen={scrollToHash} />
                 </nav>

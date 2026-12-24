@@ -21,22 +21,9 @@ import { useCallback, useEffect, useId, useRef } from 'react';
  *   git grep -l "import.*useDialogFocus" -- web/src \
  *     | grep -v '\.test\.' | grep -v 'hooks/useDialogFocus'
  *
- * NOT `git grep -l useDialogFocus`. That matches prose as well as code, so it
- * returns this file (which names the hook in its own comment) and, worse, the
- * one file below that deliberately does not use the hook — reporting the
- * documented exception as a consumer. Filter tests on both sides too, or the
- * `aria-modal` side doubles: most matches are suites asserting on the
- * attribute, not dialogs declaring it.
- *
- * The second `grep -v` is not paranoia: the line above literally contains
- * `import` next to the hook name, so without it this comment matches its own
- * instrument and inflates the count by one. Any comment that quotes a grep
- * becomes a hit for that grep.
- *
- * One `aria-modal` dialog deliberately does NOT use this hook:
- * `views/kb/ImageLightbox.tsx` hand-rolls the same contract and predates the
- * primitive. It is a settled exception, not a migration target — see the note
- * in that file before "finishing" it.
+ * NOT `git grep -l useDialogFocus`: that matches prose as well as code, this file
+ * included. Filter tests on both sides too: most matches are suites asserting on
+ * the attribute, not dialogs declaring it.
  *
  * Returns per-instance `titleId` / `descriptionId` from `useId()` rather than
  * fixed strings: a hardcoded id would make `aria-labelledby` ambiguous the
@@ -108,6 +95,16 @@ interface OpenDialog {
  * Tab and restores focus on close, and it restores only from its OWN chain.
  */
 const openDialogs: OpenDialog[] = [];
+
+/**
+ * What focus goes back to. An item of a menu is gone by the time the dialog it opened
+ * closes, so it is the button of that menu, which the menu is labelled by.
+ */
+function openerOf(focused: Element | null): HTMLElement | null {
+  const menuButton = focused?.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  const opener = (menuButton && document.getElementById(menuButton)) || focused;
+  return opener instanceof HTMLElement ? opener : null;
+}
 
 function isTopmost(token: object): boolean {
   const top = openDialogs[openDialogs.length - 1];
@@ -199,7 +196,7 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
     // Captured for the cleanup: by the time it runs the dialog is usually
     // already unmounted, so reading the ref there would see null.
     const dialog = dialogRef.current;
-    const invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const invoker = openerOf(document.activeElement);
 
     // The safe control is the call site's choice. When it is unavailable —
     // ConfirmModal disables both buttons while a commit is in flight — fall back

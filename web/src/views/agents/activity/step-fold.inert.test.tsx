@@ -58,6 +58,7 @@ vi.mock('./useActivityFeeds', () => ({
 vi.mock('./useStickToBottom', () => ({ useStickToBottom: () => ({ revealed: true }) }));
 vi.mock('@/hooks/useAgentDirectory', () => ({
   useAgents: () => ({ data: [{ id: 'nora', name: 'Nora' }] }),
+  useAgentColor: () => undefined,
   useAgentStatuses: () => ({ data: feed.statuses }),
 }));
 

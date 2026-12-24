@@ -3,15 +3,10 @@ import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, RotateCcw } from 'lucide-react';
 import { fetchAgentSlackManifestUpdate, refreshAgentData, syncAgentAvatar } from '@/api/agents';
 import { Button, buttonVariants } from '@/components/ui/button';
+import { InlineError } from '@/components/ui/notice';
 import { queryKeys } from '@/lib/query-keys';
 import slackLogo from '@/assets/connections/slack.svg';
-import {
-  ConnectionDialog,
-  ConnectionFooter,
-  ConnectionHeader,
-  ConnectionRow,
-  InlineError,
-} from './Connection';
+import { ConnectionDialog, ConnectionFooter, ConnectionHeader, ConnectionRow } from './Connection';
 import { SlackManifestUpdateCard } from './SlackManifestUpdateCard';
 
 export function SlackRow({

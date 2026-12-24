@@ -2,16 +2,10 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { AttachedFile, ImageLightbox } from './Attachments';
-import type { OutboundFile } from '@/lib/activity-feed';
+import { Lightbox } from '@/components/ui/lightbox';
+import { AttachedFile } from './Attachments';
 
-// Focus contract for the Activity image lightbox, adopted from the shared
-// `useDialogFocus` primitive (batch A of the residual `aria-modal` work).
-//
-// Scope note: this is the lightbox in views/agents/activity/Attachments.tsx.
-// A DIFFERENT component with the same name lives in views/kb/ImageLightbox.tsx
-// with different props and its own hand-rolled focus handling; nothing here
-// says anything about that one.
+// Focus contract for the shared lightbox, which Activity and documents open.
 //
 // jsdom does not implement native Tab movement, so "focus moved to the next
 // control" is not observable. What IS observable is whether the hook cancelled
@@ -20,14 +14,6 @@ import type { OutboundFile } from '@/lib/activity-feed';
 // `false` means defaultPrevented.
 //
 // Runs in CI (`pnpm --dir web test`) and locally the same way.
-
-const file: OutboundFile = {
-  fileId: 'F123',
-  filename: 'diagram.png',
-  mimetype: 'image/png',
-  permalink: 'https://example.slack.com/files/F123',
-  sizeBytes: 2048,
-};
 
 function Harness({ withPermalink = true }: { withPermalink?: boolean }) {
   const [open, setOpen] = useState(false);
@@ -38,18 +24,15 @@ function Harness({ withPermalink = true }: { withPermalink?: boolean }) {
       </button>
       <button type="button">decoy after trigger</button>
       {open && (
-        <ImageLightbox
-          file={file}
-          agentId="nora"
-          permalink={withPermalink ? file.permalink : undefined}
-          onClose={() => setOpen(false)}
-        />
+        <Lightbox src="/diagram.png" name="diagram.png" onClose={() => setOpen(false)}>
+          {withPermalink && <a href="https://example.slack.com/files/F123">Open in Slack</a>}
+        </Lightbox>
       )}
     </>
   );
 }
 
-describe('Activity ImageLightbox focus contract', () => {
+describe('Lightbox focus contract', () => {
   it('moves focus to Close on open', () => {
     render(<Harness />);
     fireEvent.click(screen.getByRole('button', { name: 'open preview' }));

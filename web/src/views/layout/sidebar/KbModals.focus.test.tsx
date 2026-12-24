@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { WithQueries, browseTmp } from '@/test/folders';
-import { AddKbModal, ConfirmDeleteModal, KebabDropdown, RenameKbModal } from './KbModals';
+import { AddKbModal, ConfirmDeleteModal, RenameKbModal } from './KbModals';
 import type { KbView } from '@shared/kb';
 
 // Focus contract for the three sidebar KB dialogs, which adopt `useDialogFocus`
@@ -247,21 +247,5 @@ describe('KB sidebar dialogs — focus contract', () => {
     expect(describedBy).toBeTruthy();
     const description = document.getElementById(describedBy!);
     expect(description?.textContent).toContain('The folder and its files stay on disk.');
-  });
-
-  it('labels the kebab removal action Remove (not Delete) to match the non-destructive modal', () => {
-    const onDelete = vi.fn();
-    render(
-      <KebabDropdown
-        anchorRect={{ bottom: 40, right: 120 } as DOMRect}
-        onRename={() => {}}
-        onDelete={onDelete}
-        onClose={() => {}}
-      />,
-    );
-
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Remove' }));
-    expect(onDelete).toHaveBeenCalledTimes(1);
   });
 });

@@ -56,7 +56,7 @@ export async function previewZoomVoice(agentId: string, voice: ZoomVoice): Promi
   });
   if (!response.ok) {
     const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body?.error === 'string' ? body.error : 'Voice preview could not be created.');
+    throw new Error(typeof body?.error === 'string' ? body.error : 'Couldn’t play the voice.');
   }
   return response.blob();
 }

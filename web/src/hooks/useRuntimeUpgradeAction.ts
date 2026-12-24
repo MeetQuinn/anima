@@ -10,6 +10,7 @@ import { useRuntimeUpgrade } from '@/hooks/useRuntimeUpgrade';
 import { agentDisplayName } from '@/lib/agent-avatar';
 import { queryKeys } from '@/lib/query-keys';
 import type { RuntimeUpgradeGateBlocker, RuntimeUpgradeOperation } from '@shared/runtime-upgrade';
+import { errorText } from '@/lib/error-text';
 
 // Apply lifecycle: the worker installs the target (dashboard stays up), then
 // uses the drain-to-quiescent restart path (dashboard goes down, then recovers).
@@ -71,7 +72,7 @@ export function useRuntimeUpgradeAction() {
       } else if (err instanceof RuntimeUpgradeApplyError && err.status === 503) {
         setApplyError('Update is unavailable right now.');
       } else {
-        setApplyError(err instanceof Error ? err.message : 'Update failed to start.');
+        setApplyError(errorText(err, 'Couldn’t start the update.'));
       }
     }
   }

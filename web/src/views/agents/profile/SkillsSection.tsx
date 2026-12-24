@@ -1,10 +1,15 @@
 import { Fragment, useState } from 'react';
-import { ChevronDown, FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchAgentSkills } from '@/api/agents';
 import { buildAgentFilePath } from '@/lib/url-state';
 import { queryKeys } from '@/lib/query-keys';
+import { onHover, Pressable } from '@/components/ui/button';
+import { Disclosure, Turn } from '@/components/ui/disclosure';
+import { linkVariants } from '@/components/ui/link';
+import { Empty } from '@/components/ui/notice';
+import { List } from '@/components/ui/rows';
+import { cn } from '@/lib/utils';
 import type { SkillSourceSummary, SkillSummary } from '@shared/skills';
 
 // ── Skills as a ledger ────────────────────────────────────────────────────────
@@ -41,49 +46,41 @@ function SkillRow({
   const relative = homeRelativePath(homePath, skill.sourcePath);
   const fileHref = relative ? buildAgentFilePath(agentId, `${relative}/SKILL.md`) : null;
   return (
-    <div>
-      <button
-        type="button"
+    <li>
+      <Pressable
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="group flex w-full items-baseline gap-2.5 py-2.5 text-left"
+        className="group flex w-full items-baseline gap-2.5 py-2.5"
       >
-        <span className="shrink-0 font-serif text-[15px] leading-6 text-text">
+        <span className="shrink-0 type-name text-text">
           {skill.name}
         </span>
-        <span className="min-w-0 flex-1 truncate font-sans text-[13px] text-text-subtle transition-colors group-hover:text-text-muted">
+        <span className="min-w-0 flex-1 truncate type-ui text-text-subtle transition-colors group-hover:text-text-muted">
           {open ? '' : skill.description}
         </span>
-        <ChevronDown
-          strokeWidth={1.5}
-          className={`size-3.5 shrink-0 self-center text-text-subtle transition ${open ? 'rotate-180' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-50'}`}
-        />
-      </button>
+        <Turn open={open} after className={cn('self-center', !open && cn(onHover, '[@media(hover:none)]:opacity-50'))} />
+      </Pressable>
       {open && (
         <div className="space-y-2 pb-4 pr-6">
           {skill.description && (
             // A `|` description keeps its line breaks.
-            <p className="max-w-prose whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-text-muted">
+            <p className="max-w-prose whitespace-pre-wrap break-words type-ui text-text-muted">
               {skill.description}
             </p>
           )}
           {skill.sourcePath && (
-            <div className="break-all font-mono text-[11px] text-text-subtle">
+            <div className="break-all type-code text-text-subtle">
               {skill.sourcePath}
             </div>
           )}
           {fileHref && (
-            <Link
-              to={fileHref}
-              className="inline-flex items-center gap-1 font-sans text-[11px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted hover:decoration-text-muted/40"
-            >
-              <FileText className="h-3 w-3" />
+            <Link to={fileHref} className={linkVariants({ className: 'inline-block type-ui text-text-muted' })}>
               Open in Files
             </Link>
           )}
         </div>
       )}
-    </div>
+    </li>
   );
 }
 
@@ -97,7 +94,7 @@ function SkillLedger({
   skills: SkillSummary[];
 }) {
   return (
-    <div className="divide-y divide-border-soft/60">
+    <List>
       {skills.map((skill) => (
         <SkillRow
           key={`${skill.sourcePath ?? ''}:${skill.dirName}`}
@@ -106,7 +103,7 @@ function SkillLedger({
           skill={skill}
         />
       ))}
-    </div>
+    </List>
   );
 }
 
@@ -129,19 +126,10 @@ function SourceGroup({
   );
   return (
     <div>
-      <button
-        type="button"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="flex w-full items-baseline gap-2 py-1.5 text-left"
-        title={source.path}
-      >
-        <ChevronDown
-          className={`h-3 w-3 shrink-0 self-center text-text-subtle/50 transition-transform ${open ? 'rotate-180' : ''}`}
-        />
-        <span className="font-sans text-[13px] text-text-muted">{source.label}</span>
-        <span className="font-sans text-[13px] text-text-subtle">{source.skills.length}</span>
-      </button>
+      <Disclosure open={open} onClick={() => setOpen((o) => !o)} title={source.path} className="w-full">
+        {source.label}
+        <span className="text-text-subtle">{source.skills.length}</span>
+      </Disclosure>
       {open && (
         <div className="ml-5">
           <SkillLedger agentId={agentId} homePath={homePath} skills={source.skills} />
@@ -177,7 +165,7 @@ function SkillGroup({
   return (
     <div>
       <div
-        className="mb-1 flex items-baseline gap-1.5 font-sans text-[13px] leading-6 text-text-muted"
+        className="mb-1 flex items-baseline gap-1.5 type-ui text-text-muted"
         title={path}
       >
         <span>{label}</span>
@@ -185,14 +173,14 @@ function SkillGroup({
       </div>
       {skills.length === 0 ? (
         <div className="py-1">
-          <p className="font-serif text-[15px] italic leading-6 text-text-subtle">None</p>
+          <Empty>None</Empty>
           {emptyHint && (
-            <p className="break-all font-sans text-[13px] leading-6 text-text-subtle">
+            <p className="break-all type-ui text-text-subtle">
               Add skills in{' '}
               {emptyHint.split(', ').map((hintPath, index) => (
                 <Fragment key={`${index}:${hintPath}`}>
                   {index > 0 && ' or '}
-                  <span className="font-mono text-[12px]">{hintPath}</span>
+                  <span className="type-code">{hintPath}</span>
                 </Fragment>
               ))}
             </p>
@@ -233,7 +221,7 @@ export function SkillsSection({ agentId, homePath }: { agentId: string; homePath
     return (
       <div className="space-y-1">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-4 w-32 animate-pulse rounded bg-surface-elevated" />
+          <div key={i} className="h-4 w-32 animate-pulse rounded-sm bg-surface-sunken" />
         ))}
       </div>
     );

@@ -2,19 +2,22 @@ import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode, t
 import { Navigate, useNavigate, type NavigateOptions } from 'react-router-dom';
 import { awaitAgentsRefresh, createAgent, refreshDashboardData } from '@/api/agents';
 import AnimaIcon from '@/components/AnimaIcon';
-import { DialogHeader, DialogShell } from '@/components/DialogShell';
 import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
+import { DialogHeader, Dialog } from '@/components/ui/dialog';
+import { FormField, Input } from '@/components/ui/field';
+import { InlineError } from '@/components/ui/notice';
+import { OwnPage, PageBack, PageHeading, StepActions } from '@/components/ui/steps';
+import { Editable } from '@/components/ui/rows';
 import { useAgents } from '@/hooks/useAgentDirectory';
 import { agentColor, initialOf } from '@/lib/avatars';
-import { InlineError, OwnPage, PageBack, PageHeading, StepActions } from '@/views/agents/profile/Connection';
 import { PlaceConnect, PlaceList, PLACES, useAgentChat, type Place } from '@/views/agents/profile/Places';
-import { EditAffordance } from '@/views/agents/profile/Primitives';
 import { agentIdFromName } from '@shared/agent-config';
 import { DEFAULT_AGENT_HOMES_ROOT, defaultAgentHomePath } from '@shared/agent-home';
 import { DEFAULT_TEAM_ID, type TeamConfig } from '@shared/server-settings';
 import { RuntimePicker } from './RuntimePicker';
 import { useRuntimePick } from './useRuntimePick';
+import { errorText } from '@/lib/error-text';
 
 /** What the page the flow hands over to should say about how it ended. */
 interface FlowResult {
@@ -23,10 +26,6 @@ interface FlowResult {
   /** The agent writes to its owner by itself, so the page can say a message is on its way. */
   greets?: boolean;
 }
-
-const label = 'mb-1.5 block font-sans text-[13px] leading-5 text-text-muted';
-const field =
-  'h-11 w-full rounded-lg border border-border bg-surface-raised px-3.5 font-sans text-[16px] text-text outline-none transition-colors placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:opacity-60 md:h-10 md:text-[14px]';
 
 /**
  * A new agent, in one go: who it is, then where people talk to it. The agent is
@@ -176,7 +175,7 @@ function CreateForm({
       onBusyChange(false);
       onCreated({ id: agent.id, name: name.trim() });
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to create agent');
+      setError(errorText(cause, 'Couldn’t create the agent.'));
       setCreating(false);
       onBusyChange(false);
     }
@@ -185,51 +184,39 @@ function CreateForm({
   return (
     <>
       <form onSubmit={(event) => void create(event)} className="space-y-5 pt-4">
-        <div>
-          <label htmlFor={`${ids}name`} className={label}>
-            Name
-          </label>
-          <input
-            id={`${ids}name`}
-            ref={nameRef}
-            autoFocus={wide}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            disabled={creating}
-            autoComplete="off"
-            data-1p-ignore
-            aria-invalid={unusableName || undefined}
-            placeholder="e.g. Aria"
-            className={field}
-          />
-          {unusableName && (
-            <p role="alert" className="mt-1.5 font-sans text-[13px] leading-5 text-health-error">
-              Name must include at least one letter or number.
-            </p>
+        <FormField label="Name" error={unusableName && 'Name must include at least one letter or number.'}>
+          {(field) => (
+            <Input
+              {...field}
+              ref={nameRef}
+              autoFocus={wide}
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              disabled={creating}
+              autoComplete="off"
+              data-1p-ignore
+              placeholder="e.g. Aria"
+            />
           )}
-        </div>
+        </FormField>
+        <FormField label="Role">
+          {(field) => (
+            <Input
+              {...field}
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+              disabled={creating}
+              autoComplete="off"
+              placeholder="e.g. Full-stack developer"
+            />
+          )}
+        </FormField>
         <div>
-          <label htmlFor={`${ids}role`} className={label}>
-            Role
-          </label>
-          <input
-            id={`${ids}role`}
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-            disabled={creating}
-            autoComplete="off"
-            placeholder="e.g. Full-stack developer"
-            className={field}
-          />
-        </div>
-        <div>
-          <div className="flex items-baseline justify-between">
-            <p id={`${ids}runs`} className={label}>
-              Runs on
-            </p>
+          <div className="mb-1.5 flex items-baseline justify-between type-ui text-text-muted">
+            <p id={`${ids}runs`}>Runs on</p>
             {/* Beside the label: under the field, everything below would jump when it goes. */}
             {!pick.ready && !pick.nothingReady && pick.checking && (
-              <p role="status" className="font-sans text-[13px] leading-5 text-text-subtle">
+              <p role="status" className="text-text-subtle">
                 Checking providers…
               </p>
             )}
@@ -237,10 +224,10 @@ function CreateForm({
           <RuntimePicker pick={pick} labelledBy={`${ids}runs`} />
         </div>
         <div>
-          <p className={label}>Home folder</p>
-          <EditAffordance label={`Change home folder, ${homePath}`} onEdit={() => setPicking(true)}>
-            <span className="block break-all font-serif text-[15px] leading-6 text-text">{homePath}</span>
-          </EditAffordance>
+          <p className="mb-1.5 type-ui text-text-muted">Home folder</p>
+          <Editable label={`Change home folder, ${homePath}`} onEdit={() => setPicking(true)}>
+            <span className="block break-all type-name text-text">{homePath}</span>
+          </Editable>
         </div>
         {error && <InlineError>{error}</InlineError>}
         <StepActions>
@@ -284,15 +271,15 @@ const arrives = 'animate-in fade-in slide-in-from-bottom-1 duration-300 motion-r
 // Its Back is at the end of the step, beside the button that moves on.
 function DialogFrame({ title, announce, lead, busy, initialFocus, onClose, children }: FrameProps) {
   return (
-    <DialogShell title={title ?? announce ?? ''} hideTitle={!title || !!lead} busy={busy} initialFocus={initialFocus} onClose={onClose}>
+    <Dialog title={title ?? announce ?? ''} hideTitle={!title || !!lead} busy={busy} initialFocus={initialFocus} onClose={onClose}>
       {lead && (
         <DialogHeader>
-          <h3 className="font-serif text-[20px] font-semibold leading-8 text-text">{title}</h3>
-          <p className="font-sans text-[14px] leading-6 text-text-muted">{lead}</p>
+          <h3 className="type-title text-text">{title}</h3>
+          <p className="type-body text-text-muted">{lead}</p>
         </DialogHeader>
       )}
       {children}
-    </DialogShell>
+    </Dialog>
   );
 }
 
@@ -314,7 +301,7 @@ function PageFrame({ title, announce, lead, mark, busy, onBack, children }: Fram
                       aria-hidden="true"
                       // The first agent, in the colour the sidebar is about to give it.
                       style={{ background: agentColor(0) }}
-                      className="flex size-14 items-center justify-center rounded-xl font-sans text-[22px] font-bold text-white"
+                      className="flex size-14 items-center justify-center rounded-lg type-title font-semibold text-white"
                     >
                       {initialOf(mark)}
                     </span>

@@ -5,7 +5,7 @@ import { formatReset, meterColor } from './format';
 export function WindowRow({ w, now }: { w: ProviderUsageWindow; now: Date }) {
   const left = Math.round(w.remainingPercent);
   return (
-    <div className="min-w-0 font-sans text-[13px] leading-5">
+    <div className="min-w-0 type-ui">
       <div className="flex items-baseline gap-x-2">
         <span className="truncate text-text-muted">{w.label}</span>
         {w.resetsAt && <span className="truncate text-text-subtle">resets in {formatReset(w.resetsAt, now)}</span>}

@@ -6,10 +6,10 @@ import {
   startAgentFeishuAppRegistration,
 } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { buttonRow, InlineError, Notice, StepActions, type StepAction } from './Connection';
+import { InlineError, Notice } from '@/components/ui/notice';
+import { ButtonRow, Step, StepActions, type StepAction } from '@/components/ui/steps';
 import { RecommendedPermissionsState } from './FeishuPermissionsStep';
 import { FEISHU_PERMISSION_STEPS } from './FeishuRecommendedPermissionsChecklist';
-import { Step } from './Steps';
 import {
   isFeishuRegistrationActive,
   useFeishuRegistrationPoll,
@@ -22,6 +22,7 @@ import {
   FeishuSlowLine,
 } from './feishu-connect-shared';
 import type { AgentFeishuRegisterAppStatus } from '@shared/agent-config';
+import { errorText } from '@/lib/error-text';
 
 interface Props {
   agentId: string;
@@ -98,7 +99,7 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
       }
     },
     onError: (err) => {
-      setError(err instanceof Error ? err.message : 'Couldn’t check Feishu app setup status. Try again.');
+      setError(errorText(err, 'Couldn’t check Feishu app setup status. Try again.'));
     },
   });
 
@@ -178,9 +179,7 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
       onConnect?.('manual');
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Couldn’t connect to Feishu. Check your App ID and App Secret and try again.',
+        errorText(err, 'Couldn’t connect to Feishu. Check your App ID and App Secret and try again.'),
       );
     } finally {
       setSaving(false);
@@ -235,15 +234,15 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
       return <FeishuConnectAffordances verificationUrl={verificationUrl}>{useExisting}</FeishuConnectAffordances>;
     return (
       <>
-        <p className="font-sans text-[13px] leading-5 text-text-muted">
+        <p className="type-ui text-text-muted">
           Anima creates it. You confirm it by scanning a code with Feishu.
         </p>
-        <div className={`${buttonRow} pt-1`}>
+        <ButtonRow className="pt-1">
           <Button onClick={() => void handleRegisterApp()} disabled={creating}>
             {creating ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
           </Button>
           {useExisting}
-        </div>
+        </ButtonRow>
         {creating && registeringSlow && <FeishuSlowLine />}
       </>
     );

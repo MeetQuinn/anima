@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { Check, RefreshCw, X } from 'lucide-react';
 import { fetchServerInfo } from '@/api/system';
 import { queryKeys } from '@/lib/query-keys';
-import ConfirmModal from './ConfirmModal';
+import { IconButton } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/dialog';
 
 // ---------------------------------------------------------------------------
 // Shared pieces for the v2 active-restart-drain + resume UI.
@@ -56,10 +57,10 @@ export function ProgressOverlay({
         above ? 'z-[60]' : 'z-50',
       ].join(' ')}
     >
-      <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl bg-surface px-10 py-7 text-center dialog-panel">
-        <RefreshCw className="h-6 w-6 animate-spin text-accent" />
-        <div className="break-words font-serif text-[18px] font-semibold text-text">{title}</div>
-        <div className="font-sans text-[14px] leading-relaxed text-text-muted">{body}</div>
+      <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-surface px-10 py-7 text-center dialog-panel">
+        <RefreshCw className="size-6 animate-spin text-accent" />
+        <div className="break-words type-title text-text">{title}</div>
+        <div className="type-body text-text-muted">{body}</div>
       </div>
     </div>,
     document.body,
@@ -94,7 +95,7 @@ export function BusyConfirmModal({
   const count = runningNames.length;
   const upgrade = kind === 'upgrade';
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open
       title={upgrade ? 'Update & restart now?' : 'Restart now?'}
       confirmLabel={upgrade ? 'Update & restart' : 'Restart now'}
@@ -252,18 +253,11 @@ export function RestartEchoToast() {
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-auto flex items-center gap-2 rounded-sm border border-border-soft bg-surface px-3.5 py-2.5 shadow-deep"
+        className="pointer-events-auto flex items-center gap-2 rounded-lg border border-border-soft bg-surface-raised px-3.5 py-2.5 shadow-deep"
       >
-        <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-health-ok" />
-        <span className="font-serif text-[13px] text-text">{text}</span>
-        <button
-          type="button"
-          onClick={dismiss}
-          aria-label="Dismiss"
-          className="ml-1 flex h-5 w-5 items-center justify-center rounded-sm text-text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-        >
-          <X aria-hidden className="h-3 w-3" />
-        </button>
+        <Check aria-hidden className="size-3.5 shrink-0 text-health-ok" />
+        <span className="type-ui text-text">{text}</span>
+        <IconButton icon={X} label="Dismiss" size="inline" onClick={dismiss} className="ml-1" />
       </div>
     </div>,
     document.body,

@@ -69,7 +69,7 @@ it('labels partial text and makes a failed read retryable', async () => {
   api.transcript.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ meeting, segments: [], totalSegments: 0 });
   mount({ ...meeting, transcript: 'partial' });
   expect(await screen.findByText('Couldn’t load this transcript.')).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(api.transcript).toHaveBeenCalledTimes(2));
   expect(await screen.findByText('Partial transcript. Some speech may be missing.')).toBeTruthy();
   expect(screen.getByText('No saved speech was available for this meeting.')).toBeTruthy();

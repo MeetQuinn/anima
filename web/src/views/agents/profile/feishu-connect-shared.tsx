@@ -2,18 +2,20 @@ import type { ReactNode } from 'react';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { QRCode } from 'react-qr-code';
 
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { FormField, Input } from '@/components/ui/field';
+import { TextLink } from '@/components/ui/link';
+import { ButtonRow } from '@/components/ui/steps';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { buttonRow, fieldClass, quietLink } from './Connection';
 
 export const FEISHU_CONNECT_SLOW_SOFTEN_MS = 15_000;
 
-const sentence = 'font-sans text-[13px] leading-5 text-text-muted';
+const sentence = 'type-ui text-text-muted';
 
 export function FeishuCreatingAppLabel() {
   return (
     <span className="inline-flex items-center gap-2">
-      <Loader2 className="h-4 w-4 animate-spin" />
+      <Loader2 className="animate-spin" aria-hidden="true" />
       Creating your Feishu app…
     </span>
   );
@@ -22,7 +24,7 @@ export function FeishuCreatingAppLabel() {
 export function FeishuConnectingAppLabel() {
   return (
     <span className="inline-flex items-center gap-2">
-      <Loader2 className="h-4 w-4 animate-spin" />
+      <Loader2 className="animate-spin" aria-hidden="true" />
       Connecting…
     </span>
   );
@@ -44,28 +46,28 @@ export function FeishuConnectAffordances({ verificationUrl, children }: { verifi
     return (
       <>
         <p className={sentence}>Confirm the new app in Feishu to finish this step.</p>
-        <div className={`${buttonRow} pt-1`}>
-          <Button render={<a href={verificationUrl} rel="noreferrer" target="_blank" />}>
+        <ButtonRow className="pt-1">
+          <ButtonLink href={verificationUrl}>
             Open Feishu
-            <ExternalLink className="size-3.5" aria-hidden />
-          </Button>
+            <ExternalLink aria-hidden="true" />
+          </ButtonLink>
           {children}
-        </div>
+        </ButtonRow>
       </>
     );
   }
 
   return (
     <div className="flex items-center gap-5 pt-1">
-      <span className="shrink-0 rounded-lg border border-border-soft bg-white p-2.5">
+      <span className="shrink-0 rounded-md border border-border-soft bg-white p-2.5">
         <QRCode value={verificationUrl} size={136} bgColor="#ffffff" fgColor="#1c1a17" level="M" />
       </span>
       <div className="flex min-w-0 flex-col items-start gap-2.5">
         <p className={sentence}>Scan with Feishu to confirm it.</p>
-        <a className={`${quietLink} gap-1.5`} href={verificationUrl} rel="noreferrer" target="_blank">
+        <TextLink className="inline-flex items-center gap-1.5 type-ui text-text-muted" href={verificationUrl}>
           Open in your browser
-          <ExternalLink className="size-3" aria-hidden />
-        </a>
+          <ExternalLink className="size-3.5" aria-hidden="true" />
+        </TextLink>
         {children}
       </div>
     </div>
@@ -100,47 +102,42 @@ export function FeishuExistingCredentialsCard({
         onSubmit();
       }}
     >
-      <FeishuCredentialField label="App ID" placeholder="cli_…" value={appId} onChange={onAppId} />
-      <FeishuCredentialField label="App Secret" secret value={appSecret} onChange={onAppSecret} />
+      <FormField label="App ID">
+        {(field) => (
+          <Input
+            {...field}
+            mono
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="cli_…"
+            value={appId}
+            onChange={(event) => onAppId(event.target.value)}
+          />
+        )}
+      </FormField>
+      <FormField label="App Secret">
+        {(field) => (
+          <Input
+            {...field}
+            mono
+            type="password"
+            autoComplete="off"
+            spellCheck={false}
+            value={appSecret}
+            onChange={(event) => onAppSecret(event.target.value)}
+          />
+        )}
+      </FormField>
       <p className={sentence}>
         Find these under Credentials &amp; Basic Info in the Feishu Developer Console. The app must
         receive events over a long-lived connection.
       </p>
-      <div className={buttonRow}>
+      <ButtonRow>
         <Button type="submit" disabled={disabled}>
           {saving ? <FeishuConnectingAppLabel /> : 'Connect Feishu app'}
         </Button>
         {children}
-      </div>
+      </ButtonRow>
     </form>
-  );
-}
-
-function FeishuCredentialField({
-  label,
-  onChange,
-  placeholder,
-  secret = false,
-  value,
-}: {
-  label: string;
-  onChange: (value: string) => void;
-  placeholder?: string;
-  secret?: boolean;
-  value: string;
-}) {
-  return (
-    <label className="block space-y-1">
-      <span className="block font-sans text-[13px] text-text-muted">{label}</span>
-      <input
-        autoComplete="off"
-        className={`${fieldClass} font-mono`}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        spellCheck={false}
-        type={secret ? 'password' : 'text'}
-        value={value}
-      />
-    </label>
   );
 }

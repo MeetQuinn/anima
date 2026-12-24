@@ -1,21 +1,23 @@
 import { useConnectionNow, useConnectionRevalidation } from '@/hooks/useConnectionNow';
 import { useEffect, useRef, useState } from 'react';
-import { Check, ChevronDown, GripVertical, Pencil, Plus, Settings } from 'lucide-react';
+import { GripVertical, Settings } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { DndContext, closestCenter } from '@dnd-kit/core';
 import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import AnimaIcon from '@/components/AnimaIcon';
+import { Pressable } from '@/components/ui/button';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
 import { useAgentStatuses } from '@/hooks/useAgentDirectory';
 import { useSidebarOrder } from '@/hooks/useSidebarOrder';
 import { useCurrentTeam, useTeams } from '@/hooks/useTeams';
 import { buildSettingsPath, rememberReturnTo } from '@/views/settings/pages';
-import { AddKbModal } from './Sidebar';
+import { AddKbModal } from './sidebar/KbModals';
 import { AgentCreateModal } from './AgentCreateModalLazy';
 import { AgentRow } from './sidebar/AgentRow';
 import { KbRow, isKbActive } from './sidebar/KbRow';
+import { SidebarSection } from './sidebar/SidebarSection';
+import { TeamSwitcher } from './sidebar/TeamSwitcher';
 import { CreateTeamModal, EditTeamModal } from './sidebar/TeamModals';
 import type { TeamConfig } from '@/api/teams';
 
@@ -70,11 +72,8 @@ export default function MobileNavScreen({
   const scrollRef = useRef<HTMLDivElement>(null);
   const [showAddAgentModal, setShowAddAgentModal] = useState(false);
   const [showAddKbModal, setShowAddKbModal] = useState(false);
-  const [showTeamMenu, setShowTeamMenu] = useState(false);
   const [showCreateTeamModal, setShowCreateTeamModal] = useState(false);
   const [editTeam, setEditTeam] = useState<TeamConfig | null>(null);
-  const multiTeam = teams.length > 1;
-  const currentTeam = teams.find((t) => t.id === currentTeamId) ?? teams[0];
   // Settings is a full-screen two-level surface at /settings; Back there
   // returns here (path + query so `?team=` survives). An available update is
   // announced on the settings list itself (Server row pill), not by a dot here.
@@ -113,143 +112,26 @@ export default function MobileNavScreen({
     // `spine-shelf` remaps the spine tokens to the sunken-paper palette (see
     // index.css): full-screen dark spine read as a page of chrome on mobile.
     <div className="spine-shelf flex h-dvh flex-col bg-page md:hidden">
-      {/* Sticky header — tap to switch teams or create one. At N=1 it shows the
-          Anima wordmark with a faint caret (still tappable, so "New team" is
-          reachable on mobile); at N>=2 it shows the current team name and the
-          menu lists teams to switch/edit. */}
-      {/* Height grows by the notch inset and pt pushes the tappable row below
-          the status bar in standalone/notched contexts (0 in a browser tab). */}
-      <div
-        className="relative flex h-[calc(3.5rem+env(safe-area-inset-top))] shrink-0 items-center border-b border-spine-border bg-page pt-[env(safe-area-inset-top)]"
-        style={{ position: 'sticky', top: 0, zIndex: 10 }}
-      >
-        <button
-          type="button"
-          onClick={() => setShowTeamMenu((v) => !v)}
-          className="flex h-full w-full items-center gap-2.5 px-5 text-left transition-colors hover:bg-spine-elevated/60"
-          aria-haspopup="menu"
-          aria-expanded={showTeamMenu}
-          title={multiTeam ? `Team: ${currentTeam?.name ?? 'Anima'}` : 'Anima'}
-        >
-          <AnimaIcon className="h-4 w-4 shrink-0 text-accent" />
-          <span className="display min-w-0 truncate text-[18px] font-semibold tracking-tight text-text-on-spine">
-            {multiTeam ? currentTeam?.name ?? 'Anima' : 'Anima'}
-          </span>
-          <ChevronDown
-            className={[
-              'h-4 w-4 shrink-0 text-text-on-spine-muted transition-all duration-150',
-              showTeamMenu ? 'rotate-180 opacity-100' : multiTeam ? 'opacity-70' : 'opacity-30',
-            ].join(' ')}
-          />
-        </button>
-
-        {showTeamMenu && (
-          <>
-            {/* Backdrop closes the menu on any outside tap. */}
-            <div
-              className="fixed inset-0 z-20"
-              onClick={() => setShowTeamMenu(false)}
-              role="presentation"
-            />
-            {/* Floating card mirrors the desktop TeamSwitcher menu, with 44px
-                touch rows and an always-visible edit pencil (no hover here).
-                On the shelf tone the card is lifted paper (raised bg, warm
-                shadow) rather than the desktop menu's dark elevation. */}
-            <div
-              role="menu"
-              className="absolute left-2.5 right-2.5 top-[60px] z-30 origin-top overflow-hidden rounded-xl border border-border-soft bg-surface-raised p-1.5 shadow-deep ring-1 ring-black/5 animate-in fade-in slide-in-from-top-1 duration-150"
-            >
-              {/* Team list (only when there is more than one team to switch between). */}
-              {multiTeam && (
-                <>
-                  {teams.map((team) => {
-                    const active = team.id === currentTeam?.id;
-                    return (
-                      <div
-                        key={team.id}
-                        className={[
-                          'relative flex items-center rounded-lg transition-colors',
-                          active ? 'bg-surface-elevated' : 'hover:bg-surface-hover/60',
-                        ].join(' ')}
-                      >
-                        <button
-                          type="button"
-                          role="menuitem"
-                          onClick={() => {
-                            setCurrentTeamId(team.id);
-                            setShowTeamMenu(false);
-                          }}
-                          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg py-2.5 pl-3 pr-2 text-left"
-                        >
-                          <span
-                            className={[
-                              'min-w-0 truncate font-sans text-[14px] leading-tight',
-                              active
-                                ? 'font-semibold text-text-on-spine'
-                                : 'font-medium text-text-on-spine/90',
-                            ].join(' ')}
-                          >
-                            {team.name}
-                          </span>
-                          {active && (
-                            <Check className="h-3.5 w-3.5 shrink-0 text-accent/80" />
-                          )}
-                        </button>
-                        {/* Edit (rename / change home). Always visible on touch (no hover);
-                            stops propagation so it never also switches the team. */}
-                        <button
-                          type="button"
-                          aria-label={`Edit ${team.name}`}
-                          title={`Edit ${team.name}`}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditTeam(team);
-                            setShowTeamMenu(false);
-                          }}
-                          className="mr-0.5 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-md text-text-on-spine-muted hover:bg-surface-hover hover:text-text-on-spine"
-                        >
-                          <Pencil className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    );
-                  })}
-                  <div className="mx-2 my-1 h-px bg-border-soft" />
-                </>
-              )}
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setShowCreateTeamModal(true);
-                  setShowTeamMenu(false);
-                }}
-                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-surface-hover/60"
-              >
-                <Plus className="h-4 w-4 shrink-0 text-accent" />
-                <span className="truncate font-sans text-[14px] font-medium leading-tight text-text-on-spine">
-                  New team
-                </span>
-              </button>
-            </div>
-          </>
-        )}
-      </div>
+      {/* Below the status bar of a phone with a notch. */}
+      <header className="sticky top-0 z-10 shrink-0 bg-page pt-[env(safe-area-inset-top)]">
+        <TeamSwitcher
+          touch
+          teams={teams}
+          currentTeamId={currentTeamId}
+          onSelectTeam={setCurrentTeamId}
+          onNewTeam={() => setShowCreateTeamModal(true)}
+          onEditTeam={setEditTeam}
+        />
+      </header>
 
       {/* Scrollable nav list */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-3">
-        {/* Knowledge Base section */}
-        <div className="mb-4">
-          <div className="mb-2 flex items-center justify-between pl-3">
-            <span className="caps text-text-on-spine-subtle">Knowledge bases</span>
-            <button
-              onClick={() => setShowAddKbModal(true)}
-              className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
-              aria-label="Add knowledge base"
-              title="Add knowledge base"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <SidebarSection
+          title="Knowledge bases"
+          addLabel="Add knowledge base"
+          onAdd={() => setShowAddKbModal(true)}
+          empty={orderedKbs.length === 0}
+        >
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorderKbs}>
             <SortableContext items={orderedKbs.map((kb) => kb.id)} strategy={verticalListSortingStrategy}>
               <div className="space-y-0.5">
@@ -263,33 +145,17 @@ export default function MobileNavScreen({
                     />
                   </MobileSortableItem>
                 ))}
-                {orderedKbs.length === 0 && (
-                  <button
-                    onClick={() => setShowAddKbModal(true)}
-                    className="flex items-center gap-1.5 px-2 font-sans text-[11px] text-text-on-spine-subtle hover:text-text-on-spine"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Add knowledge base
-                  </button>
-                )}
               </div>
             </SortableContext>
           </DndContext>
-        </div>
+        </SidebarSection>
 
-        {/* Agents section */}
-        <div>
-          <div className="mb-2 flex items-center justify-between pl-3">
-            <span className="caps text-text-on-spine-subtle">Agents</span>
-            <button
-              onClick={() => setShowAddAgentModal(true)}
-              className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
-              aria-label="Add agent"
-              title="Add agent"
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-          </div>
+        <SidebarSection
+          title="Agents"
+          addLabel="Add agent"
+          onAdd={() => setShowAddAgentModal(true)}
+          empty={orderedAgents.length === 0}
+        >
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorderAgents}>
             <SortableContext items={orderedAgents.map((a) => a.id)} strategy={verticalListSortingStrategy}>
               <div className="space-y-0.5">
@@ -311,19 +177,10 @@ export default function MobileNavScreen({
                     </MobileSortableItem>
                   );
                 })}
-                {orderedAgents.length === 0 && (
-                  <button
-                    onClick={() => setShowAddAgentModal(true)}
-                    className="flex items-center gap-1.5 px-2 font-sans text-[11px] text-text-on-spine-subtle hover:text-text-on-spine"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Add agent
-                  </button>
-                )}
               </div>
             </SortableContext>
           </DndContext>
-        </div>
+        </SidebarSection>
       </div>
 
       {/* Settings — pinned footer. */}
@@ -331,14 +188,13 @@ export default function MobileNavScreen({
         className="flex shrink-0 border-t border-spine-border px-2 pt-1"
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 0.25rem)' }}
       >
-        <button
+        <Pressable
           onClick={openSettings}
-          title="Settings"
-          className="chrome flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm px-2.5 text-[11px] uppercase tracking-[0.1em] text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
+          className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-md px-2.5 type-label text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
         >
-          <Settings className="h-3.5 w-3.5" />
-          <span>Settings</span>
-        </button>
+          <Settings className="size-3.5" aria-hidden="true" />
+          Settings
+        </Pressable>
       </div>
 
       {showAddAgentModal && (

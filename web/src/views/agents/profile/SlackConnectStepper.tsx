@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, ExternalLink, Loader2 } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import {
   connectAgentSlack,
   refreshDashboardData,
@@ -7,8 +7,10 @@ import {
 } from '@/api/agents';
 import type { SlackTokenValidation, SlackValidateResponse } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { buttonRow, fieldClass, InlineError, textAction } from './Connection';
-import { Step } from './Steps';
+import { Input } from '@/components/ui/field';
+import { Done, InlineError, Working } from '@/components/ui/notice';
+import { ButtonRow, Step } from '@/components/ui/steps';
+import { errorText } from '@/lib/error-text';
 
 // ---------------------------------------------------------------------------
 // Copy — user-facing strings for each reason code
@@ -60,8 +62,7 @@ function reasonMessage(result: SlackTokenValidation, field: 'app' | 'bot'): stri
 // TokenField — one token: pasted, checked with Slack, then put away
 // ---------------------------------------------------------------------------
 
-const copied = 'font-sans text-[13px] leading-5 text-text-muted';
-const mono = 'font-mono text-[12px] text-text';
+const copied = 'type-ui text-text-muted';
 
 function TokenField({
   field,
@@ -87,24 +88,24 @@ function TokenField({
   if (state.status === 'verified') {
     const { botName, workspaceName } = state.result;
     return (
-      <p className={`flex items-center gap-3 ${copied}`}>
+      <p className={`flex items-center gap-1 ${copied}`}>
         <span className="text-text">{field === 'bot' && botName ? `@${botName}` : (workspaceName ?? 'Verified')}</span>
-        <button type="button" disabled={disabled} onClick={onReset} className={textAction}>
+        <Button variant="quiet" size="inline" disabled={disabled} onClick={onReset}>
           Change
-        </button>
+        </Button>
       </p>
     );
   }
   const reason = state.status === 'failed' ? reasonMessage(state.result, field) : '';
   return (
     <div className="space-y-2">
-      <input
+      <Input
+        mono
         aria-label={label}
         aria-invalid={reason ? true : undefined}
         autoComplete="off"
         autoFocus
         data-1p-ignore
-        type="text"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onBlur={() => {
@@ -114,13 +115,9 @@ function TokenField({
         placeholder={placeholder}
         disabled={disabled}
         spellCheck={false}
-        className={`${fieldClass} font-mono`}
       />
       {state.status === 'pending' && (
-        <p role="status" className={`flex items-center gap-1.5 ${copied}`}>
-          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-          Checking with Slack…
-        </p>
+        <Working>Checking with Slack…</Working>
       )}
       {reason && <InlineError>{reason}</InlineError>}
     </div>
@@ -201,7 +198,7 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
       refreshDashboardData();
       onConnect?.();
     } catch (err) {
-      setConnectError(err instanceof Error ? err.message : 'Couldn’t connect to Slack. Try again.');
+      setConnectError(errorText(err, 'Couldn’t connect to Slack. Try again.'));
       setConnectionResult(null);
     }
   }
@@ -311,10 +308,11 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
     <ol aria-label="Connection steps">
       <Step n={1} state={step1Done ? 'done' : 'active'} title={reusedApp ? 'Use your Slack app' : 'Create its app in Slack'}>
         {step1Done ? (
-          <p className={`flex items-center gap-3 ${copied}`}>
+          <p className={`flex items-center gap-1 ${copied}`}>
             {reusedApp ? 'Turn on Interactivity in its settings.' : 'Opened in Slack.'}
-            <button
-              type="button"
+            <Button
+              variant="quiet"
+              size="inline"
               disabled={busy}
               onClick={() => {
                 setStep1Done(false);
@@ -322,15 +320,14 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
                 resetApp();
                 resetBot();
               }}
-              className={textAction}
             >
               Change
-            </button>
+            </Button>
           </p>
         ) : (
           <div className="space-y-3">
             <p className={copied}>Pick your workspace, then click Create. The settings are already filled in.</p>
-            <div className={buttonRow}>
+            <ButtonRow>
               <Button onClick={openInstall}>
                 Create app in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
               </Button>
@@ -344,7 +341,7 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
               >
                 Use an existing app
               </Button>
-            </div>
+            </ButtonRow>
           </div>
         )}
       </Step>
@@ -355,7 +352,7 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
             {!appVerified && (
               <p className={copied}>
                 In Slack, open Basic Information → App-Level Tokens and generate one with the scope{' '}
-                <span className={mono}>connections:write</span>.
+                <span className="type-code text-text">connections:write</span>.
               </p>
             )}
             <TokenField
@@ -398,17 +395,11 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
               onReset={resetBot}
             />
             {connecting && (
-              <p role="status" className={`flex items-center gap-1.5 ${copied}`}>
-                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
-                <span>Connecting…</span>
-              </p>
+              <Working>Connecting…</Working>
             )}
             {connectError && <InlineError>{connectError}</InlineError>}
             {connected && connectionResult?.valid && (
-              <p role="status" className="flex items-center gap-1.5 font-sans text-[13px] leading-5 text-health-ok">
-                <Check className="size-3.5 shrink-0" aria-hidden="true" />
-                <span>Connected to {connectionResult.workspaceName ?? 'your workspace'}</span>
-              </p>
+              <Done>Connected to {connectionResult.workspaceName ?? 'your workspace'}</Done>
             )}
           </div>
         )}

@@ -2,16 +2,11 @@ import { useCallback, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, RotateCcw } from 'lucide-react';
 import { fetchAgentFeishuScopeStatus, refreshAgentData, syncAgentFeishuAvatar } from '@/api/agents';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { InlineError } from '@/components/ui/notice';
 import { queryKeys } from '@/lib/query-keys';
 import feishuLogo from '@/assets/connections/feishu.svg';
-import {
-  ConnectionDialog,
-  ConnectionFooter,
-  ConnectionHeader,
-  ConnectionRow,
-  InlineError,
-} from './Connection';
+import { ConnectionDialog, ConnectionFooter, ConnectionHeader, ConnectionRow } from './Connection';
 import { FeishuScopeStatusCard, feishuScopeNote } from './FeishuScopeStatusCard';
 
 export function FeishuRow({
@@ -70,18 +65,13 @@ export function FeishuRow({
             {syncError && <InlineError>{syncError}</InlineError>}
             <ConnectionFooter>
               {consoleUrl && (
-                <a
-                  href={consoleUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className={buttonVariants({ variant: 'outline' })}
-                >
+                <ButtonLink variant="outline" href={consoleUrl}>
                   Feishu app settings
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                </a>
+                  <ExternalLink aria-hidden="true" />
+                </ButtonLink>
               )}
               <Button variant="outline" disabled={syncing} onClick={() => void syncAvatar()}>
-                <RotateCcw className={`size-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
+                <RotateCcw className={syncing ? 'animate-spin' : undefined} aria-hidden="true" />
                 {syncing ? 'Syncing avatar…' : 'Sync avatar'}
               </Button>
             </ConnectionFooter>

@@ -3,6 +3,7 @@ import { useRouteError } from 'react-router-dom';
 import { RefreshCw } from 'lucide-react';
 
 import { ErrorFallback, ErrorFallbackButton } from '@/components/ErrorFallback';
+import { errorText } from '@/lib/error-text';
 
 // Session-storage key: stores the timestamp of the last auto-reload triggered
 // by a chunk load failure. Used to break reload loops — if we reloaded within
@@ -62,7 +63,7 @@ export default function RouteErrorBoundary() {
     // Fall through to the generic error UI to avoid a reload loop.
   }
 
-  const message = error instanceof Error ? error.message : String(error);
+  const message = errorText(error);
 
   return (
     <ErrorFallback
@@ -74,7 +75,7 @@ export default function RouteErrorBoundary() {
             window.location.reload();
           }}
         >
-          <RefreshCw className="h-3.5 w-3.5" aria-hidden />
+          <RefreshCw className="size-3.5" aria-hidden />
           Reload
         </ErrorFallbackButton>
       }

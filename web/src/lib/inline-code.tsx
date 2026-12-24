@@ -20,7 +20,7 @@ export function renderInlineCode(text: string): ReactNode {
     parts.push(
       <code
         key={match.index}
-        className="rounded-sm bg-surface-elevated px-1 py-px font-mono text-[0.95em]"
+        className="rounded-sm bg-surface-sunken px-1 py-px type-code-inline"
       >
         {match[1]}
       </code>,

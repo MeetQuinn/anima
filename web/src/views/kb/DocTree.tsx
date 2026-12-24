@@ -1,12 +1,17 @@
-import { ChevronRight, Ellipsis, FileText, Folder, FolderOpen } from 'lucide-react';
+import { Ellipsis, FileText, Folder, FolderOpen } from 'lucide-react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 
+import { Pressable } from '@/components/ui/button';
+import { Turn } from '@/components/ui/disclosure';
+import { InlineError } from '@/components/ui/notice';
+import { TreeGuide, TreeName, TreeRow, treeIndent, treeLine } from '@/components/ui/tree';
 import type { KbTreeNode } from '@shared/kb';
 import { kbFileKind } from '@shared/kb-file-types';
 import { refetchIntervals } from '@/lib/query-keys';
 
 import type { DocSource } from './doc-source';
 import { KindIcon } from './KindIcon';
+import { errorText } from '@/lib/error-text';
 
 // The list of documents beside the page. A row is a title, not a file name; a
 // folder with a page of its own opens it. What is not a document waits in one
@@ -81,23 +86,6 @@ export function rowLabel(node: KbTreeNode, folder?: string, byDate?: boolean): {
   };
 }
 
-const INDENT = 18;
-
-function rowStyle(depth: number): React.CSSProperties {
-  return { paddingLeft: `calc(${depth} * var(--doc-indent, ${INDENT}px) + 6px)` };
-}
-
-/** A hairline down from an open folder, along everything in it. */
-function Guide({ depth }: { depth: number }) {
-  return (
-    <span
-      aria-hidden
-      className="pointer-events-none absolute inset-y-0 w-px bg-border-soft/80"
-      style={{ left: `calc(${depth} * var(--doc-indent, ${INDENT}px) + 15px)` }}
-    />
-  );
-}
-
 export function DocRow({
   node,
   folder,
@@ -121,42 +109,26 @@ export function DocRow({
   const Icon = isDir ? (isOpen ? FolderOpen : Folder) : FileText;
   const icon =
     node.other && !isDir ? (
-      <KindIcon kind={kbFileKind(node.name)} className="h-[15px] w-[15px] text-text-subtle" />
+      <KindIcon kind={kbFileKind(node.name)} className="size-4 text-text-subtle" />
     ) : (
       <Icon
-        strokeWidth={1.6}
-        className={`h-[15px] w-[15px] ${
-          active ? 'text-accent' : isDir ? 'fill-border-soft/55 text-text-muted' : 'text-text-subtle/80'
+        className={`size-4 ${
+          active ? 'text-accent' : isDir ? 'fill-border-soft/55 text-text-muted' : 'text-text-subtle'
         }`}
       />
     );
   return (
     <>
-      <div
-        style={rowStyle(depth)}
-        className={`group/row relative my-px flex min-h-[44px] items-center gap-1.5 rounded-md pr-2 font-sans text-[15px] md:min-h-0 md:h-[30px] md:text-[14px] ${
-          active ? 'bg-surface shadow-[0_0_0_1px_var(--color-border-soft),0_1px_2px_rgb(60_45_20/0.06)]' : 'hover:bg-surface-hover/60'
-        }`}
+      <TreeRow
+        depth={depth}
+        name={text}
+        icon={icon}
+        open={isDir ? isOpen : undefined}
+        onToggle={isDir ? () => onToggle(node.path) : undefined}
+        touchArrow
+        className={active ? 'bg-surface shadow-lift' : 'hover:bg-surface-hover'}
       >
-        {isDir ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={() => onToggle(node.path)}
-            aria-label={isOpen ? `Close ${text}` : `Open ${text}`}
-            aria-expanded={isOpen}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-subtle hover:bg-border-soft/60 hover:text-text"
-          >
-            <span className="[@media(hover:hover)]:group-hover/row:hidden">{icon}</span>
-            <ChevronRight
-              className={`hidden h-3.5 w-3.5 transition-transform duration-150 [@media(hover:hover)]:group-hover/row:block ${isOpen ? 'rotate-90' : ''}`}
-            />
-          </button>
-        ) : (
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center">{icon}</span>
-        )}
-        <button
-          type="button"
+        <TreeName
           data-tree-row
           data-path={node.path}
           data-type={node.type}
@@ -168,7 +140,7 @@ export function DocRow({
             if (isDir && !isOpen) onToggle(node.path);
             onOpen(target);
           }}
-          className={`min-w-0 flex-1 truncate text-left leading-[44px] outline-none focus-visible:underline md:leading-[30px] ${
+          className={
             active
               ? 'font-medium text-text'
               : node.other
@@ -178,26 +150,15 @@ export function DocRow({
                   : holdsOpen
                     ? 'text-text'
                     : 'text-text-muted group-hover/row:text-text'
-          }`}
+          }
         >
           {date && <span className={`tabular-nums ${text ? 'mr-2 text-text-subtle' : ''}`}>{date}</span>}
           {text}
-        </button>
-        {isDir && (
-          <button
-            type="button"
-            tabIndex={-1}
-            onClick={() => onToggle(node.path)}
-            aria-label={isOpen ? `Close ${text}` : `Open ${text}`}
-            className="-mr-2 hidden h-11 w-11 shrink-0 items-center justify-center text-text-subtle [@media(hover:none)]:flex"
-          >
-            <ChevronRight className={`h-4 w-4 transition-transform duration-150 ${isOpen ? 'rotate-90' : ''}`} />
-          </button>
-        )}
-      </div>
+        </TreeName>
+      </TreeRow>
       {isDir && isOpen && (
         <div className="relative">
-          <Guide depth={depth} />
+          <TreeGuide depth={depth} />
           <DocRows path={node.path} folder={text} depth={depth + 1} tree={tree} />
         </div>
       )}
@@ -220,8 +181,8 @@ export function DocRows({
   if (query.isPending) return null;
   if (query.error) {
     return (
-      <div style={rowStyle(depth)} className="py-1.5 font-sans text-[12px] text-health-error">
-        {query.error instanceof Error ? query.error.message : String(query.error)}
+      <div style={treeIndent(depth)} className="py-1.5">
+        <InlineError>{errorText(query.error)}</InlineError>
       </div>
     );
   }
@@ -232,49 +193,46 @@ export function DocRows({
   const shown = others.length > 0 ? documents : entries;
   const othersKey = othersOf(path);
   const othersOpen = tree.expanded.has(othersKey);
-  const quiet =
-    'flex min-h-[44px] w-full items-center gap-1.5 rounded-md pr-2 text-left font-sans text-[14px] text-text-subtle hover:bg-surface-hover/60 hover:text-text-muted md:min-h-0 md:h-[30px] md:text-[13px]';
+  const quiet = `${treeLine} text-text-subtle hover:bg-surface-hover hover:text-text-muted`;
   return (
     <>
       {shown.map((node) => (
         <DocRow key={node.path} node={node} folder={folder} byDate={query.data.pages[0]?.byDate} depth={depth} tree={tree} />
       ))}
       {others.length > 0 && (
-        <button
-          type="button"
+        <Pressable
           data-tree-row
           data-path={othersKey}
           data-type="dir"
           onClick={() => tree.onToggle(othersKey)}
           aria-expanded={othersOpen}
-          style={rowStyle(depth)}
+          style={treeIndent(depth)}
           className={quiet}
         >
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center">
-            {othersOpen ? <ChevronRight className="h-3.5 w-3.5 rotate-90" /> : <Ellipsis className="h-3.5 w-3.5" />}
+          <span className="flex size-5 shrink-0 items-center justify-center">
+            {othersOpen ? <Turn open /> : <Ellipsis className="size-3.5" />}
           </span>
           {query.hasNextPage ? 'Other files' : `${others.length} other ${others.length === 1 ? 'file' : 'files'}`}
-        </button>
+        </Pressable>
       )}
       {othersOpen && (
         <div className="relative">
-          <Guide depth={depth} />
+          <TreeGuide depth={depth} />
           {others.map((node) => (
             <DocRow key={node.path} node={node} depth={depth + 1} tree={tree} />
           ))}
         </div>
       )}
       {query.hasNextPage && (
-        <button
-          type="button"
+        <Pressable
           onClick={() => void query.fetchNextPage()}
           disabled={query.isFetchingNextPage}
-          style={rowStyle(depth)}
+          style={treeIndent(depth)}
           className={quiet}
         >
           <span className="w-5 shrink-0" />
           {query.isFetchingNextPage ? 'Loading…' : 'Show more'}
-        </button>
+        </Pressable>
       )}
     </>
   );

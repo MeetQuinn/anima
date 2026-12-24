@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { ArrowRight, ExternalLink, Loader2 } from 'lucide-react';
+import { ArrowRight, ExternalLink } from 'lucide-react';
 import { LinearInstallRequest } from '@shared/linear';
 import {
   defaultLinearAppName,
@@ -8,9 +8,11 @@ import {
   LinearAppName,
   type LinearSetup,
 } from '@shared/linear-setup';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { buttonRow, fieldClass, InlineError, textAction } from './Connection';
-import { Step, type StepState } from './Steps';
+import { Avatar } from '@/components/ui/avatar';
+import { Button, ButtonLink } from '@/components/ui/button';
+import { FormField, Input } from '@/components/ui/field';
+import { InlineError } from '@/components/ui/notice';
+import { ButtonRow, Step, type StepState } from '@/components/ui/steps';
 
 /**
  * Per-agent Linear connection: create (or reuse) an app, paste its three
@@ -103,41 +105,30 @@ export function LinearConnectSteps({
         title={reusedApp ? 'Use your Linear app' : 'Create the app in Linear'}
       >
         {appReady ? (
-          <p className="flex items-center gap-3 font-sans text-[13px] leading-5 text-text-muted">
+          <p className="flex items-center gap-1 type-ui text-text-muted">
             {reusedApp ? 'Already in Linear.' : 'Opened in Linear.'}
-            <button
-              type="button"
+            <Button
+              variant="quiet"
+              size="inline"
               disabled={busy}
               onClick={() => {
                 setAppReady(false);
                 setReusedApp(false);
                 clearSecrets();
               }}
-              className={textAction}
             >
               Change
-            </button>
+            </Button>
           </p>
         ) : (
           <div className="space-y-3">
-            <div className={buttonRow}>
+            <ButtonRow>
               {creationUrl && !disabled ? (
-                <a
-                  href={creationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={() => setAppReady(true)}
-                  className={buttonVariants()}
-                >
-                  Create app in Linear <ExternalLink className="size-3.5" aria-hidden="true" />
-                </a>
+                <ButtonLink href={creationUrl} onClick={() => setAppReady(true)}>
+                  Create app in Linear <ExternalLink aria-hidden="true" />
+                </ButtonLink>
               ) : (
-                <span
-                  aria-disabled="true"
-                  className={buttonVariants({ className: 'opacity-50' })}
-                >
-                  Create app in Linear
-                </span>
+                <Button disabled>Create app in Linear</Button>
               )}
               <Button
                 type="button"
@@ -150,42 +141,22 @@ export function LinearConnectSteps({
               >
                 Use an existing app
               </Button>
-            </div>
+            </ButtonRow>
             {renaming || !validName ? (
-              <div className="max-w-sm space-y-1">
-                <label
-                  htmlFor={`${ids}-name`}
-                  className="block font-sans text-[13px] text-text-muted"
-                >
-                  App name in Linear
-                </label>
-                <input
-                  id={`${ids}-name`}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                  aria-invalid={!validName || undefined}
-                  aria-describedby={!validName ? `${ids}-name-error` : undefined}
-                  className={inputClass}
-                />
-                {!validName && (
-                  <p
-                    id={`${ids}-name-error`}
-                    role="alert"
-                    className="font-sans text-[12px] text-health-error"
-                  >
-                    Use 2–80 characters, without “Linear” or a URL.
-                  </p>
-                )}
-              </div>
+              <FormField
+                label="App name in Linear"
+                error={!validName && 'Use 2–80 characters, without “Linear” or a URL.'}
+                className="max-w-sm"
+              >
+                {(field) => <Input {...field} value={name} onChange={(event) => setName(event.target.value)} />}
+              </FormField>
             ) : (
-              <p className="flex items-center gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
-                {iconUrl && (
-                  <img src={iconUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />
-                )}
-                <span className="text-text">{name}</span>
-                <button type="button" onClick={() => setRenaming(true)} className={textAction}>
+              <p className="flex items-center type-ui text-text-muted">
+                {iconUrl && <Avatar src={iconUrl} name={name} size={20} className="mr-2" />}
+                <span className="mr-1 text-text">{name}</span>
+                <Button variant="quiet" size="inline" onClick={() => setRenaming(true)}>
                   Rename
-                </button>
+                </Button>
               </p>
             )}
           </div>
@@ -196,59 +167,45 @@ export function LinearConnectSteps({
         <Step n={2} state={step2} title="Paste the credentials from its page in Linear">
           {appReady && (
             <div className="space-y-3">
-              <div className="space-y-3">
-                <div className="min-w-0 space-y-1">
-                  <label
-                    htmlFor={`${ids}-client`}
-                    className="block font-sans text-[13px] text-text-muted"
-                  >
-                    Client ID
-                  </label>
-                  <input
-                    id={`${ids}-client`}
+              <FormField label="Client ID">
+                {(field) => (
+                  <Input
+                    {...field}
+                    {...notACredentialField}
+                    mono
                     required
                     disabled={busy}
                     value={clientId}
                     onChange={(event) => setClientId(event.target.value)}
-                    {...notACredentialField}
-                    className={inputClass}
                   />
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <label
-                    htmlFor={`${ids}-client-secret`}
-                    className="block font-sans text-[13px] text-text-muted"
-                  >
-                    Client secret
-                  </label>
-                  <input
-                    id={`${ids}-client-secret`}
+                )}
+              </FormField>
+              <FormField label="Client secret">
+                {(field) => (
+                  <Input
+                    {...field}
+                    {...notACredentialField}
+                    mono
                     required
                     disabled={busy}
                     value={clientSecret}
                     onChange={(event) => setClientSecret(event.target.value)}
-                    {...notACredentialField}
-                    className={inputClass}
                   />
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <label
-                    htmlFor={`${ids}-secret`}
-                    className="block font-sans text-[13px] text-text-muted"
-                  >
-                    Webhook signing secret
-                  </label>
-                  <input
-                    id={`${ids}-secret`}
+                )}
+              </FormField>
+              <FormField label="Webhook signing secret">
+                {(field) => (
+                  <Input
+                    {...field}
+                    {...notACredentialField}
+                    mono
                     required
                     disabled={busy}
                     value={signingSecret}
                     onChange={(event) => setSigningSecret(event.target.value)}
-                    {...notACredentialField}
-                    className={inputClass}
                   />
-                </div>
-              </div>
+                )}
+              </FormField>
             </div>
           )}
         </Step>
@@ -262,12 +219,10 @@ export function LinearConnectSteps({
                 disabled={busy || disabled || !credentialsReady}
               >
                 {busy ? (
-                  <>
-                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Opening Linear…
-                  </>
+                  'Opening Linear…'
                 ) : (
                   <>
-                    Authorize in Linear <ArrowRight className="size-3.5" aria-hidden="true" />
+                    Authorize in Linear <ArrowRight aria-hidden="true" />
                   </>
                 )}
               </Button>
@@ -295,5 +250,3 @@ export const notACredentialField = {
   'data-bwignore': true,
   'data-form-type': 'other',
 } as const;
-
-export const inputClass = `${fieldClass} font-mono`;

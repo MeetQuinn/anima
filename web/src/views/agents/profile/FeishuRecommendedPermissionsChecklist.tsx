@@ -1,16 +1,18 @@
-import { Check, ChevronRight, ExternalLink, RotateCw, X } from 'lucide-react';
+import { Check, ExternalLink, RotateCw, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { Disclosure } from '@/components/ui/disclosure';
+import { TextLink } from '@/components/ui/link';
+import { Notice } from '@/components/ui/notice';
+import { ButtonRow, Step } from '@/components/ui/steps';
 import {
   FEISHU_RECOMMENDED_SCOPES,
   type AgentFeishuRecommendedScopeStatusItem,
   type AgentFeishuScopeAuthUrl,
   type AgentFeishuScopeStatus,
 } from '@shared/agent-config';
-import { buttonRow, Notice, quietLink } from './Connection';
 import { feishuOfficialScopeName } from './feishu-scope-names';
-import { Step } from './Steps';
 
 // What Feishu only gives by hand: add the permissions there, publish a new app
 // version, then check. The connect flow and the Feishu row's dialog both show these
@@ -105,44 +107,38 @@ export function FeishuPermissionSteps({
     <>
       <Step n={from} state="open" title={FEISHU_PERMISSION_STEPS[0]}>
         {links.length > 1 && (
-          <p className="font-sans text-[13px] leading-5 text-text-muted">Open each group and approve it in Feishu.</p>
+          <p className="type-ui text-text-muted">Open each group and approve it in Feishu.</p>
         )}
         {links.length > 0 && (
           <ul className="flex flex-col items-start md:gap-1.5">
             {links.map((link) => (
               <li key={`${link.label}:${link.authUrl}`}>
-                <a href={link.authUrl} rel="noreferrer" target="_blank" className={`${quietLink} gap-1.5 !text-text`}>
-                  {link.label} <ExternalLink className="size-3 text-text-muted" aria-hidden="true" />
-                </a>
+                <TextLink href={link.authUrl} className="inline-flex min-h-11 items-center gap-1.5 type-ui text-text md:min-h-0">
+                  {link.label} <ExternalLink className="size-3.5 text-text-muted" aria-hidden="true" />
+                </TextLink>
               </li>
             ))}
           </ul>
         )}
-        <button
-          type="button"
-          onClick={onTogglePerms}
-          aria-expanded={showPerms}
-          className="flex min-h-[44px] items-center gap-1.5 font-sans text-[13px] text-text-muted hover:text-text md:min-h-0"
-        >
-          <ChevronRight className={`size-3.5 transition-transform ${showPerms ? 'rotate-90' : ''}`} aria-hidden="true" />
+        <Disclosure open={showPerms} onClick={onTogglePerms}>
           {showPerms ? 'Hide permissions' : 'Show permissions'}
-        </button>
+        </Disclosure>
         {showPerms && (
           <ul className="max-h-72 space-y-1 overflow-y-auto pr-1">
             {scopes.map((scope) => (
               <li
                 key={scope.scope}
-                className="flex items-start gap-2 font-sans text-[12px] leading-[18px] text-text-muted"
+                className="flex items-start gap-2 type-ui text-text-muted"
               >
                 {!confirmedMissing ? (
                   // Default / pre-check: neutral gray dot, no pass/fail claim.
-                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-text-subtle/50" aria-hidden />
+                  <span className="mt-2 size-1 shrink-0 rounded-full bg-text-subtle/50" aria-hidden />
                 ) : scope.granted ? (
                   // Post-check, this scope came back granted: green check.
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-health-ok" strokeWidth={2.75} aria-hidden />
+                  <Check className="mt-0.5 size-3.5 shrink-0 text-health-ok" aria-hidden />
                 ) : (
                   // Post-check, still ungranted: red cross.
-                  <X className="mt-0.5 size-3.5 shrink-0 text-health-error" strokeWidth={2.75} aria-hidden />
+                  <X className="mt-0.5 size-3.5 shrink-0 text-health-error" aria-hidden />
                 )}
                 <span>{feishuOfficialScopeName(scope.scope, scope.label)}</span>
               </li>
@@ -151,23 +147,20 @@ export function FeishuPermissionSteps({
         )}
       </Step>
       <Step n={from + 1} state="open" title={FEISHU_PERMISSION_STEPS[1]} last>
-        <p className="font-sans text-[13px] leading-5 text-text-muted">The permissions don’t work until you do.</p>
+        <p className="type-ui text-text-muted">The permissions don’t work until you do.</p>
         {confirmedMissing && <RecheckMissingVerdict anyGranted={scopes.some((s) => s.granted)} />}
-        {/* aria-disabled, not disabled: a focused button that turns
-            disabled drops focus to the page, out of the dialog. */}
-        <div className={buttonRow}>
+        <ButtonRow>
+          {/* It keeps focus while it checks: without it, focus would drop out of the dialog. */}
           <Button
             variant={primary ? 'default' : 'outline'}
-            onClick={() => {
-              if (!isRechecking) onRecheck();
-            }}
-            aria-disabled={isRechecking}
-            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            disabled={isRechecking}
+            focusableWhenDisabled
+            onClick={onRecheck}
           >
-            <RotateCw className={`size-3.5 ${isRechecking ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <RotateCw className={isRechecking ? 'animate-spin' : undefined} aria-hidden="true" />
             {isRechecking ? 'Checking…' : confirmedMissing ? 'Recheck permissions' : 'Check permissions'}
           </Button>
-        </div>
+        </ButtonRow>
         {statusLine}
       </Step>
     </>
@@ -178,7 +171,7 @@ export function FeishuPermissionSteps({
 export function FeishuRecommendedPermissionsChecklist(props: PermissionStepsProps) {
   return (
     <section className="space-y-4 border-y border-border-soft py-5">
-      <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Authorize Feishu permissions</h4>
+      <h4 className="type-name font-semibold text-text">Authorize Feishu permissions</h4>
       <ol>
         <FeishuPermissionSteps {...props} />
       </ol>

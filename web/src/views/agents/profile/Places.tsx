@@ -9,11 +9,13 @@ import slackLogo from '@/assets/connections/slack.svg';
 import { queryKeys } from '@/lib/query-keys';
 import { agentChatKind } from '@shared/agent-transports';
 import type { WorkspacePlatform } from '@shared/server-settings';
-import { ConnectionHeader, ConnectionRow, StepActions, type StepAction } from './Connection';
+import { ConnectionHeader, ConnectionRow } from './Connection';
 import { FeishuConnectStepper } from './FeishuConnectStepper';
 import { LinearConnect } from './LinearRow';
 import { OwnerPickerForm } from './OwnerPickerForm';
 import { SlackConnectStepper } from './SlackConnectStepper';
+import { List } from '@/components/ui/rows';
+import { StepActions, type StepAction } from '@/components/ui/steps';
 
 /**
  * Where people talk to an agent. One is enough for it to start, and any can come
@@ -64,7 +66,7 @@ export function PlaceList({ onChoose }: { onChoose: (place: Place) => void }) {
   const places = usePlaceOrder();
   const linearOffer = useLinearOffer();
   return (
-    <div className="divide-y divide-border-soft/60">
+    <List>
       {places.map((place, index) => (
         <ConnectionRow
           key={place}
@@ -77,7 +79,7 @@ export function PlaceList({ onChoose }: { onChoose: (place: Place) => void }) {
           onAction={() => onChoose(place)}
         />
       ))}
-    </div>
+    </List>
   );
 }
 

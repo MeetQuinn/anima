@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 
 import type { AgentTokenUsageSummary } from '@shared/agent-token-usage';
 import { currentTokenUsageRange, fetchAgentTokenUsage } from '@/api/token-usage';
-import { initialOf } from '@/lib/avatars';
+import { Avatar } from '@/components/ui/avatar';
+import { agentColor } from '@/lib/avatars';
 import { formatTokens } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
 import {
@@ -24,9 +25,9 @@ export default function TokenUsagePage() {
     refetchInterval: 30_000,
   });
 
-  if (isLoading) return <div className="h-64 animate-pulse rounded-md bg-surface-elevated" />;
+  if (isLoading) return <div className="h-64 animate-pulse rounded-md bg-surface-sunken" />;
   if (isError || !data) {
-    return <p className="font-sans text-[14px] leading-6 text-text-muted">Token usage is unavailable right now.</p>;
+    return <p className="type-body text-text-muted">Token usage is unavailable right now.</p>;
   }
 
   const days = mergeUsageDays(data.agents.map((agent) => agent.days));
@@ -40,13 +41,13 @@ export default function TokenUsagePage() {
     <div className="space-y-10">
       <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-6">
         <div>
-          <p className="font-serif text-[52px] leading-none tabular-nums text-text">{formatTokens(data.totalTokens)}</p>
+          <p className="type-figure tabular-nums text-text">{formatTokens(data.totalTokens)}</p>
           {/* The report covers at most 52 weeks, so it never claims to be a lifetime total. */}
-          <p className="mt-3 font-sans text-[14px] leading-6 text-text-muted">
+          <p className="mt-3 type-body text-text-muted">
             tokens {firstDate && firstDate > range.from ? `since ${formatUsageDate(firstDate)}` : 'in the past 52 weeks'}
           </p>
           {busiest && (
-            <p className="font-sans text-[14px] leading-6 text-text-subtle">
+            <p className="type-body text-text-subtle">
               {formatTokens(busiest.totalTokens)} on the busiest day, {formatUsageDate(busiest.date)}
             </p>
           )}
@@ -68,22 +69,22 @@ export default function TokenUsagePage() {
             <li key={agent.agentId}>
               <Link
                 to={`/agents/${encodeURIComponent(agent.agentId)}/profile`}
-                className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-4 gap-y-1.5 rounded-md px-3 py-2.5 outline-none transition-colors hover:bg-surface-elevated focus-visible:outline focus-visible:outline-accent md:grid-cols-[11rem_minmax(0,1fr)_4.5rem_2.75rem] md:py-2"
+                className="grid grid-cols-[minmax(0,1fr)_auto_2.75rem] items-center gap-x-4 gap-y-1.5 rounded-md px-3 py-2.5 transition-colors hover:bg-surface-hover md:grid-cols-[11rem_minmax(0,1fr)_4.5rem_2.75rem] md:py-2"
               >
                 <span className="flex min-w-0 items-center gap-3">
-                  <Avatar agent={agent} />
-                  <span className="truncate font-serif text-[16px] leading-6 text-text">{agent.agentName}</span>
+                  <Avatar src={agent.avatarUrl} name={agent.agentName} color={agentColor(data.agents.indexOf(agent))} />
+                  <span className="truncate type-name text-text">{agent.agentName}</span>
                 </span>
                 <span aria-hidden className="col-span-3 row-start-2 md:col-span-1 md:row-start-auto">
                   <span
-                    className="block h-1.5 min-w-[3px] rounded-full"
+                    className="block h-1.5 min-w-0.75 rounded-full"
                     style={{ background: USAGE_RAMP[3], width: `${(agent.totalTokens / top) * 100}%` }}
                   />
                 </span>
-                <span className="text-right font-sans text-[14px] tabular-nums text-text">
+                <span className="text-right type-body tabular-nums text-text">
                   {formatTokens(agent.totalTokens)}
                 </span>
-                <span className="text-right font-sans text-[13px] tabular-nums text-text-subtle">
+                <span className="text-right type-ui tabular-nums text-text-subtle">
                   {formatShare((agent.totalTokens / data.totalTokens) * 100)}%
                 </span>
               </Link>
@@ -92,19 +93,6 @@ export default function TokenUsagePage() {
         </ul>
       )}
     </div>
-  );
-}
-
-function Avatar({ agent }: { agent: AgentTokenUsageSummary }) {
-  return agent.avatarUrl ? (
-    <img src={agent.avatarUrl} alt="" className="size-8 shrink-0 rounded-lg object-cover ring-1 ring-border-soft" />
-  ) : (
-    <span
-      aria-hidden
-      className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-raised font-sans text-[13px] font-semibold text-text-muted ring-1 ring-border-soft"
-    >
-      {initialOf(agent.agentName)}
-    </span>
   );
 }
 

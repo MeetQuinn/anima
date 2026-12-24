@@ -2,8 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
-import ConfirmModal from './ConfirmModal';
 import { BusyConfirmModal } from './restart-shared';
+import { ConfirmDialog } from '@/components/ui/dialog';
 
 // Focus-lifecycle contract for the two independent destructive-confirm
 // implementations (task #177). They keep separate visual and copy APIs, but
@@ -11,11 +11,11 @@ import { BusyConfirmModal } from './restart-shared';
 // against both — a regression in the primitive must not be able to hide behind
 // whichever dialog happens not to be covered.
 //
-// Scope note: this pins `ConfirmModal` and `BusyConfirmModal` ONLY. The other
+// Scope note: this pins `ConfirmDialog` and `BusyConfirmModal` ONLY. The other
 // `aria-modal` dialogs in web/src are explicitly NOT cleared by this contract,
 // including the two independent inline dialogs inside AgentFields.tsx and
 // views/settings/ProvidersPage.tsx (formerly UsagePanel.tsx) — files that also
-// render ConfirmModal, and so must not be read
+// render ConfirmDialog, and so must not be read
 // as "fully accessible" on the strength of these tests.
 //
 // Runs in CI (`pnpm --dir web test`) and locally the same way.
@@ -28,7 +28,7 @@ function ConfirmHarness({ busy = false }: { busy?: boolean }) {
         open confirm
       </button>
       <button type="button">decoy after trigger</button>
-      <ConfirmModal
+      <ConfirmDialog
         open={open}
         busy={busy}
         title="Delete agent"
@@ -136,13 +136,13 @@ describe('ConfirmModal focus contract', () => {
       onCancel: vi.fn(),
       onConfirm: vi.fn(),
     };
-    const { rerender } = render(<ConfirmModal {...props} busy />);
+    const { rerender } = render(<ConfirmDialog {...props} busy />);
 
     const dialog = screen.getByRole('dialog');
     expect(document.activeElement).toBe(dialog);
 
     // Commit finishes; buttons become enabled, focus stays where it was.
-    rerender(<ConfirmModal {...props} busy={false} />);
+    rerender(<ConfirmDialog {...props} busy={false} />);
     const cancel = screen.getByRole('button', { name: 'Cancel' }) as HTMLButtonElement;
     const confirm = screen.getByRole('button', { name: 'Confirm' }) as HTMLButtonElement;
     expect(cancel.disabled).toBe(false);
@@ -173,7 +173,7 @@ function NoticeHarness() {
         open notice
       </button>
       <button type="button">decoy after trigger</button>
-      <ConfirmModal
+      <ConfirmDialog
         open={open}
         title="Agent is running"
         description="Disabling never interrupts work in progress."
@@ -276,14 +276,14 @@ describe('shared primitive', () => {
     // what the retired hardcoded `busy-confirm-title` would have done.
     render(
       <>
-        <ConfirmModal
+        <ConfirmDialog
           open
           title="First"
           description="First description"
           onCancel={vi.fn()}
           onConfirm={vi.fn()}
         />
-        <ConfirmModal
+        <ConfirmDialog
           open
           title="Second"
           description="Second description"

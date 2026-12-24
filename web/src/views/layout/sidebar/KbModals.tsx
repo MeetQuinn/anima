@@ -1,13 +1,13 @@
-import { useEffect, useId, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useId, useRef, useState } from 'react';
 import { addKb } from '@/api/kb';
-import ConfirmModal from '@/components/ConfirmModal';
-import { DialogShell } from '@/components/DialogShell';
 import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
-import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
+import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/field';
+import { InlineError } from '@/components/ui/notice';
 import { slugify, basename } from './utils';
 import type { KbView } from '@shared/kb';
+import { errorText } from '@/lib/error-text';
 
 /** A knowledge base is a folder: picking one adds it, under the folder's name. */
 export function AddKbModal({
@@ -33,7 +33,7 @@ export function AddKbModal({
       onAdded(id);
       onClose();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not add knowledge base');
+      setError(errorText(cause, 'Couldn’t add the knowledge base.'));
       setBusy(false);
     }
   }
@@ -69,7 +69,7 @@ export function RenameKbModal({
   const form = useId();
 
   return (
-    <DialogShell
+    <Dialog
       title="Rename knowledge base"
       size="sm"
       busy={busy}
@@ -94,7 +94,7 @@ export function RenameKbModal({
         }}
         className="space-y-3 pt-4"
       >
-        <input
+        <Input
           ref={nameRef}
           aria-label="Name"
           value={label}
@@ -102,11 +102,10 @@ export function RenameKbModal({
           onFocus={(event) => event.target.select()}
           disabled={busy}
           autoComplete="off"
-          className={fieldClass}
         />
         {error && <InlineError>{error}</InlineError>}
       </form>
-    </DialogShell>
+    </Dialog>
   );
 }
 
@@ -122,7 +121,7 @@ export function ConfirmDeleteModal({
   onCancel: () => void;
 }) {
   return (
-    <ConfirmModal
+    <ConfirmDialog
       open
       title={`Remove ${kb.label}?`}
       description="It leaves the sidebar. The folder and its files stay on disk."
@@ -133,53 +132,5 @@ export function ConfirmDeleteModal({
       onConfirm={onConfirm}
       onCancel={onCancel}
     />
-  );
-}
-
-/** What the ⋯ on a knowledge base opens: the same floating card as the team menu. */
-export function KebabDropdown({
-  anchorRect,
-  onRename,
-  onDelete,
-  onClose,
-}: {
-  anchorRect: DOMRect;
-  onRename: () => void;
-  onDelete: () => void;
-  onClose: () => void;
-}) {
-  useEffect(() => {
-    const close = () => onClose();
-    document.addEventListener('pointerdown', close);
-    return () => document.removeEventListener('pointerdown', close);
-  }, [onClose]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
-
-  const item =
-    'flex w-full items-center rounded-lg px-3 py-2 text-left font-sans text-[13.5px] font-medium leading-tight transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:outline-none';
-  return createPortal(
-    <div
-      className="fixed z-40 min-w-[136px] rounded-xl border border-spine-border bg-spine-elevated p-1.5 shadow-deep animate-in fade-in slide-in-from-top-1 duration-150"
-      style={{
-        top: anchorRect.bottom + 4,
-        right: window.innerWidth - anchorRect.right,
-      }}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <button type="button" onClick={onRename} className={`${item} text-text-on-spine`}>
-        Rename
-      </button>
-      <button type="button" onClick={onDelete} className={`${item} text-health-error-on-spine`}>
-        Remove
-      </button>
-    </div>,
-    document.body,
   );
 }

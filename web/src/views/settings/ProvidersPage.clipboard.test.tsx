@@ -159,7 +159,7 @@ describe('ProvidersPage clipboard actions', () => {
     const button = await screen.findByRole('button', { name: 'Copy update command' });
     button.focus();
     fireEvent.click(button);
-    expect((await screen.findByRole('alert')).textContent).toMatch(/copy it manually/);
+    expect((await screen.findByRole('alert')).textContent).toMatch(/copy it by hand/);
     expect(screen.queryByRole('button', { name: 'Copied' })).toBeNull();
     expect(document.querySelector('textarea[readonly]')).toBeNull();
     expect(document.activeElement).toBe(button);
@@ -251,7 +251,7 @@ describe('ProvidersPage clipboard actions', () => {
       button.focus();
       fireEvent.click(button);
       if (succeeds) await screen.findByRole('button', { name: 'Copied' });
-      else expect((await screen.findByRole('alert')).textContent).toMatch(/copy the code manually/);
+      else expect((await screen.findByRole('alert')).textContent).toMatch(/copy it by hand/);
       await waitFor(() => expect(texts).toEqual(['SYNTH-1234']));
       expect(document.querySelector('textarea[readonly]')).toBeNull();
       expect(document.activeElement).toBe(button);

@@ -15,7 +15,7 @@ export default function AgentLayout() {
 
   if (!agentId) {
     return (
-      <div className="flex flex-1 items-center justify-center text-sm text-text-subtle">
+      <div className="flex flex-1 items-center justify-center type-body text-text-subtle">
         Select an agent from the sidebar.
       </div>
     );

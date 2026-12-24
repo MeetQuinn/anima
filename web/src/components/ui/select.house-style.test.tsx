@@ -43,7 +43,7 @@ describe('select menu rows keep the house idiom', () => {
     const className = item!.getAttribute('class') ?? '';
 
     // The house menu highlight, shared with the ⋯ menu and every other menu row.
-    expect(className).toContain('focus:bg-surface-elevated');
+    expect(className).toContain('focus:bg-surface-hover');
     // shadcn's default, which our accent redefinition turns into a CTA slab.
     expect(className).not.toContain('focus:bg-accent');
     expect(className).not.toContain('focus:text-accent-foreground');

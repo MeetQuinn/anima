@@ -1,9 +1,13 @@
-import { agentColor, initialOf } from '@/lib/avatars';
+import { Avatar } from '@/components/ui/avatar';
+import { Pressable } from '@/components/ui/button';
+import { agentColor } from '@/lib/avatars';
+import { cn } from '@/lib/utils';
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
 import { agentHasConnectedTransport } from '@shared/agent-transports';
 import type { AgentConfig } from '@shared/agent-config';
 import type { AgentStatusSummary } from '@shared/snapshot';
 import { sidebarAgentStatus, type SidebarAgentStatus } from './agent-row-status';
+import { SpineRow } from './SpineRow';
 
 // ---------------------------------------------------------------------------
 // Agent row — name + status only; actions live on the Profile detail pane.
@@ -22,9 +26,9 @@ const DOT = {
 export function StatusDot({ dot, title }: { dot: SidebarAgentStatus['dot']; title: string }) {
   if (dot === 'working') {
     return (
-      <span aria-hidden title={title} className="relative flex h-2 w-2 shrink-0 items-center justify-center">
-        <span className="anima-dot-halo absolute h-2 w-2 rounded-full bg-health-warn" />
-        <span className="anima-dot-core relative h-2 w-2 rounded-full bg-health-warn" />
+      <span aria-hidden title={title} className="relative flex size-2 shrink-0 items-center justify-center">
+        <span className="anima-dot-halo absolute size-2 rounded-full bg-health-warn" />
+        <span className="anima-dot-core relative size-2 rounded-full bg-health-warn" />
       </span>
     );
   }
@@ -33,11 +37,11 @@ export function StatusDot({ dot, title }: { dot: SidebarAgentStatus['dot']; titl
       <span
         aria-hidden
         title={title}
-        className="h-2 w-2 shrink-0 rounded-full border-[1.5px] border-health-warn bg-transparent"
+        className="size-2 shrink-0 rounded-full border-2 border-health-warn bg-transparent"
       />
     );
   }
-  return <span aria-hidden title={title} className={`h-2 w-2 shrink-0 rounded-full ${DOT[dot]}`} />;
+  return <span aria-hidden title={title} className={`size-2 shrink-0 rounded-full ${DOT[dot]}`} />;
 }
 
 export function AgentRow({
@@ -69,83 +73,45 @@ export function AgentRow({
   nowMs?: number;
   connectionRevalidatingAt?: number;
 }) {
-  const color = agentColor(index);
   const displayName = agentDisplayName(agent);
-  const avatarUrl = agentAvatarUrl(agent);
-  const initial = initialOf(displayName);
   // Connected is transport-level: Slack or Feishu credentials can make an
   // agent reachable. Raw secrets are redacted on the wire, so use the derived
   // connected flags instead of token fields.
   const notConnected = enabled && !agentHasConnectedTransport(agent);
   const reachable = enabled && !notConnected;
   const state = reachable ? sidebarAgentStatus(status, nowMs, connectionRevalidatingAt) : undefined;
-  // Active row: the avatar picks up a faint accent ring (in addition to the
-  // rounded-cap accent bar) so selection reads without shouting.
-  const avatarRing = active ? 'ring-accent/40' : 'ring-avatar-ring-spine';
   return (
-    <div
+    <SpineRow
+      active={active}
+      // The accent follows the arrow keys at once; the row opens ~120ms behind them.
+      marked={active || focused}
       {...(optionId ? { id: optionId, role: 'option', 'aria-selected': active } : {})}
-      className={[
-        'group relative flex w-full items-center rounded-sm transition-colors',
-        // Active: solid elevated bg; hover: much lighter so selected is unambiguous
-        active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/30',
-      ].join(' ')}
     >
-      {(active || focused) && (
-        // Left accent bar marks both the committed selection and the keyboard
-        // cursor. Showing it for `focused` gives instant feedback as you arrow
-        // (the active bg/bar commit lags ~120ms behind the cursor), replacing
-        // the full inset ring that read as too loud on the dark spine.
-        <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 rounded-full bg-accent" />
-      )}
-      <button
+      <Pressable
         onClick={onClick}
         // Inside the listbox the container owns keyboard focus (single tab
         // stop); rows are reachable by arrows, not Tab. Mouse clicks still work.
         {...(optionId ? { tabIndex: -1 } : {})}
-        className={[
-          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none',
-          touch ? 'min-h-[54px] py-2 pl-6 pr-3' : 'min-h-[52px] px-3 py-2',
-          // Inside the listbox the keyboard cursor ring (driven by `focused` on
-          // the row container) is the single highlight; the button must not add
-          // its own focus-visible ring, which would otherwise linger on a
-          // click-focused row after arrow nav moves the active agent away.
-          optionId ? '' : 'focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset',
-        ].join(' ')}
-      >
-        {avatarUrl ? (
-          <img
-            src={avatarUrl}
-            alt=""
-            className={[
-              'h-8 w-8 shrink-0 rounded-lg object-cover ring-1',
-              avatarRing,
-              reachable ? '' : 'opacity-40 grayscale',
-            ].join(' ')}
-          />
-        ) : (
-          <span
-            // Decorative, like the <img alt=""> branch: the row's accessible
-            // name is the display name plus the sr-only status, never the initial.
-            aria-hidden
-            className={[
-              'font-sans flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white ring-1',
-              avatarRing,
-              reachable ? '' : 'opacity-40',
-            ].join(' ')}
-            style={{ background: color }}
-          >
-            {initial}
-          </span>
+        className={cn(
+          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5',
+          touch ? 'min-h-13.5 py-2 pl-6 pr-3' : 'min-h-13 px-3 py-2',
         )}
+      >
+        <Avatar
+          src={agentAvatarUrl(agent)}
+          name={displayName}
+          color={agentColor(index)}
+          ground="spine"
+          dim={!reachable}
+          className={active ? 'ring-accent/40' : undefined}
+        />
         <div className="min-w-0 flex-1">
           <div
-            className={[
-              'truncate font-serif leading-tight',
-              touch ? 'text-[15px]' : 'text-[14px]',
+            className={cn(
+              'truncate type-name',
               active ? 'font-semibold' : 'font-medium',
               reachable ? 'text-text-on-spine' : 'text-text-on-spine-subtle',
-            ].join(' ')}
+            )}
           >
             {displayName}
           </div>
@@ -154,11 +120,11 @@ export function AgentRow({
           {state && <span className="sr-only"> {state.label}</span>}
           {(notConnected || state?.note) && (
             <div
-              className={[
-                'truncate font-sans leading-snug',
-                touch ? 'text-[12px]' : 'text-[11px]',
+              className={cn(
+                'truncate',
+                touch ? 'type-ui' : 'type-meta',
                 state?.note?.needsYou ? 'text-health-error-on-spine' : 'text-text-on-spine-muted',
-              ].join(' ')}
+              )}
               title={state?.note?.detail}
             >
               {' '}
@@ -167,13 +133,13 @@ export function AgentRow({
           )}
         </div>
         {!enabled && (
-          <span className="shrink-0 font-sans text-[11px] text-text-on-spine-subtle" title="Disabled">
+          <span className="shrink-0 type-meta text-text-on-spine-subtle" title="Disabled">
             {' '}
             Off
           </span>
         )}
         {state && <StatusDot dot={state.dot} title={state.label} />}
-      </button>
-    </div>
+      </Pressable>
+    </SpineRow>
   );
 }

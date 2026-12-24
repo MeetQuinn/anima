@@ -145,7 +145,7 @@ export function useAgentActions() {
         <>
           Current work is dropped. Memory, settings, and queued work are kept.
           {healthSummary && (
-            <span className="mt-2 block font-sans text-[12px] text-text-muted">
+            <span className="mt-2 block type-ui text-text-muted">
               Current health: {healthSummary}
             </span>
           )}
@@ -171,10 +171,10 @@ export function useAgentActions() {
             href={consoleUrl}
             target="_blank"
             rel="noreferrer"
-            className="mt-2 inline-flex items-center gap-1 font-sans text-[13px] text-text underline decoration-text-subtle/40 underline-offset-2 transition-colors hover:decoration-text/40"
+            className="mt-2 inline-flex items-center gap-1 type-ui text-text underline decoration-text-subtle/40 underline-offset-2 transition-colors hover:decoration-text/40"
           >
             Open in Feishu console
-            <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+            <ExternalLink className="size-3.5 shrink-0" />
           </a>
         </>
       ) : (

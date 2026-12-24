@@ -3,16 +3,7 @@ import { slackConnectionDisplay } from '@/lib/slack-connection';
 import { Fragment, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import {
-  AlertCircle,
-  BrainCircuit,
-  ChevronDown,
-  ChevronRight,
-  ExternalLink,
-  Loader2,
-  Power,
-  X,
-} from 'lucide-react';
+import { BrainCircuit, Power } from 'lucide-react';
 import {
   fetchAgentFeishuScopeStatus,
   refreshDashboardData,
@@ -39,7 +30,7 @@ import {
 import { activityRow, isNarrativeStep } from '@/lib/activities';
 import { clockHM, formatRelativeShort } from '@/lib/format';
 import { queryKeys } from '@/lib/query-keys';
-import { useAgents, useAgentStatuses } from '@/hooks/useAgentDirectory';
+import { useAgentColor, useAgents, useAgentStatuses } from '@/hooks/useAgentDirectory';
 import { useConnectionNow, useConnectionRevalidation } from '@/hooks/useConnectionNow';
 import {
   agentHealthDegradedText,
@@ -48,7 +39,11 @@ import {
 } from '@/lib/agent-health';
 import { groupByAuthor } from '@/lib/message-model';
 import { EmptyMessage } from '@/components/EmptyMessage';
-import { DayLabelPill, SystemEventRow } from '@/components/TimelineRows';
+import { DayLabelPill, EventLine, SystemEventRow } from '@/components/TimelineRows';
+import { Button, Pressable } from '@/components/ui/button';
+import { Turn } from '@/components/ui/disclosure';
+import { TextLink } from '@/components/ui/link';
+import { Loading, Strip } from '@/components/ui/notice';
 import { MessageGroupRow } from '../conversation/SlackTimeline';
 import { LinearStepRow, StepRow, WorkingIndicator } from './AuditRows';
 import { BackgroundTasksPanel, type BackgroundTaskSources } from './BackgroundTasks';
@@ -109,23 +104,17 @@ function StepsDisclosure({
   onToggle: () => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
-  // Tap target grew from ~20px to ~32px: the padding is the hit area and the
-  // negative margins cancel it out of the layout, so the label sits exactly
-  // where the old px-1 py-0.5 version did in the dense timeline.
+  // 32px to press; the negative margins keep it out of the dense timeline's rhythm.
   return (
-    <button
+    <Pressable
       ref={ref}
-      type="button"
       onClick={onToggle}
       aria-expanded={expanded}
-      className="chrome -mb-1.5 -ml-2 -mt-1 inline-flex items-center gap-1 rounded-sm px-2 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-text-subtle transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+      className="type-label -mb-1.5 -ml-2 -mt-1 inline-flex items-center gap-1 rounded-md p-2 font-semibold text-text-subtle transition-colors hover:text-accent"
     >
-      <ChevronRight
-        className={['h-3 w-3 transition-transform', expanded ? 'rotate-90' : ''].join(' ')}
-        aria-hidden
-      />
+      <Turn open={expanded} className="size-3 text-current" />
       {count} step{count !== 1 ? 's' : ''}
-    </button>
+    </Pressable>
   );
 }
 
@@ -182,83 +171,31 @@ function StepFold({
   );
 }
 
-// A promoted lifecycle step rendered as a centred system line — same visual
-// family as the reminder/onboarding SystemEventRow, so non-chat lifecycle
-// signals read as special, not as steps. The icon keys off the step type
-// (runtime restart/stop → Power; Dreaming → BrainCircuit), and a
-// failure outcome (e.g. "Dreaming failed") tints the pill health-red.
+// What the runtime went through (restart, stop, Dreaming) is an event, not a step.
+// Dreaming's summary can be long, so it opens under the line.
 function LifecycleLineRow({ step }: { step: Step }) {
   const row = activityRow(step.activity);
   const isMemory = step.activity.type === 'memory_coherence.outcome';
-  const isFailure = row.kind === 'failure';
-  const Icon = isMemory ? BrainCircuit : Power;
-  const accentClass = isFailure ? 'text-health-error' : 'text-text-subtle';
   const [expanded, setExpanded] = useState(false);
-  // Memory-coherence summaries can be long, so we collapse them to the label
-  // and reveal the full text on tap. Other lifecycle lines (runtime
-  // restart/stop) keep their short target inline.
-  const expandable = isMemory && Boolean(row.target);
-  const fullText = row.targetFull ?? row.target;
-
-  const pillClass = [
-    'inline-flex max-w-[85%] items-center gap-1.5 rounded-full border bg-surface-raised px-2.5 py-0.5',
-    isFailure ? 'border-health-error/40' : 'border-border-soft',
-  ].join(' ');
-
-  const pillInner = (
-    <>
-      <Icon className={['h-3 w-3 shrink-0', accentClass].join(' ')} aria-hidden />
-      <span
-        className={[
-          'shrink-0 font-sans text-[9.5px] font-semibold uppercase tracking-[0.12em]',
-          accentClass,
-        ].join(' ')}
-      >
-        {row.title}
-      </span>
-      {expandable ? (
-        <ChevronDown
-          className={[
-            'h-3 w-3 shrink-0 text-text-subtle transition-transform',
-            expanded ? 'rotate-180' : '',
-          ].join(' ')}
-          aria-hidden
-        />
-      ) : (
-        row.target && (
-          <span className="truncate font-sans text-[12px] text-text-muted">{row.target}</span>
-        )
-      )}
-      <span className="shrink-0 font-sans text-[10px] text-text-subtle">
-        {clockHM(step.timestamp)}
-      </span>
-    </>
-  );
-
+  const opens = isMemory && Boolean(row.target);
   return (
-    <div className="flex flex-col items-center gap-1.5 px-1 py-1.5">
-      <div className="flex w-full items-center justify-center gap-2.5">
-        <span aria-hidden className="hidden h-px w-8 shrink-0 bg-border-soft sm:block" />
-        {expandable ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((prev) => !prev)}
-            aria-expanded={expanded}
-            className={[pillClass, 'transition-colors hover:bg-surface-elevated'].join(' ')}
-          >
-            {pillInner}
-          </button>
-        ) : (
-          <span className={pillClass}>{pillInner}</span>
-        )}
-        <span aria-hidden className="hidden h-px w-8 shrink-0 bg-border-soft sm:block" />
-      </div>
-      {expandable && expanded && fullText && (
-        <div className="max-w-prose whitespace-pre-wrap px-3 text-center font-sans text-[12px] leading-snug text-text-muted">
-          {fullText}
-        </div>
+    <>
+      <EventLine
+        icon={isMemory ? BrainCircuit : Power}
+        label={row.title}
+        at={step.timestamp}
+        failed={row.kind === 'failure'}
+        open={expanded}
+        onToggle={opens ? () => setExpanded((open) => !open) : undefined}
+      >
+        {!opens && row.target && <span className="truncate type-ui text-text-muted">{row.target}</span>}
+      </EventLine>
+      {opens && expanded && (
+        <p className="mx-auto max-w-prose whitespace-pre-wrap px-3 pb-1.5 text-center type-ui text-text-muted">
+          {row.targetFull ?? row.target}
+        </p>
       )}
-    </div>
+    </>
   );
 }
 
@@ -365,23 +302,19 @@ export function ActivityStatusSummary({
     <div className="shrink-0 border-b border-border-soft bg-surface-raised/30 px-4 py-2 md:px-10">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {backgroundTasks.length > 0 ? (
-          <button
-            type="button"
+          <Pressable
             aria-expanded={tasksOpen}
             aria-controls={tasksOpen ? tasksPanelId : undefined}
             title={tasksOpen ? 'Hide background work' : 'Show background work'}
             onClick={() => setTasksOpen((open) => !open)}
-            className="chrome -mx-1 flex items-center gap-1.5 rounded-sm px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            className="type-label -mx-1 flex items-center gap-1.5 rounded-md px-1 text-text-muted transition-colors hover:text-text"
           >
             {stateDot}
             {state}
-            <ChevronDown
-              aria-hidden
-              className={['h-3 w-3 transition-transform', tasksOpen ? 'rotate-180' : ''].join(' ')}
-            />
-          </button>
+            <Turn open={tasksOpen} after className="size-3" />
+          </Pressable>
         ) : (
-          <span className="chrome flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+          <span className="type-label flex items-center gap-1.5 text-text-muted">
             {stateDot}
             {state}
           </span>
@@ -389,7 +322,7 @@ export function ActivityStatusSummary({
         {reason && (
           <span
             className={[
-              'font-sans text-[11px]',
+              'type-meta',
               unhealthy ? 'text-health-error' : 'text-text-muted',
             ].join(' ')}
           >
@@ -397,15 +330,15 @@ export function ActivityStatusSummary({
           </span>
         )}
         {!unhealthy && !recovered && running && status.currentItemStartedAt && (
-          <span className="font-sans text-[11px] text-text-subtle">
+          <span className="type-meta text-text-subtle">
             started {formatRelativeShort(status.currentItemStartedAt, now)}
           </span>
         )}
         {queued && (
-          <span className="font-sans text-[11px] text-text-subtle">{status.queueDepth} queued</span>
+          <span className="type-meta text-text-subtle">{status.queueDepth} queued</span>
         )}
         {deferredWakes.length > 0 && (
-          <span className="font-sans text-[11px] text-text-subtle">
+          <span className="type-meta text-text-subtle">
             {deferredWakes.length} delayed
           </span>
         )}
@@ -415,21 +348,21 @@ export function ActivityStatusSummary({
             const thisBusy = retryingDeferredId === wake.id;
             const label = deferredRetryAccessibleName(wake);
             return (
-              <button
+              <Button
                 key={wake.id}
-                type="button"
+                variant="quiet"
+                size="inline"
                 aria-label={label}
                 title={label}
-                className="py-3 -my-3 font-sans text-[11px] font-medium text-text-muted hover:text-text disabled:opacity-50 md:my-0 md:py-0"
                 disabled={busy}
                 onClick={() => onRetryDeferred(wake.id)}
               >
                 {thisBusy ? 'Retrying…' : 'Retry now'}
-              </button>
+              </Button>
             );
           })}
         {latest && (
-          <span className="min-w-0 flex-1 basis-64 truncate font-sans text-[11px] text-text-muted">
+          <span className="min-w-0 flex-1 basis-64 truncate type-meta text-text-muted">
             latest: {latest.title}
             {latest.target ? ` · ${latest.target}` : ''}
           </span>
@@ -446,7 +379,7 @@ export function ActivityStatusSummary({
         />
       )}
       {connection && connection.severity !== 'normal' && (
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-[11px]">
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 type-meta">
           <span className="font-medium" style={{ color: connection.severity === 'error' ? 'var(--color-health-error)' : 'var(--color-health-warn-ink)' }}>
             {connection.label}
           </span>
@@ -475,8 +408,8 @@ function FirstRunHero({ agentName, platform }: { agentName?: string; platform: '
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-activity-outbound opacity-60 motion-reduce:animate-none" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-activity-outbound" />
       </span>
-      <p className="font-serif text-[19px] leading-tight text-text">{platform === 'linear' ? 'Start in Linear.' : 'Your agent is live.'}</p>
-      <p className="mt-1.5 font-serif text-[15px] leading-snug text-text-muted">
+      <p className="type-title text-text">{platform === 'linear' ? 'Start in Linear.' : 'Your agent is live.'}</p>
+      <p className="mt-1.5 type-name text-text-muted">
         {platform === 'linear' ? 'Delegate an issue to ' : 'Say hi to '}{agentName ? <span className="font-medium text-text">{agentName}</span> : 'it'} in{' '}
         {platformLabel}.
       </p>
@@ -494,19 +427,9 @@ function FirstRunHero({ agentName, platform }: { agentName?: string; platform: '
 
 function FeishuHelloBanner({ onDismiss }: { onDismiss: () => void }) {
   return (
-    <div className="flex shrink-0 items-start gap-3 border-b border-border-soft bg-accent-soft/40 px-4 py-3 md:px-10">
-      <p className="flex-1 font-serif text-[13px] leading-snug text-text">
-        Feishu connected. Your agent will say hi in Feishu in a moment.
-      </p>
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss"
-        className="-mr-2.5 -mt-2 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface hover:text-text md:-mr-1 md:-mt-0.5 md:h-6 md:w-6"
-      >
-        <X className="h-4 w-4" aria-hidden />
-      </button>
-    </div>
+    <Strip tone="accent" onDismiss={onDismiss}>
+      Feishu connected. Your agent will say hi in Feishu in a moment.
+    </Strip>
   );
 }
 
@@ -525,38 +448,22 @@ function FeishuRecommendedPermissionsConnectBanner({
       ? [{ authUrl, label: 'Authorize in Feishu', scopes: [] }]
       : [];
   return (
-    <div className="flex shrink-0 items-start gap-3 border-b border-border-soft bg-health-warn-soft/60 px-4 py-2.5 md:px-10">
-      <div className="min-w-0 flex-1">
-        <p className="font-serif text-[13px] leading-snug text-text">
-          Messaging is ready. Optionally authorize extra Feishu permissions for teammate names,
-          group messages and invites, finding people by email or phone, and Feishu Drive and cloud
-          docs.
+    <Strip tone="warn" onDismiss={onDismiss}>
+      <p>
+        Messaging is ready. Optionally authorize extra Feishu permissions for teammate names,
+        group messages and invites, finding people by email or phone, and Feishu Drive and cloud
+        docs.
+      </p>
+      {links.length > 0 && (
+        <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
+          {links.map((link) => (
+            <TextLink key={`${link.label}:${link.authUrl}`} tone="accent" href={link.authUrl}>
+              {link.label}
+            </TextLink>
+          ))}
         </p>
-        {links.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-            {links.map((link) => (
-              <a
-                key={`${link.label}:${link.authUrl}`}
-                href={link.authUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 font-sans text-[12px] text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
-              >
-                {link.label} <ExternalLink className="h-3 w-3" />
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onDismiss}
-        aria-label="Dismiss"
-        className="-mr-2.5 -mt-2 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface hover:text-text md:-mr-1 md:-mt-0.5 md:h-6 md:w-6"
-      >
-        <X className="h-4 w-4" aria-hidden />
-      </button>
-    </div>
+      )}
+    </Strip>
   );
 }
 
@@ -792,9 +699,10 @@ export default function Activity() {
   // byline their sender. Avatars fall back to initials cross-channel (no single
   // DM channel to pull an image from). The surface resolver adds a per-group
   // channel chip and breaks groups when the conversation jumps channels.
+  const color = useAgentColor(agentId);
   const { resolveAuthor, resolveSurface } = useMemo(
-    () => buildActivityAuthorResolvers({ agent, agentId }),
-    [agent, agentId],
+    () => buildActivityAuthorResolvers({ agent, agentId, color }),
+    [agent, agentId, color],
   );
 
   // Render a chronological run of special conversation items into centred system
@@ -916,13 +824,10 @@ export default function Activity() {
         />
       )}
       {error && (
-        <div className="flex shrink-0 items-center gap-2.5 border-b border-health-error/30 bg-health-error-soft px-4 py-2 text-health-error">
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1 font-mono text-[11px] leading-snug">Could not load activity</span>
-        </div>
+        <Strip tone="error">Couldn’t load activity.</Strip>
       )}
       {zoomEnabled && zoomQuery.isError && (
-        <p role="status" className="px-4 py-2 font-sans text-[12px] text-health-warn-ink md:px-10">Could not refresh Zoom activity.</p>
+        <Strip tone="warn">Couldn’t refresh Zoom activity.</Strip>
       )}
 
       <ActivityStatusSummary
@@ -948,12 +853,7 @@ export default function Activity() {
         <div ref={contentRef}>
         {/* Load-more indicator: shown at the very top while fetching an older page */}
         {isFetchingOlder && (
-          <div className="flex justify-center py-3">
-            <Loader2
-              className="h-3.5 w-3.5 animate-spin text-text-subtle"
-              aria-label="Loading older activity"
-            />
-          </div>
+          <Loading label="Loading older activity" className="py-3" />
         )}
         {showFirstRunHero ? (
           <FirstRunHero agentName={agent?.profile?.displayName} platform={heroPlatform!} />
