@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { WithQueries, browseTmp } from '@/test/folders';
 import { AddKbModal, ConfirmDeleteModal, KebabDropdown, RenameKbModal } from './KbModals';
 import type { KbView } from '@shared/kb';
 
@@ -28,18 +29,10 @@ import type { KbView } from '@shared/kb';
 //
 // Runs in CI (`pnpm --dir web test`) and locally the same way.
 
-// The picker owns its own arrow-key row navigation and fetches directories.
-// Stubbed to two plain buttons so these cases measure the dialog's focus
-// lifecycle rather than the picker's.
-vi.mock('@/components/DirectoryPicker', () => ({
-  default: ({ onCancel }: { onCancel: () => void }) => (
-    <div>
-      <button type="button">Home</button>
-      <button type="button" onClick={onCancel}>
-        Cancel picking
-      </button>
-    </div>
-  ),
+// Only the folder listing is stood in for: the dialog and its list are the real ones.
+vi.mock('@/api/kb', async (original) => ({
+  ...(await original<typeof import('@/api/kb')>()),
+  fetchKbBrowse: browseTmp,
 }));
 
 const kb: KbView = { id: 'notes', label: 'Notes', path: '/tmp/notes', teamId: 'team' } as KbView;
@@ -112,12 +105,13 @@ describe('KB sidebar dialogs — focus contract', () => {
     const opener = screen.getByRole('button', { name: 'Rename knowledge base' });
     fireEvent.click(opener);
 
-    const field = screen.getByDisplayValue('Notes');
+    const close = screen.getByRole('button', { name: 'Close' });
     const cancel = screen.getByRole('button', { name: 'Cancel' });
 
     // Shift+Tab off the first control wraps to the last, instead of landing on
     // the sidebar control behind the backdrop.
-    const wrapped = fireEvent.keyDown(field, { key: 'Tab', shiftKey: true });
+    close.focus();
+    const wrapped = fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(wrapped).toBe(false);
     expect(document.activeElement).not.toBe(opener);
     expect(
@@ -125,26 +119,27 @@ describe('KB sidebar dialogs — focus contract', () => {
     ).toBe(true);
 
     // Save is disabled until the label actually changes, so the last control a
-    // keyboard can reach is Cancel; a forward Tab from there wraps to the field.
+    // keyboard can reach is Cancel; a forward Tab from there wraps to the first.
     // The shared `Button` keeps `tabindex="0"` while disabled, so "last" was the
     // disabled Save before the hook started filtering on the property, and the
     // wrap moved nothing at all.
     cancel.focus();
     const forward = fireEvent.keyDown(cancel, { key: 'Tab' });
     expect(forward).toBe(false);
-    expect(document.activeElement).toBe(field);
+    expect(document.activeElement).toBe(close);
   });
 
   it('wraps past a disabled Save to the control a keyboard can reach', () => {
     render(<RenameHost />);
     fireEvent.click(screen.getByRole('button', { name: 'Rename knowledge base' }));
 
-    const field = screen.getByDisplayValue('Notes');
+    const close = screen.getByRole('button', { name: 'Close' });
     const save = screen.getByRole('button', { name: 'Save' });
     expect(save.hasAttribute('disabled')).toBe(true);
     expect(save.getAttribute('tabindex')).toBe('0');
 
-    const wrapped = fireEvent.keyDown(field, { key: 'Tab', shiftKey: true });
+    close.focus();
+    const wrapped = fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(wrapped).toBe(false);
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }));
   });
@@ -179,7 +174,7 @@ describe('KB sidebar dialogs — focus contract', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove knowledge base' }));
 
     expect(document.activeElement).toBe(
-      screen.getByRole('dialog', { name: 'Remove knowledge base?' }),
+      screen.getByRole('dialog', { name: 'Remove Notes?' }),
     );
   });
 
@@ -196,10 +191,10 @@ describe('KB sidebar dialogs — focus contract', () => {
   });
 
   it('moves focus into the add dialog, which has no safe control of its own', () => {
-    // Every control inside belongs to DirectoryPicker, so the dialog container is
-    // the landing spot. It is a real resting place: Tab leaves it immediately,
-    // and it is what keeps focus off the sidebar behind the backdrop.
-    render(<AddHost />);
+    // Nothing is chosen yet, so the dialog container is the landing spot. It is a
+    // real resting place: Tab leaves it immediately, and it is what keeps focus
+    // off the sidebar behind the backdrop.
+    render(<AddHost />, { wrapper: WithQueries });
     const opener = screen.getByRole('button', { name: 'Add knowledge base' });
     opener.focus();
     fireEvent.click(opener);
@@ -209,17 +204,17 @@ describe('KB sidebar dialogs — focus contract', () => {
 
     const forward = fireEvent.keyDown(dialog, { key: 'Tab' });
     expect(forward).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Home' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   });
 
   it('returns focus to the control that opened the add dialog', () => {
-    render(<AddHost />);
+    render(<AddHost />, { wrapper: WithQueries });
     const opener = screen.getByRole('button', { name: 'Add knowledge base' });
     opener.focus();
     fireEvent.click(opener);
     expect(document.activeElement).not.toBe(opener);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel picking' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
@@ -235,7 +230,7 @@ describe('KB sidebar dialogs — focus contract', () => {
     expect(screen.getByRole('dialog', { name: 'Rename knowledge base' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
-    render(<AddHost />);
+    render(<AddHost />, { wrapper: WithQueries });
     fireEvent.click(screen.getByRole('button', { name: 'Add knowledge base' }));
     expect(screen.getByRole('dialog', { name: 'Add knowledge base' })).toBeTruthy();
   });
@@ -247,11 +242,11 @@ describe('KB sidebar dialogs — focus contract', () => {
     render(<DeleteHost />);
     fireEvent.click(screen.getByRole('button', { name: 'Remove knowledge base' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Remove knowledge base?' });
+    const dialog = screen.getByRole('dialog', { name: 'Remove Notes?' });
     const describedBy = dialog.getAttribute('aria-describedby');
     expect(describedBy).toBeTruthy();
     const description = document.getElementById(describedBy!);
-    expect(description?.textContent).toContain('Files on disk are not affected');
+    expect(description?.textContent).toContain('The folder and its files stay on disk.');
   });
 
   it('labels the kebab removal action Remove (not Delete) to match the non-destructive modal', () => {

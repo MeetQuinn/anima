@@ -170,6 +170,8 @@ export interface DialogFocusResult<InitialFocus extends HTMLElement = HTMLButton
 
 export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElement>(
   open: boolean,
+  /** For a shared panel whose caller owns the field: used in place of `initialFocusRef`. */
+  callerFocusRef?: React.RefObject<HTMLElement | null>,
 ): DialogFocusResult<InitialFocus> {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const initialFocusRef = useRef<InitialFocus | null>(null);
@@ -206,7 +208,7 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
     // Checked structurally rather than as `initial.disabled`: the element type is
     // the call site's choice now, and a `<div role="button">` has no such property
     // at all.
-    const initial = initialFocusRef.current;
+    const initial = callerFocusRef ? callerFocusRef.current : initialFocusRef.current;
     const unavailable = initial !== null && 'disabled' in initial && Boolean(initial.disabled);
     const target = initial && !unavailable ? initial : dialog;
     target?.focus();
@@ -251,7 +253,7 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
       // skipped rather than focused into nothing.
       chain.find((claim) => claim.invoker?.isConnected)?.invoker?.focus();
     };
-  }, [open]);
+  }, [open, callerFocusRef]);
 
   // Contain Tab / Shift+Tab. Listener sits on the window in capture phase so it
   // still fires if focus has escaped the dialog subtree.

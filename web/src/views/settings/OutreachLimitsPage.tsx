@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Plus, Search } from 'lucide-react';
 import type { ContactPlatform, ContactWorkspace } from '@shared/do-not-contact';
@@ -141,6 +141,7 @@ export default function OutreachLimitsPage() {
 function AddPerson({ directories, onClose }: { directories: Directory[]; onClose: () => void }) {
   const [search, setSearch] = useState('');
   const [added, setAdded] = useState<string[]>([]);
+  const searchRef = useRef<HTMLInputElement>(null);
   const add = useContactChange('add', (entry) => setAdded((keys) => [...keys, entryKey(entry)]));
   const term = search.trim().toLocaleLowerCase().replace(/^@/, '');
   const matches = directories
@@ -152,14 +153,14 @@ function AddPerson({ directories, onClose }: { directories: Directory[]; onClose
   const loading = directories.some((directory) => directory.loading);
   const pending = add.isPending && add.variables ? entryKey(add.variables) : undefined;
   return (
-    <DialogShell title="Add person" closeLabel="Close Add person" busy={add.isPending} onClose={onClose}>
+    <DialogShell title="Add person" closeLabel="Close Add person" initialFocus={searchRef} busy={add.isPending} onClose={onClose}>
       <div className="space-y-3 pt-4">
         <label className="relative block max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-surface">
           <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
           <input
             aria-label="Search people"
             autoComplete="off"
-            autoFocus
+            ref={searchRef}
             className={`${fieldClass} pl-9`}
             placeholder="Name or @username"
             value={search}

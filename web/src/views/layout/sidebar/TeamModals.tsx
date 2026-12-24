@@ -1,280 +1,140 @@
-import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Folder, FolderOpen, X } from 'lucide-react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { createTeam, updateTeam, type TeamConfig } from '@/api/teams';
-import { queryClient } from '@/query-client';
-import { queryKeys } from '@/lib/query-keys';
+import { DialogShell } from '@/components/DialogShell';
+import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
-import DirectoryPicker from '@/components/DirectoryPicker';
-import { useDialogFocus } from '@/hooks/useDialogFocus';
+import { queryKeys } from '@/lib/query-keys';
+import { queryClient } from '@/query-client';
+import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
+import { slugify } from './utils';
 
-// ---------------------------------------------------------------------------
-// Team modal — create ("+ New team") and edit (rename / change home) share one
-// form. Name and home are both required. On create the server materializes the
-// team folder; on edit the id is stable, so a rename never touches member
-// agents, and changing the home only redirects where FUTURE agents land —
-// existing agents keep their current folder (called out in the copy below).
-// ---------------------------------------------------------------------------
+const label = 'mb-1.5 block font-sans text-[13px] leading-5 text-text-muted';
+
+/** A folder named after the team, until the reader says otherwise. */
+const homeFor = (name: string) => (/[a-z0-9]/i.test(name) ? `~/${slugify(name)}` : '');
+
+/**
+ * A team is a name and the folder its agents live in. Creating one makes the
+ * folder. Editing keeps the team's id, so a new name touches no agent, and a new
+ * folder is only where FUTURE agents go: the copy says so.
+ */
 function TeamModal({
-  mode,
   team,
   onClose,
   onSaved,
 }: {
-  mode: 'create' | 'edit';
+  /** The team to edit; without one, a new team. */
   team?: TeamConfig;
   onClose: () => void;
   onSaved: (team: TeamConfig) => void;
 }) {
-  const isEdit = mode === 'edit';
   const [name, setName] = useState(team?.name ?? '');
-  const [home, setHome] = useState(team?.home ?? '');
+  const [typedHome, setHome] = useState(team?.home);
+  const home = typedHome ?? homeFor(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [showPicker, setShowPicker] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const id = useId();
 
-  // Focus lifecycle. Both call sites render this as `{open && <TeamModal/>}` and
-  // nothing here returns early past the dialog, so mounting IS the open state.
-  //
-  // This is the first pair in the app where two dialogs of the app's own are
-  // live at once: the picker below portals to `document.body` at `z-[60]`, so it
-  // is NOT inside this dialog's subtree, and before the shared stack existed
-  // this instance's Tab listener would have hauled focus back out of the picker
-  // the user was looking at. The picker opens from a control inside this dialog,
-  // one commit later — the ordering the stack models — so it registers second
-  // and owns Tab while it is up.
-  //
-  // The name field is the safe control, not Cancel: this is a form, and the
-  // point of opening it is to type. That replaces a `setTimeout(…, 0)` which
-  // focused the field a tick after the dialog appeared. The Home folder hint
-  // carries the decision — where new agents land, and that existing agents stay
-  // in their current folders — so it serves as `descriptionId`.
-  const { dialogRef, initialFocusRef, titleId, descriptionId } =
-    useDialogFocus<HTMLInputElement>(true);
+  const values = { name: name.trim(), home: home.trim() };
+  const changed = values.name !== team?.name || values.home !== team?.home;
+  const canSubmit = !busy && !!values.name && !!values.home && changed;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || busy) return;
-      // Escape closes the directory picker first if it is open, then the modal.
-      // (Inside the picker, the new-folder input has its own Cancel button.)
-      if (showPicker) {
-        setShowPicker(false);
-        return;
-      }
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy, showPicker]);
-
-  async function submit() {
-    const trimmedName = name.trim();
-    const trimmedHome = home.trim();
-    if (!trimmedName || !trimmedHome || busy) return;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!canSubmit) return;
     setBusy(true);
     setError(null);
     try {
-      const saved =
-        isEdit && team
-          ? await updateTeam(team.id, { name: trimmedName, home: trimmedHome })
-          : await createTeam({ name: trimmedName, home: trimmedHome });
+      const saved = team ? await updateTeam(team.id, values) : await createTeam(values);
       await queryClient.invalidateQueries({ queryKey: queryKeys.teams() });
       onSaved(saved);
       onClose();
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : isEdit ? 'Could not save team' : 'Could not create team',
-      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : team ? 'Could not save team' : 'Could not create team');
       setBusy(false);
     }
   }
 
-  const dirty = !isEdit || name.trim() !== team?.name || home.trim() !== team?.home;
-  const canSubmit = !busy && !!name.trim() && !!home.trim() && dirty;
-
   return (
     <>
-      {createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center scrim p-4"
-      onClick={() => {
-        if (!busy) onClose();
-      }}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-sm border border-border-soft bg-surface p-6 shadow-deep"
-        onClick={(e) => e.stopPropagation()}
+      <DialogShell
+        title={team ? 'Edit team' : 'New team'}
+        size="sm"
+        busy={busy}
+        initialFocus={nameRef}
+        onClose={onClose}
+        footer={
+          <>
+            <Button variant="outline" disabled={busy} onClick={onClose} className="px-4 md:h-9">
+              Cancel
+            </Button>
+            <Button type="submit" form={`${id}form`} disabled={!canSubmit} className="px-4 md:h-9">
+              {team ? (busy ? 'Saving…' : 'Save') : busy ? 'Creating…' : 'Create team'}
+            </Button>
+          </>
+        }
       >
-        <div id={titleId} className="font-serif text-[17px] font-semibold text-text">
-          {isEdit ? 'Edit team' : 'New team'}
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void submit();
-          }}
-          className="mt-5 space-y-4"
-        >
+        <form id={`${id}form`} onSubmit={submit} className="space-y-5 pt-4">
           <div>
-            <label className="font-sans mb-1 block text-[12px] font-medium text-text-muted">
+            <label htmlFor={`${id}name`} className={label}>
               Name
             </label>
             <input
-              ref={initialFocusRef}
-              type="text"
+              id={`${id}name`}
+              ref={nameRef}
               value={name}
-              onChange={(e) => setName(e.target.value)}
+              onChange={(event) => setName(event.target.value)}
               disabled={busy}
-              placeholder="e.g. Content"
-              className="w-full rounded-sm border border-border bg-muted/30 px-3 py-2 font-sans text-[14px] text-text placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-ring"
+              autoComplete="off"
+              placeholder="Content"
+              className={fieldClass}
             />
           </div>
-
           <div>
-            <label className="font-sans mb-1 block text-[12px] font-medium text-text-muted">
+            <label htmlFor={`${id}home`} className={label}>
               Home folder
             </label>
-            <div className="flex items-stretch overflow-hidden rounded-sm border border-border bg-muted/30 transition-shadow focus-within:ring-1 focus-within:ring-ring">
-              <Folder className="ml-3 mr-1 h-4 w-4 shrink-0 self-center text-text-subtle" />
+            <div className="flex gap-2">
               <input
-                type="text"
+                id={`${id}home`}
+                aria-describedby={`${id}hint`}
                 value={home}
-                onChange={(e) => setHome(e.target.value)}
+                onChange={(event) => setHome(event.target.value)}
                 disabled={busy}
-                placeholder="e.g. ~/content"
-                className="min-w-0 flex-1 bg-transparent py-2 pr-2 font-mono text-[13px] text-text placeholder:text-text-subtle focus:outline-none"
+                autoComplete="off"
+                spellCheck={false}
+                placeholder="~/content"
+                className={fieldClass}
               />
-              <button
-                type="button"
-                onClick={() => setShowPicker(true)}
-                disabled={busy}
-                className="font-sans flex shrink-0 items-center gap-1.5 self-stretch border-l border-border px-3 text-[12px] text-text-muted transition-colors hover:bg-surface-elevated hover:text-text disabled:opacity-50"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
+              <Button variant="outline" disabled={busy} onClick={() => setPicking(true)} className="px-3.5 md:h-9">
                 Browse
-              </button>
+              </Button>
             </div>
-            <p id={descriptionId} className="font-sans mt-1 text-[11px] text-text-subtle">
-              {isEdit
-                ? 'Applies to new agents only. Existing agents stay in their current folders.'
-                : 'Required. New agents in this team are created under this folder.'}
+            <p id={`${id}hint`} className="mt-2 font-sans text-[13px] leading-5 text-text-subtle">
+              {team ? 'New agents go here. Existing agents stay where they are.' : 'New agents in this team go here.'}
             </p>
           </div>
-
-          {error && (
-            <div className="font-sans text-[12px] leading-snug text-health-error">{error}</div>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              onClick={onClose}
-              variant="outline"
-              disabled={busy}
-              className="min-h-[44px] md:min-h-0"
-            >
-              Cancel
-            </Button>
-            <Button type="submit" disabled={!canSubmit} className="min-h-[44px] md:min-h-0">
-              {isEdit ? (busy ? 'Saving…' : 'Save changes') : busy ? 'Creating…' : 'Create team'}
-            </Button>
-          </div>
+          {error && <InlineError>{error}</InlineError>}
         </form>
-      </div>
-    </div>,
-        document.body,
-      )}
-      {showPicker && (
-        <HomeFolderPickerDialog
+      </DialogShell>
+      {picking && (
+        <FolderDialog
+          title="Choose home folder"
           startPath={home.trim() || undefined}
-          onChoose={(dir) => {
-            setHome(dir);
-            setShowPicker(false);
+          onChoose={(path) => {
+            setHome(path);
+            setPicking(false);
           }}
-          onClose={() => setShowPicker(false)}
+          onClose={() => setPicking(false)}
         />
       )}
     </>
   );
 }
 
-/**
- * The home-folder picker, layered over the team dialog.
- *
- * Its own component rather than a `{showPicker && …}` block inside TeamModal, so
- * that its focus registration cannot outlive the node it belongs to: unmounting
- * IS the close, and there is no second copy of the open condition to fall out of
- * sync with the render. (Learned on the Feishu skip warning in PR #667, where
- * the flag and the render condition were two different things.)
- */
-function HomeFolderPickerDialog({
-  startPath,
-  onChoose,
-  onClose,
-}: {
-  startPath?: string;
-  onChoose: (dir: string) => void;
-  onClose: () => void;
-}) {
-  // No `initialFocusRef`. The first control here is Close, and landing on it
-  // would mean Enter-on-open dismisses the picker the user just asked for —
-  // a confirm's Cancel is the safe ANSWER to a question, but this dialog asks
-  // nothing. Everything below Close belongs to DirectoryPicker, which owns its
-  // own arrow-key row navigation, so naming one of its rows from out here would
-  // be this file deciding something it does not own. Focus lands on the
-  // container, which the hook keeps as a real resting place and Tab leaves at
-  // once.
-  //
-  // No `descriptionId`: the body is a live directory listing, and pointing
-  // `aria-describedby` at it would read the whole tree on every focus.
-  const { dialogRef, titleId } = useDialogFocus(true);
-
-  // Escape is handled by TeamModal's window listener, which closes the picker
-  // first and the modal second — the hook deliberately owns focus only.
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center scrim p-4"
-      onClick={onClose}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-sm border border-border-soft bg-surface shadow-deep"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center justify-between border-b border-border-soft px-5 py-4">
-          <span id={titleId} className="font-serif text-[15px] font-semibold text-text">
-            Choose home folder
-          </span>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface-elevated hover:text-text"
-            aria-label="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto p-5">
-          <DirectoryPicker startPath={startPath} onChoose={onChoose} onCancel={onClose} />
-        </div>
-      </div>
-    </div>,
-    document.body,
-  );
-}
-
-// "+ New team" entry from the top-left switcher.
+// "New team" in the team menu.
 export function CreateTeamModal({
   onClose,
   onCreated,
@@ -282,10 +142,10 @@ export function CreateTeamModal({
   onClose: () => void;
   onCreated: (team: TeamConfig) => void;
 }) {
-  return <TeamModal mode="create" onClose={onClose} onSaved={onCreated} />;
+  return <TeamModal onClose={onClose} onSaved={onCreated} />;
 }
 
-// Edit an existing team (rename / change home), opened from a team row in the switcher.
+// The pencil on a team in the team menu.
 export function EditTeamModal({
   team,
   onClose,
@@ -295,5 +155,5 @@ export function EditTeamModal({
   onClose: () => void;
   onSaved: (team: TeamConfig) => void;
 }) {
-  return <TeamModal mode="edit" team={team} onClose={onClose} onSaved={onSaved} />;
+  return <TeamModal team={team} onClose={onClose} onSaved={onSaved} />;
 }

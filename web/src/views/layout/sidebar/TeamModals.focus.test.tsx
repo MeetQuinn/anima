@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import { recordFocusMoves } from '@/test/focus-moves';
+import { WithQueries, browseTmp } from '@/test/folders';
 import { CreateTeamModal, EditTeamModal } from './TeamModals';
 import type { TeamConfig } from '@/api/teams';
 
@@ -10,7 +11,7 @@ import type { TeamConfig } from '@/api/teams';
 // layered over it — the nested-adoption cut that follows batch B-flat.
 //
 // This is the app's first pair of its OWN dialogs open at once. The picker
-// portals to `document.body` at `z-[60]`, so it is not inside the team dialog's
+// portals to `document.body`, so it is not inside the team dialog's
 // subtree; the shared hook's topmost-only Tab trap is what keeps the lower
 // instance from hauling focus back out of the picker the user is looking at.
 // `dialog-focus-stack.test.tsx` pins that mechanism with purpose-built doubles.
@@ -36,20 +37,10 @@ import type { TeamConfig } from '@/api/teams';
 //
 // Runs in CI (`pnpm --dir web test`) and locally the same way.
 
-// The picker fetches directories and owns its own arrow-key row navigation.
-// Stubbed to two plain buttons so these cases measure the dialog lifecycle
-// around it, not the tree inside it.
-vi.mock('@/components/DirectoryPicker', () => ({
-  default: ({ onChoose, onCancel }: { onChoose: (dir: string) => void; onCancel: () => void }) => (
-    <div>
-      <button type="button" onClick={() => onChoose('/tmp/picked')}>
-        Choose /tmp/picked
-      </button>
-      <button type="button" onClick={onCancel}>
-        Cancel picking
-      </button>
-    </div>
-  ),
+// Only the folder listing is stood in for: the dialog and its list are the real ones.
+vi.mock('@/api/kb', async (original) => ({
+  ...(await original<typeof import('@/api/kb')>()),
+  fetchKbBrowse: browseTmp,
 }));
 
 // Never reached by these cases — mocked so a stray render cannot put a team
@@ -90,7 +81,7 @@ function EditHost() {
 
 /** Open the create dialog and its folder picker, in the order a user does it. */
 function openPicker() {
-  render(<CreateHost />);
+  render(<CreateHost />, { wrapper: WithQueries });
   fireEvent.click(screen.getByRole('button', { name: 'New team' }));
   const browse = screen.getByRole('button', { name: 'Browse' });
   // Focused first on purpose: a keyboard user reaches Browse by Tab and presses
@@ -108,18 +99,18 @@ describe('Team dialog + home-folder picker — focus contract', () => {
     // The old `setTimeout(…, 0)` left focus on the page for a tick after the
     // dialog appeared. No timers are advanced here on purpose: this asserts the
     // field holds focus by the time the caller can see the dialog at all.
-    render(<CreateHost />);
+    render(<CreateHost />, { wrapper: WithQueries });
     fireEvent.click(screen.getByRole('button', { name: 'New team' }));
 
-    expect(document.activeElement).toBe(screen.getByPlaceholderText('e.g. Content'));
+    expect(document.activeElement).toBe(screen.getByLabelText('Name'));
   });
 
   it('keeps Tab inside the team dialog at its boundaries', () => {
-    render(<CreateHost />);
+    render(<CreateHost />, { wrapper: WithQueries });
     const opener = screen.getByRole('button', { name: 'New team' });
     fireEvent.click(opener);
 
-    const field = screen.getByPlaceholderText('e.g. Content');
+    const close = screen.getByRole('button', { name: 'Close' });
     const cancel = screen.getByRole('button', { name: 'Cancel' });
 
     // Shift+Tab off the first control wraps to the last one a keyboard can
@@ -127,18 +118,19 @@ describe('Team dialog + home-folder picker — focus contract', () => {
     // team" is disabled until both fields are filled, so that last control is
     // Cancel — the shared `Button` keeps `tabindex="0"` while disabled, which is
     // why the hook filters on the property rather than the attribute.
-    const backward = fireEvent.keyDown(field, { key: 'Tab', shiftKey: true });
+    close.focus();
+    const backward = fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
     expect(backward).toBe(false);
     expect(document.activeElement).toBe(cancel);
     expect(document.activeElement).not.toBe(opener);
 
     const forward = fireEvent.keyDown(cancel, { key: 'Tab' });
     expect(forward).toBe(false);
-    expect(document.activeElement).toBe(field);
+    expect(document.activeElement).toBe(close);
   });
 
   it('returns focus to the control that opened it', () => {
-    render(<CreateHost />);
+    render(<CreateHost />, { wrapper: WithQueries });
     const opener = screen.getByRole('button', { name: 'New team' });
     opener.focus();
     fireEvent.click(opener);
@@ -149,27 +141,39 @@ describe('Team dialog + home-folder picker — focus contract', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('names itself with its heading and describes itself with the copy that carries the decision', () => {
-    // Edit mode, because that is where the description is load-bearing: the
-    // hint that says existing agents stay in their current folders. Both ids are
-    // resolved through the DOM rather than read back as strings — an
-    // `aria-labelledby` pointing at nothing passes a string check and announces
-    // nothing.
-    render(<EditHost />);
+  it('names itself with its heading, and its folder field with what a change does', () => {
+    // Edit mode, because that is where the hint is load-bearing: it says that
+    // agents already there stay. Resolved through the DOM rather than read back
+    // as a string: an id pointing at nothing passes a string check and
+    // announces nothing.
+    render(<EditHost />, { wrapper: WithQueries });
     fireEvent.click(screen.getByRole('button', { name: 'Edit this team' }));
 
-    const dialog = screen.getByRole('dialog', { name: 'Edit team' });
-    const describedBy = dialog.getAttribute('aria-describedby');
-    expect(describedBy).toBeTruthy();
-    const description = document.getElementById(describedBy!);
-    expect(description?.textContent).toContain('Existing agents stay in their current folders.');
+    expect(screen.getByRole('dialog', { name: 'Edit team' })).toBeTruthy();
+    const hint = screen.getByLabelText('Home folder').getAttribute('aria-describedby');
+    expect(document.getElementById(hint!)?.textContent).toContain(
+      'Existing agents stay where they are.',
+    );
+  });
+
+  it('fills the folder from the name until the reader types one', () => {
+    render(<CreateHost />, { wrapper: WithQueries });
+    fireEvent.click(screen.getByRole('button', { name: 'New team' }));
+    const name = screen.getByLabelText('Name');
+    const home = screen.getByLabelText('Home folder');
+
+    fireEvent.change(name, { target: { value: 'Growth Team' } });
+    expect(home).toHaveProperty('value', '~/growth-team');
+
+    fireEvent.change(home, { target: { value: '~/work' } });
+    fireEvent.change(name, { target: { value: 'Growth' } });
+    expect(home).toHaveProperty('value', '~/work');
   });
 
   it('moves focus into the picker, which has no safe control of its own', () => {
     // Landing on the picker's own Close would mean Enter-on-open dismisses the
-    // dialog the user just asked for, and everything below Close belongs to
-    // DirectoryPicker. So the container is the landing spot — and it is a real
-    // resting place, not a wrapper: Tab leaves it immediately.
+    // dialog the user just asked for. So the container is the landing spot — and
+    // it is a real resting place, not a wrapper: Tab leaves it immediately.
     const { browse } = openPicker();
 
     const picker = screen.getByRole('dialog', { name: 'Choose home folder' });
@@ -178,7 +182,7 @@ describe('Team dialog + home-folder picker — focus contract', () => {
 
     const forward = fireEvent.keyDown(picker, { key: 'Tab' });
     expect(forward).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+    expect(document.activeElement).toBe(within(picker).getByRole('button', { name: 'Close' }));
   });
 
   it('leaves the team dialog inert while the picker is over it', () => {
@@ -196,7 +200,8 @@ describe('Team dialog + home-folder picker — focus contract', () => {
     // through on the way. That control is behind an overlay, which is exactly
     // the defect.
     const { browse } = openPicker();
-    const close = screen.getByRole('button', { name: 'Close' });
+    const picker = within(screen.getByRole('dialog', { name: 'Choose home folder' }));
+    const close = picker.getByRole('button', { name: 'Close' });
     close.focus();
 
     const teamDialog = screen.getByRole('dialog', { name: 'New team' });
@@ -205,12 +210,12 @@ describe('Team dialog + home-folder picker — focus contract', () => {
     moves.stop();
 
     expect(backward).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel picking' }));
+    expect(document.activeElement).toBe(picker.getByRole('button', { name: 'Cancel' }));
     expect(moves.targets.some((el) => teamDialog.contains(el))).toBe(false);
     expect(moves.targets).not.toContain(browse);
   });
 
-  it('hands focus back to Browse when the picker closes, with the team dialog still open', () => {
+  it('hands focus back to Browse when the picker closes, with the team dialog still open', async () => {
     // Two halves, and they are not the same kind of assertion:
     //   - "focus left Browse, and comes back to it" is the INSTRUMENT. The
     //     picker had no focus handling at all, so focus never left Browse and
@@ -222,31 +227,20 @@ describe('Team dialog + home-folder picker — focus contract', () => {
     const { browse } = openPicker();
     expect(document.activeElement).not.toBe(browse);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Choose /tmp/picked' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'picked' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose' }));
 
     expect(screen.queryByRole('dialog', { name: 'Choose home folder' })).toBeNull();
     expect(screen.getByRole('dialog', { name: 'New team' })).toBeTruthy();
     expect(document.activeElement).toBe(browse);
     // The pick landed, so the restore is not a consolation prize for a lost edit.
-    expect(screen.getByPlaceholderText('e.g. ~/content')).toHaveProperty('value', '/tmp/picked');
+    expect(screen.getByLabelText('Home folder')).toHaveProperty('value', '/tmp/picked');
   });
 });
 
 describe('Team dialog + home-folder picker — Escape dismissal', () => {
-  // CHARACTERIZATION ONLY. This cut does not touch TeamModals; the pair is here
-  // because it is the second answer to the same question the Server panel now
-  // asks, and the reason the answer stays at the call site rather than in the
-  // hook.
-  //
-  // Both layers are dismissed by ONE listener, on the team dialog, which routes
-  // by its own state: picker first, dialog second. That is a different rule from
-  // the panel's ("ignore Escape while covered") and reaches the same outcome,
-  // because here the lower dialog owns the upper one's existence. A hook that
-  // decided dismissal would have to encode both, plus the confirm's third rule
-  // of refusing Escape mid-commit.
-  //
-  // Pinned so that giving the picker its own Escape handler later — an easy and
-  // reasonable-looking change — cannot silently close both layers at once.
+  // Both layers listen for Escape on `window`. The one on top answers and marks
+  // the key as used, whichever of the two hears it first.
 
   it('closes the picker on the first Escape and the team dialog on the second', () => {
     const { browse } = openPicker();
@@ -266,7 +260,7 @@ describe('Team dialog + home-folder picker — Escape dismissal', () => {
   });
 
   it('closes the team dialog on Escape when no picker is open', () => {
-    render(<CreateHost />);
+    render(<CreateHost />, { wrapper: WithQueries });
     fireEvent.click(screen.getByRole('button', { name: 'New team' }));
     const dialog = screen.getByRole('dialog', { name: 'New team' });
 

@@ -41,16 +41,19 @@ export default function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const { dialogRef, initialFocusRef, titleId, descriptionId, isTopmostDialog } = useDialogFocus(open);
+
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !busy) onCancel();
+      if (e.key !== 'Escape' || e.defaultPrevented || busy || !isTopmostDialog()) return;
+      // The dialog under this one hears the same key.
+      e.preventDefault();
+      onCancel();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, busy, onCancel]);
-
-  const { dialogRef, initialFocusRef, titleId, descriptionId } = useDialogFocus(open);
+  }, [open, busy, onCancel, isTopmostDialog]);
 
   if (!open) return null;
 
