@@ -1,9 +1,11 @@
 import { useRef } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Loader2, UsersRound } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
+import zoomMark from '@/assets/connections/zoom.svg';
 import type { MeetingSummary, TranscriptFragment } from '@shared/meeting';
 import { fetchLiveZoomConversation, fetchZoomTranscript } from '@/api/zoom';
 import { initialOf } from '@/lib/avatars';
+import { MsgAvatar } from './SlackTimeline';
 import { useStickToBottom } from '../activity/useStickToBottom';
 
 type Speaker = { agentName?: string; avatarUrl?: string };
@@ -14,27 +16,23 @@ function transcriptTime(milliseconds: number) {
   return [Math.floor(seconds / 60), seconds % 60].map(value => String(value).padStart(2, '0')).join(':');
 }
 
+// The same row as every other conversation, so a meeting reads like a channel.
 function Speech({ segments, agentName = 'Anima', avatarUrl }: Speaker & { segments: TranscriptFragment[] }) {
   return (
-    <ol aria-label="Meeting dialogue" className="space-y-5">
+    <ol aria-label="Meeting dialogue">
       {segments.map((segment, index) => {
         const agent = segment.speaker === 'agent';
         const name = agent ? agentName : segment.speakerName || 'Room';
+        const picture = agent ? avatarUrl : segment.speakerName ? undefined : zoomMark;
         return (
-          <li key={`${segment.speaker}:${segment.speakerId ?? ''}:${segment.startMs}:${index}`} className="flex min-w-0 items-start gap-2.5">
-            {agent && avatarUrl
-              ? <img alt="" src={avatarUrl} className="mt-0.5 size-8 shrink-0 rounded" />
-              : <span aria-hidden className={`mt-0.5 grid size-8 shrink-0 place-items-center rounded font-sans text-sm font-medium ${agent ? 'bg-accent/10 text-accent' : 'bg-surface-raised text-text-muted'}`}>
-                  {agent ? initialOf(name) : <UsersRound className="size-4" />}
-                </span>}
-            <div className="min-w-0">
-              <div className="flex items-baseline gap-2 font-sans">
-                <strong className="truncate text-[13px] font-semibold text-text">{name}</strong>
-                <time className="shrink-0 font-mono text-[11px] text-text-subtle" title="Time in the voice session">
-                  {transcriptTime(segment.startMs)}
-                </time>
+          <li key={`${segment.speaker}:${segment.speakerId ?? ''}:${segment.startMs}:${index}`} className="flex gap-2.5 px-1 py-1.5">
+            <MsgAvatar author={{ key: name, name, initial: initialOf(name), isAgent: agent, ...(picture ? { avatarUrl: picture } : {}) }} />
+            <div className="min-w-0 flex-1 font-sans">
+              <div className="flex items-baseline gap-2">
+                <span className="truncate text-[13px] font-semibold text-text">{name}</span>
+                <time className="shrink-0 text-[11px] text-text-subtle" title="Time in the meeting">{transcriptTime(segment.startMs)}</time>
               </div>
-              <p className="mt-0.5 whitespace-pre-wrap font-serif text-[15px] leading-relaxed text-text [overflow-wrap:anywhere]">{segment.text.trim()}</p>
+              <p className="mt-0.5 whitespace-pre-wrap text-[14px] leading-relaxed text-text [overflow-wrap:anywhere]">{segment.text.trim()}</p>
             </div>
           </li>
         );

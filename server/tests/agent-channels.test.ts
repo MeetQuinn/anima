@@ -7,8 +7,8 @@ import { join } from 'node:path';
 
 import {
   buildAgentChannelList,
-  CHANNEL_LIST_MESSAGE_WINDOW,
   composeChannelList,
+  foldConversations,
   type ChannelNameEnrichmentDeps,
 } from '../web/agent-channels.js';
 import type { AvatarEnrichmentDeps } from '../web/message-profiles.js';
@@ -28,6 +28,14 @@ import { makeSlackEvent } from './helpers/slack.js';
 
 function slackRows(res: AgentChannelListResponse): SlackChannelSummary[] {
   return res.channels.filter((row): row is SlackChannelSummary => row.platform === 'slack');
+}
+
+// The list for these messages, whatever order they are given in.
+function listFor({ messages, ...input }: Omit<Parameters<typeof composeChannelList>[0], 'conversations'> & {
+  messages: AgentMessageRecord[];
+}): AgentChannelListResponse {
+  const oldestFirst = [...messages].sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+  return composeChannelList({ ...input, conversations: foldConversations(oldestFirst) });
 }
 
 function channelSub(over: Partial<SubscriptionRecord> & { channelId: string }): SubscriptionRecord {
@@ -79,7 +87,7 @@ function dmMessage(over: Partial<AgentMessageRecord> & {
 }
 
 test('channels are derived from local Slack message history', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [],
     messages: [
       channelMessage({
@@ -101,7 +109,7 @@ test('channels are derived from local Slack message history', () => {
 });
 
 test('subscription-only channels appear without local message history', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [
       channelSub({
         channelId: 'C-silent',
@@ -121,7 +129,7 @@ test('subscription-only channels appear without local message history', () => {
 });
 
 test('directory names backfill quiet subscriptions without expanding into membership inventory', () => {
-  const res = composeChannelList({
+  const res = listFor({
     memberChannels: [
       { id: 'C-silent', name: 'code-review' },
       { id: 'C-unseen', name: 'not-a-conversation' },
@@ -136,7 +144,7 @@ test('directory names backfill quiet subscriptions without expanding into member
 });
 
 test('current directory name replaces a stale name from message history', () => {
-  const res = composeChannelList({
+  const res = listFor({
     memberChannels: [{ id: 'C1', name: 'current-name' }],
     subscriptions: [],
     messages: [channelMessage({
@@ -151,7 +159,7 @@ test('current directory name replaces a stale name from message history', () => 
 });
 
 test('historical channels remain visible when local message history exists', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [],
     messages: [
       channelMessage({
@@ -166,7 +174,7 @@ test('historical channels remain visible when local message history exists', () 
 });
 
 test('muted subscriptions overlay status + timestamps on existing conversations', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [
       channelSub({
         channelId: 'C2',
@@ -192,7 +200,7 @@ test('muted subscriptions overlay status + timestamps on existing conversations'
 });
 
 test('DMs are folded from message history with handle, avatar, and latest timestamp', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [],
     messages: [
       dmMessage({
@@ -224,7 +232,7 @@ test('DMs are folded from message history with handle, avatar, and latest timest
 });
 
 test('Slack rows with no explicit platform are still treated as Slack history', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [],
     messages: [
       channelMessage({
@@ -239,7 +247,7 @@ test('Slack rows with no explicit platform are still treated as Slack history', 
 });
 
 test('Feishu and oc_ rows are excluded from the Slack-only Channels tab', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [channelSub({ channelId: 'oc_feishuchat' })],
     messages: [
       channelMessage({
@@ -262,7 +270,7 @@ test('Feishu and oc_ rows are excluded from the Slack-only Channels tab', () => 
 });
 
 test('channels are sorted by most recent local/subscription activity', () => {
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [channelSub({ channelId: 'C2', lastActivityAt: '2026-06-25T00:00:00.000Z' })],
     messages: [
       channelMessage({
@@ -541,44 +549,31 @@ test('buildAgentChannelList resolves zero avatars for a channel-only history', a
   }
 });
 
-test('buildAgentChannelList reads only the bounded newest message window', async () => {
-  const stateDir = await mkdtemp(join(tmpdir(), 'anima-channels-window-test-'));
-  try {
-    await withAnimaHome(stateDir, async () => {
-      const agentDir = join(stateDir, 'agents/scout');
-      await mkdir(join(agentDir, 'messages.archive'), { recursive: true });
-      await writeFile(join(agentDir, 'messages.archive/0000000000001-messages-000.jsonl'), '{bad json}\n', 'utf8');
+test('buildAgentChannelList names conversations that only an archived log file knows', async () => {
+  await withTempAnimaHome(async (dir) => {
+    const agentDir = join(dir, 'agents/scout');
+    await mkdir(join(agentDir, 'messages.archive'), { recursive: true });
+    const lines = (...records: AgentMessageRecord[]) => `{bad json}\n${records.map((record) => JSON.stringify(record)).join('\n')}\n`;
+    await writeFile(join(agentDir, 'messages.archive/0000000000001-messages-000.jsonl'), lines(
+      channelMessage({ channelId: 'C-old', channelName: 'launch', messageId: 'm1', timestamp: '2026-01-01T00:00:00.000Z' }),
+      channelMessage({ channelId: 'C-both', channelName: 'before', messageId: 'm2', timestamp: '2026-01-02T00:00:00.000Z' }),
+    ));
+    const live = [channelMessage({ channelId: 'C-both', channelName: 'after', messageId: 'm3', timestamp: '2026-02-01T00:00:00.000Z' })];
+    await writeFile(join(agentDir, 'messages.jsonl'), lines(...live));
+    const rows = async () => slackRows(await buildAgentChannelList('scout'))
+      .map((row) => [row.id, row.name, row.lastActivityAt?.slice(0, 10)]);
 
-      const records: AgentMessageRecord[] = [];
-      for (let index = 0; index <= CHANNEL_LIST_MESSAGE_WINDOW; index += 1) {
-        const timestamp = new Date(Date.UTC(2026, 0, 1, 0, 0, index)).toISOString();
-        const channelId = index === 0 ? 'C-too-old' : index === 1 ? 'C-edge' : 'C-new';
-        records.push(channelMessage({
-          channelId,
-          channelName: channelId.slice(2).toLowerCase(),
-          messageId: `m-${index}`,
-          timestamp,
-        }));
-      }
-      await writeFile(
-        join(agentDir, 'messages.jsonl'),
-        `${records.map((record) => JSON.stringify(record)).join('\n')}\n`,
-        'utf8',
-      );
+    assert.deepEqual(await rows(), [['C-both', 'after', '2026-02-01'], ['C-old', 'launch', '2026-01-01']]);
 
-      const res = await buildAgentChannelList('scout');
-      const ids = res.channels.map((channel) => channel.id);
-      assert.ok(ids.includes('C-new'), 'new messages inside the window should be listed');
-      assert.ok(ids.includes('C-edge'), 'the oldest message inside the window should be listed');
-      assert.equal(ids.includes('C-too-old'), false, 'messages older than the window should not be listed');
-    });
-  } finally {
-    await rm(stateDir, { force: true, recursive: true });
-  }
+    // A message on the old channel reaches the row on the next read.
+    live.push(channelMessage({ channelId: 'C-old', channelName: undefined, messageId: 'm4', timestamp: '2026-02-02T00:00:00.000Z' }));
+    await writeFile(join(agentDir, 'messages.jsonl'), lines(...live));
+    assert.deepEqual(await rows(), [['C-old', 'launch', '2026-02-02'], ['C-both', 'after', '2026-02-01']]);
+  });
 });
 
 // ---------------------------------------------------------------------------
-// Linear sessions
+// Linear issues
 // ---------------------------------------------------------------------------
 
 const SESSION_A = '8e03a5bd-0000-4000-8000-000000000001';
@@ -610,39 +605,54 @@ function linearRows(res: AgentChannelListResponse) {
   return res.channels.filter((row) => row.platform === 'linear');
 }
 
-// Newest first, like the message window.
-function newestFirst(rows: AgentMessageRecord[]): AgentMessageRecord[] {
-  return [...rows].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-}
-
-test('Linear sessions are listed from session messages with issue, origin and timestamps', () => {
-  const res = composeChannelList({
+test('a Linear issue is one row, whoever wrote on it and in however many sessions', () => {
+  const res = listFor({
     subscriptions: [],
     now: NOW,
-    messages: newestFirst([
-      linearMessage({ messageId: 'l1', threadTs: SESSION_A, linearKind: 'delegation', actor: 'Andrew', timestamp: '2026-12-10T11:00:00.000Z' }),
-      linearMessage({ messageId: 'l2', threadTs: SESSION_A, linearKind: 'thought', direction: 'out', source: { id: 'l2', kind: 'activity' }, timestamp: '2026-12-10T11:01:00.000Z' }),
-      linearMessage({ messageId: 'l3', threadTs: SESSION_A, linearKind: 'prompt', actor: 'Andrew', timestamp: '2026-12-10T11:50:00.000Z' }),
-      // An issue comment shares the issue, not the session.
-      linearMessage({ messageId: 'c1', threadTs: 'comment-uuid', linearKind: 'comment', timestamp: '2026-12-10T11:55:00.000Z' }),
+    messages: [
+      linearMessage({ messageId: 'l1', threadTs: SESSION_A, linearKind: 'mention', timestamp: '2026-12-10T10:00:00.000Z' }),
+      linearMessage({ messageId: 'l2', threadTs: SESSION_A, linearKind: 'response', direction: 'out', timestamp: '2026-12-10T10:01:00.000Z' }),
+      linearMessage({ messageId: 'l3', threadTs: SESSION_B, linearKind: 'delegation', timestamp: '2026-12-10T11:50:00.000Z' }),
+      linearMessage({
+        messageId: 'c1', threadTs: 'comment-uuid', linearKind: 'comment', timestamp: '2026-12-10T11:55:00.000Z',
+        permalink: 'https://linear.app/quinn/issue/QUI-985#comment-1',
+      }),
+      // A change nobody wrote about does not move the row.
       linearMessage({ messageId: 'n1', threadTs: 'comment-uuid', linearKind: 'notification', timestamp: '2026-12-10T11:56:00.000Z' }),
       channelMessage({ channelId: 'C1', messageId: 's1', timestamp: '2026-12-10T11:30:00.000Z' }),
-    ]),
+    ],
   });
 
-  assert.deepEqual(res.channels.map((row) => row.id), [SESSION_A, 'C1']);
+  assert.deepEqual(res.channels.map((row) => row.id), ['issue-uuid', 'C1']);
   assert.deepEqual(linearRows(res), [{
-    id: SESSION_A,
+    id: 'issue-uuid',
     platform: 'linear',
-    kind: 'linear_session',
+    kind: 'linear_issue',
     state: 'active',
-    lastActivityAt: '2026-12-10T11:50:00.000Z',
-    lastPostedAt: '2026-12-10T11:01:00.000Z',
+    lastActivityAt: '2026-12-10T11:55:00.000Z',
+    lastPostedAt: '2026-12-10T10:01:00.000Z',
     issueKey: 'QUI-985',
     issueTitle: 'Blank the delegation instruction',
     url: 'https://linear.app/quinn/issue/QUI-985',
     origin: 'delegation',
   }]);
+});
+
+test('an issue with only changes and runtime posts has no row; one with only comments has no state', () => {
+  const res = listFor({
+    subscriptions: [],
+    now: NOW,
+    messages: [
+      linearMessage({ channelId: 'changed', messageId: 'n1', threadTs: 't1', linearKind: 'notification', timestamp: '2026-12-10T11:00:00.000Z' }),
+      linearMessage({ channelId: 'acked', messageId: 'r1', threadTs: SESSION_A, linearKind: 'response', direction: 'out', postedBy: 'runtime', timestamp: '2026-12-10T11:01:00.000Z' }),
+      // An early record names its issue only in the link.
+      linearMessage({
+        channelId: 'commented', messageId: 'c1', threadTs: 't2', linearKind: 'comment', timestamp: '2026-12-10T11:02:00.000Z',
+        issueKey: undefined, permalink: 'https://linear.app/quinn/issue/ANI-15/research',
+      }),
+    ],
+  });
+  assert.deepEqual(linearRows(res).map((row) => [row.id, row.issueKey, row.state]), [['commented', 'ANI-15', undefined]]);
 });
 
 test('Linear session state follows the latest recorded activity, as Linear does', () => {
@@ -657,14 +667,14 @@ test('Linear session state follows the latest recorded activity, as Linear does'
     { last: { linearKind: 'prompt' }, at: '2026-12-10T11:00:00.000Z', state: 'stale' },
   ];
   for (const { last, at, state } of cases) {
-    const res = composeChannelList({
+    const res = listFor({
       subscriptions: [],
       now: NOW,
-      messages: newestFirst([
+      messages: [
         linearMessage({ messageId: 'open', threadTs: SESSION_A, linearKind: 'mention', timestamp: '2026-12-10T08:00:00.000Z' }),
         linearMessage({ messageId: 'ask', threadTs: SESSION_A, linearKind: 'elicitation', direction: 'out', timestamp: '2026-12-10T08:30:00.000Z' }),
         linearMessage({ messageId: 'last', threadTs: SESSION_A, timestamp: at, ...last }),
-      ]),
+      ],
     });
     assert.equal(linearRows(res)[0]?.state, state, `${last.direction ?? 'in'} ${last.linearKind} at ${at}`);
     assert.equal(linearRows(res)[0]?.origin, 'mention');
@@ -672,20 +682,19 @@ test('Linear session state follows the latest recorded activity, as Linear does'
 });
 
 test('local receipts mark queued or running work active and a stopped session stopped', () => {
-  const messages = newestFirst([
-    linearMessage({ messageId: 'a', threadTs: SESSION_A, linearKind: 'prompt', timestamp: '2026-12-10T09:00:00.000Z' }),
-    linearMessage({ messageId: 'b', threadTs: SESSION_B, linearKind: 'session-started', direction: 'out', timestamp: '2026-12-10T09:00:00.000Z' }),
-    linearMessage({ messageId: 'c', threadTs: SESSION_B, linearKind: 'elicitation', direction: 'out', timestamp: '2026-12-10T09:01:00.000Z' }),
-  ]);
-  const res = composeChannelList({
+  const res = listFor({
     subscriptions: [],
     now: NOW,
-    messages,
+    messages: [
+      linearMessage({ channelId: 'issue-a', messageId: 'a', threadTs: SESSION_A, linearKind: 'prompt', timestamp: '2026-12-10T09:00:00.000Z' }),
+      linearMessage({ channelId: 'issue-b', messageId: 'b', threadTs: SESSION_B, linearKind: 'session-started', direction: 'out', timestamp: '2026-12-10T09:00:00.000Z' }),
+      linearMessage({ channelId: 'issue-b', messageId: 'c', threadTs: SESSION_B, linearKind: 'elicitation', direction: 'out', timestamp: '2026-12-10T09:01:00.000Z' }),
+    ],
     linearSignals: new Map([[SESSION_A, 'working'], [SESSION_B, 'stopped']]),
   });
   assert.deepEqual(linearRows(res).map((row) => [row.id, row.state, row.origin]), [
-    [SESSION_B, 'stopped', 'agent'],
-    [SESSION_A, 'active', undefined],
+    ['issue-b', 'stopped', 'agent'],
+    ['issue-a', 'active', undefined],
   ]);
 });
 
@@ -712,12 +721,12 @@ test('sessionReceiptSignals reports running work and a Stop on the latest reques
   });
 });
 
-test('HTTP: Channels lists Linear sessions and messages?thread= reads one session', async () => {
+test('HTTP: Channels lists Linear issues and messages?channel= reads one issue', async () => {
   await withTempAnimaHome(async (dir) => {
     await writeAgentConfigs(dir, [defaultAgentConfig('scout')]);
     const rows = [
       linearMessage({ messageId: 'a1', threadTs: SESSION_A, linearKind: 'delegation', timestamp: '2026-01-10T09:00:00.000Z' }),
-      linearMessage({ messageId: 'b1', threadTs: SESSION_B, linearKind: 'mention', issueKey: 'QUI-952', timestamp: '2026-01-10T09:01:00.000Z' }),
+      linearMessage({ messageId: 'b1', threadTs: SESSION_B, linearKind: 'mention', channelId: 'issue-2', issueKey: 'QUI-952', timestamp: '2026-01-10T09:01:00.000Z' }),
       linearMessage({ messageId: 'a2', threadTs: SESSION_A, linearKind: 'elicitation', direction: 'out', timestamp: '2026-01-10T09:02:00.000Z' }),
       linearMessage({ messageId: 'c1', threadTs: 'comment-uuid', linearKind: 'comment', timestamp: '2026-01-10T09:03:00.000Z' }),
     ];
@@ -729,15 +738,15 @@ test('HTTP: Channels lists Linear sessions and messages?thread= reads one sessio
       assert.equal(channels.statusCode, 200, channels.body);
       assert.deepEqual(
         linearRows(channels.json<AgentChannelListResponse>()).map((row) => [row.id, row.issueKey, row.state]),
-        [[SESSION_A, 'QUI-985', 'awaitingInput'], [SESSION_B, 'QUI-952', 'stale']],
+        [['issue-uuid', 'QUI-985', 'awaitingInput'], ['issue-2', 'QUI-952', 'stale']],
       );
 
-      const first = await app.inject({ url: `/api/agents/scout/messages?thread=${SESSION_A}&limit=1` });
+      const first = await app.inject({ url: `/api/agents/scout/messages?channel=issue-uuid&limit=1` });
       assert.equal(first.statusCode, 200, first.body);
       const page = first.json<{ entries: AgentMessageRecord[]; nextCursor: string }>();
-      assert.deepEqual(page.entries.map((row) => row.messageId), ['a2']);
-      const next = await app.inject({ url: `/api/agents/scout/messages?thread=${SESSION_A}&before=${encodeURIComponent(page.nextCursor)}` });
-      assert.deepEqual(next.json<{ entries: AgentMessageRecord[] }>().entries.map((row) => row.messageId), ['a1']);
+      assert.deepEqual(page.entries.map((row) => row.messageId), ['c1']);
+      const next = await app.inject({ url: `/api/agents/scout/messages?channel=issue-uuid&before=${encodeURIComponent(page.nextCursor)}` });
+      assert.deepEqual(next.json<{ entries: AgentMessageRecord[] }>().entries.map((row) => row.messageId), ['a2', 'a1']);
     } finally {
       await app.close();
     }

@@ -21,12 +21,10 @@ import type {
   AgentChannelListResponse,
   AgentChannelSummary,
   AgentMessageRecord,
+  LinearIssueSummary,
   LinearSessionState,
-  LinearSessionSummary,
   SlackChannelSummary,
 } from '../../shared/messages.js';
-
-export const CHANNEL_LIST_MESSAGE_WINDOW = 3_000;
 
 export interface ChannelNameEnrichmentDeps {
   listMemberChannelsResult: (agentId: string) => Promise<MemberChannelResult>;
@@ -39,6 +37,36 @@ const defaultChannelNameDeps: ChannelNameEnrichmentDeps = {
   },
 };
 
+/** The latest record of an agent session, which sets the session's state. */
+interface LinearSessionActivity {
+  sessionId: string;
+  at: string;
+  direction: AgentMessageRecord['direction'];
+  linearKind: AgentMessageRecord['linearKind'];
+}
+
+// What the records of one conversation say about it. Folding goes oldest to
+// newest and a later record's value replaces an earlier one, so the folds of
+// two log files join by the same rule.
+interface ConversationFacts {
+  platform: 'slack' | 'linear';
+  lastActivityAt?: string;
+  lastPostedAt?: string;
+  // Slack
+  name?: string;
+  avatarUrl?: string;
+  // DM only: the other person's Slack user id.
+  counterpart?: string;
+  // Linear
+  issueKey?: string;
+  issueTitle?: string;
+  url?: string;
+  origin?: LinearIssueSummary['origin'];
+  session?: LinearSessionActivity;
+}
+
+export type ConversationFold = Map<string, ConversationFacts>;
+
 // Linear marks a session stale after 30 minutes without activity.
 const LINEAR_STALE_AFTER_MS = 30 * 60_000;
 
@@ -48,17 +76,12 @@ const LINEAR_SESSION_KINDS = new Set<AgentMessageRecord['linearKind']>([
   'delegation', 'mention', 'prompt', 'session', 'session-started', 'thought', 'elicitation', 'response', 'error',
 ]);
 
-function linearSessionId(message: AgentMessageRecord): string | undefined {
-  if (message.platform !== 'linear' || !LINEAR_SESSION_KINDS.has(message.linearKind)) return undefined;
-  return message.threadTs?.trim() || undefined;
-}
-
 // Linear sets a session's state from its latest activity, whoever posted it: a
 // question awaits input, a result completes it, an error (including the
 // runtime's failure notice) fails it, anything else keeps it active until it
 // goes quiet. Local receipts know about queued or running work and about Stop.
 function linearSessionState(
-  last: AgentMessageRecord,
+  last: LinearSessionActivity,
   signal: 'stopped' | 'working' | undefined,
   now: number,
 ): LinearSessionState {
@@ -69,44 +92,52 @@ function linearSessionState(
     if (last.linearKind === 'response') return 'complete';
     if (last.linearKind === 'error') return 'error';
   }
-  return now - Date.parse(last.timestamp) > LINEAR_STALE_AFTER_MS ? 'stale' : 'active';
+  return now - Date.parse(last.at) > LINEAR_STALE_AFTER_MS ? 'stale' : 'active';
 }
 
-const LINEAR_ORIGINS: Partial<Record<NonNullable<AgentMessageRecord['linearKind']>, LinearSessionSummary['origin']>> = {
+const LINEAR_ORIGINS: Partial<Record<NonNullable<AgentMessageRecord['linearKind']>, LinearIssueSummary['origin']>> = {
   delegation: 'delegation', mention: 'mention', 'session-started': 'agent',
 };
 
-// Messages arrive newest first, so the first one seen per session is its latest
-// and the last one seen is the oldest in the window.
-function composeLinearSessions(
-  messages: AgentMessageRecord[],
+// An issue's row is about what people and the agent wrote on it, in a comment or
+// in a session. A change nobody put in words and the runtime's own posts leave
+// no activity time, and an issue with nothing else gets no row. The runtime's
+// posts still set their session's state.
+function linearFacts(message: AgentMessageRecord): ConversationFacts {
+  const written = message.postedBy !== 'runtime' && message.linearKind !== 'notification';
+  const sessionId = LINEAR_SESSION_KINDS.has(message.linearKind) ? message.threadTs?.trim() : undefined;
+  // Records from before `issueKey` was stored still name the issue in their link.
+  const issueKey = message.issueKey ?? /\/issue\/([A-Z0-9]+-\d+)/.exec(message.permalink ?? '')?.[1];
+  const origin = message.linearKind && LINEAR_ORIGINS[message.linearKind];
+  return {
+    platform: 'linear',
+    ...(written ? { lastActivityAt: message.timestamp } : {}),
+    ...(written && message.direction === 'out' ? { lastPostedAt: message.timestamp } : {}),
+    ...(issueKey ? { issueKey } : {}),
+    ...(message.issueTitle ? { issueTitle: message.issueTitle } : {}),
+    // A comment's link opens at the comment; the row opens the issue.
+    ...(message.permalink ? { url: message.permalink.split('#')[0]! } : {}),
+    ...(origin ? { origin } : {}),
+    ...(sessionId
+      ? { session: { sessionId, at: message.timestamp, direction: message.direction, linearKind: message.linearKind } }
+      : {}),
+  };
+}
+
+function linearIssueSummary(
+  id: string,
+  facts: ConversationFacts & { lastActivityAt: string },
   signals: Map<string, 'stopped' | 'working'>,
   now: number,
-): LinearSessionSummary[] {
-  const sessions = new Map<string, { summary: LinearSessionSummary; last: AgentMessageRecord }>();
-  for (const message of messages) {
-    const id = linearSessionId(message);
-    if (!id) continue;
-    let entry = sessions.get(id);
-    if (!entry) {
-      entry = {
-        summary: { id, platform: 'linear', kind: 'linear_session', state: 'active', lastActivityAt: message.timestamp },
-        last: message,
-      };
-      sessions.set(id, entry);
-    }
-    const { summary } = entry;
-    if (message.direction === 'out' && !message.postedBy && !summary.lastPostedAt) summary.lastPostedAt = message.timestamp;
-    if (!summary.issueKey && message.issueKey) summary.issueKey = message.issueKey;
-    if (!summary.issueTitle && message.issueTitle) summary.issueTitle = message.issueTitle;
-    if (!summary.url && message.permalink) summary.url = message.permalink;
-    const origin = message.linearKind ? LINEAR_ORIGINS[message.linearKind] : undefined;
-    if (origin) summary.origin = origin;
-  }
-  return [...sessions.values()].map(({ summary, last }) => {
-    summary.state = linearSessionState(last, signals.get(summary.id), now);
-    return summary;
-  });
+): LinearIssueSummary {
+  const { platform: _, session, ...known } = facts;
+  return {
+    id,
+    platform: 'linear',
+    kind: 'linear_issue',
+    ...known,
+    ...(session ? { state: linearSessionState(session, signals.get(session.sessionId), now) } : {}),
+  };
 }
 
 // Slack channel IDs are prefixed by kind: D = 1:1 DM, everything else (C public,
@@ -166,49 +197,89 @@ function displayNameForMessage(message: AgentMessageRecord, kind: 'channel' | 'd
   return cleanChannelName(message.channelName) ?? cleanChannelName(message.channelDisplayName);
 }
 
-// Pure composition: recent local message-history conversations plus active
+// A DM's avatar belongs to its counterpart: the sender of an inbound message, or
+// `dmUserId` on an outbound one (the agent may have messaged first). Channels
+// carry none, so opening the list never looks up arbitrary channel senders.
+function slackFacts(message: AgentMessageRecord, id: string): ConversationFacts {
+  const kind = kindForChannelId(id);
+  const name = displayNameForMessage(message, kind);
+  const inbound = message.direction === 'in';
+  const counterpart = inbound ? message.actorUserId : message.dmUserId;
+  return {
+    platform: 'slack',
+    lastActivityAt: message.timestamp,
+    ...(inbound ? {} : { lastPostedAt: message.timestamp }),
+    ...(name ? { name } : {}),
+    ...(kind === 'dm' && inbound && message.actorAvatarUrl ? { avatarUrl: message.actorAvatarUrl } : {}),
+    ...(kind === 'dm' && counterpart && SLACK_USER_ID.test(counterpart) ? { counterpart } : {}),
+  };
+}
+
+function addFacts(fold: ConversationFold, id: string, facts: ConversationFacts): void {
+  const known = fold.get(id);
+  if (!known) {
+    fold.set(id, facts);
+    return;
+  }
+  const lastActivityAt = laterOf(known.lastActivityAt, facts.lastActivityAt);
+  const lastPostedAt = laterOf(known.lastPostedAt, facts.lastPostedAt);
+  fold.set(id, {
+    ...known,
+    ...facts,
+    ...(lastActivityAt ? { lastActivityAt } : {}),
+    ...(lastPostedAt ? { lastPostedAt } : {}),
+  });
+}
+
+/** The conversations in a run of messages, given oldest first. */
+export function foldConversations(messages: AgentMessageRecord[]): ConversationFold {
+  const fold: ConversationFold = new Map();
+  for (const message of messages) {
+    const id = message.channelId?.trim();
+    if (!id) continue;
+    if (message.platform === 'linear') addFacts(fold, id, linearFacts(message));
+    else if (isSlackSurfaceMessage(message)) addFacts(fold, id, slackFacts(message, id));
+  }
+  return fold;
+}
+
+function joinFolds(folds: ConversationFold[]): ConversationFold {
+  const joined: ConversationFold = new Map();
+  for (const fold of folds) {
+    for (const [id, facts] of fold) addFacts(joined, id, facts);
+  }
+  return joined;
+}
+
+// Pure composition: the conversations in local message history plus active
 // channel subscriptions. Subscriptions overlay muted/following status and
 // activity timestamps, and channel subscriptions create rows for subscribed but
-// quiet channels. Linear sessions come from the same history, with local
-// receipt signals for their state.
+// quiet channels. Linear issues come from the same history, with local receipt
+// signals for the state of their latest session.
 export function composeChannelList(input: {
   memberChannels?: MemberChannel[];
   subscriptions: SubscriptionRecord[];
-  messages: AgentMessageRecord[];
+  conversations: ConversationFold;
   linearSignals?: Map<string, 'stopped' | 'working'>;
   now?: number;
 }): AgentChannelListResponse {
   const byId = new Map<string, SlackChannelSummary>();
+  const linearIssues: LinearIssueSummary[] = [];
+  const now = input.now ?? Date.now();
 
-  for (const message of input.messages) {
-    if (!isSlackSurfaceMessage(message)) continue;
-    const id = message.channelId!.trim();
-    const kind = kindForChannelId(id);
-    const name = displayNameForMessage(message, kind);
-    const existing = byId.get(id);
-    if (existing) {
-      if (name && !existing.name) existing.name = name;
-      existing.lastActivityAt = laterOf(existing.lastActivityAt, message.timestamp);
-      if (message.direction === 'out') {
-        existing.lastPostedAt = laterOf(existing.lastPostedAt, message.timestamp);
-      }
-      if (kind === 'dm' && !existing.avatarUrl && message.direction === 'in' && message.actorAvatarUrl) {
-        existing.avatarUrl = message.actorAvatarUrl;
+  for (const [id, facts] of input.conversations) {
+    const { lastActivityAt } = facts;
+    if (facts.platform === 'linear') {
+      // The earliest records name neither an issue nor a kind of session, so a
+      // row for them would have nothing to say.
+      const named = facts.issueKey ?? facts.issueTitle ?? facts.session;
+      if (lastActivityAt && named) {
+        linearIssues.push(linearIssueSummary(id, { ...facts, lastActivityAt }, input.linearSignals ?? new Map(), now));
       }
       continue;
     }
-    byId.set(id, {
-      id,
-      ...(name ? { name } : {}),
-      platform: 'slack',
-      kind,
-      status: 'following',
-      ...(message.timestamp ? { lastActivityAt: message.timestamp } : {}),
-      ...(message.direction === 'out' ? { lastPostedAt: message.timestamp } : {}),
-      ...(kind === 'dm' && message.direction === 'in' && message.actorAvatarUrl
-        ? { avatarUrl: message.actorAvatarUrl }
-        : {}),
-    });
+    const { platform, counterpart: _, ...known } = facts;
+    byId.set(id, { id, kind: kindForChannelId(id), status: 'following', ...known, platform });
   }
 
   const subscriptionByChannel = bestSubscriptionByChannel(input.subscriptions);
@@ -241,9 +312,8 @@ export function composeChannelList(input: {
     if (channel?.kind === 'channel' && name) channel.name = name;
   }
 
-  const linearSessions = composeLinearSessions(input.messages, input.linearSignals ?? new Map(), input.now ?? Date.now());
   const label = (row: AgentChannelSummary) => (row.platform === 'linear' ? row.issueKey : row.name) ?? row.id;
-  const channels = [...byId.values(), ...linearSessions].sort((a, b) => {
+  const channels = [...byId.values(), ...linearIssues].sort((a, b) => {
     const byActivity = (b.lastActivityAt ?? '').localeCompare(a.lastActivityAt ?? '');
     if (byActivity !== 0) return byActivity;
     return label(a).localeCompare(label(b));
@@ -251,30 +321,9 @@ export function composeChannelList(input: {
   return { channels };
 }
 
-// Map each local Slack DM surface to its counterpart's Slack user id, the only
-// id the master list needs an avatar for. Inbound DM messages carry the sender
-// as `actorUserId`; an outbound-only DM (the agent messaged first) carries the
-// counterpart as `dmUserId`. Channels are skipped entirely, so opening the
-// master list never resolves avatars for arbitrary channel senders — that would
-// recreate the cold-cache users.info fan-out this route was moved away from.
-// First valid counterpart per DM wins; messages lacking a counterpart id are
-// passed over so a later message for the same DM can still supply one.
-function dmCounterpartsByChannel(messages: AgentMessageRecord[]): Map<string, string> {
-  const byChannel = new Map<string, string>();
-  for (const message of messages) {
-    if (!isSlackSurfaceMessage(message)) continue;
-    const id = message.channelId!.trim();
-    if (kindForChannelId(id) !== 'dm') continue;
-    if (byChannel.has(id)) continue;
-    const counterpart = message.direction === 'in' ? message.actorUserId : message.dmUserId;
-    if (counterpart && SLACK_USER_ID.test(counterpart)) byChannel.set(id, counterpart);
-  }
-  return byChannel;
-}
-
-// IO wrapper: fetch bounded local message history + subscription overlay (and
-// Linear receipt signals when the history has Linear rows), then
-// enrich only those rows. One cache-backed member-channel collection supplies
+// IO wrapper: fold the local message history, archives included, and read the
+// subscription overlay (and Linear receipt signals when the history has Linear
+// rows), then enrich only those rows. One cache-backed member-channel collection supplies
 // current names without adding membership-only rows or issuing per-row lookups.
 // DM avatars remain scoped to one resolver call per unique counterpart. Either
 // enrichment may fail independently without breaking the local-history view;
@@ -284,20 +333,20 @@ export async function buildAgentChannelList(
   deps?: AvatarEnrichmentDeps,
   channelNameDeps: ChannelNameEnrichmentDeps = defaultChannelNameDeps,
 ): Promise<AgentChannelListResponse> {
-  const [subscriptions, messages] = await Promise.all([
+  const [subscriptions, folds] = await Promise.all([
     listSubscriptionsForAgent(agentId),
-    messageServiceForAgent(agentId).listLatest({ limit: CHANNEL_LIST_MESSAGE_WINDOW }),
+    messageServiceForAgent(agentId).foldHistory('conversations', foldConversations),
   ]);
-
-  const dmCounterparts = dmCounterpartsByChannel(messages);
+  const conversations = joinFolds(folds);
+  const facts = [...conversations.values()];
   const [avatarByUser, memberChannelsResult, linearSignals] = await Promise.all([
-    resolveAvatarsForUsers(agentId, dmCounterparts.values(), deps),
+    resolveAvatarsForUsers(agentId, facts.flatMap(({ counterpart }) => counterpart ?? []), deps),
     channelNameDeps.listMemberChannelsResult(agentId).catch(() => ({
       channels: [],
       degraded: true,
     })),
     // Receipts only refine the state; without them it comes from history alone.
-    messages.some((message) => message.platform === 'linear')
+    facts.some(({ platform }) => platform === 'linear')
       ? new LinearIdentityService(agentId).sessionReceiptSignals().catch(() => new Map<string, 'stopped' | 'working'>())
       : new Map<string, 'stopped' | 'working'>(),
   ]);
@@ -305,14 +354,14 @@ export async function buildAgentChannelList(
   const list = composeChannelList({
     memberChannels: memberChannelsResult.channels,
     subscriptions,
-    messages,
+    conversations,
     linearSignals,
   });
   if (memberChannelsResult.degraded) list.slackMembershipDegraded = true;
   if (avatarByUser.size > 0) {
     for (const channel of list.channels) {
       if (channel.kind !== 'dm' || channel.avatarUrl) continue;
-      const counterpart = dmCounterparts.get(channel.id);
+      const counterpart = conversations.get(channel.id)?.counterpart;
       const avatarUrl = counterpart ? avatarByUser.get(counterpart) : undefined;
       if (avatarUrl) channel.avatarUrl = avatarUrl;
     }

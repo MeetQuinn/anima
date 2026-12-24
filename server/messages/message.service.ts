@@ -67,8 +67,9 @@ export class MessageService {
     return this.store.readAfter({ ...input, limit, matchesKeywords: messageMatchesKeywords });
   }
 
-  async listLatest(input: { limit: number }): Promise<AgentMessageRecord[]> {
-    return this.store.readLatest({ limit: input.limit });
+  /** `fold` over the whole history, one result per log file, oldest first. */
+  async foldHistory<R>(name: string, fold: (records: AgentMessageRecord[]) => R): Promise<R[]> {
+    return this.store.foldSegments(name, fold);
   }
 
   /** When the agent last received or sent a message. The runtime's own Linear posts do not count. */
