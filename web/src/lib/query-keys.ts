@@ -45,6 +45,8 @@ export const queryKeys = {
   // Agent home Files tab: one shallow directory listing, plus one file payload.
   // `dir` is home-relative POSIX ('' = home root).
   agentHomeFiles: (agentId: string, dir = '') => ['agent-home-files', agentId, dir] as const,
+  agentHomeSearch: (agentId: string, query: string) =>
+    ['agent-home-search', agentId, query] as const,
   agentHomeFile: (agentId: string, filePath: string) =>
     ['agent-home-file', agentId, filePath] as const,
   providerAvailability: () => ['provider-availability'] as const,

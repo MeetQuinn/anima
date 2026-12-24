@@ -1,4 +1,4 @@
-import { lstat, mkdir, opendir, readFile, readdir, realpath, stat } from 'node:fs/promises';
+import { lstat, mkdir, readFile, readdir, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 
@@ -16,6 +16,7 @@ import type {
   KbView,
 } from '../../shared/kb.js';
 import { KbRegistryStore, KbStore } from '../storage/schema/kb.store.js';
+import { searchFileNames } from './file-name-search.js';
 import {
   CACHE_TTL_MS,
   contentTypeFor,
@@ -78,9 +79,6 @@ async function missingPathError(requestedResolved: string, root: string): Promis
 }
 
 const DIRECTORY_PAGE_SIZE = 250;
-const SEARCH_MATCH_LIMIT = 200;
-const SEARCH_SCAN_LIMIT = 50_000;
-const SEARCH_TIME_LIMIT_MS = 1_500;
 
 export class KbRegistryService {
   private kbsCache: { kbs: ResolvedKbRoot[]; loadedAt: number } | undefined;
@@ -304,44 +302,13 @@ export class KbService {
     if (!query) {
       return { kb: kbView(kb), query, matches: [], scanned: 0, truncated: false };
     }
-    const lowered = query.toLocaleLowerCase();
-    const deadline = Date.now() + SEARCH_TIME_LIMIT_MS;
-    const dirs = [''];
-    const matches: KbTreeNode[] = [];
-    let scanned = 0;
-    let truncated = false;
-
-    search: while (dirs.length > 0) {
-      const dirRelPath = dirs.pop() as string;
-      const dir = await opendir(dirRelPath ? join(kb.path, dirRelPath) : kb.path).catch((error: unknown) => {
-        if (!dirRelPath) throw error;
-        return undefined;
-      });
-      if (!dir) continue;
-      for await (const entry of dir) {
-        const relPath = dirRelPath ? `${dirRelPath}/${entry.name}` : entry.name;
-        const isDirectory = entry.isDirectory();
-        const isFile = entry.isFile() || entry.isSymbolicLink();
-        if ((!isDirectory && !isFile) || !this.isVisiblePath(relPath, isDirectory)) continue;
-        scanned += 1;
-        if (scanned > SEARCH_SCAN_LIMIT || Date.now() > deadline || shouldStop()) {
-          truncated = true;
-          break search;
-        }
-        if (isDirectory) {
-          dirs.push(relPath);
-          continue;
-        }
-        if (!entry.name.toLocaleLowerCase().includes(lowered)) continue;
-        matches.push({ name: entry.name, path: relPath, type: 'file' });
-        if (matches.length >= SEARCH_MATCH_LIMIT) {
-          truncated = true;
-          break search;
-        }
-      }
-    }
-    matches.sort((a, b) => a.path.toLocaleLowerCase().localeCompare(b.path.toLocaleLowerCase()));
-    return { kb: kbView(kb), query, matches, scanned, truncated };
+    const found = await searchFileNames(
+      kb.path,
+      query,
+      (relPath, isDirectory) => this.isVisiblePath(relPath, isDirectory),
+      shouldStop,
+    );
+    return { kb: kbView(kb), query, ...found };
   }
 
   async readFile(rawPath: string): Promise<KbFile> {

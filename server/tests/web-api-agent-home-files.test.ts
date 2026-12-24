@@ -146,6 +146,30 @@ test('agent home files listing is shallow: root and ?dir= children only', async 
   }
 });
 
+test('agent home search finds files by name in every folder except installed packages', async () => {
+  const homeDir = await mkdtemp(join(tmpdir(), 'anima-home-files-home-'));
+  try {
+    await writeHomeFile(homeDir, 'notes/2026/Topic-plan.md', 'plan\n');
+    await writeHomeFile(homeDir, 'topic.txt', 'topic\n');
+    await writeHomeFile(homeDir, 'notes/other.md', 'topic\n');
+    await writeHomeFile(homeDir, 'tools/node_modules/pkg/topic.js', 'topic\n');
+
+    await withHomeServer(homeDir, async (base) => {
+      const found = await getJson<{ matches: { path: string }[]; truncated: boolean }>(
+        `${base}/api/agents/anima/home/search?q=topic`,
+      );
+      assert.equal(found.status, 200);
+      assert.equal(found.body.truncated, false);
+      assert.deepEqual(
+        found.body.matches.map((match) => match.path),
+        ['notes/2026/Topic-plan.md', 'topic.txt'],
+      );
+    });
+  } finally {
+    await rm(homeDir, { force: true, recursive: true });
+  }
+});
+
 test('agent home files ?dir= rejects traversal', async () => {
   const homeDir = await mkdtemp(join(tmpdir(), 'anima-home-files-home-'));
   try {

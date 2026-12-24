@@ -58,6 +58,8 @@ export interface KbSearchResult {
   truncated: boolean;
 }
 
+export type AgentHomeSearchResult = Omit<KbSearchResult, 'kb'>;
+
 export interface KbFile {
   kbId: string;
   path: string; // repo-relative POSIX
