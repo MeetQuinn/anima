@@ -1,55 +1,39 @@
 import { apiRequest } from './client';
-import type { AgentHomeSearchResult, KbFile } from '@shared/kb';
+import type { AgentHomeFile, DocumentFolderPage, DocumentSearch, RecentDocuments } from '@shared/kb';
 
-// One node of a single directory listing. Paths are home-relative POSIX.
-// `kind` is file-vs-dir (NOT a KbFileKind) — display kind/icon is derived
-// client-side via shared `kbFileKind(name)`.
-export interface AgentHomeEntry {
-  path: string;
-  name: string;
-  kind: 'file' | 'dir';
-  ext?: string;
-  size?: number;
-  // File lstat mtime, ISO 8601 UTC. Dirs carry none.
-  mtime?: string;
-}
-
-// Shallow listing for one directory. The Files tab lazy-loads children when a
-// folder is expanded so a huge node_modules under home no longer caps the root.
-export interface AgentHomeDirectory {
-  root: string; // resolved absolute homePath
-  dir: string; // '' for home root; otherwise home-relative POSIX dir
-  entries: AgentHomeEntry[];
-  truncated: boolean; // this directory alone hit the per-listing cap
-}
-
-// File payload is KbFile-shaped minus `kbId` (agentId comes from the route).
-// `kind` here IS a KbFileKind — the same value the KB renderer switches on.
-export type AgentHomeFile = Omit<KbFile, 'kbId'>;
+const home = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/home`;
 
 export async function fetchAgentHomeDirectory(
   agentId: string,
   dir = '',
-): Promise<AgentHomeDirectory> {
-  const qs = dir ? `?dir=${dir.split('/').map(encodeURIComponent).join('/')}` : '';
-  return apiRequest(`/api/agents/${encodeURIComponent(agentId)}/home/files${qs}`);
+  cursor?: string,
+  signal?: AbortSignal,
+): Promise<DocumentFolderPage> {
+  const params = new URLSearchParams();
+  if (dir) params.set('dir', dir);
+  if (cursor) params.set('cursor', cursor);
+  const suffix = params.size ? `?${params.toString()}` : '';
+  return apiRequest(`${home(agentId)}/files${suffix}`, { signal });
 }
 
 export async function fetchAgentHomeFile(
   agentId: string,
   filePath: string,
+  signal?: AbortSignal,
 ): Promise<AgentHomeFile> {
   const encoded = filePath.split('/').map(encodeURIComponent).join('/');
-  return apiRequest(`/api/agents/${encodeURIComponent(agentId)}/home/files/${encoded}`);
+  return apiRequest(`${home(agentId)}/files/${encoded}`, { signal });
+}
+
+export async function fetchAgentHomeRecent(agentId: string, signal?: AbortSignal): Promise<RecentDocuments> {
+  return apiRequest(`${home(agentId)}/recent`, { signal });
 }
 
 export async function searchAgentHome(
   agentId: string,
   query: string,
   signal?: AbortSignal,
-): Promise<AgentHomeSearchResult> {
+): Promise<DocumentSearch> {
   const params = new URLSearchParams({ q: query });
-  return apiRequest(`/api/agents/${encodeURIComponent(agentId)}/home/search?${params.toString()}`, {
-    signal,
-  });
+  return apiRequest(`${home(agentId)}/search?${params.toString()}`, { signal });
 }

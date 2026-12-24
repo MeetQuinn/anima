@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { render, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 
+import { kbSource } from './doc-source';
 import { FileContent, type RenderableFile } from './FileViewer';
 
 function markdown(content: string): RenderableFile {
@@ -12,13 +13,12 @@ function markdown(content: string): RenderableFile {
 function renderViewer(content: string) {
   return render(
     createElement(FileContent, {
-      id: 'kb',
+      links: kbSource('kb').links,
       filePath: 'notes.md',
       file: markdown(content),
       loading: false,
       error: null,
       mode: 'preview',
-      onModeChange: () => {},
     }),
     { wrapper: ({ children }: { children: ReactNode }) => createElement(BrowserRouter, null, children) },
   );

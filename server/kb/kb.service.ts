@@ -10,13 +10,13 @@ import type {
   KbCreateRequest,
   KbDirectoryPage,
   KbFile,
+  KbRecent,
   KbRenameRequest,
   KbSearchResult,
-  KbTreeNode,
   KbView,
 } from '../../shared/kb.js';
 import { KbRegistryStore, KbStore } from '../storage/schema/kb.store.js';
-import { searchFileNames } from './file-name-search.js';
+import { aboutFile, listFolder, recentDocuments, searchFolder } from './document-folder.js';
 import {
   CACHE_TTL_MS,
   contentTypeFor,
@@ -77,8 +77,6 @@ async function missingPathError(requestedResolved: string, root: string): Promis
   }
   return new KbError(404, 'path_not_found');
 }
-
-const DIRECTORY_PAGE_SIZE = 250;
 
 export class KbRegistryService {
   private kbsCache: { kbs: ResolvedKbRoot[]; loadedAt: number } | undefined;
@@ -268,47 +266,20 @@ export class KbService {
   async listDirectory(rawPath: string, rawCursor: string | undefined): Promise<KbDirectoryPage> {
     const kb = await this.resolvedKb();
     const relPath = normalizeDirectoryPath(rawPath);
-    const dirPath = await this.resolveVisibleDirectory(kb, relPath);
-    const offset = directoryCursorOffset(rawCursor);
-    const visibleEntries: Array<{ name: string; path: string; type: 'dir' | 'file' }> = [];
-    for (const entry of await readdir(dirPath, { withFileTypes: true })) {
-      const type = entry.isDirectory() ? 'dir' : entry.isFile() || entry.isSymbolicLink() ? 'file' : undefined;
-      if (!type) continue;
-      const path = relPath ? `${relPath}/${entry.name}` : entry.name;
-      if (!this.isVisiblePath(path, type === 'dir')) continue;
-      visibleEntries.push({ name: entry.name, path, type });
-    }
-    visibleEntries.sort(compareDirectoryEntries);
-    const page = visibleEntries.slice(offset, offset + DIRECTORY_PAGE_SIZE);
-    const nextOffset = offset + page.length;
-    const nodes = await Promise.all(page.map(async (entry): Promise<KbTreeNode> => {
-      const entryStat = await lstat(join(kb.path, entry.path)).catch(() => undefined);
-      return {
-        ...entry,
-        ...(entry.type === 'file' && entryStat ? { mtime: new Date(entryStat.mtimeMs).toISOString() } : {}),
-      };
-    }));
-    return {
-      kb: kbView(kb),
-      path: relPath,
-      entries: nodes,
-      ...(nextOffset < visibleEntries.length ? { nextCursor: encodeDirectoryCursor(nextOffset) } : {}),
-    };
+    await this.resolveVisibleDirectory(kb, relPath);
+    const page = await listFolder(kb.path, relPath, rawCursor, { isVisible: (path) => this.isVisiblePath(path, true) });
+    return { kb: kbView(kb), ...page };
   }
 
-  async searchFiles(rawQuery: string, shouldStop: () => boolean = () => false): Promise<KbSearchResult> {
+  async recentDocuments(): Promise<KbRecent> {
     const kb = await this.resolvedKb();
-    const query = rawQuery.trim();
-    if (!query) {
-      return { kb: kbView(kb), query, matches: [], scanned: 0, truncated: false };
-    }
-    const found = await searchFileNames(
-      kb.path,
-      query,
-      (relPath, isDirectory) => this.isVisiblePath(relPath, isDirectory),
-      shouldStop,
-    );
-    return { kb: kbView(kb), query, ...found };
+    return { kb: kbView(kb), documents: await recentDocuments(kb.path) };
+  }
+
+  async searchFiles(rawQuery: string, shouldStop?: () => boolean): Promise<KbSearchResult> {
+    const kb = await this.resolvedKb();
+    const isVisible = (path: string) => this.isVisiblePath(path, true);
+    return { kb: kbView(kb), ...(await searchFolder(kb.path, rawQuery, { isVisible }, shouldStop)) };
   }
 
   async readFile(rawPath: string): Promise<KbFile> {
@@ -316,7 +287,14 @@ export class KbService {
     const name = posix.basename(relPath);
     const kind = kbFileKind(relPath);
     const fileStat = await lstat(absPath);
-    const meta: KbFile = { kbId: kb.id, path: relPath, name, kind, size: fileStat.size };
+    const meta: KbFile = {
+      kbId: kb.id,
+      path: relPath,
+      name,
+      kind,
+      size: fileStat.size,
+      ...(await aboutFile(kb.path, relPath, absPath)),
+    };
     if (kind === 'code') {
       const language = kbCodeLanguage(relPath);
       if (language) meta.language = language;
@@ -418,29 +396,6 @@ export class KbService {
 function normalizeDirectoryPath(rawPath: string): string {
   const trimmed = rawPath.trim();
   return trimmed ? normalizeRelPath(trimmed) : '';
-}
-
-function compareDirectoryEntries(
-  a: { name: string; type: 'dir' | 'file' },
-  b: { name: string; type: 'dir' | 'file' },
-): number {
-  if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
-  const foldedOrder = a.name.toLocaleLowerCase().localeCompare(b.name.toLocaleLowerCase());
-  if (foldedOrder !== 0) return foldedOrder;
-  return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-}
-
-function encodeDirectoryCursor(offset: number): string {
-  return Buffer.from(String(offset), 'utf8').toString('base64url');
-}
-
-function directoryCursorOffset(rawCursor: string | undefined): number {
-  if (!rawCursor) return 0;
-  const decoded = Buffer.from(rawCursor, 'base64url').toString('utf8');
-  if (!/^\d+$/.test(decoded)) throw new KbError(400, 'bad_cursor');
-  const offset = Number(decoded);
-  if (!Number.isSafeInteger(offset) || offset < 0) throw new KbError(400, 'bad_cursor');
-  return offset;
 }
 
 export const defaultKbRegistryService = new KbRegistryService();

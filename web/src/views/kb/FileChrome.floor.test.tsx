@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 
-import { TocButton, ViewModeToggle } from './FileChrome';
+import { TocButton } from './FileChrome';
 
 // The touch-target floor is a PAIR: `min-h-[44px]` for the mobile floor and a
 // `md:` override that restores the desktop density (#680/#683 house rule,
@@ -14,13 +14,6 @@ function expectFloorPair(el: Element, desktop: string) {
 }
 
 describe('FileChrome touch-target floor', () => {
-  it('view-mode tabs carry the 44px floor and keep their 28px desktop height', () => {
-    render(<ViewModeToggle mode="preview" onChange={() => {}} />);
-    const tabs = screen.getAllByRole('tab');
-    expect(tabs).toHaveLength(2);
-    for (const tab of tabs) expectFloorPair(tab, '28px');
-  });
-
   it('TOC entries carry the 44px floor and keep their 40px desktop height', () => {
     render(
       <TocButton

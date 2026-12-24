@@ -4,9 +4,8 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { fetchKb, fetchKbDirectory, searchKb } from '@/api/kb';
-import type { KbTreeNode } from '@shared/kb';
 import { CodeView } from './CodeView';
-import { TreeSummary } from './FileTree';
+import { kbSource } from './doc-source';
 import { FileContent, type RenderableFile } from './FileViewer';
 import Kb from './index';
 
@@ -63,17 +62,16 @@ describe('KB copy and empty-state regressions', () => {
     mockedFetchKbDirectory.mockResolvedValue({ kb, path: '', entries: [] });
 
     renderKb('empty-kb');
-    expect(await screen.findByText('No files')).toBeTruthy();
     expect(
-      screen.getByText('This knowledge base is empty. Files added to its folder appear here.'),
+      await screen.findByText('This knowledge base is empty. Files added to its folder appear here.'),
     ).toBeTruthy();
-    expect(screen.queryByText(/Select a file/i)).toBeNull();
+    expect(screen.queryByText(/Pick a document/i)).toBeNull();
 
     cleanup();
     mockedFetchKbDirectory.mockRejectedValue(new Error('disk error'));
     renderKb('errored-kb');
     expect(await screen.findByText('disk error')).toBeTruthy();
-    expect(screen.queryByText(/Select a file/i)).toBeNull();
+    expect(screen.queryByText(/Pick a document/i)).toBeNull();
     expect(screen.queryByText(/This knowledge base is empty/i)).toBeNull();
 
     cleanup();
@@ -83,10 +81,10 @@ describe('KB copy and empty-state regressions', () => {
       entries: [{ name: 'notes.md', path: 'notes.md', type: 'file' }],
     });
     renderKb('filled-kb');
-    expect(await screen.findByText('Select a file to preview')).toBeTruthy();
+    expect(await screen.findByText('Pick a document to read it.')).toBeTruthy();
   });
 
-  it('labels KB search input for file names and states partial search results accurately', async () => {
+  it('labels the search field and states partial search results accurately', async () => {
     const kb = { id: 'search-kb', label: 'Team KB', teamId: 'default' };
     mockedFetchKb.mockResolvedValue(kb);
     mockedFetchKbDirectory.mockResolvedValue({
@@ -103,12 +101,11 @@ describe('KB copy and empty-state regressions', () => {
     });
 
     renderKb('search-kb');
-    const input = await screen.findByRole('textbox', { name: 'Search file names' });
-    expect(input.getAttribute('placeholder')).toBe('Search file names…');
+    const input = await screen.findByRole('textbox', { name: 'Search documents' });
 
     fireEvent.change(input, { target: { value: 'note' } });
     expect(
-      await screen.findByText('Showing partial results. Some matches may be missing.'),
+      await screen.findByText('There may be more. A longer name finds them.'),
     ).toBeTruthy();
   });
 
@@ -120,13 +117,12 @@ describe('KB copy and empty-state regressions', () => {
     render(
       <MemoryRouter>
         <FileContent
-          id="kb"
+          links={kbSource('kb').links}
           filePath={file.name}
           file={file}
           loading={false}
           error={null}
           mode="preview"
-          onModeChange={() => {}}
         />
       </MemoryRouter>,
     );
@@ -139,13 +135,12 @@ describe('KB copy and empty-state regressions', () => {
     const { rerender } = render(
       <MemoryRouter>
         <FileContent
-          id="kb"
+          links={kbSource('kb').links}
           filePath="archive.bin"
           file={{ name: 'archive.bin', kind: 'binary', size: 1024 }}
           loading={false}
           error={null}
           mode="preview"
-          onModeChange={() => {}}
         />
       </MemoryRouter>,
     );
@@ -155,33 +150,17 @@ describe('KB copy and empty-state regressions', () => {
     rerender(
       <MemoryRouter>
         <FileContent
-          id="kb"
+          links={kbSource('kb').links}
           filePath="huge.log"
           file={{ name: 'huge.log', kind: 'text', size: 2048, truncated: true }}
           loading={false}
           error={null}
           mode="preview"
-          onModeChange={() => {}}
         />
       </MemoryRouter>,
     );
     expect(screen.getByText(/This file is too large to preview \(2\.0 KB\)\./)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Open raw file' })).toBeTruthy();
-  });
-
-  it('omits zero counts in TreeSummary', () => {
-    const filesOnly: KbTreeNode[] = [
-      { name: 'a.md', path: 'a.md', type: 'file' },
-      { name: 'b.md', path: 'b.md', type: 'file' },
-    ];
-    const dirsOnly: KbTreeNode[] = [{ name: 'docs', path: 'docs', type: 'dir' }];
-    const { rerender } = render(<TreeSummary nodes={filesOnly} />);
-    expect(screen.getByText('2 files')).toBeTruthy();
-    expect(screen.queryByText(/0 folders/)).toBeNull();
-
-    rerender(<TreeSummary nodes={dirsOnly} />);
-    expect(screen.getByText('1 folder')).toBeTruthy();
-    expect(screen.queryByText(/0 files/)).toBeNull();
   });
 
   it('keeps a static Wrap lines aria-label on CodeView wrap toggle', () => {

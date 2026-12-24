@@ -36,8 +36,8 @@ export const queryKeys = {
   agentSlackManifestUpdate: (agentId: string) => ['agent-slack-manifest-update', agentId] as const,
   kbs: () => ['kbs'] as const,
   kb: (id: string) => ['kb', id] as const,
-  kbTree: (id: string) => ['kb-tree', id] as const,
   kbDirectory: (id: string, path: string) => ['kb-directory', id, path] as const,
+  kbRecent: (id: string) => ['kb-recent', id] as const,
   kbSearch: (id: string, query: string) => ['kb-search', id, query] as const,
   kbFile: (id: string, filePath: string) => ['kb-file', id, filePath] as const,
   kbBrowse: (path: string) => ['kb-browse', path] as const,
@@ -45,6 +45,7 @@ export const queryKeys = {
   // Agent home Files tab: one shallow directory listing, plus one file payload.
   // `dir` is home-relative POSIX ('' = home root).
   agentHomeFiles: (agentId: string, dir = '') => ['agent-home-files', agentId, dir] as const,
+  agentHomeRecent: (agentId: string) => ['agent-home-recent', agentId] as const,
   agentHomeSearch: (agentId: string, query: string) =>
     ['agent-home-search', agentId, query] as const,
   agentHomeFile: (agentId: string, filePath: string) =>

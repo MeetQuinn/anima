@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronRight, Code2, Copy, Download, ExternalLink, Eye, Link2, List, MoreHorizontal } from 'lucide-react';
-import { buildKbRawPath } from '@/lib/url-state';
+import { Code2, Copy, Download, ExternalLink, Link2, List, MoreHorizontal } from 'lucide-react';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { formatBytes } from '@/lib/format';
-import { kbDownloadUrl } from '@/api/kb';
 import { headingHref, replaceLocationHash } from './lib/markdown-toc';
 import type { TocEntry } from './lib/markdown-toc';
-import type { ViewMode } from './lib/view-prefs';
 
 export function CopyButton({ text, variant = 'floating' }: { text: string; variant?: 'floating' | 'inline' }) {
   const [copied, setCopied] = useState(false);
@@ -89,47 +86,19 @@ export function HeadingAnchor({ id }: { id: string }) {
   );
 }
 
-export function FileBreadcrumb({ filePath }: { filePath: string }) {
-  const segments = filePath.split('/').filter(Boolean);
-  const name = segments[segments.length - 1] ?? filePath;
-  const parents = segments.slice(0, -1);
-  const parent = parents[parents.length - 1];
-  const hasDeeper = parents.length > 1;
-  return (
-    <div
-      title={filePath}
-      className="flex min-w-0 items-center gap-1 font-sans text-[12px] text-text-subtle"
-    >
-      {parent && (
-        <>
-          {hasDeeper && <span className="shrink-0 text-text-subtle/70">…</span>}
-          {hasDeeper && <ChevronRight className="h-3 w-3 shrink-0 text-text-subtle/50" />}
-          <span className="max-w-[12rem] shrink truncate">{parent}</span>
-          <ChevronRight className="h-3 w-3 shrink-0 text-text-subtle/50" />
-        </>
-      )}
-      <span className="min-w-0 shrink truncate font-medium text-text-muted">{name}</span>
-    </div>
-  );
-}
-
 export function FileOverflowMenu({
-  id,
   filePath,
   size,
-  rawUrl: rawUrlProp,
-  downloadUrl: downloadUrlProp,
+  rawUrl,
+  downloadUrl,
+  onViewSource,
 }: {
-  id: string;
   filePath: string;
   size?: number;
-  // Injectable raw-bytes URL so the same menu serves the KB (default, derived
-  // from `id`) and the agent-home Files tab (its home-file raw endpoint).
-  rawUrl?: string;
-  // Download target. Omitted → KB default derived from `id`. Pass `null` to hide
-  // the Download item entirely — the agent Files surface has no download
-  // endpoint yet, so it defers that action (Copy path + Open raw carry the value).
-  downloadUrl?: string | null;
+  rawUrl: string;
+  /** Null where there is no download, in an agent's home. */
+  downloadUrl: string | null;
+  onViewSource?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -153,8 +122,6 @@ export function FileOverflowMenu({
     };
   }, []);
 
-  const rawUrl = rawUrlProp ?? buildKbRawPath(id, filePath);
-  const downloadUrl = downloadUrlProp === undefined ? kbDownloadUrl(id, filePath) : downloadUrlProp;
   const handleCopy = useCallback(() => {
     copyTextToClipboard(filePath)
       .then(() => {
@@ -192,6 +159,19 @@ export function FileOverflowMenu({
             <div className="border-b border-border-soft px-3 py-1.5 font-sans text-[11px] text-text-subtle">
               {formatBytes(size)}
             </div>
+          )}
+          {onViewSource && (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setOpen(false);
+                onViewSource();
+              }}
+              className={itemClass}
+            >
+              <Code2 className="h-3.5 w-3.5 shrink-0" />
+              View source
+            </button>
           )}
           <button role="menuitem" onClick={handleCopy} className={itemClass}>
             <Copy className="h-3.5 w-3.5 shrink-0" />
@@ -283,43 +263,6 @@ export function TocButton({ entries }: { entries: TocEntry[] }) {
           </nav>
         </div>
       )}
-    </div>
-  );
-}
-
-const VIEW_MODE_OPTIONS = [
-  { value: 'preview' as const, label: 'Preview', Icon: Eye },
-  { value: 'code' as const, label: 'Code', Icon: Code2 },
-];
-
-export function ViewModeToggle({ mode, onChange }: { mode: ViewMode; onChange: (mode: ViewMode) => void }) {
-  return (
-    <div
-      role="tablist"
-      aria-label="File view mode"
-      className="chrome inline-flex shrink-0 items-center gap-0.5 rounded-md border border-border-soft bg-surface-raised/40 p-0.5"
-    >
-      {VIEW_MODE_OPTIONS.map(({ value, label, Icon }) => {
-        const active = mode === value;
-        return (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-label={label}
-            onClick={() => onChange(value)}
-            className={[
-              'flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[5px] px-2 text-[11px] md:min-h-[28px] font-medium transition-colors',
-              active ? 'bg-surface text-text shadow-sm' : 'text-text-subtle hover:text-text-muted',
-            ].join(' ')}
-          >
-            <Icon className="h-3.5 w-3.5" strokeWidth={2} />
-            {/* On a phone the icons alone leave room for the file's name. */}
-            <span className="hidden md:inline">{label}</span>
-          </button>
-        );
-      })}
     </div>
   );
 }
