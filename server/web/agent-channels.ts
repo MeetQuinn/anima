@@ -37,17 +37,19 @@ const defaultChannelNameDeps: ChannelNameEnrichmentDeps = {
   },
 };
 
-/** The latest record of an agent session, which sets the session's state. */
+/** The latest record of an agent session, which sets its state, and how the session began. */
 interface LinearSessionActivity {
   sessionId: string;
+  origin?: LinearIssueSummary['origin'];
   at: string;
   direction: AgentMessageRecord['direction'];
   linearKind: AgentMessageRecord['linearKind'];
 }
 
-// What the records of one conversation say about it. Folding goes oldest to
-// newest and a later record's value replaces an earlier one, so the folds of
-// two log files join by the same rule.
+// What the records of one conversation say about it. Folding goes in the order
+// records were appended and a later record's value replaces an earlier one,
+// except that times and sessions compare by their own time. The folds of two
+// log files join by the same rule.
 interface ConversationFacts {
   platform: 'slack' | 'linear';
   lastActivityAt?: string;
@@ -61,7 +63,7 @@ interface ConversationFacts {
   issueKey?: string;
   issueTitle?: string;
   url?: string;
-  origin?: LinearIssueSummary['origin'];
+  // The issue's latest session.
   session?: LinearSessionActivity;
 }
 
@@ -117,9 +119,16 @@ function linearFacts(message: AgentMessageRecord): ConversationFacts {
     ...(message.issueTitle ? { issueTitle: message.issueTitle } : {}),
     // A comment's link opens at the comment; the row opens the issue.
     ...(message.permalink ? { url: message.permalink.split('#')[0]! } : {}),
-    ...(origin ? { origin } : {}),
     ...(sessionId
-      ? { session: { sessionId, at: message.timestamp, direction: message.direction, linearKind: message.linearKind } }
+      ? {
+          session: {
+            sessionId,
+            ...(origin ? { origin } : {}),
+            at: message.timestamp,
+            direction: message.direction,
+            linearKind: message.linearKind,
+          },
+        }
       : {}),
   };
 }
@@ -136,6 +145,7 @@ function linearIssueSummary(
     platform: 'linear',
     kind: 'linear_issue',
     ...known,
+    ...(session?.origin ? { origin: session.origin } : {}),
     ...(session ? { state: linearSessionState(session, signals.get(session.sessionId), now) } : {}),
   };
 }
@@ -215,6 +225,18 @@ function slackFacts(message: AgentMessageRecord, id: string): ConversationFacts 
   };
 }
 
+// The session with the later record. How it began is on its first record only,
+// so that carries over within one session and never from one to another.
+function laterSession(
+  known: LinearSessionActivity | undefined,
+  next: LinearSessionActivity | undefined,
+): LinearSessionActivity | undefined {
+  if (!known || !next) return next ?? known;
+  const [earlier, later] = next.at >= known.at ? [known, next] : [next, known];
+  const origin = later.origin ?? (earlier.sessionId === later.sessionId ? earlier.origin : undefined);
+  return origin ? { ...later, origin } : later;
+}
+
 function addFacts(fold: ConversationFold, id: string, facts: ConversationFacts): void {
   const known = fold.get(id);
   if (!known) {
@@ -223,11 +245,13 @@ function addFacts(fold: ConversationFold, id: string, facts: ConversationFacts):
   }
   const lastActivityAt = laterOf(known.lastActivityAt, facts.lastActivityAt);
   const lastPostedAt = laterOf(known.lastPostedAt, facts.lastPostedAt);
+  const session = laterSession(known.session, facts.session);
   fold.set(id, {
     ...known,
     ...facts,
     ...(lastActivityAt ? { lastActivityAt } : {}),
     ...(lastPostedAt ? { lastPostedAt } : {}),
+    ...(session ? { session } : {}),
   });
 }
 

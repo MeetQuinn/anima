@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentChannelListResponse, AgentChannelSummary, AgentMessageRecord } from '@shared/messages';
@@ -24,6 +24,7 @@ function renderAt(entry: string) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
+        <Link to="/agents/milo/channels">Milo</Link>
         <Routes>
           <Route path="/agents/:agentId/channels" element={<Channels />} />
         </Routes>
@@ -281,6 +282,10 @@ describe('Linear issues', () => {
     fireEvent.change(await screen.findByLabelText('Search conversations'), { target: { value: 'blank qui-985' } });
     expect(screen.getByText('QUI-985 Blank the delegation instruction')).toBeTruthy();
     expect(screen.queryByText('prod')).toBeNull();
+
+    // The search stays behind when the reader moves to another agent.
+    fireEvent.click(screen.getByText('Milo'));
+    expect(await screen.findByText('prod')).toBeTruthy();
   });
 
   it('opens an issue with what people and the agent wrote, and changes as lines', async () => {

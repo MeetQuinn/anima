@@ -638,6 +638,22 @@ test('a Linear issue is one row, whoever wrote on it and in however many session
   }]);
 });
 
+test('a Linear row shows the later session, and how that one began', () => {
+  const opened = linearMessage({ messageId: 'a1', threadTs: SESSION_A, linearKind: 'delegation', timestamp: '2026-12-10T10:00:00.000Z' });
+  const prompted = linearMessage({ messageId: 'b1', threadTs: SESSION_B, linearKind: 'prompt', timestamp: '2026-12-10T11:50:00.000Z' });
+  const answered = linearMessage({ messageId: 'a2', threadTs: SESSION_A, linearKind: 'response', direction: 'out', timestamp: '2026-12-10T10:05:00.000Z' });
+  const row = (records: AgentMessageRecord[]) => {
+    const [issue] = linearRows(composeChannelList({ subscriptions: [], now: NOW, conversations: foldConversations(records) }));
+    return [issue?.origin, issue?.state];
+  };
+  assert.deepEqual(row([opened, answered]), ['delegation', 'complete']);
+  // Another session, and nothing recorded how it began.
+  assert.deepEqual(row([opened, answered, prompted]), [undefined, 'active']);
+  // The clock decides, not the order of the records.
+  assert.deepEqual(row([opened, prompted, answered]), [undefined, 'active']);
+  assert.deepEqual(row([answered, opened]), ['delegation', 'complete']);
+});
+
 test('an issue with only changes and runtime posts has no row; one with only comments has no state', () => {
   const res = listFor({
     subscriptions: [],

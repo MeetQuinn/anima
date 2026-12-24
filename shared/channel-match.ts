@@ -8,7 +8,7 @@ import type { AgentMessageRecord } from './messages.js';
 // "DM with @" prefix the UI renders.
 //
 // Lives in shared/ because it depends only on the AgentMessageRecord contract:
-// the storage layer's readLatest predicate needs it, and stores must not
+// the storage layer's page filter needs it, and stores must not
 // import from the server domain layer.
 
 export function normalizeChannelSearchTerm(value: string): string {

@@ -11,7 +11,8 @@ export function groupDmPeople(name: string | undefined, self?: string): string |
   const match = /^mpdm-(.+)-\d+$/.exec(name ?? '');
   if (!match) return undefined;
   const people = match[1]!.split('--');
-  const others = people.filter((person) => person !== self?.replace(/^@/, ''));
+  const own = self?.replace(/^@/, '').toLowerCase();
+  const others = people.filter((person) => person !== own);
   return (others.length ? others : people).join(', ');
 }
 

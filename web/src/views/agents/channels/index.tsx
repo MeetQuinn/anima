@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { BellOff, ChevronLeft, ExternalLink, Hash, Loader2, Search, UsersRound, X } from 'lucide-react';
 import { fetchAgentChannels, fetchAgentMessages } from '@/api/agents';
 import { fetchZoomConversations, zoomStatusKey } from '@/api/zoom';
@@ -456,15 +456,20 @@ function ConversationPane({
 
 export default function Channels() {
   const { agentId } = useParams<{ agentId: string }>();
+  // Keyed, so a search or the last agent's rows never carry over to the next agent.
+  return agentId ? <ChannelsContent key={agentId} agentId={agentId} /> : null;
+}
+
+function ChannelsContent({ agentId }: { agentId: string }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const now = useNow();
   const selectedId = searchParams.get('c');
   const directory = useAgents();
   const agent = directory.data?.find(a => a.id === agentId);
-  const zoomEnabled = !!agentId && agent?.zoom?.enabled === true;
+  const zoomEnabled = agent?.zoom?.enabled === true;
   const zoom = useQuery({
-    queryKey: [...zoomStatusKey(agentId ?? ''), 'conversations'],
-    queryFn: () => fetchZoomConversations(agentId!),
+    queryKey: [...zoomStatusKey(agentId), 'conversations'],
+    queryFn: () => fetchZoomConversations(agentId),
     enabled: zoomEnabled,
     refetchInterval: query => query.state.data?.some(meeting => 'state' in meeting) ? 1500 : 5000,
     gcTime: 0,
@@ -472,15 +477,11 @@ export default function Channels() {
   });
 
   const { data, isLoading, error } = useQuery({
-    queryKey: queryKeys.agentChannels(agentId ?? ''),
-    queryFn: () => fetchAgentChannels(agentId!),
-    enabled: !!agentId,
+    queryKey: queryKeys.agentChannels(agentId),
+    queryFn: () => fetchAgentChannels(agentId),
     // The channel list is derived from local message history and changes
-    // gradually. Keep it warm so re-entering the tab paints instantly from cache
-    // and keep showing the old list while a refetch is in flight rather than
-    // flashing the spinner.
+    // gradually. Keep it warm so re-entering the tab paints instantly from cache.
     staleTime: 30_000,
-    placeholderData: keepPreviousData,
   });
 
   const [filter, setFilter] = useState('');
@@ -526,8 +527,6 @@ export default function Channels() {
       { replace: false },
     );
   }
-
-  if (!agentId) return null;
 
   return (
     <div className="flex h-full overflow-hidden bg-surface">
