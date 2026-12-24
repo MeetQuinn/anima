@@ -106,7 +106,7 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
               <ConnectionHeader
                 logo={zoomLogo}
                 logoFills
-                title={missing.length > 1 ? 'Give Anima two keys for Zoom calls' : 'Give Anima one more key for Zoom calls'}
+                title={missing.length > 1 ? 'Give Anima two keys for Zoom' : 'Give Anima one more key for Zoom'}
               >
                 You do this once. Every agent uses the same {missing.length > 1 ? 'ones' : 'one'}.
               </ConnectionHeader>
