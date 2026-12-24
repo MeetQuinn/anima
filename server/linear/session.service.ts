@@ -357,7 +357,11 @@ export class LinearSessionService {
       const runItemId = receipt.runItemId ?? item?.handling.appendedToItemId
         ?? item?.handling.claimedForItemId ?? item?.id;
       const run = runItemId ? await queue.find(runItemId) : undefined;
-      if (run?.handling.status === 'running') { await queue.requestStop(run.id); activeRun = true; }
+      if (run?.handling.status === 'running') {
+        await queue.requestStop(run.id);
+        // The end of the run closes only the requests recorded as its own. Any other one is closed below, now.
+        if (receipt.runItemId === run.id || this.pendingOwners.get(itemId)?.runItemId === run.id) activeRun = true;
+      }
       else if (item?.handling.status === 'queued') await queue.fail(item.id);
       // A request whose run already ended may have left provider background work.
       else if (receipt.state === 'stopping' && receipt.runItemId) ranBefore = true;
