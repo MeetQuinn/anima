@@ -8,7 +8,7 @@ import { queryClient } from '@/query-client';
 import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
 import { slugify } from './utils';
 
-const label = 'mb-1.5 block font-sans text-[13px] leading-5 text-text-muted';
+const label = 'mb-1.5 block type-ui text-text-muted';
 
 /** A folder named after the team, until the reader says otherwise. */
 const homeFor = (name: string) => (/[a-z0-9]/i.test(name) ? `~/${slugify(name)}` : '');
@@ -112,7 +112,7 @@ function TeamModal({
                 Browse
               </Button>
             </div>
-            <p id={`${id}hint`} className="mt-2 font-sans text-[13px] leading-5 text-text-subtle">
+            <p id={`${id}hint`} className="mt-2 type-ui text-text-subtle">
               {team ? 'New agents go here. Existing agents stay where they are.' : 'New agents in this team go here.'}
             </p>
           </div>

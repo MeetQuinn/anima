@@ -52,7 +52,7 @@ export function DocSearchResults({
     enabled: !!settled,
     placeholderData: (previous) => previous,
   });
-  const note = 'px-3 py-3 font-sans text-[13px] text-text-subtle';
+  const note = 'px-3 py-3 type-ui text-text-subtle';
   if (error) return <div className={note}>{error instanceof Error ? error.message : String(error)}</div>;
   if (!data) return <div className={note}>Searching…</div>;
   if (data.matches.length === 0) return <div className={note}>Nothing is called “{data.query}”</div>;
@@ -69,14 +69,14 @@ export function DocSearchResults({
             data-type="file"
             onClick={() => onOpen(match.path)}
             title={match.path}
-            className={`flex w-full flex-col rounded-md px-3 py-[7px] text-left font-sans outline-none focus-visible:bg-surface-hover ${
-              match.path === selectedPath ? 'bg-surface shadow-[0_0_0_1px_var(--color-border-soft)]' : 'hover:bg-surface-hover/60'
+            className={`flex w-full flex-col rounded-md px-3 py-1.75 text-left focus-visible:bg-surface-hover ${
+              match.path === selectedPath ? 'bg-surface shadow-lift' : 'hover:bg-surface-hover'
             }`}
           >
-            <span className="w-full truncate text-[14px] leading-5 text-text">
+            <span className="w-full truncate type-body text-text">
               <Marked text={nameOf(match)} query={data.query} />
             </span>
-            {where && <span className="w-full truncate text-[12px] leading-[17px] text-text-subtle">{where}</span>}
+            {where && <span className="w-full truncate type-ui text-text-subtle">{where}</span>}
           </button>
         );
       })}
@@ -116,13 +116,13 @@ function RecentRow({ doc, onOpen, inset }: { doc: KbDocument; onOpen: (path: str
     <button
       type="button"
       onClick={() => onOpen(doc.path)}
-      className={`-mx-3 flex w-[calc(100%+24px)] items-baseline gap-4 rounded-md px-3 py-2 text-left font-sans hover:bg-surface-elevated/70 ${inset ? 'pl-9' : ''}`}
+      className={`-mx-3 flex w-[calc(100%+1.5rem)] items-baseline gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-hover ${inset ? 'pl-9' : ''}`}
     >
       <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
-        <span className="block min-w-0 truncate text-[16px] text-text">{nameOf(doc)}</span>
-        {where && <span className="block min-w-[25%] flex-1 truncate text-[13px] text-text-subtle">{where}</span>}
+        <span className="block min-w-0 truncate type-body text-text">{nameOf(doc)}</span>
+        {where && <span className="block min-w-[25%] flex-1 truncate type-ui text-text-subtle">{where}</span>}
       </span>
-      <span title={dateTimeFull(doc.mtime!)} className="shrink-0 text-[13px] tabular-nums text-text-subtle">
+      <span title={dateTimeFull(doc.mtime!)} className="shrink-0 type-ui tabular-nums text-text-subtle">
         {clock(doc.mtime!)}
       </span>
     </button>
@@ -147,19 +147,19 @@ function RecentGroup({
         type="button"
         onClick={() => setOpen(!open)}
         aria-expanded={open}
-        className="-mx-3 flex w-[calc(100%+24px)] items-baseline gap-4 rounded-md px-3 py-2 text-left font-sans hover:bg-surface-elevated/70"
+        className="-mx-3 flex w-[calc(100%+1.5rem)] items-baseline gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-hover"
       >
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
-          <span className="flex min-w-0 items-center gap-1.5 text-[16px] text-text">
+          <span className="flex min-w-0 items-center gap-1.5 type-body text-text">
             <span className="truncate">{name}</span>
             <span className="shrink-0 text-text-muted">· {item.documents.length} documents</span>
             <ChevronRight
               className={`h-3.5 w-3.5 shrink-0 text-text-subtle transition-transform ${open ? 'rotate-90' : ''}`}
             />
           </span>
-          {where && <span className="block min-w-0 flex-1 truncate text-[13px] text-text-subtle">{where}</span>}
+          {where && <span className="block min-w-0 flex-1 truncate type-ui text-text-subtle">{where}</span>}
         </span>
-        <span className="shrink-0 text-[13px] tabular-nums text-text-subtle">{clock(item.documents[0]!.mtime!)}</span>
+        <span className="shrink-0 type-ui tabular-nums text-text-subtle">{clock(item.documents[0]!.mtime!)}</span>
       </button>
       {open && item.documents.map((doc) => <RecentRow key={doc.path} doc={doc} onOpen={onOpen} inset />)}
     </>
@@ -182,15 +182,15 @@ export function RecentDocuments({ source, onOpen }: { source: DocSource; onOpen:
   }, [data?.documents]);
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-16 pt-3 md:px-14 md:pb-24 md:pt-12">
-      <div className="mx-auto w-full max-w-[860px]">
+      <div className="mx-auto w-full max-w-215">
         <h1 className="doc-title">Recently updated</h1>
-        {error && <p className="font-sans text-[14px] text-health-error">{String(error)}</p>}
+        {error && <p className="type-body text-health-error">{String(error)}</p>}
         {data && days.length === 0 && (
-          <p className="font-sans text-[15px] text-text-muted">Nothing changed in the last two weeks.</p>
+          <p className="type-body text-text-muted">Nothing changed in the last two weeks.</p>
         )}
         {days.map(({ day, items }) => (
           <section key={day} className="mt-8">
-            <h2 className="mb-1.5 !font-sans text-[13px] font-semibold text-text-muted">{day}</h2>
+            <h2 className="mb-1.5 type-ui font-semibold text-text-muted">{day}</h2>
             {items.map((item) =>
               'folder' in item ? (
                 <RecentGroup key={item.folder.path} item={item} onOpen={onOpen} />

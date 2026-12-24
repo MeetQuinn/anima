@@ -93,7 +93,7 @@ export default function RestartButton() {
           {phase === 'restarting' ? 'Restarting…' : 'Restart'}
         </Button>
         {phase === 'failed' && error && (
-          <p role="alert" className="max-w-64 text-right font-sans text-[13px] leading-5 text-health-error">{error}</p>
+          <p role="alert" className="max-w-64 text-right type-ui text-health-error">{error}</p>
         )}
       </div>
       {confirmOpen && (

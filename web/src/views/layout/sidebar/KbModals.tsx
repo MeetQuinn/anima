@@ -163,10 +163,10 @@ export function KebabDropdown({
   }, [onClose]);
 
   const item =
-    'flex w-full items-center rounded-lg px-3 py-2 text-left font-sans text-[13.5px] font-medium leading-tight transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:outline-none';
+    'flex w-full items-center rounded-md px-3 py-2 text-left type-ui font-medium transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.07]';
   return createPortal(
     <div
-      className="fixed z-40 min-w-[136px] rounded-xl border border-spine-border bg-spine-elevated p-1.5 shadow-deep animate-in fade-in slide-in-from-top-1 duration-150"
+      className="fixed z-40 min-w-34 rounded-lg border border-spine-border bg-spine-elevated p-1.5 shadow-deep animate-in fade-in slide-in-from-top-1 duration-150"
       style={{
         top: anchorRect.bottom + 4,
         right: window.innerWidth - anchorRect.right,

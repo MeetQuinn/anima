@@ -121,12 +121,11 @@ export function DocRow({
   const Icon = isDir ? (isOpen ? FolderOpen : Folder) : FileText;
   const icon =
     node.other && !isDir ? (
-      <KindIcon kind={kbFileKind(node.name)} className="h-[15px] w-[15px] text-text-subtle" />
+      <KindIcon kind={kbFileKind(node.name)} className="size-4 text-text-subtle" />
     ) : (
       <Icon
-        strokeWidth={1.6}
-        className={`h-[15px] w-[15px] ${
-          active ? 'text-accent' : isDir ? 'fill-border-soft/55 text-text-muted' : 'text-text-subtle/80'
+        className={`size-4 ${
+          active ? 'text-accent' : isDir ? 'fill-border-soft/55 text-text-muted' : 'text-text-subtle'
         }`}
       />
     );
@@ -134,8 +133,8 @@ export function DocRow({
     <>
       <div
         style={rowStyle(depth)}
-        className={`group/row relative my-px flex min-h-[44px] items-center gap-1.5 rounded-md pr-2 font-sans text-[15px] md:min-h-0 md:h-[30px] md:text-[14px] ${
-          active ? 'bg-surface shadow-[0_0_0_1px_var(--color-border-soft),0_1px_2px_rgb(60_45_20/0.06)]' : 'hover:bg-surface-hover/60'
+        className={`group/row relative my-px flex min-h-11 items-center gap-1.5 rounded-md pr-2 type-body md:min-h-0 md:h-7.5 ${
+          active ? 'bg-surface shadow-lift' : 'hover:bg-surface-hover'
         }`}
       >
         {isDir ? (
@@ -145,7 +144,7 @@ export function DocRow({
             onClick={() => onToggle(node.path)}
             aria-label={isOpen ? `Close ${text}` : `Open ${text}`}
             aria-expanded={isOpen}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-text-subtle hover:bg-border-soft/60 hover:text-text"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-sm text-text-subtle hover:bg-border-soft/60 hover:text-text"
           >
             <span className="[@media(hover:hover)]:group-hover/row:hidden">{icon}</span>
             <ChevronRight
@@ -168,7 +167,7 @@ export function DocRow({
             if (isDir && !isOpen) onToggle(node.path);
             onOpen(target);
           }}
-          className={`min-w-0 flex-1 truncate text-left leading-[44px] outline-none focus-visible:underline md:leading-[30px] ${
+          className={`min-w-0 flex-1 truncate py-2.5 text-left focus-visible:underline md:py-0.75 ${
             active
               ? 'font-medium text-text'
               : node.other
@@ -220,7 +219,7 @@ export function DocRows({
   if (query.isPending) return null;
   if (query.error) {
     return (
-      <div style={rowStyle(depth)} className="py-1.5 font-sans text-[12px] text-health-error">
+      <div style={rowStyle(depth)} className="py-1.5 type-ui text-health-error">
         {query.error instanceof Error ? query.error.message : String(query.error)}
       </div>
     );
@@ -233,7 +232,7 @@ export function DocRows({
   const othersKey = othersOf(path);
   const othersOpen = tree.expanded.has(othersKey);
   const quiet =
-    'flex min-h-[44px] w-full items-center gap-1.5 rounded-md pr-2 text-left font-sans text-[14px] text-text-subtle hover:bg-surface-hover/60 hover:text-text-muted md:min-h-0 md:h-[30px] md:text-[13px]';
+    'flex min-h-11 w-full items-center gap-1.5 rounded-md pr-2 text-left type-body text-text-subtle hover:bg-surface-hover hover:text-text-muted md:min-h-0 md:h-7.5';
   return (
     <>
       {shown.map((node) => (

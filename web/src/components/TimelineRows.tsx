@@ -18,7 +18,7 @@ import type { ActivityFeedItem } from '@/lib/activity-feed';
 // clean both pinned and at rest.
 export function DayLabelPill({ iso }: { iso: string }) {
   return (
-    <span className="chrome rounded-full border border-border-soft bg-surface px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-[0.1em] text-text-subtle">
+    <span className="type-label rounded-full border border-border-soft bg-surface px-2.5 py-0.5 text-text-subtle">
       {dateLabel(iso)}
     </span>
   );
@@ -52,9 +52,9 @@ const SYSTEM_EVENT_ICON: Record<SystemEvent['eventKind'], LucideIcon> = {
 };
 
 function SystemEventBody({ item }: { item: SystemEvent }) {
-  const className = 'truncate font-sans text-[12px] text-text-muted';
+  const className = 'truncate type-ui text-text-muted';
   if (!item.href) return <span className={className}>{item.body}</span>;
-  const link = `${className} underline-offset-2 hover:text-accent hover:underline focus-visible:outline-accent`;
+  const link = `${className} underline-offset-2 hover:text-accent hover:underline`;
   return item.href.startsWith('/')
     ? <Link to={item.href} className={link}>{item.body}</Link>
     : <a href={item.href} target="_blank" rel="noreferrer" className={link}>{item.body}</a>;
@@ -67,15 +67,15 @@ export function SystemEventRow({ item }: { item: SystemEvent }) {
       <span aria-hidden className="hidden h-px w-8 shrink-0 bg-border-soft sm:block" />
       <span className="inline-flex max-w-[85%] items-center gap-1.5 rounded-full border border-border-soft bg-surface-raised px-2.5 py-0.5">
         <Icon className="h-3 w-3 shrink-0 text-text-subtle" aria-hidden />
-        <span className="shrink-0 font-sans text-[9.5px] font-semibold uppercase tracking-[0.12em] text-text-subtle">
+        <span className="shrink-0 type-label font-semibold text-text-subtle">
           {item.label}
         </span>
         <SystemEventBody item={item} />
         {item.meta && (
-          <span className={cn('min-w-0 shrink-[99] truncate font-sans text-[10px] text-text-subtle', item.eventKind === 'linear' && 'max-sm:hidden')}>· {item.meta}</span>
+          <span className={cn('min-w-0 shrink-[99] truncate type-meta text-text-subtle', item.eventKind === 'linear' && 'max-sm:hidden')}>· {item.meta}</span>
         )}
         <span
-          className="shrink-0 cursor-default font-sans text-[10px] text-text-subtle"
+          className="shrink-0 cursor-default type-meta text-text-subtle"
           title={dateTimeFull(item.timestamp)}
         >
           {clockHM(item.timestamp)}

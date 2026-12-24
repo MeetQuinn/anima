@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { renderInlineCode } from '@/lib/inline-code';
-import { Facts, InlineError, factRow, fieldClass } from '@/views/agents/profile/Connection';
+import { Facts, InlineError, factRow, fieldMono } from '@/views/agents/profile/Connection';
 import { BrandIcon } from './BrandIcon';
 import { usableLogin } from './ProviderRow';
 import { ProviderSignIn } from './ProviderSignIn';
@@ -86,7 +86,7 @@ export function ProviderDialog({
         <DialogHeader>
           <div className="flex items-center gap-4">
             <BrandIcon provider={management.provider} label={label} />
-            <h3 className="font-serif text-[20px] font-semibold leading-7 text-text">{label}</h3>
+            <h3 className="type-title text-text">{label}</h3>
           </div>
         </DialogHeader>
         <Facts>
@@ -127,7 +127,7 @@ export function ProviderDialog({
                 <SelectTrigger
                   aria-label={`${label} context limit`}
                   disabled={contextLimitSaving}
-                  className="!h-[44px] w-full md:-my-1.5 md:!h-9 md:w-56"
+                  className="!h-11 w-full md:-my-1.5 md:!h-9 md:w-56"
                 >
                   {contextLimitLabel(contextLimit.maxTokens, contextLimit.recommended)}
                 </SelectTrigger>
@@ -139,7 +139,7 @@ export function ProviderDialog({
                   ))}
                 </SelectContent>
               </Select>
-              <span className="mt-1.5 block font-sans text-[13px] leading-5 text-text-muted md:mt-2.5">
+              <span className="mt-1.5 block type-ui text-text-muted md:mt-2.5">
                 Every agent on {label}, from its next session.
               </span>
               {contextLimitError && <InlineError>{contextLimitError}</InlineError>}
@@ -177,15 +177,15 @@ function contextLimitLabel(tokens: number | null, recommended: number): string {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className={factRow}>
-      <dt className="font-sans text-[13px] leading-6 text-text-muted">{label}</dt>
-      <dd className="min-w-0 break-words font-serif text-[15px] leading-6 text-text">{children}</dd>
+      <dt className="type-ui text-text-muted">{label}</dt>
+      <dd className="min-w-0 break-words type-name text-text">{children}</dd>
     </div>
   );
 }
 
 /** A quieter line under a value. */
 function Aside({ children }: { children: ReactNode }) {
-  return <span className="block break-words font-sans text-[13px] leading-5 text-text-muted">{children}</span>;
+  return <span className="block break-words type-ui text-text-muted">{children}</span>;
 }
 
 function Version({ management, locked, onUpdate }: { management: ProviderCliRow; locked: boolean; onUpdate: () => void }) {
@@ -226,9 +226,9 @@ function Version({ management, locked, onUpdate }: { management: ProviderCliRow;
 function ManualUpdate({ command, detail }: { command: string; detail?: string }) {
   const [copy, setCopy] = useState<'copied' | 'failed'>();
   return (
-    <div className="mt-2 space-y-2 font-sans text-[13px] leading-5 text-text-muted">
+    <div className="mt-2 space-y-2 type-ui text-text-muted">
       <p>
-        Run <code className="select-text break-all font-mono text-[12px] text-text">{command}</code> on this machine to
+        Run <code className="select-text break-all type-code text-text">{command}</code> on this machine to
         update.
       </p>
       {detail && <p className="text-text-subtle">{detail}</p>}
@@ -277,14 +277,14 @@ function LaunchCommand({
   const nextCommand = draft.command.trim() || null;
   const nextArgs = runtimeArgsFromEditor(draft.args);
   const changed = JSON.stringify([nextCommand, nextArgs]) !== source;
-  const field = 'block font-sans text-[13px] leading-5 text-text-muted';
+  const field = 'block type-ui text-text-muted';
   return (
     <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 items-center gap-1.5 rounded-md font-sans text-[13px] leading-5 text-text-muted outline-none transition-colors hover:text-text focus-visible:outline focus-visible:outline-accent md:min-h-0"
+        className="flex min-h-11 items-center gap-1.5 rounded-md type-ui text-text-muted transition-colors hover:text-text md:min-h-0"
       >
         <ChevronRight aria-hidden className={`size-3.5 transition-transform ${open ? 'rotate-90' : ''}`} />
         Advanced
@@ -308,7 +308,7 @@ function LaunchCommand({
               aria-label={`${label} command`}
               autoCapitalize="off"
               autoComplete="off"
-              className={`${fieldClass} mt-1.5 font-mono`}
+              className={`${fieldMono} mt-1.5`}
               disabled={saving}
               onChange={(event) => setEdit({ ...draft, command: event.currentTarget.value })}
               placeholder={stored.defaultCommand}
@@ -322,7 +322,7 @@ function LaunchCommand({
               aria-label={`${label} arguments`}
               autoCapitalize="off"
               autoComplete="off"
-              className={`${fieldClass} mt-1.5 !h-auto min-h-[72px] resize-y py-2 font-mono leading-relaxed`}
+              className={`${fieldMono} mt-1.5 !h-auto min-h-18 resize-y py-2`}
               disabled={saving}
               onChange={(event) => setEdit({ ...draft, args: event.currentTarget.value })}
               placeholder={stored.provider === 'claude-code' ? '--chrome' : '--flag'}
@@ -332,7 +332,7 @@ function LaunchCommand({
             />
           </label>
           <div className="flex items-center justify-between gap-4">
-            <p className="font-sans text-[13px] leading-5 text-text-subtle">
+            <p className="type-ui text-text-subtle">
               For agents that don’t set their own command.
             </p>
             <Button type="submit" disabled={!changed || saving}>

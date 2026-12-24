@@ -91,7 +91,7 @@ export function FeishuScopeStatusCard({ agentId }: Props) {
         ref={successRef}
         tabIndex={-1}
         role="status"
-        className="flex items-center gap-2 font-sans text-[13px] leading-5 text-health-ok outline-none"
+        className="flex items-center gap-2 type-ui text-health-ok"
       >
         <CheckCircle2 className="size-3.5 shrink-0" aria-hidden="true" />
         All recommended permissions are enabled.
@@ -113,12 +113,12 @@ export function FeishuScopeStatusCard({ agentId }: Props) {
       statusLine={
         <>
           {lastCheckMessage && currentRecheckResult !== 'missing' && (
-            <div className="break-words font-sans text-[12px] leading-[18px] text-text-subtle">
+            <div className="break-words type-ui text-text-subtle">
               Last check: {lastCheckMessage}
             </div>
           )}
           {isError && !lastCheckMessage && (
-            <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
+            <div className="type-ui text-text-subtle">
               Couldn’t check Feishu permissions.
             </div>
           )}

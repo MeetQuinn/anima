@@ -27,10 +27,10 @@ export function SettingRow({
 }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 py-3 md:grid-cols-[7rem_minmax(0,1fr)_auto]">
-      <dt className="col-span-2 font-sans text-[13px] leading-6 text-text-muted md:col-span-1 md:self-start md:leading-8">
+      <dt className="col-span-2 type-ui text-text-muted md:col-span-1 md:self-start">
         {label}
       </dt>
-      <dd className="min-w-0 break-words font-serif text-[15px] leading-6 text-text md:leading-8">{children}</dd>
+      <dd className="min-w-0 break-words type-name text-text">{children}</dd>
       {action && <dd className="flex items-center justify-end self-start">{action}</dd>}
     </div>
   );
@@ -38,5 +38,5 @@ export function SettingRow({
 
 /** A second line under a row's value. */
 export function RowNote({ children }: { children: ReactNode }) {
-  return <div className="font-sans text-[13px] leading-5 text-text-muted">{children}</div>;
+  return <div className="type-ui text-text-muted">{children}</div>;
 }

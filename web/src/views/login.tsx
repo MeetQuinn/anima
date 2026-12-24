@@ -48,10 +48,10 @@ export function LoginPage() {
 
   return (
     <main className="grid min-h-dvh place-items-center bg-surface px-6 pb-[12vh] pt-8 text-text">
-      <div className="w-full max-w-[300px]">
+      <div className="w-full max-w-75">
         <div className="mb-9 flex flex-col items-center gap-3">
           <AnimaIcon className="size-11 text-accent" />
-          <h1 className="display text-[30px] font-semibold leading-none">Anima</h1>
+          <h1 className="type-page">Anima</h1>
         </div>
 
         <form onSubmit={submit} className="space-y-3">
@@ -62,7 +62,7 @@ export function LoginPage() {
             aria-invalid={error ? true : undefined}
             autoComplete="current-password"
             autoFocus
-            className="h-11 w-full rounded-lg border border-border bg-surface-raised px-3.5 font-sans text-[16px] text-text outline-none transition-colors placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 md:text-[14px]"
+            className="h-11 w-full rounded-md border border-border-soft bg-surface-raised px-3.5 type-body text-text transition-colors placeholder:text-text-subtle focus-visible:border-accent aria-invalid:border-health-error/60"
             onChange={(event) => {
               setPassword(event.target.value);
               setError(null);
@@ -72,10 +72,10 @@ export function LoginPage() {
             type="password"
             value={password}
           />
-          <Button type="submit" disabled={submitting || password.length === 0} className="w-full text-[14px] md:h-11">
+          <Button type="submit" disabled={submitting || password.length === 0} className="w-full type-body md:h-11">
             {submitting ? 'Signing in…' : 'Sign in'}
           </Button>
-          <p id="login-error" role="alert" className="min-h-5 text-center font-sans text-[13px] leading-5 text-health-error">
+          <p id="login-error" role="alert" className="min-h-5 text-center type-ui text-health-error">
             {error}
           </p>
         </form>

@@ -32,7 +32,7 @@ export function Step({
       <span
         aria-hidden="true"
         className={[
-          'relative mt-px flex size-6 items-center justify-center rounded-full border font-sans text-[11px] font-semibold',
+          'relative mt-px flex size-6 items-center justify-center rounded-full border type-meta font-semibold',
           state === 'done'
             ? 'border-health-ok bg-health-ok-soft text-health-ok'
             : state === 'upcoming'
@@ -44,7 +44,7 @@ export function Step({
       </span>
       <div className="min-w-0 space-y-2">
         <h4
-          className={`font-serif text-[15px] font-semibold leading-6 ${state === 'upcoming' ? 'text-text-subtle' : 'text-text'}`}
+          className={`type-name font-semibold ${state === 'upcoming' ? 'text-text-subtle' : 'text-text'}`}
         >
           <span className="sr-only">Step {n}{state === 'done' ? ', done' : ''}: </span>
           {title}

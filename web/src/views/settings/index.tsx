@@ -82,14 +82,14 @@ export default function SettingsLayout() {
     <div className="flex h-dvh w-screen overflow-hidden bg-surface text-text">
       <nav
         aria-label="Settings"
-        className="flex w-60 shrink-0 flex-col border-r border-border-soft bg-surface-elevated"
+        className="flex w-60 shrink-0 flex-col border-r border-border-soft bg-surface-sunken"
       >
-        <div className="flex h-[52px] shrink-0 items-center border-b border-border-soft px-3">
+        <div className="flex h-13 shrink-0 items-center border-b border-border-soft px-3">
           <button
             type="button"
             onClick={goBack}
             aria-label="Back"
-            className="flex h-9 items-center gap-1.5 rounded-md pl-1 pr-3 font-serif text-[18px] font-semibold text-text outline-none transition-colors hover:bg-surface-hover focus-visible:outline focus-visible:outline-accent"
+            className="flex h-9 items-center gap-1.5 rounded-md pl-1 pr-3 type-title text-text transition-colors hover:bg-surface-hover"
           >
             <ChevronLeft aria-hidden className="size-4 text-text-muted" />
             Settings
@@ -105,11 +105,11 @@ export default function SettingsLayout() {
                   type="button"
                   onClick={() => goPage(entry.id)}
                   aria-current={active ? 'page' : undefined}
-                  className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left font-sans text-[14px] outline-none transition-colors focus-visible:outline focus-visible:outline-accent ${
+                  className={`flex h-9 w-full items-center gap-2.5 rounded-md px-2.5 text-left type-body transition-colors ${
                     active ? 'bg-surface font-medium text-text shadow-lift' : 'text-text-muted hover:bg-surface-hover hover:text-text'
                   }`}
                 >
-                  <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.75} />
+                  <Icon aria-hidden className="size-4 shrink-0" />
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   <UpdateMark page={entry.id} />
                 </button>
@@ -120,7 +120,7 @@ export default function SettingsLayout() {
       </nav>
 
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[800px] px-10 pb-16 pt-12">
+        <div className="mx-auto max-w-200 px-10 pb-16 pt-12">
           <PageBody page={current} />
         </div>
       </main>
@@ -146,7 +146,7 @@ function PageBody({ page }: { page: SettingsPageId }) {
         <h1
           ref={titleRef}
           tabIndex={-1}
-          className="display text-[28px] font-semibold leading-9 tracking-[-0.01em] text-text outline-none"
+          className="type-page text-text"
         >
           {settingsPageLabel(page)}
         </h1>
@@ -167,7 +167,7 @@ function UpdateMark({ page }: { page: SettingsPageId }) {
     page === 'providers'
       ? providerCliStatus?.providers.some((row) => row.updateAvailable)
       : page === 'server' && updateAvailable;
-  return show ? <span className="shrink-0 font-sans text-[12px] font-medium text-accent">Update</span> : null;
+  return show ? <span className="shrink-0 type-ui font-medium text-accent">Update</span> : null;
 }
 
 function MobileBar({
@@ -187,13 +187,13 @@ function MobileBar({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-1 flex min-h-11 items-center gap-0.5 rounded-md pr-2 font-sans text-[15px] text-text-muted outline-none focus-visible:outline focus-visible:outline-accent"
+          className="-ml-1 flex min-h-11 items-center gap-0.5 rounded-md pr-2 type-body text-text-muted"
         >
           <ChevronLeft aria-hidden className="size-5" />
           {backLabel}
         </button>
       </div>
-      <h1 className="font-serif text-[17px] font-semibold text-text">{title}</h1>
+      <h1 className="type-title text-text">{title}</h1>
       <div className="flex justify-end">{children}</div>
     </header>
   );
@@ -218,9 +218,9 @@ function MobileList({
                 <button
                   type="button"
                   onClick={() => onSelect(entry.id)}
-                  className="flex min-h-14 w-full items-center gap-3.5 px-4 text-left font-sans text-[16px] text-text outline-none active:bg-surface-elevated focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-accent"
+                  className="flex min-h-14 w-full items-center gap-3.5 px-4 text-left type-body text-text active:bg-surface-hover"
                 >
-                  <Icon aria-hidden className="size-5 shrink-0 text-text-muted" strokeWidth={1.75} />
+                  <Icon aria-hidden className="size-5 shrink-0 text-text-muted" />
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   <UpdateMark page={entry.id} />
                   <ChevronRight aria-hidden className="size-4 shrink-0 text-text-subtle" />

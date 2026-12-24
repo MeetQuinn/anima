@@ -50,7 +50,7 @@ export function BackgroundTasksPanel({
       aria-label="Background work"
       className="mt-2 max-h-[50vh] overflow-y-auto rounded-sm border border-border-soft bg-surface"
     >
-      <p className="chrome px-3 pt-2 text-[10px] uppercase tracking-[0.12em] text-text-subtle">{summary}</p>
+      <p className="type-label px-3 pt-2 text-text-subtle">{summary}</p>
       <ul className="divide-y divide-border-soft/60">
         {tasks.map((task) => (
           <BackgroundTaskRow key={`${task.id}:${task.status}`} now={now} sources={sources} task={task} />
@@ -85,18 +85,18 @@ function BackgroundTaskRow({
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((value) => !value)}
-        className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-raised/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+        className="flex w-full items-start gap-2 px-3 py-2 text-left transition-colors hover:bg-surface-hover"
       >
         <ChevronRight
           aria-hidden
           className={['mt-0.5 h-3 w-3 shrink-0 text-text-subtle transition-transform', open ? 'rotate-90' : ''].join(' ')}
         />
-        <span className="chrome mt-px w-16 shrink-0 text-[10px] uppercase tracking-[0.1em] text-text-subtle">{kind}</span>
+        <span className="type-label mt-px w-16 shrink-0 text-text-subtle">{kind}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-sans text-[12px] text-text">{task.description || kind}</span>
+          <span className="block truncate type-ui text-text">{task.description || kind}</span>
           <span
             className={[
-              'block truncate font-sans text-[11px]',
+              'block truncate type-meta',
               task.status === 'failed' ? 'text-health-error' : 'text-text-subtle',
             ].join(' ')}
           >
@@ -121,8 +121,8 @@ function BackgroundTaskDetail({
   const stream = rows.length > 0 ? buildTaskStream(task.id, rows) : undefined;
   const label = 'text-text-subtle';
   return (
-    <div className="pb-2 pl-[2.75rem] pr-3 font-sans text-[11px]">
-      {task.description && <p className="mb-1 whitespace-pre-wrap break-words text-[12px] text-text">{task.description}</p>}
+    <div className="pb-2 pl-[2.75rem] pr-3 type-meta">
+      {task.description && <p className="mb-1 whitespace-pre-wrap break-words type-ui text-text">{task.description}</p>}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-text-muted">
         <dt className={label}>Conversation</dt>
         <dd className="min-w-0 truncate">
@@ -132,7 +132,7 @@ function BackgroundTaskDetail({
               {message.text && <span className="text-text-subtle"> · {message.text}</span>}
             </>
           ) : (
-            <span className="font-mono">{task.itemId ?? 'Unknown'}</span>
+            <span className="type-code">{task.itemId ?? 'Unknown'}</span>
           )}
         </dd>
         {task.startedAt && (
@@ -148,9 +148,9 @@ function BackgroundTaskDetail({
           </>
         )}
         <dt className={label}>Task id</dt>
-        <dd className="truncate font-mono">{task.id}</dd>
+        <dd className="truncate type-code">{task.id}</dd>
       </dl>
-      <p className="chrome mb-0.5 mt-2 text-[10px] uppercase tracking-[0.12em] text-text-subtle">Recent steps</p>
+      <p className="type-label mb-0.5 mt-2 text-text-subtle">Recent steps</p>
       {stream && stream.items.length > 0 ? (
         <SubagentStreamSection stream={stream} showHeader={false} />
       ) : (

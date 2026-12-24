@@ -10,8 +10,8 @@ export function ErrorFallback({ message, action }: { message: string; action: Re
     <div className="flex h-full flex-col items-center justify-center gap-4 p-8 text-center">
       <AlertCircle className="h-8 w-8 text-health-error" aria-hidden />
       <div>
-        <div className="font-serif text-[16px] font-semibold text-text">Something went wrong</div>
-        <div className="mt-1 font-mono text-[12px] text-text-muted">{message}</div>
+        <div className="type-name font-semibold text-text">Something went wrong</div>
+        <div className="mt-1 type-code text-text-muted">{message}</div>
       </div>
       {action}
     </div>
@@ -29,7 +29,7 @@ export function ErrorFallbackButton({
   return (
     <button
       onClick={onClick}
-      className="flex items-center gap-1.5 rounded-sm border border-border-soft bg-surface px-4 py-2 font-sans text-[13px] text-text hover:bg-surface-elevated"
+      className="flex items-center gap-1.5 rounded-sm border border-border-soft bg-surface px-4 py-2 type-ui text-text hover:bg-surface-hover"
     >
       {children}
     </button>

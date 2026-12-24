@@ -7,7 +7,7 @@ import {
 } from '@/api/agents';
 import type { SlackTokenValidation, SlackValidateResponse } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { buttonRow, fieldClass, InlineError, textAction } from './Connection';
+import { buttonRow, fieldMono, InlineError, textAction } from './Connection';
 import { Step } from './Steps';
 
 // ---------------------------------------------------------------------------
@@ -60,8 +60,8 @@ function reasonMessage(result: SlackTokenValidation, field: 'app' | 'bot'): stri
 // TokenField — one token: pasted, checked with Slack, then put away
 // ---------------------------------------------------------------------------
 
-const copied = 'font-sans text-[13px] leading-5 text-text-muted';
-const mono = 'font-mono text-[12px] text-text';
+const copied = 'type-ui text-text-muted';
+const mono = 'type-code text-text';
 
 function TokenField({
   field,
@@ -114,7 +114,7 @@ function TokenField({
         placeholder={placeholder}
         disabled={disabled}
         spellCheck={false}
-        className={`${fieldClass} font-mono`}
+        className={fieldMono}
       />
       {state.status === 'pending' && (
         <p role="status" className={`flex items-center gap-1.5 ${copied}`}>
@@ -405,7 +405,7 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
             )}
             {connectError && <InlineError>{connectError}</InlineError>}
             {connected && connectionResult?.valid && (
-              <p role="status" className="flex items-center gap-1.5 font-sans text-[13px] leading-5 text-health-ok">
+              <p role="status" className="flex items-center gap-1.5 type-ui text-health-ok">
                 <Check className="size-3.5 shrink-0" aria-hidden="true" />
                 <span>Connected to {connectionResult.workspaceName ?? 'your workspace'}</span>
               </p>

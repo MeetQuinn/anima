@@ -21,7 +21,7 @@ export function DocSearchField({
           onKeyDown={(e) => e.key === 'Escape' && onChange('')}
           placeholder="Search documents"
           aria-label="Search documents"
-          className="min-w-0 flex-1 bg-transparent font-sans text-[16px] text-text outline-none placeholder:text-text-subtle md:text-[14px]"
+          className="min-w-0 flex-1 bg-transparent type-body text-text placeholder:text-text-subtle"
         />
         {value && (
           <button
@@ -29,7 +29,7 @@ export function DocSearchField({
             onClick={() => onChange('')}
             aria-label="Clear search"
             title="Clear search"
-            className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-text-subtle hover:text-text-muted"
+            className="flex h-4 w-4 shrink-0 items-center justify-center rounded-sm text-text-subtle hover:text-text-muted"
           >
             <X className="h-3 w-3" />
           </button>

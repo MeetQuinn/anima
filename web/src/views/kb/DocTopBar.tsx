@@ -22,7 +22,7 @@ export function DocTopBar({
 }) {
   const trail = file?.trail ?? [];
   return (
-    <div className="flex h-14 shrink-0 items-center gap-1 pl-1 pr-3 font-sans text-[14px] text-text-muted md:h-12 md:pl-5">
+    <div className="flex h-14 shrink-0 items-center gap-1 pl-1 pr-3 type-body text-text-muted md:h-12 md:pl-5">
       <button
         type="button"
         onClick={onBack}
@@ -38,14 +38,14 @@ export function DocTopBar({
               <button
                 type="button"
                 onClick={() => onOpen(node.page!)}
-                className="min-w-0 max-w-[240px] truncate rounded px-1.5 py-1 hover:bg-surface-elevated hover:text-text"
+                className="min-w-0 max-w-60 truncate rounded-sm px-1.5 py-1 hover:bg-surface-hover hover:text-text"
               >
                 {nameOf(node)}
               </button>
             ) : (
-              <span className="min-w-0 max-w-[240px] truncate px-1.5 py-1 text-text-subtle">{nameOf(node)}</span>
+              <span className="min-w-0 max-w-60 truncate px-1.5 py-1 text-text-subtle">{nameOf(node)}</span>
             )}
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-subtle/50" />
+            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-text-subtle" />
           </span>
         ))}
         {file && (
@@ -53,7 +53,7 @@ export function DocTopBar({
         )}
       </nav>
       {file?.mtime && (
-        <span title={dateTimeFull(file.mtime)} className="hidden shrink-0 px-2 text-[13px] text-text-subtle md:block">
+        <span title={dateTimeFull(file.mtime)} className="hidden shrink-0 px-2 type-ui text-text-subtle md:block">
           Edited {formatRelativeShort(file.mtime, now)}
         </span>
       )}

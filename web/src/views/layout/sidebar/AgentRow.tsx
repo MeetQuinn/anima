@@ -33,7 +33,7 @@ export function StatusDot({ dot, title }: { dot: SidebarAgentStatus['dot']; titl
       <span
         aria-hidden
         title={title}
-        className="h-2 w-2 shrink-0 rounded-full border-[1.5px] border-health-warn bg-transparent"
+        className="h-2 w-2 shrink-0 rounded-full border-2 border-health-warn bg-transparent"
       />
     );
   }
@@ -88,7 +88,7 @@ export function AgentRow({
       className={[
         'group relative flex w-full items-center rounded-sm transition-colors',
         // Active: solid elevated bg; hover: much lighter so selected is unambiguous
-        active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/30',
+        active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated',
       ].join(' ')}
     >
       {(active || focused) && (
@@ -104,13 +104,13 @@ export function AgentRow({
         // stop); rows are reachable by arrows, not Tab. Mouse clicks still work.
         {...(optionId ? { tabIndex: -1 } : {})}
         className={[
-          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none',
-          touch ? 'min-h-[54px] py-2 pl-6 pr-3' : 'min-h-[52px] px-3 py-2',
+          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left',
+          touch ? 'min-h-13.5 py-2 pl-6 pr-3' : 'min-h-13 px-3 py-2',
           // Inside the listbox the keyboard cursor ring (driven by `focused` on
           // the row container) is the single highlight; the button must not add
           // its own focus-visible ring, which would otherwise linger on a
           // click-focused row after arrow nav moves the active agent away.
-          optionId ? '' : 'focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset',
+          optionId ? '' : '',
         ].join(' ')}
       >
         {avatarUrl ? (
@@ -118,7 +118,7 @@ export function AgentRow({
             src={avatarUrl}
             alt=""
             className={[
-              'h-8 w-8 shrink-0 rounded-lg object-cover ring-1',
+              'h-8 w-8 shrink-0 rounded-md object-cover ring-1',
               avatarRing,
               reachable ? '' : 'opacity-40 grayscale',
             ].join(' ')}
@@ -129,7 +129,7 @@ export function AgentRow({
             // name is the display name plus the sr-only status, never the initial.
             aria-hidden
             className={[
-              'font-sans flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white ring-1',
+              'type-meta flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-semibold text-white ring-1',
               avatarRing,
               reachable ? '' : 'opacity-40',
             ].join(' ')}
@@ -141,8 +141,7 @@ export function AgentRow({
         <div className="min-w-0 flex-1">
           <div
             className={[
-              'truncate font-serif leading-tight',
-              touch ? 'text-[15px]' : 'text-[14px]',
+              'type-name truncate',
               active ? 'font-semibold' : 'font-medium',
               reachable ? 'text-text-on-spine' : 'text-text-on-spine-subtle',
             ].join(' ')}
@@ -155,8 +154,8 @@ export function AgentRow({
           {(notConnected || state?.note) && (
             <div
               className={[
-                'truncate font-sans leading-snug',
-                touch ? 'text-[12px]' : 'text-[11px]',
+                'truncate',
+                touch ? 'type-ui' : 'type-meta',
                 state?.note?.needsYou ? 'text-health-error-on-spine' : 'text-text-on-spine-muted',
               ].join(' ')}
               title={state?.note?.detail}
@@ -167,7 +166,7 @@ export function AgentRow({
           )}
         </div>
         {!enabled && (
-          <span className="shrink-0 font-sans text-[11px] text-text-on-spine-subtle" title="Disabled">
+          <span className="shrink-0 type-meta text-text-on-spine-subtle" title="Disabled">
             {' '}
             Off
           </span>

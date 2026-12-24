@@ -68,13 +68,13 @@ export function MermaidBlock({ code }: { code: string }) {
   // author can still read and fix it (matches GitHub's behavior).
   if (failed) {
     return (
-      <pre className="font-mono text-[0.82em] leading-[1.55] text-text-muted" style={{ background: 'transparent', margin: 0 }}>
+      <pre className="md-code text-text-muted" style={{ background: 'transparent', margin: 0 }}>
         {code}
       </pre>
     );
   }
   if (svg === null) {
-    return <div className="px-3 py-4 text-[0.82em] text-text-subtle">Rendering diagram…</div>;
+    return <div className="px-3 py-4 type-ui text-text-subtle">Rendering diagram…</div>;
   }
   return (
     <div

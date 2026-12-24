@@ -38,7 +38,7 @@ export function AttachedFile({ file, agentId }: { file: SlackFile; agentId: stri
   if (file.downloadError) {
     return (
       <span
-        className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-health-error/60 bg-health-error-soft px-2 py-1 font-sans text-[11px] text-health-error"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-health-error/60 bg-health-error-soft px-2 py-1 type-meta text-health-error"
         title={file.downloadError}
       >
         <FileWarning className="h-3.5 w-3.5 shrink-0" />
@@ -82,7 +82,7 @@ export function AttachedFile({ file, agentId }: { file: SlackFile; agentId: stri
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 font-sans text-[11px] text-text-muted hover:border-border-strong hover:text-text"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 type-meta text-text-muted hover:border-border-strong hover:text-text"
         title={`${file.mimetype} · ${formatBytes(file.sizeBytes)}`}
       >
         {Inner}
@@ -91,7 +91,7 @@ export function AttachedFile({ file, agentId }: { file: SlackFile; agentId: stri
   }
   return (
     <span
-      className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 font-sans text-[11px] text-text-subtle"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 type-meta text-text-subtle"
       title={`${file.mimetype} · ${formatBytes(file.sizeBytes)}`}
     >
       {Inner}
@@ -125,7 +125,7 @@ export function UploadedFile({ file, agentId }: { file: OutboundFile; agentId: s
         <button
           type="button"
           onClick={() => setLightboxOpen(true)}
-          className="block max-w-full overflow-hidden rounded-sm border border-border-soft transition-colors hover:border-border-strong focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+          className="block max-w-full overflow-hidden rounded-sm border border-border-soft transition-colors hover:border-border-strong"
           title={`${file.filename} · ${formatBytes(file.sizeBytes)} · click to enlarge`}
         >
           <img
@@ -164,7 +164,7 @@ export function UploadedFile({ file, agentId }: { file: OutboundFile; agentId: s
         href={permalink}
         target="_blank"
         rel="noreferrer"
-        className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 font-sans text-[11px] text-text-muted hover:border-border-strong hover:text-text"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 type-meta text-text-muted hover:border-border-strong hover:text-text"
         title={`${file.mimetype} · ${formatBytes(file.sizeBytes)}`}
       >
         {Inner}
@@ -173,7 +173,7 @@ export function UploadedFile({ file, agentId }: { file: OutboundFile; agentId: s
   }
   return (
     <span
-      className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 font-sans text-[11px] text-text-subtle"
+      className="inline-flex max-w-full items-center gap-1.5 rounded-sm border border-border-soft bg-surface-raised px-2 py-1 type-meta text-text-subtle"
       title={`${file.mimetype} · ${formatBytes(file.sizeBytes)}`}
     >
       {Inner}
@@ -251,7 +251,7 @@ export function ImageLightbox({
         {imgFailed ? (
           <div className="flex flex-col items-center gap-2 rounded-sm border border-border-soft bg-surface px-8 py-10 text-center shadow-deep">
             <FileWarning className="h-6 w-6 text-text-subtle" />
-            <div className="font-serif text-[15px] text-text-muted">Preview unavailable</div>
+            <div className="type-name text-text-muted">Preview unavailable</div>
           </div>
         ) : (
           <img
@@ -261,7 +261,7 @@ export function ImageLightbox({
             className="block max-h-[80vh] max-w-[90vw] rounded-sm border border-border-soft bg-surface object-contain shadow-deep"
           />
         )}
-        <div className="flex max-w-full items-center gap-3 rounded-sm border border-border-soft bg-surface px-3 py-2 font-sans text-[12px] text-text-muted shadow-deep">
+        <div className="flex max-w-full items-center gap-3 rounded-sm border border-border-soft bg-surface px-3 py-2 type-ui text-text-muted shadow-deep">
           <span className="truncate" title={file.filename}>
             {file.filename}
           </span>

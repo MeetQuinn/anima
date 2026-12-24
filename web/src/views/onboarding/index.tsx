@@ -24,9 +24,9 @@ interface FlowResult {
   greets?: boolean;
 }
 
-const label = 'mb-1.5 block font-sans text-[13px] leading-5 text-text-muted';
+const label = 'mb-1.5 block type-ui text-text-muted';
 const field =
-  'h-11 w-full rounded-lg border border-border bg-surface-raised px-3.5 font-sans text-[16px] text-text outline-none transition-colors placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:opacity-60 md:h-10 md:text-[14px]';
+  'h-11 w-full rounded-md border border-border-soft bg-surface-raised px-3.5 type-body text-text transition-colors placeholder:text-text-subtle focus-visible:border-accent aria-invalid:border-health-error/60 disabled:opacity-60 md:h-10';
 
 /**
  * A new agent, in one go: who it is, then where people talk to it. The agent is
@@ -203,7 +203,7 @@ function CreateForm({
             className={field}
           />
           {unusableName && (
-            <p role="alert" className="mt-1.5 font-sans text-[13px] leading-5 text-health-error">
+            <p role="alert" className="mt-1.5 type-ui text-health-error">
               Name must include at least one letter or number.
             </p>
           )}
@@ -229,7 +229,7 @@ function CreateForm({
             </p>
             {/* Beside the label: under the field, everything below would jump when it goes. */}
             {!pick.ready && !pick.nothingReady && pick.checking && (
-              <p role="status" className="font-sans text-[13px] leading-5 text-text-subtle">
+              <p role="status" className="type-ui text-text-subtle">
                 Checking providers…
               </p>
             )}
@@ -239,7 +239,7 @@ function CreateForm({
         <div>
           <p className={label}>Home folder</p>
           <EditAffordance label={`Change home folder, ${homePath}`} onEdit={() => setPicking(true)}>
-            <span className="block break-all font-serif text-[15px] leading-6 text-text">{homePath}</span>
+            <span className="block break-all type-name text-text">{homePath}</span>
           </EditAffordance>
         </div>
         {error && <InlineError>{error}</InlineError>}
@@ -287,8 +287,8 @@ function DialogFrame({ title, announce, lead, busy, initialFocus, onClose, child
     <DialogShell title={title ?? announce ?? ''} hideTitle={!title || !!lead} busy={busy} initialFocus={initialFocus} onClose={onClose}>
       {lead && (
         <DialogHeader>
-          <h3 className="font-serif text-[20px] font-semibold leading-8 text-text">{title}</h3>
-          <p className="font-sans text-[14px] leading-6 text-text-muted">{lead}</p>
+          <h3 className="type-title text-text">{title}</h3>
+          <p className="type-body text-text-muted">{lead}</p>
         </DialogHeader>
       )}
       {children}
@@ -314,7 +314,7 @@ function PageFrame({ title, announce, lead, mark, busy, onBack, children }: Fram
                       aria-hidden="true"
                       // The first agent, in the colour the sidebar is about to give it.
                       style={{ background: agentColor(0) }}
-                      className="flex size-14 items-center justify-center rounded-xl font-sans text-[22px] font-bold text-white"
+                      className="flex size-14 items-center justify-center rounded-lg type-title font-semibold text-white"
                     >
                       {initialOf(mark)}
                     </span>

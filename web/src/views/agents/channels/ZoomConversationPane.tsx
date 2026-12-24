@@ -19,15 +19,15 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
           className="-ml-2 grid size-11 shrink-0 place-items-center text-text-muted hover:text-text md:hidden">
           <ChevronLeft className="size-5" aria-hidden />
         </button>
-        <img src={zoomMark} alt="Zoom" className="size-5 shrink-0 rounded" />
-        <span role="heading" aria-level={2} className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text">{meeting.title || "Zoom meeting"}</span>
-        <span className="shrink-0 font-sans text-[11px] text-text-muted">{transcriptLabel(meeting)}</span>
+        <img src={zoomMark} alt="Zoom" className="size-5 shrink-0 rounded-sm" />
+        <span role="heading" aria-level={2} className="min-w-0 flex-1 truncate type-ui font-medium text-text">{meeting.title || "Zoom meeting"}</span>
+        <span className="shrink-0 type-meta text-text-muted">{transcriptLabel(meeting)}</span>
       </div>
       <div className="shrink-0 px-4 pb-5 md:px-6">
         <DayDivider iso={meeting.startedAt} />
-        <div className="flex flex-wrap items-center justify-center gap-x-2 text-center font-sans text-[12px] text-text-muted">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 text-center type-ui text-text-muted">
           <span>{ended ? 'Zoom meeting' : meetingStates[meeting.state]}</span>
-          <span className="text-[11px] text-text-subtle" title={dateTimeFull(meeting.startedAt)}>
+          <span className="type-meta text-text-subtle" title={dateTimeFull(meeting.startedAt)}>
             {clockHM(meeting.startedAt)}{ended && <> – {clockHM(meeting.endedAt)}</>}
           </span>
         </div>
@@ -40,10 +40,10 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
         ) : (
           <div className="mx-auto max-w-sm px-4 pt-8 text-center text-text-muted">
             <FileText aria-hidden className="mx-auto mb-3 size-6 text-text-subtle" />
-            <p className="font-sans text-[14px] font-medium text-text">
+            <p className="type-body font-medium text-text">
               {agentName} was on Zoom for {meetingDuration(meeting.startedAt, meeting.endedAt)}
             </p>
-            <p className="mt-2 font-serif text-[14px] leading-relaxed">
+            <p className="mt-2 type-name">
               {meeting.transcript === 'not_saved'
                 ? 'This earlier meeting did not retain a transcript.'
                 : 'No transcript was available when this meeting ended.'}

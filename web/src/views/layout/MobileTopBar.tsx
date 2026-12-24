@@ -69,7 +69,7 @@ export default function MobileTopBar() {
         {/* Back to nav list (Screen 1) */}
         <button
           onClick={() => setAgentId(null)}
-          className="flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-elevated hover:text-text"
+          className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
           aria-label="Back to agent list"
         >
           <ChevronLeft className="h-5 w-5" />
@@ -80,11 +80,11 @@ export default function MobileTopBar() {
           <img
             src={avatarUrl}
             alt=""
-            className={['h-6 w-6 shrink-0 rounded-lg object-cover ring-1 ring-border-soft', !connected ? 'opacity-40 grayscale' : ''].join(' ')}
+            className={['h-6 w-6 shrink-0 rounded-md object-cover ring-1 ring-border-soft', !connected ? 'opacity-40 grayscale' : ''].join(' ')}
           />
         ) : (
           <span
-            className={['font-sans flex h-6 w-6 shrink-0 items-center justify-center rounded-lg text-[10px] font-bold text-white ring-1 ring-border-soft', !connected ? 'opacity-40' : ''].join(' ')}
+            className={['type-meta flex h-6 w-6 shrink-0 items-center justify-center rounded-md font-semibold text-white ring-1 ring-border-soft', !connected ? 'opacity-40' : ''].join(' ')}
             style={{ background: color }}
           >
             {initial}
@@ -93,17 +93,17 @@ export default function MobileTopBar() {
 
         {/* Agent name + liveness dot */}
         <div className="flex min-w-0 flex-1 items-center gap-1.5">
-          <span className="display truncate text-[15px] font-semibold text-text">
+          <span className="type-name truncate font-semibold text-text">
             {displayName}
           </span>
           {/* NOT CONNECTED badge — parity with desktop sidebar */}
           {enabled && !connected && (
-            <span className="font-sans shrink-0 rounded-sm border border-health-warn/40 px-1 py-0.5 text-[9px] uppercase tracking-[0.08em] text-health-warn">
+            <span className="type-label shrink-0 rounded-sm border border-health-warn/40 px-1 py-0.5 text-health-warn">
               Not connected
             </span>
           )}
           {!enabled && (
-            <span className="font-sans shrink-0 rounded-sm border border-text-muted/30 px-1 py-0.5 text-[9px] uppercase tracking-[0.08em] text-text-muted">
+            <span className="type-label shrink-0 rounded-sm border border-text-muted/30 px-1 py-0.5 text-text-muted">
               Off
             </span>
           )}
@@ -116,7 +116,7 @@ export default function MobileTopBar() {
           <div className="flex shrink-0 items-center gap-1.5">
             {stopError && (
               <span
-                className="font-sans max-w-[9rem] truncate text-[10px] text-health-error"
+                className="type-meta max-w-[9rem] truncate text-health-error"
                 title={stopError}
               >
                 {stopError}
@@ -125,16 +125,16 @@ export default function MobileTopBar() {
             <button
               onClick={() => void handleStop()}
               disabled={stopping}
-              className="group flex min-h-[44px] items-center disabled:opacity-50"
+              className="group flex min-h-11 items-center disabled:opacity-50"
             >
-              <span className="chrome rounded-sm border border-border-soft px-2 py-1 text-[10px] font-medium uppercase tracking-[0.1em] text-text-muted group-hover:border-border-strong group-hover:text-text">
+              <span className="type-label rounded-sm border border-border-soft px-2 py-1 text-text-muted group-hover:border-border-strong group-hover:text-text">
                 {stopping ? 'Stopping…' : 'Stop'}
               </span>
             </button>
           </div>
         )}
         {/* ⋯ menu — lifecycle actions on every tab */}
-        <AgentActionsMenu buttonClassName="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-elevated hover:text-text" />
+        <AgentActionsMenu buttonClassName="flex min-h-11 min-w-11 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text" />
       </div>
     </div>
   );

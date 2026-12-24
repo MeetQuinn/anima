@@ -7,7 +7,7 @@ export const COLOR_OUTBOUND = 'var(--color-activity-outbound)';
 export function SurfaceText({ chip }: { chip: SurfaceChip }) {
   if (chip.href) return (
     <a href={chip.href} target="_blank" rel="noreferrer" title={chip.linkTitle}
-      onClick={(e) => e.stopPropagation()} className="font-sans text-text-muted hover:underline">
+      onClick={(e) => e.stopPropagation()} className="text-text-muted hover:underline">
       {chip.label}
     </a>
   );
@@ -16,7 +16,7 @@ export function SurfaceText({ chip }: { chip: SurfaceChip }) {
   // Icon only for kinds with no in-text marker.
   const Icon = chip.kind === 'reminder' ? Bell : null;
   return (
-    <span className="inline-flex items-center gap-1 font-sans text-text-muted">
+    <span className="inline-flex items-center gap-1 text-text-muted">
       {Icon && <Icon className="h-3 w-3 shrink-0" />}
       <span className="truncate">{chip.label}</span>
     </span>
@@ -87,7 +87,7 @@ export function Row({
   const optedIn = !!expandableBody && !!secondary;
 
   // Layout effect, not a passive effect: the first measurement runs before the
-  // browser paints, so a row that turns out clickable takes its min-h-[44px]
+  // browser paints, so a row that turns out clickable takes its 44px
   // on its first frame instead of painting at ~40px and growing a frame later
   // (measured as a layout shift per newly mounted row on a busy feed).
   // `measureKey` (a string the caller derives from the secondary's content)
@@ -113,10 +113,10 @@ export function Row({
     'relative grid grid-cols-[2.5rem_0.75rem_minmax(0,1fr)] items-baseline gap-2 py-2 pr-2 md:grid-cols-[3.5rem_0.75rem_minmax(0,1fr)] md:gap-3 md:py-2.5 md:pr-3',
     voice === 'outbound' ? 'voice-outbound' : '',
     failed ? 'row-failed' : '',
-    // min-h-[44px]: ensures the expand/collapse hit target meets 44px spec on mobile
+    // min-h-11 (44px): ensures the expand/collapse hit target meets 44px spec on mobile
     // (a single chrome row can be ~30px; clickable = user must tap it, so 44px matters).
     clickable
-      ? 'cursor-pointer min-h-[44px] rounded-sm transition-colors hover:bg-surface-elevated/60'
+      ? 'cursor-pointer min-h-11 rounded-sm transition-colors hover:bg-surface-hover'
       : '',
   ]
     .filter(Boolean)
@@ -124,11 +124,11 @@ export function Row({
   const titleCls =
     register === 'chrome'
       ? [
-          'chrome text-[11px] font-medium uppercase tracking-[0.14em]',
+          'type-label',
           failed ? 'text-health-error' : 'text-text-muted',
         ].join(' ')
       : [
-          'font-serif text-[16px] leading-[1.4] text-text',
+          'type-name text-text',
           failed ? 'font-semibold' : 'font-medium',
         ].join(' ');
   const titleCluster = (
@@ -143,7 +143,7 @@ export function Row({
     secondary && !(expandable && expanded) ? (
       <span
         ref={secondaryRef}
-        className="chrome min-w-0 truncate text-[11px] tracking-wide text-text-subtle"
+        className="type-meta min-w-0 truncate text-text-subtle"
       >
         {secondary}
       </span>
@@ -178,11 +178,11 @@ export function Row({
   );
   return (
     <div className={rowCls} {...interactiveProps}>
-      <span className="text-right font-mono text-[10px] leading-6 text-text-subtle md:text-[11px]">
+      <span className="text-right type-code text-text-subtle">
         {time}
       </span>
       <span className="flex h-6 items-center self-start" aria-hidden>
-        {/* Center the dot in a line-height-tall box (h-6 = leading-6) rather
+        {/* Center the dot in a line-height-tall box (h-6) rather
             than a magic top offset, so it tracks the text center at any font
             size; self-start keeps it on the first line for multi-line rows. */}
         <span className="inline-block h-2 w-2 rounded-full" style={{ background: dotColor }} />
@@ -191,7 +191,7 @@ export function Row({
         {/* Secondary follows the title inline (small gap), no fixed title
             column. Typography differs by
             register via titleCls; the layout is shared. */}
-        <div className="flex items-baseline gap-x-2.5 leading-6">
+        <div className="flex min-h-6 items-baseline gap-x-2.5">
           {titleCluster}
           {secondaryNode}
           {chevronNode}
@@ -200,14 +200,14 @@ export function Row({
           <div
             className={
               register === 'chrome'
-                ? 'mt-0.5 font-sans text-[12px] leading-[1.55] text-text-muted'
+                ? 'mt-0.5 type-ui text-text-muted'
                 : // Cap the editorial reading measure. Without this the body
                   // tracks the full content column (~1000px+ on wide screens →
                   // ~140ch/line), which fights the editorial reading surface
                   // (KB content is likewise capped). ~80ch keeps lines in the
                   // comfortable reading range without leaving the right side
                   // looking too empty; the avatar/timestamp rail is unaffected.
-                  'mt-1 max-w-[80ch] font-serif text-[15px] leading-[1.65] text-text'
+                  'mt-1 max-w-[80ch] type-name text-text'
             }
           >
             {expandable && expanded ? expandableBody!.full : body}

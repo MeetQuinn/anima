@@ -235,7 +235,7 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
       return <FeishuConnectAffordances verificationUrl={verificationUrl}>{useExisting}</FeishuConnectAffordances>;
     return (
       <>
-        <p className="font-sans text-[13px] leading-5 text-text-muted">
+        <p className="type-ui text-text-muted">
           Anima creates it. You confirm it by scanning a code with Feishu.
         </p>
         <div className={`${buttonRow} pt-1`}>

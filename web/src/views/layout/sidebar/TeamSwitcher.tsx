@@ -60,13 +60,13 @@ export function TeamSwitcher({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="group flex h-14 w-full items-center gap-2 border-b border-spine-border pl-5 pr-12 text-left transition-colors hover:bg-spine-elevated/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent"
+        className="group flex h-14 w-full items-center gap-2 border-b border-spine-border pl-5 pr-12 text-left transition-colors hover:bg-spine-elevated"
         aria-haspopup="menu"
         aria-expanded={open}
         title={grouped ? `Team: ${label}` : 'Anima'}
       >
         <AnimaIcon className="h-4 w-4 shrink-0 text-accent" />
-        <span className="display min-w-0 truncate text-[18px] font-semibold tracking-tight text-text-on-spine">
+        <span className="type-title min-w-0 truncate text-text-on-spine">
           {label}
         </span>
         {/* Caret sits right next to the name (not at the far edge, where the
@@ -87,7 +87,7 @@ export function TeamSwitcher({
       {open && (
         <div
           role="menu"
-          className="absolute left-2.5 right-2.5 top-[60px] z-30 origin-top overflow-hidden rounded-xl border border-spine-border bg-spine-elevated p-1.5 shadow-deep animate-in fade-in slide-in-from-top-1 duration-150"
+          className="absolute left-2.5 right-2.5 top-15 z-30 origin-top overflow-hidden rounded-lg border border-spine-border bg-spine-elevated p-1.5 shadow-deep animate-in fade-in slide-in-from-top-1 duration-150"
         >
           {grouped && (
             <>
@@ -97,7 +97,7 @@ export function TeamSwitcher({
                   <div
                     key={team.id}
                     className={[
-                      'group/team relative flex items-center rounded-lg transition-colors',
+                      'group/team relative flex items-center rounded-md transition-colors',
                       active ? 'bg-white/[0.07]' : 'hover:bg-white/[0.05]',
                     ].join(' ')}
                   >
@@ -108,14 +108,14 @@ export function TeamSwitcher({
                         onSelectTeam(team.id);
                         setOpen(false);
                       }}
-                      className="flex min-w-0 flex-1 items-center rounded-lg py-2.5 pl-3 pr-9 text-left"
+                      className="flex min-w-0 flex-1 items-center rounded-md py-2.5 pl-3 pr-9 text-left"
                     >
                       <span
                         className={[
-                          'truncate font-sans text-[13.5px] leading-tight',
+                          'truncate type-ui',
                           active
                             ? 'font-semibold text-text-on-spine'
-                            : 'font-medium text-text-on-spine/90',
+                            : 'font-medium text-text-on-spine',
                         ].join(' ')}
                       >
                         {team.name}
@@ -127,7 +127,7 @@ export function TeamSwitcher({
                         keyboard focus-within (the edit button reveals via focus-visible, so
                         the check must clear it or the two overlap for keyboard users). */}
                     {active && (
-                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-accent/80 transition-opacity duration-100 group-hover/team:opacity-0 group-focus-within/team:opacity-0">
+                      <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-accent transition-opacity duration-100 group-hover/team:opacity-0 group-focus-within/team:opacity-0">
                         <Check className="h-3.5 w-3.5" />
                       </span>
                     )}
@@ -142,7 +142,7 @@ export function TeamSwitcher({
                         onEditTeam(team);
                         setOpen(false);
                       }}
-                      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-text-on-spine-muted opacity-0 transition-opacity duration-100 hover:bg-white/10 hover:text-text-on-spine focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent group-hover/team:opacity-100"
+                      className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md text-text-on-spine-muted opacity-0 transition-opacity duration-100 hover:bg-white/10 hover:text-text-on-spine focus-visible:opacity-100 group-hover/team:opacity-100"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                     </button>
@@ -159,10 +159,10 @@ export function TeamSwitcher({
               onNewTeam();
               setOpen(false);
             }}
-            className="group/new flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-white/[0.05]"
+            className="group/new flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-white/[0.05]"
           >
             <Plus className="h-4 w-4 shrink-0 text-accent" />
-            <span className="truncate font-sans text-[13.5px] font-medium leading-tight text-text-on-spine">
+            <span className="truncate type-ui font-medium text-text-on-spine">
               New team
             </span>
           </button>

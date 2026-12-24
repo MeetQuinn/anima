@@ -2,6 +2,7 @@ import { createContext, useContext, type ComponentProps, type ReactNode, type Re
 import { AlertTriangle, ChevronDown, ChevronLeft } from 'lucide-react';
 import { DialogHeader, DialogShell } from '@/components/DialogShell';
 import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 
 // Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
 // row with the same anatomy: the platform's own logo and name, one line on where
@@ -15,7 +16,7 @@ import { Button } from '@/components/ui/button';
 function Logo({ src, fills = false, large = false }: { src: string; fills?: boolean; large?: boolean }) {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-border-soft ${large ? 'size-14 rounded-xl' : 'size-11 rounded-[11px]'}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-border-soft ${large ? 'size-14 rounded-lg' : 'size-11 rounded-lg'}`}
     >
       <img src={src} alt="" className={fills ? 'size-full' : large ? 'size-8' : 'size-6'} />
     </span>
@@ -65,8 +66,8 @@ export function ConnectionRow({
     <div className="group relative flex items-center gap-4 py-3.5">
       <Logo src={logo} fills={logoFills} />
       <div className="min-w-0 flex-1">
-        <p className="font-serif text-[16px] font-medium leading-snug text-text">{label}</p>
-        <p className="flex flex-wrap gap-x-2 break-words font-sans text-[13px] leading-snug text-text-muted">
+        <p className="type-name font-medium text-text">{label}</p>
+        <p className="flex flex-wrap gap-x-2 break-words type-ui text-text-muted">
           {line && <span>{line}</span>}
           {notes.map((note) => (
             <span key={note.text} className={note.tone === 'error' ? 'text-health-error' : 'text-health-warn-ink'}>
@@ -82,12 +83,12 @@ export function ConnectionRow({
           aria-haspopup="dialog"
           aria-label={`${verb} ${label}`}
           onClick={onAction}
-          className={`inline-flex h-8 shrink-0 items-center rounded-md border px-3 font-sans text-[13px] font-medium outline-none transition after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent ${
+          className={`inline-flex h-8 shrink-0 items-center rounded-md border px-3 type-ui font-medium transition after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent ${
             quiet
               ? 'border-transparent text-text-muted opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
               : primary
-                ? 'border-transparent bg-primary text-primary-foreground group-hover:bg-primary/85'
-                : 'border-border bg-surface text-text group-hover:bg-surface-elevated'
+                ? 'border-transparent bg-text text-surface group-hover:bg-text/85'
+                : 'border-border-soft bg-surface text-text group-hover:bg-surface-hover'
           }`}
         >
           {verb}
@@ -102,8 +103,8 @@ export function PageHeading({ mark, title, children }: { mark: ReactNode; title:
   return (
     <header className="pb-2">
       <span className="flex size-14 items-center">{mark}</span>
-      <h1 className="display mt-5 text-balance text-[30px] font-semibold leading-[1.15] text-text">{title}</h1>
-      {children && <div className="mt-2.5 font-sans text-[15px] leading-6 text-text-muted">{children}</div>}
+      <h1 className="type-page mt-5 text-balance text-text">{title}</h1>
+      {children && <div className="mt-2.5 type-body text-text-muted">{children}</div>}
     </header>
   );
 }
@@ -143,8 +144,8 @@ export function ConnectionHeader({
           )}
         </span>
         <div className="min-w-0">
-          <h3 className="break-words font-serif text-[20px] font-semibold leading-7 text-text">{title}</h3>
-          {children && <div className="mt-0.5 font-sans text-[13px] leading-5 text-text-muted">{children}</div>}
+          <h3 className="break-words type-title text-text">{title}</h3>
+          {children && <div className="mt-0.5 type-ui text-text-muted">{children}</div>}
         </div>
       </div>
     </DialogHeader>
@@ -173,10 +174,10 @@ export function Fact({
 }) {
   return (
     <div className={factRow}>
-      <dt className="font-sans text-[13px] leading-6 text-text-muted">{label}</dt>
+      <dt className="type-ui text-text-muted">{label}</dt>
       <dd
         title={title}
-        className={`min-w-0 break-all leading-6 ${mono ? 'font-mono text-[12px]' : 'font-serif text-[15px]'} ${tone === 'error' ? 'text-health-error' : 'text-text'}`}
+        className={`min-w-0 break-all ${mono ? 'type-code' : 'type-name'} ${tone === 'error' ? 'text-health-error' : 'text-text'}`}
       >
         {value}
       </dd>
@@ -197,7 +198,7 @@ export function Notice({
     <div
       ref={ref}
       role="alert"
-      className={`flex gap-3 rounded-lg px-3.5 py-3 font-sans text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-accent/40 ${error ? 'bg-health-error-soft/50' : 'bg-health-warn-soft/70'}`}
+      className={`flex gap-3 rounded-md px-3.5 py-3 type-ui ${error ? 'bg-health-error-soft/50' : 'bg-health-warn-soft/70'}`}
       {...props}
     >
       <AlertTriangle
@@ -215,7 +216,7 @@ export function Notice({
 /** A line of trouble under the control it belongs to. */
 export function InlineError({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+    <p role="alert" className="type-ui text-health-error">
       {children}
     </p>
   );
@@ -230,11 +231,11 @@ export function ConnectionFooter({ children }: { children: ReactNode }) {
 export const buttonRow = 'flex flex-col gap-2 sm:flex-row sm:items-center';
 
 export const quietLink =
-  'inline-flex min-h-[44px] items-center font-sans text-[13px] text-text-muted underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted disabled:opacity-50 md:min-h-0';
+  'inline-flex min-h-11 items-center type-ui text-text-muted underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted disabled:opacity-50 md:min-h-0';
 
 /** A small action inside a line of text. */
 export const inlineAction =
-  'inline-flex min-h-[44px] shrink-0 items-center rounded-md px-2 font-sans text-[13px] font-medium leading-5 text-text-muted outline-none transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:min-h-7';
+  'inline-flex min-h-11 shrink-0 items-center rounded-md px-2 type-ui font-medium text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-50 md:min-h-7';
 
 /** The same at the end of the line it changes. */
 export const textAction = `${inlineAction} -mr-2 ml-auto`;
@@ -270,7 +271,7 @@ export function StepActions({
   );
   if (own)
     return children || second || skip ? (
-      <div className="mt-7 grid gap-2.5 [&>*]:h-11 md:[&>*]:h-11 [&>*]:w-full [&>*]:text-[14px]">
+      <div className="mt-7 grid gap-2.5 [&>*]:h-11 md:[&>*]:h-11 [&>*]:w-full">
         {children}
         {second}
         {skip && leave(skip)}
@@ -293,7 +294,7 @@ export function PageBack({ disabled, onClick }: Omit<StepAction, 'label'>) {
       type="button"
       disabled={disabled}
       onClick={onClick}
-      className="absolute bottom-full -left-2 mb-3 inline-flex h-11 items-center gap-1 rounded-md pl-1 pr-2.5 font-sans text-[14px] text-text-muted outline-none transition-colors hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:h-9"
+      className="absolute bottom-full -left-2 mb-3 inline-flex h-11 items-center gap-1 rounded-md pl-1 pr-2.5 type-body text-text-muted transition-colors hover:text-text disabled:opacity-50 md:h-9"
     >
       <ChevronLeft className="size-4" aria-hidden="true" />
       Back
@@ -308,7 +309,10 @@ export interface StepAction {
 }
 
 export const fieldClass =
-  'h-[44px] w-full min-w-0 rounded-lg border border-border bg-surface-raised px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:font-sans placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-9';
+  'h-11 w-full min-w-0 rounded-md border border-border-soft bg-surface-raised px-3 type-field text-text transition-colors placeholder:text-text-subtle focus-visible:border-accent aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-9';
+
+/** The same for a key, an id or a path. */
+export const fieldMono = cn(fieldClass, 'type-field-code');
 
 /** The system's own list (48 voices, a phone's wheel) behind a field that looks like the others. */
 export function NativeSelect({ className = '', ...props }: ComponentProps<'select'>) {

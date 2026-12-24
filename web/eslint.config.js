@@ -4,6 +4,7 @@ import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
+import design from './eslint-design.js'
 
 export default defineConfig([
   globalIgnores(['dist']),
@@ -34,5 +35,12 @@ export default defineConfig([
       'react-hooks/refs': 'warn',
       'react-hooks/static-components': 'warn',
     },
+  },
+  {
+    // The encryption page (`src/handoff`) is its own small site with its own stylesheet.
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.*', 'src/handoff/**'],
+    plugins: { design },
+    rules: { 'design/scale': 'error' },
   },
 ])

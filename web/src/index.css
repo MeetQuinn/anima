@@ -9,213 +9,299 @@
    system-mono stack for IDs, timestamps, transcript envelopes — its slab
    character pairs with Fraunces' warmth instead of fighting it. */
 @import '@fontsource-variable/fraunces/index.css';
-@import '@fontsource-variable/fraunces/wght-italic.css';
 @import '@fontsource-variable/albert-sans/wght.css';
 @import '@fontsource/ibm-plex-mono/400.css';
 @import '@fontsource/ibm-plex-mono/500.css';
 @import '@fontsource/ibm-plex-mono/600.css';
 
+/* The scale: every colour, size, corner and shadow the web app may use. How to use it is
+   in web/DESIGN.md. Tailwind's own values are cleared first, so a class outside this list
+   does nothing, and `pnpm lint` names the one to use instead. */
 @theme {
-  /* Editorial palette — paper / spine / ink + one deliberate accent.
+  --color-*: initial;
+  --font-*: initial;
+  --font-weight-*: initial;
+  --text-*: initial;
+  --leading-*: initial;
+  --tracking-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
 
-     Replaces the prior "AI internal-tool" warm-grey + indigo with a committed
-     editorial story: a warm parchment reading surface bound by a dark warm
-     spine (sidebar / outer chrome), ink near-black bodies, and ONE accent
-     (ink red) for selection and outbound voice. Status semantics retuned to
-     sit inside the same palette while staying distinguishable. */
+  /* Paper: three grounds, and one tint for whatever the pointer is on. */
+  --color-surface: #f6f3ed; /* the page */
+  --color-surface-raised: #fbf8f1; /* fields, cards, menus, tags */
+  --color-surface-sunken: #efeae0; /* side columns, code, empty tiles */
+  --color-surface-hover: #ece6d9; /* under the pointer; a selected row in a menu */
+  --color-border-soft: #d9d2bf; /* hairlines and the frame of a control */
+  --color-border-strong: #b8ad95; /* a frame that has to be noticed */
 
-  /* Surfaces. `page` is the dark editorial spine wrapping the bright reading
-     pages; `surface` is the warm paper the activity stream lives on; the two
-     elevated tints sit between paper and spine for hovers/cards. */
-  --color-page: #1f1d1a; /* spine — sidebar / outer chrome */
-  --color-surface: #f6f3ed; /* paper — main reading surface */
-  --color-surface-elevated: #efeae0; /* paper, slightly recessed (hover/select bg) */
-  --color-surface-hover: #ece6d9;
-  --color-surface-raised: #fbf8f1; /* paper, slightly lifted (cards/pills) */
-  --color-border-soft: #d9d2bf; /* hairline rules on paper */
-  --color-border-strong: #b8ad95; /* solid editorial rules */
-  --color-spine-border: #2b2723; /* hairlines on the spine */
-  --color-spine-elevated: #2a2520; /* sidebar hover/selected */
-  /* Cream hairline framing avatar tiles on the dark spine. Dark-backed Slack
-     portraits sit at nearly the spine's own value, so without this their edge
-     dissolves into the sidebar; a faint cream ring restores a clean boundary
-     (bright-backed avatars are unaffected). Paper-surface avatars use
-     `border-soft` instead — a cream ring would be invisible on paper. */
+  /* Ink. All three read at 4.5:1 or better on the page. */
+  --color-text: #1c1a17;
+  --color-text-muted: #5b554a; /* labels, notes, secondary text */
+  --color-text-subtle: #746c5e; /* times, counts, placeholders */
+
+  /* The one accent: what is selected, what the agent itself says, links in a document. */
+  --color-accent: #b3401f;
+  --color-accent-soft: #f3dccf;
+  --color-accent-hover: #8f3217;
+
+  /* The dark sidebar. */
+  --color-page: #1f1d1a;
+  --color-spine-border: #2b2723;
+  --color-spine-elevated: #2a2520; /* selected, or under the pointer */
+  --color-text-on-spine: #ede7d8;
+  --color-text-on-spine-muted: #a59c87;
+  --color-text-on-spine-subtle: #938a78;
+  /* A dark picture has nearly the sidebar's own value; this ring gives it an edge. */
   --color-avatar-ring-spine: rgb(237 231 216 / 0.18);
 
-  /* Foregrounds — warm ink on paper, cream on spine. */
-  --color-text: #1c1a17; /* ink, body on paper */
-  --color-text-muted: #5b554a; /* faded ink, secondary body */
-  --color-text-subtle: #8a8273; /* timestamps, captions */
-  --color-text-on-spine: #ede7d8; /* cream, body on dark spine */
-  --color-text-on-spine-muted: #a59c87;
-  --color-text-on-spine-subtle: #7a7164;
-
-  /* Accent — single committed editorial highlight. Used for:
-       • selection chrome (paper lift + left rule)
-       • outbound voice (the dot, the byline, the margin pull-rule)
-     Used sparingly. The body itself never fills with accent. */
-  --color-accent: #b3401f; /* ink red */
-  --color-accent-soft: #f3dccf; /* accent tinted on paper */
-  --color-accent-hover: #8f3217;
-  --color-accent-ink: #5a1c0a; /* accent on dark spine */
-
-  /* Status / activity-dot semantics — retuned to the editorial palette.
-     Failure carries non-color signals too (weight + icon + rule) so red-green
-     accessibility and accent confusion are both covered. */
-  --color-health-ok: #4a6e3a; /* deep moss — idle, succeeded. Bumped
-                                            from #5e7a4a so the IDLE dot reads
-                                            with more confidence in dense status views. */
+  /* How it is going. Text in a state uses `ok`, `warn-ink` or `error`; `warn` is for dots and
+     bars. Colour is never the only sign: an icon or a word goes with it. */
+  --color-health-ok: #4a6e3a;
   --color-health-ok-soft: #dfe5cf;
-  --color-health-warn: #c08a2b; /* warm gold — working, in progress */
+  --color-health-warn: #c08a2b;
   --color-health-warn-soft: #f3e6c1;
-  --color-health-warn-ink: #7f5a14; /* readable warning text on paper */
+  --color-health-warn-ink: #7f5a14;
   --color-health-warn-on-spine: var(--color-health-warn);
-  --color-health-error: #9a2a14; /* deep ink red — distinct from accent */
+  --color-health-error: #9a2a14;
   --color-health-error-soft: #f1d4ca;
   --color-health-error-on-spine: #e07a5f;
   --color-health-idle: #8a8273;
 
-  --color-activity-inbound: #2d6b6f; /* muted teal — message received */
-  --color-activity-outbound: var(--color-accent); /* accent — our voice */
-  --color-activity-tool: #6a655c; /* warm grey — tool call */
-  /* Reminder wakes share the inbound register (they are wake sources, parallel
-     to a Slack message arriving — iris framing `1779213328.332169`) but use the
-     aubergine hue instead of the muted teal so the user can tell "scheduler woke
-     me" apart from "person messaged me" at a glance. Consumers write this token
-     as a literal `var(...)` string in `lib/activities.ts`, so the rationale
-     lives here at the definition rather than beside any one caller. */
-  --color-activity-reminder: #6b3a52; /* aubergine — reminder fired */
-  --color-activity-subscription: #3b4d6a; /* slate-indigo — subscription */
+  /* The dot of each kind of line in Activity (`lib/activities.ts`). */
+  --color-activity-inbound: #2d6b6f;
+  --color-activity-outbound: var(--color-accent);
+  --color-activity-tool: #6a655c;
+  --color-activity-reminder: #6b3a52;
+  --color-activity-subscription: #3b4d6a;
 
-  /* Agent identity — warmer + less saturated than before. */
-  --color-agent-1: #2d5b8a; /* deep blue */
-  --color-agent-2: #5e7a4a; /* moss */
-  --color-agent-3: #b3401f; /* ink red */
-  --color-agent-4: #8b3a5c; /* berry */
-  --color-agent-5: #6b3a52; /* aubergine */
+  /* An agent without a picture (`agentColor`). */
+  --color-agent-1: #2d5b8a;
+  --color-agent-2: #5e7a4a;
+  --color-agent-3: #b3401f;
+  --color-agent-4: #8b3a5c;
+  --color-agent-5: #6b3a52;
 
-  /* Type — Fraunces is the voice; Albert Sans is the chrome; Plex Mono is
-     the audit/transcript register. Use `font-mono` for IDs, timestamps,
-     envelope fields, file paths — anywhere the data is the content. */
-  /* Every chain names its CJK fallbacks explicitly. Without them, CJK glyphs
-     fall through the generic keyword to the platform default - on serif chains
-     that is Songti SC / SimSun, whose hairline strokes read grey at text sizes
-     (the KB "somehow hard to read" report, #493). There is no usable CJK serif
-     at UI sizes, so ALL chains fall to sans CJK (PingFang first): serif Latin +
-     sans CJK is the standard mixed-script pairing. */
+  /* Only for a brand's logo tile and over a picture. */
+  --color-white: #fff;
+  --color-black: #000;
+
+  --font-weight-normal: 400;
+  --font-weight-medium: 500;
+  --font-weight-semibold: 600;
+
+  --radius-sm: 4px; /* tags, code, small marks */
+  --radius-md: 6px; /* anything you press or type in */
+  --radius-lg: 10px; /* dialogs, menus, logo tiles, pictures */
+
+  /* Warm, not cool grey. */
+  --shadow-lift: 0 1px 0 rgba(94, 76, 50, 0.04), 0 2px 8px -2px rgba(94, 76, 50, 0.1);
+  --shadow-deep: 0 1px 0 rgba(94, 76, 50, 0.06), 0 8px 24px -8px rgba(94, 76, 50, 0.18);
+  --shadow-dialog: 0 0 0 1px rgba(94, 76, 50, 0.1), 0 24px 64px -20px rgba(31, 29, 26, 0.45);
+
+  /* Every chain names its CJK fallbacks. Without them the serif chain falls to Songti or
+     SimSun, whose hairlines read grey at text sizes, so all three fall to a sans. */
   --font-cjk: 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Microsoft YaHei';
   --font-sans:
     'Albert Sans Variable', 'Albert Sans', var(--font-cjk), ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'Fraunces Variable', 'Fraunces', 'Iowan Old Style', Georgia, var(--font-cjk), serif;
   --font-mono:
     'IBM Plex Mono', 'SF Mono', Menlo, Consolas, var(--font-cjk), ui-monospace, monospace;
-  --font-display: var(--font-serif);
-
-  /* Shadows — warm, not cool grey. Subtle lift, not Material elevation. */
-  --shadow-lift: 0 1px 0 rgba(94, 76, 50, 0.04), 0 2px 8px -2px rgba(94, 76, 50, 0.1);
-  --shadow-deep: 0 1px 0 rgba(94, 76, 50, 0.06), 0 8px 24px -8px rgba(94, 76, 50, 0.18);
-  --shadow-dialog: 0 0 0 1px rgba(94, 76, 50, 0.1), 0 24px 64px -20px rgba(31, 29, 26, 0.45);
 }
 
-/* Base typography — Fraunces body via opsz axis. Body sits at opsz:14 so the
-   strokes are warm but not display-flared. Display sizes use opsz:144 + slight
-   WONK / SOFT for character. Line-height 1.6 for editorial reading rhythm. */
-html,
-body {
+/* Text comes in roles, not sizes: one class sets the family, size, line, weight and case.
+   `font-medium` and `font-semibold` may add weight; colour is a class of its own. Sizes are
+   in rem, so they follow the reader's browser setting (1rem = 16px). */
+
+/* 48/56 serif, regular. The one number a page is about. */
+@utility type-figure {
   font-family: var(--font-serif);
-  font-size: 15px;
-  line-height: 1.6;
+  font-size: 3rem;
+  line-height: 3.5rem;
+  font-weight: 400;
   font-variation-settings:
-    'opsz' 14,
-    'SOFT' 0,
-    'WONK' 0;
-  font-feature-settings: 'ss01', 'ss02';
-  /* Root backdrop. The dark "spine" colour (--color-page) is painted
-     explicitly via the .bg-page utility on the desktop shell/sidebar; this
-     root background is only ever visible in one place: the strip iOS Chrome
-     (and Safari) momentarily expose at the bottom when their dynamic toolbar
-     animates faster than `dvh` repaints. On mobile every view's bottom edge is
-     paper (--color-surface), so painting the root surface makes that transient
-     gap blend in instead of flashing black. Desktop never shows it (the
-     h-dvh w-screen shell covers the viewport). */
-  background: var(--color-surface);
-  color: var(--color-text);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+    'opsz' 100,
+    'SOFT' 25,
+    'WONK' 1;
+  letter-spacing: -0.02em;
+  text-transform: none;
 }
-
-body {
-  margin: 0;
-  /* dvh, not vh: vh resolves to the *largest* viewport on iOS (toolbar hidden),
-     leaving a body taller than the visible area whose surplus shows the root
-     background. dvh tracks the live viewport so there is no overflow strip. */
-  min-height: 100dvh;
-  overflow: hidden;
-  overscroll-behavior: none;
-}
-
-/* Display register — for agent names in chrome, page titles, day dividers.
-   opsz cranked, WONK on for editorial character on the larger sizes. */
-.display,
-h1,
-h2 {
-  font-family: var(--font-display);
+/* 28/36 serif. The title of a page. 24/32 on a phone. */
+@utility type-page {
+  font-family: var(--font-serif);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
   font-variation-settings:
     'opsz' 100,
     'SOFT' 25,
     'WONK' 1;
   letter-spacing: -0.01em;
+  text-transform: none;
+  @media (width >= 48rem) {
+    font-size: 1.75rem;
+    line-height: 2.25rem;
+  }
 }
-
-.display-italic {
-  font-family: var(--font-display);
-  font-style: italic;
+/* 20/28 serif. The title of a dialog, a column or a pane; a figure. */
+@utility type-title {
+  font-family: var(--font-serif);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
   font-variation-settings:
-    'opsz' 80,
-    'SOFT' 50,
+    'opsz' 100,
+    'SOFT' 25,
     'WONK' 1;
+  letter-spacing: -0.01em;
+  text-transform: none;
+}
+/* 15/24 serif. The name of a thing, or the value of a fact. */
+@utility type-name {
+  font-family: var(--font-serif);
+  font-size: 0.9375rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  font-variation-settings:
+    'opsz' 14,
+    'SOFT' 0,
+    'WONK' 0;
+  letter-spacing: normal;
+  text-transform: none;
+}
+/* 14/24 sans. What is read or walked through: messages, paragraphs, navigation. */
+@utility type-body {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+/* 13/20 sans. Everything else, and what text without a role gets: labels, buttons, notes. */
+@utility type-ui {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+/* 11/16 sans. Times, counts, the small line under a name. */
+@utility type-meta {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+/* 11/16 sans capitals. A tab, a tag, the kind of a step. */
+@utility type-label {
+  font-family: var(--font-sans);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* 11/16 serif capitals, set wide. The heading of a section. */
+@utility type-section {
+  font-family: var(--font-serif);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 500;
+  font-variation-settings:
+    'opsz' 14,
+    'SOFT' 0,
+    'WONK' 0;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+/* 12/20 mono. What someone could copy: an id, a path, a command, a key. */
+@utility type-code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+}
+/* The same inside a sentence: the mono family at the sentence's own size. */
+@utility type-code-inline {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+}
+/* A field: 16px on a phone, where iOS zooms into anything smaller; 13/20 above. */
+@utility type-field {
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  @media (width >= 48rem) {
+    font-size: 0.8125rem;
+    line-height: 1.25rem;
+  }
 }
 
-/* Chrome register — small UI labels (tabs, nav, mobile bottom-nav, buttons).
-   Albert Sans is calmer at 11-12px than Fraunces' contrast. */
-.chrome {
+/* A field for a key, an id or a path. */
+@utility type-field-code {
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  @media (width >= 48rem) {
+    font-size: 0.75rem;
+    line-height: 1.25rem;
+  }
+}
+
+/* What text without a role gets: 13/20 sans. The root stays at the browser's own 16px, so
+   Tailwind's spacing is what it says: `h-11` is 44px, the smallest thing a thumb can hit. */
+body {
   font-family: var(--font-sans);
-  font-feature-settings: 'ss01';
-  letter-spacing: 0.01em;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  color: var(--color-text);
+  margin: 0;
+  /* dvh, not vh: vh is the tallest viewport on iOS (toolbar hidden), which leaves a strip
+     of root background under the page. */
+  min-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* Seen only in the strip iOS shows for a moment when its toolbar moves faster than `dvh`
+   repaints, so it is paper, like the bottom of every page there. */
+html,
+body {
+  background: var(--color-surface);
 }
 
 /* Shelf tone — remaps the spine tokens to a sunken-paper palette within its
    subtree. Applied by MobileNavScreen only: on desktop the dark spine is a
    frame around bright paper, but rendered full-screen on mobile it read as a
    page of chrome (totoday, 07-11). The shelf sits one step below the paper
-   content pages (surface-elevated vs surface), so opening an agent or KB
+   content pages (surface-sunken vs surface), so opening an agent or KB
    still lifts onto brighter paper. Components inside keep using the spine
    tokens untouched; only the values change here. Text remaps to the ink ramp
    with two derived mid-steps tuned for the lighter ground. */
 .spine-shelf {
-  --color-page: var(--color-surface-elevated); /* #efeae0 — shelf ground */
+  --color-page: var(--color-surface-sunken);
   --color-spine-border: #d3cbb6; /* hairlines; between border-soft and -strong */
   --color-spine-elevated: #e3dbc8; /* selected / pressed rows */
   --color-text-on-spine: var(--color-text);
   --color-text-on-spine-muted: #6b6353; /* between text-muted and text-subtle */
-  --color-text-on-spine-subtle: #98907e;
+  --color-text-on-spine-subtle: var(--color-text-subtle);
   --color-avatar-ring-spine: rgb(0 0 0 / 0.1);
   --color-health-error-on-spine: var(--color-health-error);
   --color-health-warn-on-spine: var(--color-health-warn-ink);
-}
-
-/* Caps register — day dividers, section eyebrows. Fraunces wonk small-caps. */
-.caps {
-  font-family: var(--font-display);
-  font-variation-settings:
-    'opsz' 14,
-    'SOFT' 0,
-    'WONK' 0;
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-  font-size: 0.72rem;
-  font-weight: 500;
 }
 
 /* What a dialog opens over: the page dims, stays readable, and is out of reach. */
@@ -286,22 +372,22 @@ body::before {
   background: var(--color-accent-soft);
   color: var(--color-accent-hover);
 }
-*:focus {
+/* One mark for the keyboard's place, on everything. A row inside a box that clips sets
+   `-outline-offset-2`; a field shows its own frame (`ui/field.tsx`). */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+[tabindex='-1']:focus-visible {
   outline: none;
 }
 
-@keyframes anima-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(2px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.anima-fade-in {
-  animation: anima-fade-in 220ms cubic-bezier(0.2, 0.7, 0.2, 1);
+/* Lucide draws at 2; the app's text is lighter than that. */
+.lucide {
+  stroke-width: 1.75;
 }
 
 /* Working-agent presence pulse — the sidebar's only motion. A running agent's
@@ -347,29 +433,6 @@ body::before {
   .anima-dot-halo {
     display: none;
   }
-}
-
-/* Day divider — a single hairline + small-caps date, editorial rhythm. */
-.editorial-rule {
-  border: 0;
-  border-top: 1px solid var(--color-border-soft);
-}
-
-/* Selection chrome — paper-lift + 1px accent left rule. Distinct from
-   outbound-voice signal which lives in margin/byline, not row background. */
-.row-selected {
-  position: relative;
-  background: var(--color-surface-raised);
-  box-shadow: var(--shadow-lift);
-}
-.row-selected::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 1px;
-  background: var(--color-accent);
 }
 
 /* Outbound voice signal — margin pull-rule under the dot, accent-tinted.
@@ -560,12 +623,12 @@ body::before {
 .md-prose code {
   font-family: var(--font-mono);
   font-size: 0.86em;
-  background: color-mix(in srgb, var(--color-surface-elevated) 75%, transparent);
+  background: color-mix(in srgb, var(--color-surface-sunken) 75%, transparent);
   padding: 0.12em 0.35em;
   border-radius: 4px;
 }
 .md-prose pre {
-  background: var(--color-surface-elevated);
+  background: var(--color-surface-sunken);
   border: 1px solid var(--color-border-soft);
   border-radius: 4px;
   padding: 0.9em 1.1em;
@@ -575,7 +638,7 @@ body::before {
   margin: 1em 0;
 }
 .md-prose .kb-markdown-code-block {
-  background: var(--color-surface-elevated);
+  background: var(--color-surface-sunken);
   border: 1px solid var(--color-border-soft);
   border-radius: 4px;
   margin: 1em 0;
@@ -590,6 +653,10 @@ body::before {
 .md-prose pre code {
   background: transparent;
   padding: 0;
+}
+.md-code,
+.md-prose pre code {
+  font-family: var(--font-mono);
   font-size: 0.82em;
   line-height: 1.55;
 }
@@ -625,56 +692,6 @@ body::before {
   border-bottom-color: var(--color-border-strong);
   color: var(--color-text-muted);
   font-weight: 600;
-}
-
-/* shadcn/ui semantic tokens — re-mapped to the editorial palette. */
-:root {
-  --background: #f6f3ed;
-  --foreground: #1c1a17;
-  --muted: #efeae0;
-  --muted-foreground: #8a8273;
-  --popover: #fbf8f1;
-  --popover-foreground: #1c1a17;
-  --card: #fbf8f1;
-  --card-foreground: #1c1a17;
-  --border: #d9d2bf;
-  --input: #d9d2bf;
-  --primary: #1c1a17;
-  --primary-foreground: #f6f3ed;
-  --secondary: #efeae0;
-  --secondary-foreground: #1c1a17;
-  --accent: #b3401f; /* ink red — matches @theme --color-accent; drives text-accent/bg-accent utilities */
-  --accent-foreground: #f3dccf; /* cream — readable text on ink-red accent backgrounds */
-  --destructive: #9a2a14;
-  --destructive-foreground: #f6f3ed;
-  --ring: #b3401f;
-  --radius: 0.25rem; /* tighter editorial corners */
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-popover: var(--popover);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-card: var(--card);
-  --color-card-foreground: var(--card-foreground);
-  --color-border: var(--border);
-  --color-input: var(--input);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-accent: var(--accent);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
-  --color-ring: var(--ring);
-  --radius-md: var(--radius);
-  --radius-sm: calc(var(--radius) - 1px);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 4px);
 }
 
 @layer base {

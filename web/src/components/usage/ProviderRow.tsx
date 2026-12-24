@@ -60,12 +60,12 @@ export function ProviderRow({
       <div className="flex items-center gap-4">
         <BrandIcon provider={management.provider} label={label} />
         <div className="min-w-0 flex-1">
-          <p className="font-serif text-[16px] font-medium leading-snug text-text">{label}</p>
+          <p className="type-name font-medium text-text">{label}</p>
           {usageLoading ? (
             <span aria-hidden className="mt-1.5 block h-3 w-40 animate-pulse rounded-sm bg-surface-hover" />
           ) : (
             line.text && (
-              <p className={`break-words font-sans text-[13px] leading-snug ${line.trouble ? 'text-health-error' : 'text-text-muted'}`}>
+              <p className={`break-words type-ui ${line.trouble ? 'text-health-error' : 'text-text-muted'}`}>
                 {line.text}
               </p>
             )
@@ -77,7 +77,7 @@ export function ProviderRow({
           aria-haspopup="dialog"
           aria-label={`Manage ${label}`}
           onClick={onOpen}
-          className="order-last inline-flex h-8 shrink-0 items-center rounded-md font-sans text-[13px] font-medium text-text-muted outline-none after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent"
+          className="order-last inline-flex h-8 shrink-0 items-center rounded-md type-ui font-medium text-text-muted after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent"
         >
           <ChevronRight className="size-4 text-text-subtle transition-colors group-hover:text-text" aria-hidden="true" />
         </button>

@@ -53,7 +53,7 @@ export function ContextOccupancy({ stats }: { stats?: ProviderSessionStatsSummar
     const fill = pct >= 90 ? 'bg-health-error' : pct >= 75 ? 'bg-health-warn' : 'bg-accent';
     return (
       <Stat label="Context" value={`${pct}%`} aside={gauge.label} className="col-span-2">
-        <div className="mb-2 mt-1.5 h-[3px] max-w-72 overflow-hidden rounded-full bg-border-soft">
+        <div className="mb-2 mt-1.5 h-0.75 max-w-72 overflow-hidden rounded-full bg-border-soft">
           <span className={`block h-full rounded-full ${fill}`} style={{ width: `${pct}%` }} />
         </div>
         {gauge.detail}

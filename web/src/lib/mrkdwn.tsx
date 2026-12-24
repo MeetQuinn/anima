@@ -18,7 +18,7 @@ const TOKEN_RE =
   /```([\s\S]*?)```|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|_([^_\n]+)_|`([^`\n]+)`|<!date\^[^|>]*(?:\|([^>]*))?>|<!subteam\^([A-Z0-9]+)(?:\|([^>]*))?>|<!(channel|here|everyone)>|<(https?:\/\/[^|>\s]+)\|([^>]+)>|<(https?:\/\/[^>\s]+)>|<#([A-Z0-9]+)\|([^>]+)>|<@([A-Z0-9]+)(?:\|([^>]*))?>|:([a-z0-9_+-]+):|~~([^~\n]+)~~|\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g;
 
 const LINK_CLASS = 'text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent';
-const CODE_BLOCK_CLASS = 'mt-1 overflow-x-auto rounded bg-surface-elevated px-2 py-1.5 font-mono text-[12px]';
+const CODE_BLOCK_CLASS = 'mt-1 overflow-x-auto rounded-sm bg-surface-sunken px-2 py-1.5 type-code';
 const CELL_CLASS = 'border border-border-soft px-2 py-0.5 text-left align-top';
 
 const FENCE_RE = /^\s*```/;
@@ -93,7 +93,7 @@ function renderBlocks(text: string): ReactNode[] {
       nodes.push(
         <div
           key={`h${key++}`}
-          className={`my-1 font-semibold ${level <= 2 ? 'text-[14px]' : 'text-[13px]'}`}
+          className={`my-1 font-semibold ${level <= 2 ? 'type-body' : 'type-ui'}`}
         >
           {renderInlineNode(heading[2] as string, `h${key}`)}
         </div>,
@@ -139,7 +139,7 @@ function renderBlocks(text: string): ReactNode[] {
         // ancestors, so a wide table would clip unreachably at 375px without
         // it (Nora, #715 render gate) — same pattern as CODE_BLOCK_CLASS.
         <div key={`t${tableKey}`} className="my-1 overflow-x-auto">
-          <table className="border-collapse text-[12px]">
+          <table className="border-collapse type-ui">
           <thead>
             <tr>
               {header.map((cell, cellIndex) => (
@@ -229,7 +229,7 @@ function renderInline(nodes: ReactNode[], mrkdwn: string, keyPrefix: string): vo
       nodes.push(
         <code
           key={nextKey()}
-          className="rounded border border-border-soft bg-surface-elevated px-1 font-mono text-[0.9em]"
+          className="rounded-sm border border-border-soft bg-surface-sunken px-1 type-code-inline"
         >
           {m[5]}
         </code>,

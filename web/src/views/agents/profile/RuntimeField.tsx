@@ -71,11 +71,11 @@ export function RuntimeRow({
       <EditAffordance onEdit={() => setOpen(true)}>
         <span className="flex min-w-0 flex-col gap-y-0.5">
           <span className="flex flex-wrap items-baseline">
-            <span className="font-serif text-[15px] leading-6 text-text-muted">
+            <span className="type-name text-text-muted">
               {providerKindLabel(provider.kind, providerOptions)}
             </span>
-            <span className="font-sans mx-1.5 text-[12px] text-text-subtle">·</span>
-            <span className="font-serif text-[15px] leading-6 text-text">
+            <span className="type-ui mx-1.5 text-text-subtle">·</span>
+            <span className="type-name text-text">
               {providerValueLabel(provider.model, currentEntry) || '—'}
             </span>
             {(showEffort || fastMode) && (
@@ -83,11 +83,11 @@ export function RuntimeRow({
               // its own line, so a separator never dangles at a line end; from
               // md up it runs inline after a dot.
               <span className="flex basis-full items-baseline md:basis-auto">
-                <span className="font-sans mx-1.5 hidden text-[12px] text-text-subtle md:inline">
+                <span className="type-ui mx-1.5 hidden text-text-subtle md:inline">
                   ·
                 </span>
                 {showEffort && (
-                  <span className="font-serif text-[15px] leading-6 text-text-muted">
+                  <span className="type-name text-text-muted">
                     {providerValueLabel(effort)}
                   </span>
                 )}
@@ -96,7 +96,7 @@ export function RuntimeRow({
                   // config, not provider-side availability for the account and
                   // model, so the full name and the hover both say "requested".
                   <span
-                    className={`chrome ${showEffort ? 'ml-2' : ''} self-center rounded-sm border border-border-soft px-1.5 py-px text-[10px] font-medium uppercase tracking-[0.1em] text-text-muted`}
+                    className={`type-label ${showEffort ? 'ml-2' : ''} self-center rounded-sm border border-border-soft px-1.5 py-px text-text-muted`}
                     title="Fast mode requested. Availability depends on your account and model."
                   >
                     Fast <span className="sr-only">mode requested</span>
@@ -108,7 +108,7 @@ export function RuntimeRow({
           {/* Unset lines stay hidden (totoday 08-15: 如果command和env没设置就不要出). */}
           {commandSet && (
             <span
-              className="max-w-md truncate font-mono text-[12px] text-text-muted"
+              className="max-w-md truncate type-code text-text-muted"
               title={commandLine}
             >
               {commandLine}
@@ -116,10 +116,10 @@ export function RuntimeRow({
           )}
           {envKeys.length > 0 && (
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="shrink-0 font-sans text-[12px] text-text-muted">
+              <span className="shrink-0 type-ui text-text-muted">
                 {envKeys.length} env var{envKeys.length === 1 ? '' : 's'}
               </span>
-              <span className="max-w-sm truncate font-mono text-[12px] text-text-subtle">
+              <span className="max-w-sm truncate type-code text-text-subtle">
                 {envKeys.join(', ')}
               </span>
             </span>
@@ -389,9 +389,9 @@ function RuntimeModal({
   }
 
   // Labels and rules as in the Setup section behind the dialog, controls on the right.
-  const railLabel = 'font-sans text-[13px] leading-5 text-text-muted md:leading-9';
+  const railLabel = 'flex items-center self-start type-ui text-text-muted md:h-9';
   const railGrid = 'grid gap-x-4 gap-y-2 md:grid-cols-[7rem_1fr]';
-  const control = '!h-[44px] w-full font-sans text-[13px] md:!h-9';
+  const control = '!h-11 w-full type-ui md:!h-9';
 
   return (
     // While a save is pending the editor stays: a rejection renders inline, with the drafts intact.
@@ -441,7 +441,7 @@ function RuntimeModal({
                         key={opt.kind}
                         value={opt.kind}
                         disabled={!providerSelectable(opt)}
-                        className="font-sans text-[13px]"
+                        className="type-ui"
                       >
                         {opt.label}
                         {unavailableLabel ? ` · ${unavailableLabel}` : ''}
@@ -464,7 +464,7 @@ function RuntimeModal({
                 </SelectTrigger>
                 <SelectContent>
                   {draftModelOptions.map((opt) => (
-                    <SelectItem key={opt} value={opt} className="font-sans text-[13px]">
+                    <SelectItem key={opt} value={opt} className="type-ui">
                       {providerValueLabel(opt, draftEntry)}
                     </SelectItem>
                   ))}
@@ -492,7 +492,7 @@ function RuntimeModal({
                   </SelectTrigger>
                   <SelectContent>
                     {draftEffortOptions.map((opt) => (
-                      <SelectItem key={opt} value={opt} className="font-sans text-[13px]">
+                      <SelectItem key={opt} value={opt} className="type-ui">
                         {providerValueLabel(opt)}
                       </SelectItem>
                     ))}
@@ -501,24 +501,24 @@ function RuntimeModal({
               )}
             </div>
             {draftUnavailableHint && (
-              <div className="font-sans text-[12px] leading-[18px] text-text-muted">
+              <div className="type-ui text-text-muted">
                 {renderInlineCode(draftUnavailableHint)}
               </div>
             )}
             {draftModelMissing && !draftUnavailableHint && (
-              <div className="font-sans text-[12px] leading-[18px] text-health-warn-ink">
+              <div className="type-ui text-health-warn-ink">
                 {draftModel
                   ? `${providerValueLabel(draftModel, draftEntry)} is no longer in the model list. Pick another model.`
                   : 'Pick a model.'}
               </div>
             )}
             {draftAuthority && !draftUnavailableHint && (
-              <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
+              <div className="type-ui text-text-subtle">
                 {draftAuthority}
               </div>
             )}
             {kindChanged && (
-              <div className="font-sans text-[12px] leading-[18px] text-text-muted">
+              <div className="type-ui text-text-muted">
                 Starts a fresh session. Memory, notes, and history stay intact.
                 {hadCommandOverride ? ' The previous command override was cleared.' : ''}
                 {currentFastMode ? ' Fast mode was turned off.' : ''}
@@ -542,11 +542,11 @@ function RuntimeModal({
                         disabled={busy || row.deleted}
                         placeholder="KEY"
                         onChange={(e) => updateEnvRow(row.id, { key: e.currentTarget.value })}
-                        className={`h-[44px] w-36 shrink-0 font-mono text-[12px] sm:w-44 md:h-9 ${row.deleted ? 'line-through' : ''}`}
+                        className={`h-11 w-36 shrink-0 type-code sm:w-44 md:h-9 ${row.deleted ? 'line-through' : ''}`}
                       />
                       <span
                         aria-hidden
-                        className="select-none font-mono text-[12px] text-text-subtle"
+                        className="select-none type-code text-text-subtle"
                       >
                         =
                       </span>
@@ -555,7 +555,7 @@ function RuntimeModal({
                         disabled={busy || row.deleted}
                         placeholder={row.originalKey ? 'unchanged' : 'value'}
                         onChange={(e) => updateEnvRow(row.id, { value: e.currentTarget.value })}
-                        className="h-[44px] min-w-0 flex-1 font-mono text-[12px] md:h-9"
+                        className="h-11 min-w-0 flex-1 type-code md:h-9"
                       />
                       <button
                         type="button"
@@ -574,7 +574,7 @@ function RuntimeModal({
                               current.filter((candidate) => candidate.id !== row.id),
                             );
                         }}
-                        className="flex size-[44px] md:size-7 shrink-0 items-center justify-center rounded-sm text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text disabled:opacity-40"
+                        className="flex size-11 md:size-7 shrink-0 items-center justify-center rounded-sm text-text-subtle transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-40"
                       >
                         {row.deleted ? (
                           <Undo2 className="h-3.5 w-3.5" />
@@ -584,7 +584,7 @@ function RuntimeModal({
                       </button>
                     </div>
                     {RESERVED_ENV_KEYS.has(row.key.trim()) && !row.deleted && (
-                      <div className="mt-1 font-sans text-[12px] text-health-warn-ink">
+                      <div className="mt-1 type-ui text-health-warn-ink">
                         {row.key.trim()} is managed by Anima and cannot be set here.
                       </div>
                     )}
@@ -596,7 +596,7 @@ function RuntimeModal({
               type="button"
               disabled={busy}
               onClick={addEnvRow}
-              className="inline-flex min-h-[44px] md:min-h-9 items-center gap-1.5 font-sans text-[13px] text-text-muted transition-colors hover:text-text disabled:opacity-40"
+              className="inline-flex min-h-11 md:min-h-9 items-center gap-1.5 type-ui text-text-muted transition-colors hover:text-text disabled:opacity-40"
             >
               <Plus className="h-3.5 w-3.5" />
               Add variable
@@ -613,7 +613,7 @@ function RuntimeModal({
             type="button"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen((open) => !open)}
-            className="flex min-h-[44px] w-full items-center gap-1.5 py-4 text-left font-sans text-[13px] leading-5 text-text-muted transition-colors hover:text-text md:min-h-0"
+            className="flex min-h-11 w-full items-center gap-1.5 py-4 text-left type-ui text-text-muted transition-colors hover:text-text md:min-h-0"
           >
             <ChevronRight
               aria-hidden
@@ -627,7 +627,7 @@ function RuntimeModal({
                 <div className={railGrid}>
                   <div className={railLabel}>Fast mode</div>
                   <div className="space-y-1">
-                    <label className="flex min-h-[44px] w-fit cursor-pointer items-center gap-2.5 md:min-h-9">
+                    <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5 md:min-h-9">
                       <input
                         type="checkbox"
                         checked={draftFastMode}
@@ -638,9 +638,9 @@ function RuntimeModal({
                         }}
                         className="h-4 w-4 accent-accent"
                       />
-                      <span className="font-sans text-[13px] text-text">Request fast mode</span>
+                      <span className="type-ui text-text">Request fast mode</span>
                     </label>
-                    <p className="font-sans pl-[26px] text-[12px] leading-[18px] text-text-muted">
+                    <p className="type-ui pl-6.5 text-text-muted">
                       {draftKind === 'claude-code'
                         ? 'Needs fast mode and usage credits in your Anthropic organization. Claude can still run at standard speed.'
                         : 'On supported models and accounts. Costs more: 2.5× quota, 2× credits, or Priority API pricing.'}
@@ -654,11 +654,11 @@ function RuntimeModal({
                   {/* One quiet terminal card: prompt-prefixed command line, argv
                       lines below it. The args gutter (pl-7) aligns with the text
                       after the prompt glyph. */}
-                  <div className="overflow-hidden rounded-lg border border-border-soft bg-surface-elevated/50 transition-colors focus-within:border-border">
+                  <div className="overflow-hidden rounded-md border border-border-soft bg-surface-sunken/50 transition-colors focus-within:border-border-soft">
                     <div className="flex items-center gap-2 px-3">
                       <span
                         aria-hidden
-                        className="select-none font-mono text-[12px] text-text-subtle"
+                        className="select-none type-code text-text-subtle"
                       >
                         $
                       </span>
@@ -673,7 +673,7 @@ function RuntimeModal({
                           setDraftCommand(e.currentTarget.value);
                           setError(undefined);
                         }}
-                        className="h-9 w-full min-w-0 bg-transparent font-mono text-[12.5px] text-text placeholder:text-text-subtle focus:outline-none disabled:cursor-wait disabled:opacity-60"
+                        className="h-9 w-full min-w-0 bg-transparent type-code text-text placeholder:text-text-subtle disabled:cursor-wait disabled:opacity-60"
                       />
                     </div>
                     <textarea
@@ -688,10 +688,10 @@ function RuntimeModal({
                         setDraftArgs(e.currentTarget.value);
                         setError(undefined);
                       }}
-                      className="block min-h-[64px] w-full resize-y border-t border-border-soft/70 bg-transparent py-2 pl-7 pr-3 font-mono text-[12.5px] leading-relaxed text-text placeholder:text-text-subtle focus:outline-none disabled:cursor-wait disabled:opacity-60"
+                      className="block min-h-16 w-full resize-y border-t border-border-soft/70 bg-transparent py-2 pl-7 pr-3 type-code text-text placeholder:text-text-subtle disabled:cursor-wait disabled:opacity-60"
                     />
                   </div>
-                  <p className="font-sans text-[12px] leading-[18px] text-text-muted">
+                  <p className="type-ui text-text-muted">
                     One argument per line. Blank uses the defaults.
                   </p>
                 </div>

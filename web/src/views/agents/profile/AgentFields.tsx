@@ -49,8 +49,8 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
         {pendingPath !== null ? (
           <div className="space-y-3">
             <div>
-              <span className="block break-words font-mono text-[13px] text-text">{pendingPath}</span>
-              <span className="font-sans text-[11px] tracking-wide text-text-muted">
+              <span className="block break-words type-code text-text">{pendingPath}</span>
+              <span className="type-meta text-text-muted">
                 Applies when this agent is idle.
               </span>
             </div>
@@ -68,9 +68,9 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
           <div className="flex flex-wrap items-center gap-2">
             <EditAffordance onEdit={openPicker}>
               {value ? (
-                <span className="block break-words font-serif text-[15px] leading-6 text-text">{value}</span>
+                <span className="block break-words type-name text-text">{value}</span>
               ) : (
-                <span className="font-serif text-[15px] italic leading-6 text-text-subtle">Not configured</span>
+                <span className="type-name text-text-subtle">Not configured</span>
               )}
             </EditAffordance>
             {saved && <SavedHint />}
@@ -156,12 +156,12 @@ export function TeamRow({
               if (!open && !committingRef.current) setEditing(false);
             }}
           >
-            <SelectTrigger className="h-[44px] w-52 font-sans text-[13px] md:h-8" disabled={busy}>
+            <SelectTrigger className="h-11 w-52 type-ui md:h-8" disabled={busy}>
               {currentName}
             </SelectTrigger>
             <SelectContent>
               {teams.map((t) => (
-                <SelectItem key={t.id} value={t.id} className="font-sans text-[13px]">
+                <SelectItem key={t.id} value={t.id} className="type-ui">
                   {t.name}
                 </SelectItem>
               ))}
@@ -172,7 +172,7 @@ export function TeamRow({
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <EditAffordance onEdit={() => setEditing(true)}>
-            <span className="font-serif text-[15px] leading-6 text-text">{currentName}</span>
+            <span className="type-name text-text">{currentName}</span>
           </EditAffordance>
           {saved && <SavedHint />}
         </div>

@@ -365,8 +365,8 @@ export function DocBrowser({
   const selectedPath = filePath ?? (showingReadme && !isMobile ? readmePath : rowToRestore);
   const HomeIcon = home === 'memory' ? Brain : House;
   const quickRow = (active: boolean) =>
-    `my-px flex h-[44px] w-full items-center gap-[9px] rounded-md px-[9px] font-sans text-[15px] font-medium text-text md:h-[30px] md:text-[14px] ${
-      active ? 'bg-surface shadow-[0_0_0_1px_var(--color-border-soft),0_1px_2px_rgb(60_45_20/0.06)] [&_svg]:text-accent' : 'hover:bg-surface-hover/60'
+    `my-px flex h-11 w-full items-center gap-2 rounded-md px-2 type-body font-medium text-text md:h-7.5 ${
+      active ? 'bg-surface shadow-lift [&_svg]:text-accent' : 'hover:bg-surface-hover'
     }`;
 
   return (
@@ -374,7 +374,7 @@ export function DocBrowser({
       <nav
         aria-label={title ? (title.text ?? 'Knowledge base') : 'Files'}
         className={[
-          'shrink-0 flex-col bg-surface-elevated/70',
+          'shrink-0 flex-col bg-surface-sunken/70',
           mobileShowRight ? 'hidden md:flex' : 'flex w-full',
           'md:w-[var(--kb-tree-width)]',
         ].join(' ')}
@@ -389,9 +389,9 @@ export function DocBrowser({
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
-            <span className="truncate font-sans text-[18px] font-semibold tracking-tight text-text md:text-[16px]">
+            <span className="truncate type-title text-text">
               {title.text === undefined && !title.error ? (
-                <span className="inline-block h-[1em] w-28 animate-pulse rounded bg-surface-elevated align-middle" />
+                <span className="inline-block h-[1em] w-28 animate-pulse rounded-sm bg-surface-sunken align-middle" />
               ) : (
                 title.text ?? 'Knowledge base'
               )}
@@ -417,7 +417,7 @@ export function DocBrowser({
                   onClick={() => selectFile(readmePath)}
                   className={quickRow(selectedPath === readmePath && !showingRecent)}
                 >
-                  <HomeIcon className="h-[15px] w-[15px] shrink-0 text-text-muted" />
+                  <HomeIcon className="size-4 shrink-0 text-text-muted" />
                   {home === 'memory' ? 'Memory' : 'Home'}
                 </button>
               )}
@@ -426,17 +426,17 @@ export function DocBrowser({
                 onClick={() => navigate(`${source.home}?recent`)}
                 className={quickRow(showingRecent)}
               >
-                <Clock3 className="h-[15px] w-[15px] shrink-0 text-text-muted" />
+                <Clock3 className="size-4 shrink-0 text-text-muted" />
                 Recently updated
               </button>
               <div className="mx-2 my-2.5 h-px bg-border-soft/70" />
               {treeError && (
-                <div className="px-2 py-3 font-sans text-[13px] text-health-error">
+                <div className="px-2 py-3 type-ui text-health-error">
                   {treeError instanceof Error ? treeError.message : String(treeError)}
                 </div>
               )}
               {!treeLoading && !treeError && rootEntries.length === 0 && !readmePath && (
-                <div className="px-2 py-3 font-sans text-[13px] text-text-subtle">No documents yet</div>
+                <div className="px-2 py-3 type-ui text-text-subtle">No documents yet</div>
               )}
               {!treeLoading && !treeError && (
                 <DocRows
@@ -467,7 +467,7 @@ export function DocBrowser({
         className={`relative min-w-0 flex-1 flex-col overflow-hidden ${mobileShowRight ? 'flex' : 'hidden md:flex'}`}
       >
         {!!title?.error && (
-          <div className="px-5 py-4 font-sans text-[13px] text-health-error">
+          <div className="px-5 py-4 type-ui text-health-error">
             Could not load knowledge base: {title.error instanceof Error ? title.error.message : String(title.error)}
           </div>
         )}
@@ -489,7 +489,7 @@ export function DocBrowser({
                 <button
                   type="button"
                   onClick={() => changeViewMode('preview')}
-                  className="h-8 shrink-0 rounded-md border border-border-strong px-3 text-[13px] font-medium text-text hover:bg-surface-elevated"
+                  className="h-8 shrink-0 rounded-md border border-border-strong px-3 type-ui font-medium text-text hover:bg-surface-hover"
                 >
                   Close source
                 </button>
@@ -522,7 +522,7 @@ export function DocBrowser({
             </div>
           </>
         ) : !treeLoading && !resumeTarget && !treeError ? (
-          <div className="p-8 font-sans text-[14px] text-text-muted">
+          <div className="p-8 type-body text-text-muted">
             {rootEntries.length > 0
               ? 'Pick a document to read it.'
               : emptyNote}

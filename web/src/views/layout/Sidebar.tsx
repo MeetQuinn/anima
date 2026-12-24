@@ -230,8 +230,8 @@ export default function Sidebar({
           title={note ? `${displayName}: ${note.detail}` : displayName}
           {...(state ? { 'aria-label': [displayName, state.label, note?.text].filter(Boolean).join(', ') } : {})}
           className={[
-            'relative flex h-11 w-11 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
-            active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/30',
+            'relative flex h-11 w-11 items-center justify-center rounded-sm transition-colors',
+            active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated',
           ].join(' ')}
         >
           {avatarUrl ? (
@@ -239,14 +239,14 @@ export default function Sidebar({
               src={avatarUrl}
               alt=""
               className={[
-                'h-9 w-9 rounded-lg object-cover ring-1 ring-avatar-ring-spine',
+                'h-9 w-9 rounded-md object-cover ring-1 ring-avatar-ring-spine',
                 !enabled || notConnected ? 'opacity-40 grayscale' : '',
               ].join(' ')}
             />
           ) : (
             <span
               className={[
-                'font-sans flex h-9 w-9 items-center justify-center rounded-lg text-[13px] font-bold text-white ring-1 ring-avatar-ring-spine',
+                'type-ui flex h-9 w-9 items-center justify-center rounded-md font-semibold text-white ring-1 ring-avatar-ring-spine',
                 !enabled || notConnected ? 'opacity-40' : '',
               ].join(' ')}
               style={{ background: color }}
@@ -260,7 +260,7 @@ export default function Sidebar({
             <span
               aria-hidden
               className={[
-                'absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-page font-sans text-[10px] font-bold text-page',
+                'absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-page type-meta font-semibold text-page',
                 note.needsYou ? 'bg-health-error-on-spine' : 'bg-text-on-spine-muted',
               ].join(' ')}
             >
@@ -305,7 +305,7 @@ export default function Sidebar({
         className={[
           'group/aside relative hidden md:flex h-dvh shrink-0 flex-col overflow-hidden border-r border-spine-border bg-page',
           'transition-[width] duration-200 ease-out',
-          collapsed ? 'w-[68px]' : 'w-64',
+          collapsed ? 'w-17' : 'w-64',
         ].join(' ')}
       >
 
@@ -321,7 +321,7 @@ export default function Sidebar({
           <button
             onClick={onToggle}
             title="Expand sidebar"
-            className="flex h-14 shrink-0 w-full items-center justify-center border-b border-spine-border hover:bg-spine-elevated/60 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-accent transition-colors"
+            className="flex h-14 shrink-0 w-full items-center justify-center border-b border-spine-border hover:bg-spine-elevated transition-colors"
           >
             <AnimaIcon className="h-4 w-4 text-accent" />
           </button>
@@ -341,11 +341,11 @@ export default function Sidebar({
                     onClick={() => navigate(`/kb/${kb.id}`)}
                     title={kb.label}
                     className={[
-                      'flex h-11 w-11 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
-                      active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/30',
+                      'flex h-11 w-11 items-center justify-center rounded-sm transition-colors',
+                      active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated',
                     ].join(' ')}
                   >
-                    <span className="flex h-9 w-9 items-center justify-center rounded-lg font-serif text-[15px] font-medium text-text-on-spine-muted ring-1 ring-avatar-ring-spine">
+                    <span className="flex h-9 w-9 items-center justify-center rounded-md type-name font-medium text-text-on-spine-muted ring-1 ring-avatar-ring-spine">
                       {initial}
                     </span>
                   </button>
@@ -368,7 +368,7 @@ export default function Sidebar({
               onClick={openSettings}
               title="Settings"
               aria-label="Settings"
-              className="flex h-8 w-8 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              className="flex h-8 w-8 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
             >
               <Settings className="h-3.5 w-3.5" />
             </button>
@@ -381,7 +381,7 @@ export default function Sidebar({
         {!collapsed && (
           <button
             onClick={onToggle}
-            className="absolute right-3 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity duration-150 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent group-hover/aside:opacity-100"
+            className="absolute right-3 top-3.5 z-10 flex h-6 w-6 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity duration-150 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:opacity-100 group-hover/aside:opacity-100"
             title="Collapse sidebar"
           >
             <ChevronLeft className="h-4 w-4" />
@@ -418,10 +418,10 @@ export default function Sidebar({
             {/* Knowledge Base section */}
             <div className="mb-4">
               <div className="mb-2 flex items-center justify-between pl-3">
-                <span className="caps text-text-on-spine-subtle">Knowledge bases</span>
+                <span className="type-section text-text-on-spine-subtle">Knowledge bases</span>
                 <button
                   onClick={() => setShowAddModal(true)}
-                  className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                   title="Add knowledge base"
                   aria-label="Add knowledge base"
                 >
@@ -455,7 +455,7 @@ export default function Sidebar({
                 {orderedKbs.length === 0 && (
                   <button
                     onClick={() => setShowAddModal(true)}
-                    className="flex items-center gap-1.5 px-2 font-sans text-[11px] text-text-on-spine-subtle hover:text-text-on-spine"
+                    className="flex items-center gap-1.5 px-2 type-meta text-text-on-spine-subtle hover:text-text-on-spine"
                   >
                     <Plus className="h-3 w-3" />
                     Add knowledge base
@@ -466,10 +466,10 @@ export default function Sidebar({
 
             {/* Agents section */}
             <div className="mb-2 flex items-center justify-between pl-3">
-              <span className="caps text-text-on-spine-subtle">Agents</span>
+              <span className="type-section text-text-on-spine-subtle">Agents</span>
               <button
                 onClick={() => setShowAddAgentModal(true)}
-                className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
                 title="Add agent"
                 aria-label="Add agent"
               >
@@ -477,7 +477,7 @@ export default function Sidebar({
               </button>
             </div>
             <div
-              className="rounded-sm focus-visible:outline-none"
+              className="rounded-sm"
               aria-label="Agents"
               {...agentKeyboardNav.listboxProps}
             >
@@ -498,7 +498,7 @@ export default function Sidebar({
                   {orderedAgents.length === 0 && (
                     <button
                       onClick={() => setShowAddAgentModal(true)}
-                      className="flex items-center gap-1.5 px-2 font-sans text-[11px] text-text-on-spine-subtle hover:text-text-on-spine"
+                      className="flex items-center gap-1.5 px-2 type-meta text-text-on-spine-subtle hover:text-text-on-spine"
                     >
                       <Plus className="h-3 w-3" />
                       Add agent
@@ -513,7 +513,7 @@ export default function Sidebar({
           <div className="border-t border-spine-border p-2">
             <button
               onClick={openSettings}
-              className="chrome flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-2.5 text-left text-[11px] uppercase tracking-[0.1em] text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+              className="type-label flex w-full cursor-pointer items-center gap-2 rounded-sm px-2.5 py-2.5 text-left text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
               title="Settings"
             >
               <Settings className="h-3.5 w-3.5" />

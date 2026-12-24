@@ -31,9 +31,9 @@ function RailButton({
       disabled={Boolean(disabledReason)}
       title={disabledReason}
       onClick={onSelect}
-      className="flex h-9 w-full items-center gap-2.5 rounded-md border border-border bg-surface px-3 text-left font-sans text-[14px] font-medium text-text outline-none transition-colors hover:bg-surface-elevated focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface"
+      className="flex h-9 w-full items-center gap-2.5 rounded-md border border-border-soft bg-surface px-3 text-left type-body font-medium text-text transition-colors hover:bg-surface-hover focus-visible:border-accent disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-surface"
     >
-      <Icon strokeWidth={1.5} className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
+      <Icon className="size-4 shrink-0 text-text-muted" aria-hidden="true" />
       {label}
     </button>
   );

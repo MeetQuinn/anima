@@ -78,16 +78,16 @@ function LinearState({ state }: { state: LinearSessionState }) {
 // group, the channel's #, or the logo of the tool it happened in.
 function ConversationMark({ conversation }: { conversation: Conversation }) {
   const slot = 'grid size-5 shrink-0 place-items-center';
-  if (conversation.platform === 'zoom') return <img src={zoomMark} alt="Zoom" className="size-5 shrink-0 rounded" />;
+  if (conversation.platform === 'zoom') return <img src={zoomMark} alt="Zoom" className="size-5 shrink-0 rounded-sm" />;
   if (conversation.platform === 'linear') {
     return <span className={slot}><img src={linearMark} alt="Linear" className="size-4" /></span>;
   }
   if (conversation.kind === 'dm') {
     if (conversation.avatarUrl) {
-      return <img src={conversation.avatarUrl} alt="" className="size-5 shrink-0 rounded object-cover" loading="lazy" />;
+      return <img src={conversation.avatarUrl} alt="" className="size-5 shrink-0 rounded-sm object-cover" loading="lazy" />;
     }
     return (
-      <span className={`${slot} rounded bg-surface-raised text-[10px] font-medium text-text-subtle`} aria-hidden>
+      <span className={`${slot} rounded-sm bg-surface-raised type-meta font-medium text-text-subtle`} aria-hidden>
         {initialOf(conversation.name ?? conversation.id)}
       </span>
     );
@@ -144,14 +144,14 @@ function ConversationRow({ conversation, self, active, now, onSelect }: {
       onClick={onSelect}
       aria-current={active ? 'true' : undefined}
       className={[
-        'flex min-h-11 w-full items-center gap-2.5 border-l-2 py-1.5 pr-4 pl-3.5 text-left font-sans leading-5 transition-colors md:min-h-0 md:py-[7px]',
-        active ? 'border-accent bg-accent/5' : 'border-transparent hover:bg-surface-raised/40',
+        'flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left transition-colors md:min-h-0',
+        active ? 'bg-surface shadow-lift' : 'hover:bg-surface-hover',
       ].join(' ')}
     >
       <ConversationMark conversation={conversation} />
-      <span className="min-w-0 flex-1 truncate text-[13px] text-text">{conversationName(conversation, self)}</span>
+      <span className="min-w-0 flex-1 truncate type-ui text-text">{conversationName(conversation, self)}</span>
       {muted && <BellOff className="size-3 shrink-0 text-text-subtle" aria-label="Muted" />}
-      <span className="shrink-0 text-[11px]"><RowStatus conversation={conversation} now={now} /></span>
+      <span className="shrink-0 type-meta"><RowStatus conversation={conversation} now={now} /></span>
     </button>
   );
 }
@@ -203,15 +203,15 @@ function LinearIssueHeader({ issue }: { issue: LinearIssueSummary }) {
   const title = issue.issueTitle ?? (issue.issueKey ? 'Linear issue' : 'Linear session');
   return (
     <>
-      <span className="flex min-w-0 flex-1 items-baseline gap-2 font-sans text-[13px] font-medium text-text">
-        <span className="shrink-0 font-mono text-[12px] text-text-muted">{issue.issueKey ?? 'Linear'}</span>
+      <span className="flex min-w-0 flex-1 items-baseline gap-2 type-ui font-medium text-text">
+        <span className="shrink-0 type-code text-text-muted">{issue.issueKey ?? 'Linear'}</span>
         {issue.url ? (
           <a
             href={issue.url}
             target="_blank"
             rel="noreferrer"
             aria-label={`Open ${issue.issueKey ?? 'the issue'} in Linear`}
-            className="inline-flex min-w-0 items-baseline gap-1.5 underline-offset-2 hover:text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent"
+            className="inline-flex min-w-0 items-baseline gap-1.5 underline-offset-2 hover:text-accent hover:underline"
           >
             <span className="truncate">{title}</span>
             <ExternalLink className="h-3 w-3 shrink-0 self-center text-text-subtle" aria-hidden />
@@ -221,7 +221,7 @@ function LinearIssueHeader({ issue }: { issue: LinearIssueSummary }) {
         )}
       </span>
       {issue.state && (
-        <span className="chrome shrink-0 text-[10px] uppercase tracking-[0.1em] text-text-subtle">
+        <span className="type-label shrink-0 text-text-subtle">
           {/* Narrow screens keep the state and give the title the room. */}
           {issue.origin && <span className="hidden md:inline">{LINEAR_ORIGINS[issue.origin]} · </span>}
           <LinearState state={issue.state} />
@@ -377,7 +377,7 @@ function ConversationPane({
         <button
           type="button"
           onClick={onBack}
-          className="-ml-2 flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-raised/60 hover:text-text md:hidden"
+          className="-ml-2 flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface-hover hover:text-text md:hidden"
           aria-label="Back to channel list"
         >
           <ChevronLeft className="h-5 w-5" aria-hidden />
@@ -386,12 +386,12 @@ function ConversationPane({
         {channel.platform === 'linear' ? (
           <LinearIssueHeader issue={channel} />
         ) : (
-          <span className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text">
+          <span className="min-w-0 flex-1 truncate type-ui font-medium text-text">
             <ChannelTitle channel={channel} self={agentSnapshot?.slack?.botHandle} />
           </span>
         )}
         {channel.platform === 'slack' && channel.status === 'muted' && (
-          <span className="chrome inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.1em] text-text-subtle">
+          <span className="type-label inline-flex items-center gap-1 text-text-subtle">
             <BellOff className="h-3 w-3" aria-hidden /> Muted
           </span>
         )}
@@ -412,7 +412,7 @@ function ConversationPane({
                 type="button"
                 onClick={() => void messageQuery.fetchNextPage()}
                 disabled={messageQuery.isFetchingNextPage}
-                className="chrome min-h-[44px] rounded-sm border border-border-soft px-4 py-1 text-[11px] text-text-muted transition-colors hover:text-text disabled:opacity-60 md:min-h-0 md:px-3"
+                className="type-meta min-h-11 rounded-sm border border-border-soft px-4 py-1 text-text-muted transition-colors hover:text-text disabled:opacity-60 md:min-h-0 md:px-3"
               >
                 {messageQuery.isFetchingNextPage ? 'Loading…' : 'Load older messages'}
               </button>
@@ -533,7 +533,7 @@ function ChannelsContent({ agentId }: { agentId: string }) {
       {/* Master list: full width on mobile, hidden once a channel is open */}
       <aside
         className={[
-          'w-full shrink-0 flex-col border-border-soft md:flex md:w-80 md:border-r',
+          'w-full shrink-0 flex-col border-border-soft bg-surface-sunken/70 md:flex md:w-80 md:border-r',
           selected ? 'hidden md:flex' : 'flex',
         ].join(' ')}
       >
@@ -549,34 +549,34 @@ function ChannelsContent({ agentId }: { agentId: string }) {
               onKeyDown={(event) => event.key === 'Escape' && setFilter('')}
               placeholder="Search conversations…"
               aria-label="Search conversations"
-              className="min-w-0 flex-1 bg-transparent font-sans text-[16px] text-text outline-none placeholder:text-text-subtle md:text-[12px]"
+              className="min-w-0 flex-1 bg-transparent type-body text-text placeholder:text-text-subtle"
             />
             {filter && (
               <button type="button" onClick={() => setFilter('')} aria-label="Clear search"
-                className="grid size-4 shrink-0 place-items-center rounded text-text-subtle hover:text-text-muted">
+                className="grid size-4 shrink-0 place-items-center rounded-sm text-text-subtle hover:text-text-muted">
                 <X className="size-3" aria-hidden />
               </button>
             )}
           </label>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto py-1">
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
         {data?.slackMembershipDegraded ? (
-          <p className="border-b border-border-soft px-4 py-3 font-mono text-[11px] leading-relaxed text-text-muted">
+          <p className="border-b border-border-soft px-4 py-3 type-code text-text-muted">
             Couldn’t refresh Slack channels. This list may be incomplete.
           </p>
         ) : null}
         {zoomEnabled && zoom.isError && (
-          <p role="status" className="px-4 py-2 font-sans text-[12px] text-health-warn-ink">Could not refresh Zoom meetings.</p>
+          <p role="status" className="px-4 py-2 type-ui text-health-warn-ink">Could not refresh Zoom meetings.</p>
         )}
         {error && (
-          <p className="px-4 py-4 font-mono text-[11px] text-health-error">Could not load channels</p>
+          <p className="px-4 py-4 type-code text-health-error">Could not load channels</p>
         )}
         {!channels.length && loading ? (
           <div className="flex justify-center py-8">
             <Loader2 className="h-4 w-4 animate-spin text-text-subtle" aria-label="Loading channels" />
           </div>
         ) : !hasSelectableRows && !error && !zoom.isError && !data?.slackMembershipDegraded ? (
-          <p className="px-4 py-6 font-serif italic text-[13px] text-text-subtle">
+          <p className="px-4 py-6 type-ui text-text-subtle">
             No conversations yet.
           </p>
         ) : (
@@ -592,7 +592,7 @@ function ChannelsContent({ agentId }: { agentId: string }) {
           ))
         )}
         {hasSelectableRows && !shown.length && (
-          <p className="px-4 py-6 font-serif text-[13px] italic text-text-subtle">No conversation matches “{filter.trim()}”.</p>
+          <p className="px-4 py-6 type-ui text-text-subtle">No conversation matches “{filter.trim()}”.</p>
         )}
         </div>
       </aside>
@@ -625,14 +625,14 @@ function ChannelsContent({ agentId }: { agentId: string }) {
           // surface with no Channels detail target. Stay honest rather than
           // silently resting on the first channel.
           <div className="flex h-full items-center justify-center px-6 text-center">
-            <p className="max-w-prose font-serif italic text-[15px] text-text-subtle">
+            <p className="max-w-prose type-ui text-text-subtle">
               This conversation isn’t available. The agent may have left it, or there’s no message
               history yet.{hasSelectableRows ? ' Pick one from the list to read it.' : ''}
             </p>
           </div>
         ) : hasSelectableRows ? (
           <div className="flex h-full items-center justify-center px-6 text-center">
-            <p className="font-serif italic text-[15px] text-text-subtle">
+            <p className="type-ui text-text-subtle">
               Select a conversation.
             </p>
           </div>

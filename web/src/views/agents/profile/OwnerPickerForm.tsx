@@ -10,7 +10,7 @@ import { fieldClass, StepActions } from './Connection';
 
 function Rationale() {
   return (
-    <p className="font-sans text-[13px] leading-relaxed text-text-muted">
+    <p className="type-ui text-text-muted">
       The person this agent works for.
     </p>
   );
@@ -270,7 +270,7 @@ export function OwnerPickerForm({
     return (
       <div className="space-y-3">
         {showRationale && <Rationale />}
-        <div className="font-sans text-[12px] text-text-muted">Loading Slack members…</div>
+        <div className="type-ui text-text-muted">Loading Slack members…</div>
       </div>
     );
   }
@@ -279,7 +279,7 @@ export function OwnerPickerForm({
     return (
       <div className="space-y-2">
         {showRationale && <Rationale />}
-        <div className="font-sans text-[12px] text-health-error">{loadError}</div>
+        <div className="type-ui text-health-error">{loadError}</div>
         <Button
           variant="outline"
           size="row"
@@ -340,10 +340,10 @@ export function OwnerPickerForm({
             id={listboxId}
             role="listbox"
             aria-label="Slack members"
-            className="fixed z-50 overflow-y-auto rounded-lg border border-border bg-surface py-1 shadow-deep"
+            className="fixed z-50 overflow-y-auto rounded-md border border-border-soft bg-surface py-1 shadow-deep"
           >
             {filtered.length === 0 ? (
-              <div role="status" className="px-3 py-2 font-sans text-[12px] text-text-muted">
+              <div role="status" className="px-3 py-2 type-ui text-text-muted">
                 {candidates.length === 0 ? 'No Slack members found.' : 'No matching members.'}
               </div>
             ) : (
@@ -360,22 +360,22 @@ export function OwnerPickerForm({
                     onClick={() => handleSelect(user)}
                     className={[
                       'flex w-full cursor-pointer items-center gap-3 px-3 py-2 text-left transition-colors',
-                      highlighted ? 'bg-accent/10' : selected ? 'bg-accent/5' : 'hover:bg-surface-elevated',
+                      highlighted ? 'bg-accent-soft' : selected ? 'bg-accent-soft' : 'hover:bg-surface-hover',
                     ].join(' ')}
                   >
                     {user.avatarUrl ? (
                       <img src={user.avatarUrl} alt="" className="h-6 w-6 shrink-0 rounded-sm object-cover" />
                     ) : (
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-muted font-sans text-[10px] font-bold text-text-muted">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-sm bg-surface-sunken type-meta font-semibold text-text-muted">
                         {user.displayName.charAt(0).toUpperCase()}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-serif text-[14px] leading-5 text-text">
+                      <span className="block truncate type-name text-text">
                         {user.displayName}
                       </span>
                       {user.handle && (
-                        <span className="block font-sans text-[12px] leading-4 text-text-muted">@{user.handle}</span>
+                        <span className="block type-ui text-text-muted">@{user.handle}</span>
                       )}
                     </span>
                     {selected && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
@@ -396,7 +396,7 @@ export function OwnerPickerForm({
           disabled={saving}
           className="h-4 w-4 accent-accent"
         />
-        <span className="font-sans text-[13px] text-text">
+        <span className="type-ui text-text">
           {selectedUser ? (
             <>
               Introduce itself to <span className="font-medium">{selectedUser.displayName}</span> in a DM
@@ -421,7 +421,7 @@ export function OwnerPickerForm({
 
       {/* Error */}
       {saveError && (
-        <div className="font-sans text-[12px] text-health-error">{saveError}</div>
+        <div className="type-ui text-health-error">{saveError}</div>
       )}
 
       {/* Actions */}

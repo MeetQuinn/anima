@@ -65,7 +65,7 @@ export function RecommendedPermissionsState({
         {children}
         <Step n={2} state={granted ? 'done' : 'active'} title={FEISHU_PERMISSION_STEPS[0]}>
           {!granted && (
-            <p className="flex items-center gap-2 font-sans text-[13px] leading-5 text-text-muted">
+            <p className="flex items-center gap-2 type-ui text-text-muted">
               <Loader2 className="size-3.5 animate-spin" aria-hidden />
               Checking permissions…
             </p>
@@ -98,12 +98,12 @@ export function RecommendedPermissionsState({
           statusLine={
             <>
               {data?.recommended.message && recheckResult !== 'missing' && (
-                <div className="break-words font-sans text-[12px] leading-[18px] text-text-subtle">
+                <div className="break-words type-ui text-text-subtle">
                   Last check: {data.recommended.message}
                 </div>
               )}
               {isError && !data?.recommended.message && (
-                <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
+                <div className="type-ui text-text-subtle">
                   Couldn’t check Feishu permissions.
                 </div>
               )}
@@ -163,17 +163,17 @@ function SkipWarningDialog({
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
     >
-      <div className="w-full max-w-sm space-y-4 rounded-lg border border-border-soft bg-surface px-5 py-4 shadow-lg">
+      <div className="w-full max-w-sm space-y-4 rounded-md border border-border-soft bg-surface px-5 py-4 shadow-dialog">
         <div className="flex items-start gap-2.5">
-          <CircleAlert className="mt-0.5 h-[18px] w-[18px] shrink-0 text-health-error" aria-hidden />
+          <CircleAlert className="mt-0.5 h-4.5 w-4.5 shrink-0 text-health-error" aria-hidden />
           <div className="space-y-1.5">
             <div
               id={titleId}
-              className="font-serif text-[14px] font-semibold leading-tight text-text"
+              className="type-name font-semibold text-text"
             >
               Skip recommended permissions?
             </div>
-            <p id={descriptionId} className="font-serif text-[13px] leading-relaxed text-text-muted">
+            <p id={descriptionId} className="type-name text-text-muted">
               Your bot can still send and receive messages, but it won’t show teammate names, find
               people by email or phone, work fully in group chats with people and other bots, or use
               Feishu Drive and Docs until you add these permissions and publish a new app version.

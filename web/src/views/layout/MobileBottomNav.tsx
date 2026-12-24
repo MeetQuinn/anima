@@ -41,14 +41,14 @@ export default function MobileBottomNav() {
             key={entry.id}
             onClick={() => setTab(entry.id)}
             className={[
-              'chrome relative flex flex-1 flex-col items-center gap-0.5 px-2 py-2.5 text-[10px] font-medium uppercase tracking-[0.1em] transition-colors',
+              'type-label relative flex flex-1 flex-col items-center gap-0.5 px-2 py-2.5 transition-colors',
               active ? 'text-text' : 'text-text-muted',
             ].join(' ')}
           >
             {active && (
               <span
                 aria-hidden
-                className="absolute top-0 left-3 right-3 h-[3px] rounded-b-[2px] bg-accent"
+                className="absolute top-0 left-3 right-3 h-0.75 bg-accent"
               />
             )}
             <entry.Icon className="h-5 w-5" />

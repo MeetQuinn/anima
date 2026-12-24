@@ -56,10 +56,10 @@ export function ProgressOverlay({
         above ? 'z-[60]' : 'z-50',
       ].join(' ')}
     >
-      <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl bg-surface px-10 py-7 text-center dialog-panel">
+      <div className="flex max-w-sm flex-col items-center gap-3 rounded-lg bg-surface px-10 py-7 text-center dialog-panel">
         <RefreshCw className="h-6 w-6 animate-spin text-accent" />
-        <div className="break-words font-serif text-[18px] font-semibold text-text">{title}</div>
-        <div className="font-sans text-[14px] leading-relaxed text-text-muted">{body}</div>
+        <div className="break-words type-title text-text">{title}</div>
+        <div className="type-body text-text-muted">{body}</div>
       </div>
     </div>,
     document.body,
@@ -255,12 +255,12 @@ export function RestartEchoToast() {
         className="pointer-events-auto flex items-center gap-2 rounded-sm border border-border-soft bg-surface px-3.5 py-2.5 shadow-deep"
       >
         <Check aria-hidden className="h-3.5 w-3.5 shrink-0 text-health-ok" />
-        <span className="font-serif text-[13px] text-text">{text}</span>
+        <span className="type-name text-text">{text}</span>
         <button
           type="button"
           onClick={dismiss}
           aria-label="Dismiss"
-          className="ml-1 flex h-5 w-5 items-center justify-center rounded-sm text-text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+          className="ml-1 flex h-5 w-5 items-center justify-center rounded-sm text-text-muted transition-colors hover:text-text"
         >
           <X aria-hidden className="h-3 w-3" />
         </button>

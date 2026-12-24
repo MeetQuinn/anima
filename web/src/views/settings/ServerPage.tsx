@@ -57,7 +57,7 @@ export default function ServerPage() {
             <span aria-hidden className={`mr-2 inline-block size-2 rounded-full align-middle ${health.dot}`} />
             {health.label}
             {info?.startedAt && (
-              <span className="ml-2 font-sans text-[13px] text-text-subtle" title={shortIso(info.startedAt)}>
+              <span className="ml-2 type-ui text-text-subtle" title={shortIso(info.startedAt)}>
                 up {formatUptime(info.startedAt, now)}
               </span>
             )}

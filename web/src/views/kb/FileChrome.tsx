@@ -32,8 +32,8 @@ export function CopyButton({ text, variant = 'floating' }: { text: string; varia
       aria-label={copied ? 'Copied' : 'Copy'}
       className={
         variant === 'floating'
-          ? 'chrome absolute right-2 top-2 flex h-7 items-center gap-1 rounded-sm bg-surface-elevated/80 px-2 text-[11px] text-text-subtle opacity-0 transition-opacity hover:bg-surface-elevated hover:text-text focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'
-          : 'chrome flex h-7 items-center gap-1 rounded-sm px-2 text-[11px] text-text-subtle transition-colors hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:text-text'
+          ? 'type-meta absolute right-2 top-2 flex h-7 items-center gap-1 rounded-sm bg-surface-sunken/80 px-2 text-text-subtle opacity-0 transition-opacity hover:bg-surface-hover hover:text-text focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100'
+          : 'type-meta flex h-7 items-center gap-1 rounded-sm px-2 text-text-subtle transition-colors hover:bg-surface-hover hover:text-text focus-visible:bg-surface-hover focus-visible:text-text'
       }
     >
       <Copy className="h-3 w-3" />
@@ -81,7 +81,7 @@ export function HeadingAnchor({ id }: { id: string }) {
       contentEditable={false}
       className="absolute right-full top-[0.1em] mr-1 inline-flex items-center px-1 text-text-subtle no-underline opacity-0 transition-opacity duration-100 hover:text-accent focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:ml-1 [@media(hover:none)]:mr-0 [@media(hover:none)]:px-1.5 [@media(hover:none)]:opacity-60"
     >
-      <Link2 className="h-[0.7em] w-[0.7em]" strokeWidth={2.5} aria-hidden="true" />
+      <Link2 className="h-[0.7em] w-[0.7em]" aria-hidden="true" />
     </a>
   );
 }
@@ -133,7 +133,7 @@ export function FileOverflowMenu({
   }, [filePath]);
 
   const itemClass =
-    'flex w-full items-center gap-2 px-3 py-2 text-left font-sans text-[12px] text-text-muted transition-colors hover:bg-surface-elevated';
+    'flex w-full items-center gap-2 px-3 py-2 text-left type-ui text-text-muted transition-colors hover:bg-surface-hover';
 
   return (
     <div ref={containerRef} className="relative">
@@ -144,8 +144,8 @@ export function FileOverflowMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         className={[
-          'chrome flex min-h-[44px] shrink-0 items-center justify-center rounded-sm px-2 transition-colors',
-          open ? 'text-text' : 'text-text-subtle hover:bg-surface-elevated hover:text-text-muted',
+          'flex min-h-11 shrink-0 items-center justify-center rounded-sm px-2 transition-colors',
+          open ? 'text-text' : 'text-text-subtle hover:bg-surface-hover hover:text-text-muted',
         ].join(' ')}
       >
         <MoreHorizontal className="h-3.5 w-3.5" />
@@ -156,7 +156,7 @@ export function FileOverflowMenu({
           className="absolute right-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-sm border border-border-soft bg-surface shadow-deep"
         >
           {size !== undefined && (
-            <div className="border-b border-border-soft px-3 py-1.5 font-sans text-[11px] text-text-subtle">
+            <div className="border-b border-border-soft px-3 py-1.5 type-meta text-text-subtle">
               {formatBytes(size)}
             </div>
           )}
@@ -232,17 +232,17 @@ export function TocButton({ entries }: { entries: TocEntry[] }) {
         aria-label="Table of contents"
         aria-expanded={open}
         className={[
-          'chrome flex min-h-[44px] shrink-0 items-center justify-center rounded-sm px-2 transition-colors',
+          'flex min-h-11 shrink-0 items-center justify-center rounded-sm px-2 transition-colors',
           open
             ? 'text-text'
-            : 'text-text-subtle hover:bg-surface-elevated hover:text-text-muted',
+            : 'text-text-subtle hover:bg-surface-hover hover:text-text-muted',
         ].join(' ')}
       >
         <List className="h-3.5 w-3.5" />
       </button>
 
       {open && (
-        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-h-[480px] overflow-y-auto rounded-sm border border-border-soft bg-surface shadow-deep">
+        <div className="absolute right-0 top-full z-20 mt-1 w-72 max-h-120 overflow-y-auto rounded-sm border border-border-soft bg-surface shadow-deep">
           <nav className="py-1">
             {entries.map((entry, i) => (
               <a
@@ -254,7 +254,7 @@ export function TocButton({ entries }: { entries: TocEntry[] }) {
                   window.history.replaceState(null, '', `#${entry.id}`);
                   document.getElementById(entry.id)?.scrollIntoView({ behavior: 'smooth' });
                 }}
-                className="flex min-h-[44px] md:min-h-[40px] items-center font-sans text-[13px] text-text-muted transition-colors hover:bg-surface-elevated/60 hover:text-text"
+                className="flex min-h-11 md:min-h-10 items-center type-ui text-text-muted transition-colors hover:bg-surface-hover hover:text-text"
                 style={{ paddingLeft: `${0.75 + (entry.depth - 1) * 0.75}rem`, paddingRight: '0.75rem' }}
               >
                 {entry.text}

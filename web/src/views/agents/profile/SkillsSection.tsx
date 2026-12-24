@@ -48,14 +48,13 @@ function SkillRow({
         aria-expanded={open}
         className="group flex w-full items-baseline gap-2.5 py-2.5 text-left"
       >
-        <span className="shrink-0 font-serif text-[15px] leading-6 text-text">
+        <span className="shrink-0 type-name text-text">
           {skill.name}
         </span>
-        <span className="min-w-0 flex-1 truncate font-sans text-[13px] text-text-subtle transition-colors group-hover:text-text-muted">
+        <span className="min-w-0 flex-1 truncate type-ui text-text-subtle transition-colors group-hover:text-text-muted">
           {open ? '' : skill.description}
         </span>
         <ChevronDown
-          strokeWidth={1.5}
           className={`size-3.5 shrink-0 self-center text-text-subtle transition ${open ? 'rotate-180' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-50'}`}
         />
       </button>
@@ -63,19 +62,19 @@ function SkillRow({
         <div className="space-y-2 pb-4 pr-6">
           {skill.description && (
             // A `|` description keeps its line breaks.
-            <p className="max-w-prose whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-text-muted">
+            <p className="max-w-prose whitespace-pre-wrap break-words type-ui text-text-muted">
               {skill.description}
             </p>
           )}
           {skill.sourcePath && (
-            <div className="break-all font-mono text-[11px] text-text-subtle">
+            <div className="break-all type-code text-text-subtle">
               {skill.sourcePath}
             </div>
           )}
           {fileHref && (
             <Link
               to={fileHref}
-              className="inline-flex items-center gap-1 font-sans text-[11px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted hover:decoration-text-muted/40"
+              className="inline-flex items-center gap-1 type-meta text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted hover:decoration-text-muted/40"
             >
               <FileText className="h-3 w-3" />
               Open in Files
@@ -137,10 +136,10 @@ function SourceGroup({
         title={source.path}
       >
         <ChevronDown
-          className={`h-3 w-3 shrink-0 self-center text-text-subtle/50 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`h-3 w-3 shrink-0 self-center text-text-subtle transition-transform ${open ? 'rotate-180' : ''}`}
         />
-        <span className="font-sans text-[13px] text-text-muted">{source.label}</span>
-        <span className="font-sans text-[13px] text-text-subtle">{source.skills.length}</span>
+        <span className="type-ui text-text-muted">{source.label}</span>
+        <span className="type-ui text-text-subtle">{source.skills.length}</span>
       </button>
       {open && (
         <div className="ml-5">
@@ -177,7 +176,7 @@ function SkillGroup({
   return (
     <div>
       <div
-        className="mb-1 flex items-baseline gap-1.5 font-sans text-[13px] leading-6 text-text-muted"
+        className="mb-1 flex items-baseline gap-1.5 type-ui text-text-muted"
         title={path}
       >
         <span>{label}</span>
@@ -185,14 +184,14 @@ function SkillGroup({
       </div>
       {skills.length === 0 ? (
         <div className="py-1">
-          <p className="font-serif text-[15px] italic leading-6 text-text-subtle">None</p>
+          <p className="type-ui text-text-subtle">None</p>
           {emptyHint && (
-            <p className="break-all font-sans text-[13px] leading-6 text-text-subtle">
+            <p className="break-all type-ui text-text-subtle">
               Add skills in{' '}
               {emptyHint.split(', ').map((hintPath, index) => (
                 <Fragment key={`${index}:${hintPath}`}>
                   {index > 0 && ' or '}
-                  <span className="font-mono text-[12px]">{hintPath}</span>
+                  <span className="type-code">{hintPath}</span>
                 </Fragment>
               ))}
             </p>
@@ -233,7 +232,7 @@ export function SkillsSection({ agentId, homePath }: { agentId: string; homePath
     return (
       <div className="space-y-1">
         {[1, 2, 3].map((i) => (
-          <div key={i} className="h-4 w-32 animate-pulse rounded bg-surface-elevated" />
+          <div key={i} className="h-4 w-32 animate-pulse rounded-sm bg-surface-sunken" />
         ))}
       </div>
     );

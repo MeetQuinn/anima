@@ -74,23 +74,23 @@ export default function ConfirmModal({
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descriptionId}
-        className={`dialog-panel w-full rounded-xl bg-surface outline-none ${isLarge ? 'max-w-xl p-7' : 'max-w-md p-6'}`}
+        className={`dialog-panel w-full rounded-lg bg-surface ${isLarge ? 'max-w-xl p-7' : 'max-w-md p-6'}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div
           id={titleId}
-          className={`font-serif font-semibold leading-7 text-text ${isLarge ? 'text-[20px]' : 'text-[18px]'}`}
+          className="type-title text-text"
         >
           {title}
         </div>
         <div
           id={descriptionId}
-          className={`mt-1.5 font-sans leading-relaxed text-text-muted ${isLarge ? 'text-[15px]' : 'text-[14px]'}`}
+          className="mt-1.5 type-body text-text-muted"
         >
           {description}
         </div>
         {error && (
-          <div role="alert" className="mt-2.5 font-sans text-[13px] leading-5 text-health-error">{error}</div>
+          <div role="alert" className="mt-2.5 type-ui text-health-error">{error}</div>
         )}
         <div className="mt-6 flex justify-end gap-2">
           {/* Focus contract: initial focus rests on the safe answer — Cancel

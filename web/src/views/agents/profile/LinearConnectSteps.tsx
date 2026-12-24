@@ -9,7 +9,7 @@ import {
   type LinearSetup,
 } from '@shared/linear-setup';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { buttonRow, fieldClass, InlineError, textAction } from './Connection';
+import { buttonRow, fieldMono, InlineError, textAction } from './Connection';
 import { Step, type StepState } from './Steps';
 
 /**
@@ -103,7 +103,7 @@ export function LinearConnectSteps({
         title={reusedApp ? 'Use your Linear app' : 'Create the app in Linear'}
       >
         {appReady ? (
-          <p className="flex items-center gap-3 font-sans text-[13px] leading-5 text-text-muted">
+          <p className="flex items-center gap-3 type-ui text-text-muted">
             {reusedApp ? 'Already in Linear.' : 'Opened in Linear.'}
             <button
               type="button"
@@ -155,7 +155,7 @@ export function LinearConnectSteps({
               <div className="max-w-sm space-y-1">
                 <label
                   htmlFor={`${ids}-name`}
-                  className="block font-sans text-[13px] text-text-muted"
+                  className="block type-ui text-text-muted"
                 >
                   App name in Linear
                 </label>
@@ -171,14 +171,14 @@ export function LinearConnectSteps({
                   <p
                     id={`${ids}-name-error`}
                     role="alert"
-                    className="font-sans text-[12px] text-health-error"
+                    className="type-ui text-health-error"
                   >
                     Use 2–80 characters, without “Linear” or a URL.
                   </p>
                 )}
               </div>
             ) : (
-              <p className="flex items-center gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
+              <p className="flex items-center gap-x-2 type-ui text-text-muted">
                 {iconUrl && (
                   <img src={iconUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />
                 )}
@@ -200,7 +200,7 @@ export function LinearConnectSteps({
                 <div className="min-w-0 space-y-1">
                   <label
                     htmlFor={`${ids}-client`}
-                    className="block font-sans text-[13px] text-text-muted"
+                    className="block type-ui text-text-muted"
                   >
                     Client ID
                   </label>
@@ -217,7 +217,7 @@ export function LinearConnectSteps({
                 <div className="min-w-0 space-y-1">
                   <label
                     htmlFor={`${ids}-client-secret`}
-                    className="block font-sans text-[13px] text-text-muted"
+                    className="block type-ui text-text-muted"
                   >
                     Client secret
                   </label>
@@ -234,7 +234,7 @@ export function LinearConnectSteps({
                 <div className="min-w-0 space-y-1">
                   <label
                     htmlFor={`${ids}-secret`}
-                    className="block font-sans text-[13px] text-text-muted"
+                    className="block type-ui text-text-muted"
                   >
                     Webhook signing secret
                   </label>
@@ -296,4 +296,4 @@ export const notACredentialField = {
   'data-form-type': 'other',
 } as const;
 
-export const inputClass = `${fieldClass} font-mono`;
+export const inputClass = fieldMono;

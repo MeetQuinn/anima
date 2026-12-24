@@ -102,7 +102,7 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through, sinceFirs
             {weeks.map((week, index) => (
               <span key={week[0]} className="relative h-4 shrink-0" style={{ width: size }}>
                 {monthLabel(week, weeks[index - 1]) && !crowdedFirstLabel(weeks, index) && (
-                  <span className="absolute left-0 top-0 whitespace-nowrap font-sans text-[11px] leading-4 text-text-subtle">
+                  <span className="absolute left-0 top-0 whitespace-nowrap type-meta text-text-subtle">
                     {monthLabel(week, weeks[index - 1])}
                   </span>
                 )}
@@ -114,7 +114,7 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through, sinceFirs
         <div className="flex items-start">
           {!sinceFirstData && (
             <div
-              className="shrink-0 font-sans text-[8px] leading-none text-text-subtle"
+              className="shrink-0 type-meta text-text-subtle"
               style={{ width: RAIL, display: 'grid', gridTemplateRows: `repeat(7, ${size}px)`, rowGap: GAP }}
               aria-hidden
             >
@@ -160,7 +160,7 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through, sinceFirs
                       role="img"
                       aria-label={title}
                       title={title}
-                      className="block shrink-0 rounded-[2px]"
+                      className="block shrink-0 rounded-sm"
                       style={{ background, height: size, width: size }}
                     />
                   );
@@ -191,10 +191,10 @@ export function UsageHeatmap({ coverageStartedAt, days, from, through, sinceFirs
           fragment "ct since Feb 18". An annotation that can be cut in half by
           its own scroll container is worse than one that is merely nearby. */}
       {boundaryWeek > 0 && coverageStartedAt && (
-        <p className="mt-2 flex items-center gap-1.5 font-sans text-[9px] leading-none text-text-subtle">
+        <p className="mt-2 flex items-center gap-1.5 type-meta text-text-subtle">
           <span
             aria-hidden
-            className="inline-block h-[9px] shrink-0"
+            className="inline-block h-2.25 shrink-0"
             style={{ borderLeft: `1px dashed ${COVERAGE_RULE}` }}
           />
           {coverageNote(coverageStartedAt)}

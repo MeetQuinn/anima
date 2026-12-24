@@ -49,7 +49,7 @@ export default function VersionRow({ version }: { version?: string }) {
       disabled={check.isPending}
       aria-label={check.isPending ? 'Checking for updates' : 'Check for updates'}
       title={check.isPending ? 'Checking for updates…' : 'Check for updates'}
-      className="-my-3 inline-flex size-11 items-center justify-center rounded-md text-text-subtle outline-none transition-colors hover:text-text focus-visible:outline focus-visible:outline-accent disabled:cursor-default md:my-0 md:size-6"
+      className="-my-3 inline-flex size-11 items-center justify-center rounded-md text-text-subtle transition-colors hover:text-text disabled:cursor-default md:my-0 md:size-6"
     >
       <RefreshCw aria-hidden className={`size-3.5 ${check.isPending ? 'animate-spin' : ''}`} />
     </button>
@@ -119,7 +119,7 @@ export default function VersionRow({ version }: { version?: string }) {
         {note && <RowNote>{note}</RowNote>}
         {check.isError && <RowNote>Update check failed. Showing last result.</RowNote>}
         {applyError && (
-          <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+          <p role="alert" className="type-ui text-health-error">
             {applyError}
           </p>
         )}

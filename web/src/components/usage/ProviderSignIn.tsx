@@ -64,9 +64,9 @@ export function ProviderSignIn({
   if (login.state === 'signed_in' && !running && operation.status !== 'failed' && !error) return null;
 
   return (
-    <div className="space-y-3 font-sans text-[13px] leading-5" data-testid={`provider-sign-in-${login.provider}`}>
+    <div className="space-y-3 type-ui" data-testid={`provider-sign-in-${login.provider}`}>
       {running ? (
-        <div className="space-y-3 rounded-lg bg-surface-elevated px-4 py-3.5">
+        <div className="space-y-3 rounded-md bg-surface-sunken px-4 py-3.5">
           <p className="text-text-muted">
             {operation.mode === 'device'
               ? `Open the link on any device, enter the code, and sign in to ${label}.`
@@ -76,7 +76,7 @@ export function ProviderSignIn({
           </p>
           {operation.url ? (
             <a
-              className="inline-flex min-h-11 items-center gap-1.5 text-accent underline-offset-2 outline-none hover:underline focus-visible:outline focus-visible:outline-accent md:min-h-0"
+              className="inline-flex min-h-11 items-center gap-1.5 text-accent underline-offset-2 hover:underline md:min-h-0"
               href={operation.url}
               rel="noreferrer"
               target="_blank"
@@ -91,7 +91,7 @@ export function ProviderSignIn({
             <div className="flex flex-wrap items-center gap-3">
               <code
                 aria-label={`${label} one-time code`}
-                className="font-mono text-[20px] font-semibold tracking-[0.12em] text-text"
+                className="type-code font-semibold text-text"
               >
                 {operation.code}
               </code>
@@ -185,7 +185,7 @@ export function ProviderSignIn({
       {error && <InlineError>{error}</InlineError>}
       {login.state !== 'signed_in' && (
         <p className="text-text-subtle">
-          Runs <code className="font-mono text-[12px]">{loginCommand}</code> on this machine. {label} keeps the
+          Runs <code className="type-code">{loginCommand}</code> on this machine. {label} keeps the
           sign-in, and every agent on {label} uses it.
         </p>
       )}

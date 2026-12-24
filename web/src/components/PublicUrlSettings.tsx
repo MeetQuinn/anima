@@ -90,10 +90,10 @@ export function PublicAddressForm({
             setSaved(false);
             setError('');
           }}
-          className={`${fieldClass} ${ownPage ? '!h-11 shrink-0 !text-[14px]' : 'md:flex-1'}`}
+          className={`${fieldClass} ${ownPage ? '!h-11 shrink-0' : 'md:flex-1'}`}
         />
         <div className="flex shrink-0 items-center gap-2">
-          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`flex-1 ${ownPage ? 'text-[14px] md:h-11' : 'md:flex-none'}`}>
+          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`flex-1 ${ownPage ? 'type-body md:h-11' : 'md:flex-none'}`}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
           {onCancel && (
@@ -104,12 +104,12 @@ export function PublicAddressForm({
         </div>
       </div>
       {error && (
-        <p id={errorId} role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+        <p id={errorId} role="alert" className="type-ui text-health-error">
           {error}
         </p>
       )}
       {saved && !error && (
-        <p role="status" className="flex items-center gap-1.5 font-sans text-[13px] text-health-ok">
+        <p role="status" className="flex items-center gap-1.5 type-ui text-health-ok">
           <Check className="size-3.5" aria-hidden="true" /> Saved for all agents
         </p>
       )}
@@ -122,7 +122,7 @@ const GUIDE = `${REMOTE_ACCESS}#give-anima-a-public-address`;
 const PASSWORD_GUIDE = `${REMOTE_ACCESS}#set-a-password`;
 
 const textLink =
-  'underline decoration-text-subtle/40 underline-offset-2 outline-none hover:text-text hover:decoration-text-muted focus-visible:outline focus-visible:outline-accent';
+  'underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted';
 
 function GuideLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -243,14 +243,14 @@ export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
   );
   if (check.isPending || (check.isFetching && !check.data?.reachable)) {
     return (
-      <p role="status" className="flex items-center gap-1.5 font-sans text-[13px] leading-5 text-text-muted">
+      <p role="status" className="flex items-center gap-1.5 type-ui text-text-muted">
         <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> Checking the address…
       </p>
     );
   }
   if (check.isError || !check.data) {
     return (
-      <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+      <p role="alert" className="type-ui text-health-error">
         Couldn’t run the check. {again}
       </p>
     );
@@ -260,7 +260,7 @@ export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
   return (
     <div className="space-y-2.5">
       {result.reachable ? (
-        <p role="status" className="font-sans text-[13px] leading-5 text-text-muted">
+        <p role="status" className="type-ui text-text-muted">
           <Check className="mr-1.5 inline size-3.5 text-health-ok" aria-hidden="true" />
           Reaches this dashboard. {!open && protection(result)} {again}
         </p>
@@ -307,13 +307,13 @@ export default function PublicUrlSettings() {
     <div id="public-url">
       <Section title="Public address">
         {query.isPending && (
-          <p role="status" className="py-3 font-sans text-[13px] text-text-muted">
+          <p role="status" className="py-3 type-ui text-text-muted">
             Loading…
           </p>
         )}
         {query.isError && (
           <div className="flex items-center gap-3 py-2">
-            <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+            <p role="alert" className="type-ui text-health-error">
               Couldn’t load the public address.
             </p>
             <Button variant="outline" size="row" onClick={() => void query.refetch()}>
@@ -333,10 +333,10 @@ export default function PublicUrlSettings() {
                     setEditing(true);
                   }}
                 >
-                  <span className="break-all font-serif text-[15px] leading-6 text-text">{publicUrl}</span>
+                  <span className="break-all type-name text-text">{publicUrl}</span>
                 </EditAffordance>
                 {saved && (
-                  <p role="status" className="font-sans text-[13px] leading-5 text-health-ok">
+                  <p role="status" className="type-ui text-health-ok">
                     Saved for all agents
                   </p>
                 )}
@@ -344,7 +344,7 @@ export default function PublicUrlSettings() {
               </>
             ) : (
               <>
-                <p className="pb-1 font-sans text-[13px] leading-5 text-text-muted">
+                <p className="pb-1 type-ui text-text-muted">
                   {publicUrl ? (
                     'If you change this address, update existing Linear apps’ webhook and callback URLs too.'
                   ) : (

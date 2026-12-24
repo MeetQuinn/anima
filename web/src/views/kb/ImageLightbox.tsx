@@ -64,7 +64,7 @@ export function ImageLightbox({ src, alt }: { src: string; alt: string }) {
         role="button"
         tabIndex={0}
         aria-label={alt ? `Open image: ${alt}` : 'Open image'}
-        className="max-w-full cursor-zoom-in rounded"
+        className="max-w-full cursor-zoom-in rounded-sm"
       />
       {open && (
         <div
@@ -82,7 +82,7 @@ export function ImageLightbox({ src, alt }: { src: string; alt: string }) {
             }}
             aria-label="Close image preview"
             title="Close"
-            className="chrome absolute right-4 top-4 flex min-h-[44px] min-w-[44px] items-center justify-center rounded-sm bg-black/40 text-white transition-colors hover:bg-black/60 focus-visible:bg-black/60"
+            className="absolute right-4 top-4 flex min-h-11 min-w-11 items-center justify-center rounded-sm bg-black/40 text-white transition-colors hover:bg-black/60 focus-visible:bg-black/60"
           >
             <X className="h-4 w-4" />
           </button>
@@ -93,7 +93,7 @@ export function ImageLightbox({ src, alt }: { src: string; alt: string }) {
             onClick={(e) => e.stopPropagation()}
           />
           {alt && (
-            <div className="chrome absolute bottom-4 left-4 right-4 rounded-sm bg-black/45 px-3 py-2 text-center text-[12px] text-white/85">
+            <div className="type-ui absolute bottom-4 left-4 right-4 rounded-sm bg-black/45 px-3 py-2 text-center text-white">
               {alt}
             </div>
           )}

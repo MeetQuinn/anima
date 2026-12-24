@@ -44,7 +44,7 @@ export function DocProperties({ entries }: { entries: FrontmatterEntry[] }) {
   const short = shown.filter((entry) => entry.value.length <= SHORT && !entry.value.includes('\n'));
   const long = shown.filter((entry) => !short.includes(entry));
   return (
-    <div className="mb-8 space-y-1 font-sans text-[14px] leading-6 text-text-muted">
+    <div className="mb-8 space-y-1 type-body text-text-muted">
       {short.length > 0 && (
         <div className="flex flex-wrap gap-x-6">
           {short.map((entry) => (

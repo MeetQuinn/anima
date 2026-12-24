@@ -118,7 +118,7 @@ function StepsDisclosure({
       type="button"
       onClick={onToggle}
       aria-expanded={expanded}
-      className="chrome -mb-1.5 -ml-2 -mt-1 inline-flex items-center gap-1 rounded-sm px-2 py-2 text-[10px] font-semibold uppercase tracking-[0.1em] text-text-subtle transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+      className="type-label -mb-1.5 -ml-2 -mt-1 inline-flex items-center gap-1 rounded-sm px-2 py-2 font-semibold text-text-subtle transition-colors hover:text-accent"
     >
       <ChevronRight
         className={['h-3 w-3 transition-transform', expanded ? 'rotate-90' : ''].join(' ')}
@@ -210,7 +210,7 @@ function LifecycleLineRow({ step }: { step: Step }) {
       <Icon className={['h-3 w-3 shrink-0', accentClass].join(' ')} aria-hidden />
       <span
         className={[
-          'shrink-0 font-sans text-[9.5px] font-semibold uppercase tracking-[0.12em]',
+          'shrink-0 type-label font-semibold',
           accentClass,
         ].join(' ')}
       >
@@ -226,10 +226,10 @@ function LifecycleLineRow({ step }: { step: Step }) {
         />
       ) : (
         row.target && (
-          <span className="truncate font-sans text-[12px] text-text-muted">{row.target}</span>
+          <span className="truncate type-ui text-text-muted">{row.target}</span>
         )
       )}
-      <span className="shrink-0 font-sans text-[10px] text-text-subtle">
+      <span className="shrink-0 type-meta text-text-subtle">
         {clockHM(step.timestamp)}
       </span>
     </>
@@ -244,7 +244,7 @@ function LifecycleLineRow({ step }: { step: Step }) {
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             aria-expanded={expanded}
-            className={[pillClass, 'transition-colors hover:bg-surface-elevated'].join(' ')}
+            className={[pillClass, 'transition-colors hover:bg-surface-hover'].join(' ')}
           >
             {pillInner}
           </button>
@@ -254,7 +254,7 @@ function LifecycleLineRow({ step }: { step: Step }) {
         <span aria-hidden className="hidden h-px w-8 shrink-0 bg-border-soft sm:block" />
       </div>
       {expandable && expanded && fullText && (
-        <div className="max-w-prose whitespace-pre-wrap px-3 text-center font-sans text-[12px] leading-snug text-text-muted">
+        <div className="max-w-prose whitespace-pre-wrap px-3 text-center type-ui text-text-muted">
           {fullText}
         </div>
       )}
@@ -371,7 +371,7 @@ export function ActivityStatusSummary({
             aria-controls={tasksOpen ? tasksPanelId : undefined}
             title={tasksOpen ? 'Hide background work' : 'Show background work'}
             onClick={() => setTasksOpen((open) => !open)}
-            className="chrome -mx-1 flex items-center gap-1.5 rounded-sm px-1 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+            className="type-label -mx-1 flex items-center gap-1.5 rounded-sm px-1 text-text-muted transition-colors hover:text-text"
           >
             {stateDot}
             {state}
@@ -381,7 +381,7 @@ export function ActivityStatusSummary({
             />
           </button>
         ) : (
-          <span className="chrome flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+          <span className="type-label flex items-center gap-1.5 text-text-muted">
             {stateDot}
             {state}
           </span>
@@ -389,7 +389,7 @@ export function ActivityStatusSummary({
         {reason && (
           <span
             className={[
-              'font-sans text-[11px]',
+              'type-meta',
               unhealthy ? 'text-health-error' : 'text-text-muted',
             ].join(' ')}
           >
@@ -397,15 +397,15 @@ export function ActivityStatusSummary({
           </span>
         )}
         {!unhealthy && !recovered && running && status.currentItemStartedAt && (
-          <span className="font-sans text-[11px] text-text-subtle">
+          <span className="type-meta text-text-subtle">
             started {formatRelativeShort(status.currentItemStartedAt, now)}
           </span>
         )}
         {queued && (
-          <span className="font-sans text-[11px] text-text-subtle">{status.queueDepth} queued</span>
+          <span className="type-meta text-text-subtle">{status.queueDepth} queued</span>
         )}
         {deferredWakes.length > 0 && (
-          <span className="font-sans text-[11px] text-text-subtle">
+          <span className="type-meta text-text-subtle">
             {deferredWakes.length} delayed
           </span>
         )}
@@ -420,7 +420,7 @@ export function ActivityStatusSummary({
                 type="button"
                 aria-label={label}
                 title={label}
-                className="py-3 -my-3 font-sans text-[11px] font-medium text-text-muted hover:text-text disabled:opacity-50 md:my-0 md:py-0"
+                className="py-3 -my-3 type-meta font-medium text-text-muted hover:text-text disabled:opacity-50 md:my-0 md:py-0"
                 disabled={busy}
                 onClick={() => onRetryDeferred(wake.id)}
               >
@@ -429,7 +429,7 @@ export function ActivityStatusSummary({
             );
           })}
         {latest && (
-          <span className="min-w-0 flex-1 basis-64 truncate font-sans text-[11px] text-text-muted">
+          <span className="min-w-0 flex-1 basis-64 truncate type-meta text-text-muted">
             latest: {latest.title}
             {latest.target ? ` · ${latest.target}` : ''}
           </span>
@@ -446,7 +446,7 @@ export function ActivityStatusSummary({
         />
       )}
       {connection && connection.severity !== 'normal' && (
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 font-sans text-[11px]">
+        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 type-meta">
           <span className="font-medium" style={{ color: connection.severity === 'error' ? 'var(--color-health-error)' : 'var(--color-health-warn-ink)' }}>
             {connection.label}
           </span>
@@ -475,8 +475,8 @@ function FirstRunHero({ agentName, platform }: { agentName?: string; platform: '
         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-activity-outbound opacity-60 motion-reduce:animate-none" />
         <span className="relative inline-flex h-2 w-2 rounded-full bg-activity-outbound" />
       </span>
-      <p className="font-serif text-[19px] leading-tight text-text">{platform === 'linear' ? 'Start in Linear.' : 'Your agent is live.'}</p>
-      <p className="mt-1.5 font-serif text-[15px] leading-snug text-text-muted">
+      <p className="type-title text-text">{platform === 'linear' ? 'Start in Linear.' : 'Your agent is live.'}</p>
+      <p className="mt-1.5 type-name text-text-muted">
         {platform === 'linear' ? 'Delegate an issue to ' : 'Say hi to '}{agentName ? <span className="font-medium text-text">{agentName}</span> : 'it'} in{' '}
         {platformLabel}.
       </p>
@@ -495,14 +495,14 @@ function FirstRunHero({ agentName, platform }: { agentName?: string; platform: '
 function FeishuHelloBanner({ onDismiss }: { onDismiss: () => void }) {
   return (
     <div className="flex shrink-0 items-start gap-3 border-b border-border-soft bg-accent-soft/40 px-4 py-3 md:px-10">
-      <p className="flex-1 font-serif text-[13px] leading-snug text-text">
+      <p className="flex-1 type-name text-text">
         Feishu connected. Your agent will say hi in Feishu in a moment.
       </p>
       <button
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="-mr-2.5 -mt-2 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface hover:text-text md:-mr-1 md:-mt-0.5 md:h-6 md:w-6"
+        className="-mr-2.5 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface hover:text-text md:-mr-1 md:-mt-0.5 md:h-6 md:w-6"
       >
         <X className="h-4 w-4" aria-hidden />
       </button>
@@ -527,7 +527,7 @@ function FeishuRecommendedPermissionsConnectBanner({
   return (
     <div className="flex shrink-0 items-start gap-3 border-b border-border-soft bg-health-warn-soft/60 px-4 py-2.5 md:px-10">
       <div className="min-w-0 flex-1">
-        <p className="font-serif text-[13px] leading-snug text-text">
+        <p className="type-name text-text">
           Messaging is ready. Optionally authorize extra Feishu permissions for teammate names,
           group messages and invites, finding people by email or phone, and Feishu Drive and cloud
           docs.
@@ -540,7 +540,7 @@ function FeishuRecommendedPermissionsConnectBanner({
                 href={link.authUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 font-sans text-[12px] text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+                className="inline-flex items-center gap-1 type-ui text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
               >
                 {link.label} <ExternalLink className="h-3 w-3" />
               </a>
@@ -552,7 +552,7 @@ function FeishuRecommendedPermissionsConnectBanner({
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss"
-        className="-mr-2.5 -mt-2 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface hover:text-text md:-mr-1 md:-mt-0.5 md:h-6 md:w-6"
+        className="-mr-2.5 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-sm text-text-muted transition-colors hover:bg-surface hover:text-text md:-mr-1 md:-mt-0.5 md:h-6 md:w-6"
       >
         <X className="h-4 w-4" aria-hidden />
       </button>
@@ -918,11 +918,11 @@ export default function Activity() {
       {error && (
         <div className="flex shrink-0 items-center gap-2.5 border-b border-health-error/30 bg-health-error-soft px-4 py-2 text-health-error">
           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-          <span className="flex-1 font-mono text-[11px] leading-snug">Could not load activity</span>
+          <span className="flex-1 type-code">Could not load activity</span>
         </div>
       )}
       {zoomEnabled && zoomQuery.isError && (
-        <p role="status" className="px-4 py-2 font-sans text-[12px] text-health-warn-ink md:px-10">Could not refresh Zoom activity.</p>
+        <p role="status" className="px-4 py-2 type-ui text-health-warn-ink md:px-10">Could not refresh Zoom activity.</p>
       )}
 
       <ActivityStatusSummary

@@ -178,7 +178,7 @@ export default function FolderDialog({
       footer={
         <>
           {error ? (
-            <p role="alert" className="mr-auto min-w-0 font-sans text-[13px] leading-5 text-health-error first-letter:uppercase">
+            <p role="alert" className="mr-auto min-w-0 type-ui text-health-error first-letter:uppercase">
               {error}
             </p>
           ) : (
@@ -190,7 +190,7 @@ export default function FolderDialog({
                 onClick={startNaming}
                 className="-ml-2.5 mr-auto px-2.5"
               >
-                <FolderPlus strokeWidth={1.6} aria-hidden />
+                <FolderPlus aria-hidden />
                 New folder
               </Button>
             )
@@ -210,10 +210,10 @@ export default function FolderDialog({
         </>
       }
     >
-      <p className="z-10 truncate bg-surface py-2 font-sans text-[13px] leading-5 text-text-muted max-md:sticky max-md:top-0" title={selected}>
+      <p className="z-10 truncate bg-surface py-2 type-ui text-text-muted max-md:sticky max-md:top-0" title={selected}>
         {short ?? (startFolder.isLoading ? '\u00a0' : 'Choose a folder on this computer.')}
       </p>
-      <div onKeyDown={onKeyDown} className="-mx-2 mt-0.5 md:-mb-7 md:h-[400px] md:max-h-[54vh] md:overflow-y-auto md:pb-3">
+      <div onKeyDown={onKeyDown} className="-mx-2 mt-0.5 md:-mb-7 md:h-100 md:max-h-[54vh] md:overflow-y-auto md:pb-3">
         <Folders path="" depth={0} tree={tree} root={root} />
       </div>
     </DialogShell>
@@ -230,7 +230,7 @@ function Folders({ path, depth, tree, root }: { path: string; depth: number; tre
   if (query.isPending) return null;
   if (query.error) {
     return (
-      <p role="alert" style={indent(depth)} className="py-1.5 font-sans text-[13px] text-health-error">
+      <p role="alert" style={indent(depth)} className="py-1.5 type-ui text-health-error">
         {query.error.message}
       </p>
     );
@@ -242,7 +242,7 @@ function Folders({ path, depth, tree, root }: { path: string; depth: number; tre
         <FolderRow key={entry.path} {...entry} depth={depth} tree={tree} />
       ))}
       {query.data.entries.length === 0 && !naming && (
-        <p style={indent(depth)} className="py-1 pl-7 font-sans text-[13px] leading-6 text-text-subtle">
+        <p style={indent(depth)} className="py-1 pl-7 type-ui text-text-subtle">
           No folders inside
         </p>
       )}
@@ -264,8 +264,8 @@ function FolderRow({ name, path, depth, tree }: { name: string; path: string; de
       <div
         ref={row}
         style={indent(depth)}
-        className={`group/row my-px flex min-h-[44px] scroll-my-12 items-center gap-1.5 rounded-md pr-2 md:h-[30px] md:min-h-0 ${
-          selected ? 'bg-surface-hover' : 'hover:bg-surface-elevated'
+        className={`group/row my-px flex min-h-11 scroll-my-12 items-center gap-1.5 rounded-md pr-2 md:h-7.5 md:min-h-0 ${
+          selected ? 'bg-surface-hover' : 'hover:bg-surface-hover'
         }`}
       >
         <button
@@ -274,11 +274,10 @@ function FolderRow({ name, path, depth, tree }: { name: string; path: string; de
           onClick={() => tree.onToggle(path)}
           aria-label={open ? `Close ${name}` : `Open ${name}`}
           aria-expanded={open}
-          className="flex size-5 shrink-0 items-center justify-center rounded text-text-subtle hover:text-text"
+          className="flex size-5 shrink-0 items-center justify-center rounded-sm text-text-subtle hover:text-text"
         >
           <Icon
-            strokeWidth={1.6}
-            className={`size-[15px] [@media(hover:hover)]:group-hover/row:hidden ${
+            className={`size-4 [@media(hover:hover)]:group-hover/row:hidden ${
               selected ? 'text-accent' : 'fill-border-soft/55 text-text-muted'
             }`}
           />
@@ -292,7 +291,7 @@ function FolderRow({ name, path, depth, tree }: { name: string; path: string; de
           autoFocus={tree.created === path}
           aria-pressed={selected}
           onClick={() => tree.onSelect(path)}
-          className={`min-w-0 flex-1 truncate text-left font-sans text-[15px] leading-[44px] text-text outline-none focus-visible:underline md:text-[14px] md:leading-[30px] ${
+          className={`min-w-0 flex-1 truncate text-left type-body text-text focus-visible:underline ${
             selected ? 'font-medium' : ''
           }`}
         >
@@ -323,9 +322,9 @@ function NewFolderRow({
 }) {
   return (
     <form id="new-folder" onSubmit={onSubmit} style={indent(depth)} className="my-px pr-2">
-      <div className="flex min-h-[44px] items-center gap-1.5 md:min-h-[30px]">
+      <div className="flex min-h-11 items-center gap-1.5 md:min-h-7.5">
         <span className="flex size-5 shrink-0 items-center justify-center">
-          <Folder strokeWidth={1.6} className="size-[15px] fill-border-soft/55 text-text-muted" />
+          <Folder className="size-4 fill-border-soft/55 text-text-muted" />
         </span>
         <input
           autoFocus
@@ -340,11 +339,11 @@ function NewFolderRow({
             event.preventDefault();
             onCancel();
           }}
-          className="-ml-1.5 h-9 min-w-0 flex-1 rounded-md border border-accent bg-surface-raised px-1.5 font-sans text-[16px] text-text outline-none placeholder:text-text-subtle aria-invalid:border-health-error md:h-[28px] md:text-[14px]"
+          className="-ml-1.5 h-9 min-w-0 flex-1 rounded-md border border-accent bg-surface-raised px-1.5 type-body text-text placeholder:text-text-subtle aria-invalid:border-health-error md:h-7"
         />
       </div>
       {error && (
-        <p role="alert" className="py-1 pl-6 font-sans first-letter:uppercase text-[13px] leading-5 text-health-error">
+        <p role="alert" className="py-1 pl-6 type-ui first-letter:uppercase text-health-error">
           {error}
         </p>
       )}

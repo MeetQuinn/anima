@@ -49,7 +49,7 @@ export default function OutreachLimitsPage() {
   const [removing, setRemoving] = useState<Entry>();
   const remove = useContactChange('remove', () => setRemoving(undefined));
 
-  if (query.isPending) return <div role="status" aria-label="Loading list…" className="h-40 animate-pulse rounded-md bg-surface-elevated" />;
+  if (query.isPending) return <div role="status" aria-label="Loading list…" className="h-40 animate-pulse rounded-md bg-surface-sunken" />;
   if (query.isError) {
     return (
       <Notice title="Couldn’t load the list">
@@ -59,7 +59,7 @@ export default function OutreachLimitsPage() {
     );
   }
   if (workspaces.length === 0) {
-    return <p className="font-sans text-[14px] leading-6 text-text-muted">Connect an agent to Slack or Linear to manage outreach limits.</p>;
+    return <p className="type-body text-text-muted">Connect an agent to Slack or Linear to manage outreach limits.</p>;
   }
 
   const listed = directories.flatMap(({ workspace, people, loading }) => workspace.memberIds.map((id): Entry & { loading: boolean } => {
@@ -87,7 +87,7 @@ export default function OutreachLimitsPage() {
           <span className="hidden md:inline">Add person</span>
         </Button>
       </PageAction>
-      <p className="max-w-[60ch] font-sans text-[14px] leading-6 text-text-muted">
+      <p className="max-w-[60ch] type-body text-text-muted">
         Agents won’t DM, @mention or assign work to the people listed here. What these people write still reaches agents.{' '}
         <a className="whitespace-nowrap underline decoration-text-subtle/40 underline-offset-2 hover:text-text" href={GUIDE} target="_blank" rel="noreferrer">
           What exactly is blocked
@@ -105,7 +105,7 @@ export default function OutreachLimitsPage() {
       {listed.length > 0 ? (
         <ul aria-label="Do-not-contact list" className="divide-y divide-border-soft/60 border-y border-border-soft/60">
           {listed.map((entry) => (
-            <li key={entryKey(entry)} className="group/row flex min-h-[64px] items-center gap-4 py-3">
+            <li key={entryKey(entry)} className="group/row flex min-h-16 items-center gap-4 py-3">
               <Identity entry={entry} loading={entry.loading} />
               <RowButton
                 aria-label={`Remove ${entry.person.name}`}
@@ -118,7 +118,7 @@ export default function OutreachLimitsPage() {
           ))}
         </ul>
       ) : (
-        <p className="border-t border-border-soft/60 pt-6 font-sans text-[14px] leading-6 text-text-subtle">No one is listed. Agents can reach out to everyone.</p>
+        <p className="border-t border-border-soft/60 pt-6 type-body text-text-subtle">No one is listed. Agents can reach out to everyone.</p>
       )}
 
       {adding && <AddPerson directories={directories.filter(({ workspace }) => workspace.canLookup)} onClose={() => setAdding(false)} />}
@@ -171,14 +171,14 @@ function AddPerson({ directories, onClose }: { directories: Directory[]; onClose
           <DirectoryNotice key={`${directory.workspace.platform}:${directory.workspace.id}`} directory={directory} />
         ))}
         {add.error && <InlineError>{`Couldn’t add ${add.variables?.person.name}: ${add.error.message}`}</InlineError>}
-        <ul aria-label="Search results" className="-mx-2 md:h-[420px] md:max-h-[60vh] md:overflow-y-auto">
+        <ul aria-label="Search results" className="-mx-2 md:h-105 md:max-h-[60vh] md:overflow-y-auto">
           {matches.slice(0, RESULT_LIMIT).map((entry) => {
             const key = entryKey(entry);
             return (
-              <li key={key} title={entry.person.id} className="flex min-h-[60px] items-center gap-4 rounded-md px-2 py-2 hover:bg-surface-elevated">
+              <li key={key} title={entry.person.id} className="flex min-h-15 items-center gap-4 rounded-md px-2 py-2 hover:bg-surface-hover">
                 <Identity entry={entry} />
                 {added.includes(key) ? (
-                  <span role="status" className="ml-auto inline-flex shrink-0 items-center gap-1.5 px-3 font-sans text-[13px] text-text-muted">
+                  <span role="status" className="ml-auto inline-flex shrink-0 items-center gap-1.5 px-3 type-ui text-text-muted">
                     <Check aria-hidden className="size-4 text-health-ok" />Added
                   </span>
                 ) : (
@@ -194,9 +194,9 @@ function AddPerson({ directories, onClose }: { directories: Directory[]; onClose
               </li>
             );
           })}
-          {loading && <li role="status" className="px-2 py-3 font-sans text-[13px] text-text-subtle">Loading people…</li>}
-          {!loading && matches.length === 0 && <li className="px-2 py-3 font-sans text-[13px] text-text-subtle">No one matches.</li>}
-          {matches.length > RESULT_LIMIT && <li className="px-2 py-3 font-sans text-[13px] text-text-subtle">Keep typing to narrow the results.</li>}
+          {loading && <li role="status" className="px-2 py-3 type-ui text-text-subtle">Loading people…</li>}
+          {!loading && matches.length === 0 && <li className="px-2 py-3 type-ui text-text-subtle">No one matches.</li>}
+          {matches.length > RESULT_LIMIT && <li className="px-2 py-3 type-ui text-text-subtle">Keep typing to narrow the results.</li>}
         </ul>
       </div>
     </DialogShell>
@@ -219,13 +219,13 @@ function Identity({ entry: { workspace, person, missing }, loading = false }: { 
     <>
       <span className="relative shrink-0">
         {person.avatarUrl ? (
-          <img src={person.avatarUrl} alt="" className="size-9 rounded-[10px] object-cover ring-1 ring-border-soft" />
+          <img src={person.avatarUrl} alt="" className="size-9 rounded-lg object-cover ring-1 ring-border-soft" />
         ) : (
-          <span aria-hidden className="flex size-9 items-center justify-center rounded-[10px] bg-surface-raised font-sans text-[14px] font-semibold text-text-muted ring-1 ring-border-soft">
+          <span aria-hidden className="flex size-9 items-center justify-center rounded-lg bg-surface-raised type-body font-semibold text-text-muted ring-1 ring-border-soft">
             {missing ? '?' : initialOf(person.name)}
           </span>
         )}
-        <span className="absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_var(--color-border-soft)]">
+        <span className="absolute -bottom-1 -right-1 flex size-4.5 items-center justify-center rounded-full bg-white ring-1 ring-border-soft">
           <img src={logo} alt="" className="size-3" />
         </span>
       </span>
@@ -236,8 +236,8 @@ function Identity({ entry: { workspace, person, missing }, loading = false }: { 
         </span>
       ) : (
         <span className="min-w-0">
-          <span className={`block truncate text-text ${missing ? 'font-mono text-[13px] leading-6' : 'font-serif text-[16px] leading-6'}`}>{person.name}</span>
-          <span className="block truncate font-sans text-[13px] leading-5 text-text-muted">
+          <span className={`block truncate text-text ${missing ? 'type-code' : 'type-name'}`}>{person.name}</span>
+          <span className="block truncate type-ui text-text-muted">
             {missing ?? [person.handle && `@${person.handle}`, `${workspace.name} ${label}`].filter(Boolean).join(' · ')}
           </span>
         </span>

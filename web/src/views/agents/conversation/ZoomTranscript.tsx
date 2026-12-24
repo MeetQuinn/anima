@@ -28,12 +28,12 @@ function Speech({ segments, agentName = 'Anima', avatarUrl }: Speaker & { segmen
         return (
           <li key={`${segment.speaker}:${segment.speakerId ?? ''}:${segment.startMs}:${index}`} className="flex gap-2.5 px-1 py-1.5">
             <MsgAvatar author={{ key: name, name, initial: initialOf(name), isAgent: agent, ...(picture ? { avatarUrl: picture } : {}) }} />
-            <div className="min-w-0 flex-1 font-sans">
+            <div className="min-w-0 flex-1">
               <div className="flex items-baseline gap-2">
-                <span className="truncate text-[13px] font-semibold text-text">{name}</span>
-                <time className="shrink-0 text-[11px] text-text-subtle" title="Time in the meeting">{transcriptTime(segment.startMs)}</time>
+                <span className="truncate type-ui font-semibold text-text">{name}</span>
+                <time className="shrink-0 type-meta text-text-subtle" title="Time in the meeting">{transcriptTime(segment.startMs)}</time>
               </div>
-              <p className="mt-0.5 whitespace-pre-wrap text-[14px] leading-relaxed text-text [overflow-wrap:anywhere]">{segment.text.trim()}</p>
+              <p className="mt-0.5 whitespace-pre-wrap type-body text-text [overflow-wrap:anywhere]">{segment.text.trim()}</p>
             </div>
           </li>
         );
@@ -56,10 +56,10 @@ export function LiveZoomSpeech({ agentId, meetingId, ...speaker }: Reader & { me
   });
   const lines = query.data?.segments ?? [];
   const speech = query.isError
-    ? <p role="status" className="text-[13px] text-health-warn-ink">Reconnecting to live captions…</p>
+    ? <p role="status" className="type-ui text-health-warn-ink">Reconnecting to live captions…</p>
     : lines.length
       ? <Speech {...speaker} segments={lines} />
-      : <p className="font-serif text-[14px] italic text-text-muted">{query.isPending ? 'Connecting to live captions…' : 'Waiting for speech…'}</p>;
+      : <p className="type-ui text-text-muted">{query.isPending ? 'Connecting to live captions…' : 'Waiting for speech…'}</p>;
   return (
     <LiveScroll meetingId={meetingId} loading={query.isPending} contentKey={`${lines.length}:${lines.at(-1)?.endMs}`}>
       {speech}
@@ -98,19 +98,19 @@ export function ZoomTranscript({ agentId, meeting, ...speaker }: Reader & { meet
   const segments = query.data?.pages.flatMap(page => page.segments) ?? [];
   const partial = meeting.transcript === 'partial';
   return (
-    <section className="font-sans" aria-label="Meeting transcript">
-      {partial && <p className="mb-3 text-[12px] text-text-muted">Partial transcript. Some speech may be missing.</p>}
-      {query.isPending && <p className="flex items-center gap-1.5 text-[12px] text-text-subtle"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Loading transcript…</p>}
+    <section aria-label="Meeting transcript">
+      {partial && <p className="mb-3 type-ui text-text-muted">Partial transcript. Some speech may be missing.</p>}
+      {query.isPending && <p className="flex items-center gap-1.5 type-ui text-text-subtle"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Loading transcript…</p>}
       {segments.length > 0 && <Speech {...speaker} segments={segments} />}
       {query.isError && (
         <div className="flex items-center gap-3">
-          <p className="text-[12px] text-health-error" role="alert">Couldn’t load this transcript.</p>
+          <p className="type-ui text-health-error" role="alert">Couldn’t load this transcript.</p>
           <Button variant="outline" size="row" onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>
             Try again
           </Button>
         </div>
       )}
-      {query.data && segments.length === 0 && <p className="text-[12px] text-text-subtle">No saved speech was available for this meeting.</p>}
+      {query.data && segments.length === 0 && <p className="type-ui text-text-subtle">No saved speech was available for this meeting.</p>}
       {query.hasNextPage && !query.isFetchNextPageError && (
         <Button variant="outline" size="row" className="mt-3" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading…' : 'Load more'}

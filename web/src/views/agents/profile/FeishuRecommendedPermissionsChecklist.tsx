@@ -105,7 +105,7 @@ export function FeishuPermissionSteps({
     <>
       <Step n={from} state="open" title={FEISHU_PERMISSION_STEPS[0]}>
         {links.length > 1 && (
-          <p className="font-sans text-[13px] leading-5 text-text-muted">Open each group and approve it in Feishu.</p>
+          <p className="type-ui text-text-muted">Open each group and approve it in Feishu.</p>
         )}
         {links.length > 0 && (
           <ul className="flex flex-col items-start md:gap-1.5">
@@ -122,7 +122,7 @@ export function FeishuPermissionSteps({
           type="button"
           onClick={onTogglePerms}
           aria-expanded={showPerms}
-          className="flex min-h-[44px] items-center gap-1.5 font-sans text-[13px] text-text-muted hover:text-text md:min-h-0"
+          className="flex min-h-11 items-center gap-1.5 type-ui text-text-muted hover:text-text md:min-h-0"
         >
           <ChevronRight className={`size-3.5 transition-transform ${showPerms ? 'rotate-90' : ''}`} aria-hidden="true" />
           {showPerms ? 'Hide permissions' : 'Show permissions'}
@@ -132,17 +132,17 @@ export function FeishuPermissionSteps({
             {scopes.map((scope) => (
               <li
                 key={scope.scope}
-                className="flex items-start gap-2 font-sans text-[12px] leading-[18px] text-text-muted"
+                className="flex items-start gap-2 type-ui text-text-muted"
               >
                 {!confirmedMissing ? (
                   // Default / pre-check: neutral gray dot, no pass/fail claim.
-                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-text-subtle/50" aria-hidden />
+                  <span className="mt-1.75 h-1 w-1 shrink-0 rounded-full bg-text-subtle/50" aria-hidden />
                 ) : scope.granted ? (
                   // Post-check, this scope came back granted: green check.
-                  <Check className="mt-0.5 size-3.5 shrink-0 text-health-ok" strokeWidth={2.75} aria-hidden />
+                  <Check className="mt-0.5 size-3.5 shrink-0 text-health-ok" aria-hidden />
                 ) : (
                   // Post-check, still ungranted: red cross.
-                  <X className="mt-0.5 size-3.5 shrink-0 text-health-error" strokeWidth={2.75} aria-hidden />
+                  <X className="mt-0.5 size-3.5 shrink-0 text-health-error" aria-hidden />
                 )}
                 <span>{feishuOfficialScopeName(scope.scope, scope.label)}</span>
               </li>
@@ -151,7 +151,7 @@ export function FeishuPermissionSteps({
         )}
       </Step>
       <Step n={from + 1} state="open" title={FEISHU_PERMISSION_STEPS[1]} last>
-        <p className="font-sans text-[13px] leading-5 text-text-muted">The permissions don’t work until you do.</p>
+        <p className="type-ui text-text-muted">The permissions don’t work until you do.</p>
         {confirmedMissing && <RecheckMissingVerdict anyGranted={scopes.some((s) => s.granted)} />}
         {/* aria-disabled, not disabled: a focused button that turns
             disabled drops focus to the page, out of the dialog. */}
@@ -178,7 +178,7 @@ export function FeishuPermissionSteps({
 export function FeishuRecommendedPermissionsChecklist(props: PermissionStepsProps) {
   return (
     <section className="space-y-4 border-y border-border-soft py-5">
-      <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Authorize Feishu permissions</h4>
+      <h4 className="type-name font-semibold text-text">Authorize Feishu permissions</h4>
       <ol>
         <FeishuPermissionSteps {...props} />
       </ol>

@@ -62,8 +62,8 @@ export function MsgAvatar({ author }: { author: Author }) {
   return (
     <span
       className={[
-        'flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-[13px] font-semibold',
-        author.isAgent ? 'bg-accent/15 text-accent' : 'bg-surface-raised text-text-muted',
+        'flex h-9 w-9 shrink-0 items-center justify-center rounded-md type-ui font-semibold',
+        author.isAgent ? 'bg-accent-soft text-accent' : 'bg-surface-raised text-text-muted',
       ].join(' ')}
       aria-hidden
     >
@@ -81,7 +81,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     return (
       <>
         {text && (
-          <div className="whitespace-pre-wrap break-words font-sans text-[14px] leading-relaxed text-text">
+          <div className="whitespace-pre-wrap break-words type-body text-text">
             {renderMrkdwn(text)}
           </div>
         )}
@@ -93,9 +93,9 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
   if (item.kind === 'message-out') {
     const text = item.text.trim();
     if (!text)
-      return <span className="font-serif text-[13px] italic text-text-subtle">(empty message)</span>;
+      return <span className="type-ui text-text-subtle">(empty message)</span>;
     return (
-      <div className="whitespace-pre-wrap break-words font-sans text-[14px] leading-relaxed text-text">
+      <div className="whitespace-pre-wrap break-words type-body text-text">
         {renderMrkdwn(text)}
       </div>
     );
@@ -105,7 +105,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     return (
       <>
         {caption && (
-          <div className="whitespace-pre-wrap break-words font-sans text-[14px] leading-relaxed text-text">
+          <div className="whitespace-pre-wrap break-words type-body text-text">
             {renderMrkdwn(caption)}
           </div>
         )}
@@ -125,16 +125,16 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
   // chip so the reaction still reads. Mirrors ReactOutRow.
   const glyph = item.emoji ? emojiGlyph(item.emoji) : undefined;
   return (
-    <span className="inline-flex items-center gap-1.5 font-sans text-[13px] text-text-muted">
+    <span className="inline-flex items-center gap-1.5 type-ui text-text-muted">
       <SmilePlus className="h-3.5 w-3.5 text-text-subtle" aria-hidden />
       {verb}
       {item.emoji &&
         (glyph ? (
-          <span className="text-[15px] leading-none" title={`:${item.emoji}:`} aria-label={item.emoji}>
+          <span className="type-body" title={`:${item.emoji}:`} aria-label={item.emoji}>
             {glyph}
           </span>
         ) : (
-          <code className="rounded-sm bg-surface-raised px-1 py-0.5 text-[12px] text-text-muted">
+          <code className="rounded-sm bg-surface-raised px-1 py-0.5 type-ui text-text-muted">
             :{item.emoji}:
           </code>
         ))}
@@ -161,13 +161,13 @@ function SlackPreviewCard({ preview }: { preview: SlackMessagePreview }) {
   ].filter(Boolean).join(' · ');
   return (
     <div className="max-w-full rounded-md border border-border-soft bg-surface-raised/65 px-3 py-2">
-      <div className="mb-1 flex min-w-0 items-center gap-1.5 font-sans text-[11px] text-text-subtle">
+      <div className="mb-1 flex min-w-0 items-center gap-1.5 type-meta text-text-subtle">
         <MessageSquareQuote className="h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span className="shrink-0 font-semibold uppercase tracking-[0.08em]">Slack preview</span>
+        <span className="shrink-0 type-label font-semibold">Slack preview</span>
         {meta && <span className="min-w-0 truncate">· {meta}</span>}
         {preview.fromUrl && (
           <a
-            className="ml-auto shrink-0 text-[10px] text-text-subtle underline-offset-2 hover:text-accent hover:underline"
+            className="ml-auto shrink-0 type-meta text-text-subtle underline-offset-2 hover:text-accent hover:underline"
             href={preview.fromUrl}
             rel="noreferrer"
             target="_blank"
@@ -176,7 +176,7 @@ function SlackPreviewCard({ preview }: { preview: SlackMessagePreview }) {
           </a>
         )}
       </div>
-      <div className="whitespace-pre-wrap break-words font-sans text-[13px] leading-relaxed text-text-muted">
+      <div className="whitespace-pre-wrap break-words type-ui text-text-muted">
         {renderMrkdwn(preview.text)}
       </div>
     </div>
@@ -196,7 +196,7 @@ function SlackPreviewCard({ preview }: { preview: SlackMessagePreview }) {
 // renders in Activity (Channels passes no surface resolver), so the link is
 // inherently active-only there.
 const SURFACE_CHIP_BASE =
-  'shrink-0 truncate rounded-sm bg-surface-raised px-1.5 py-px font-sans text-[10px] text-text-subtle';
+  'shrink-0 truncate rounded-sm bg-surface-raised px-1.5 py-px type-meta text-text-subtle';
 
 function GroupSurfaceChip({ chip, agentId }: { chip: SurfaceChip; agentId: string }) {
   if (chip.href) {
@@ -204,7 +204,7 @@ function GroupSurfaceChip({ chip, agentId }: { chip: SurfaceChip; agentId: strin
     return (
       <a href={chip.href} target="_blank" rel="noreferrer" title={labelWithTitle}
         aria-label={labelWithTitle}
-        className="min-w-0 truncate rounded-sm bg-surface-raised px-1.5 py-px font-sans text-[10px] text-text-subtle underline-offset-2 hover:text-accent hover:underline focus-visible:ring-1 focus-visible:ring-accent">
+        className="min-w-0 truncate rounded-sm bg-surface-raised px-1.5 py-px type-meta text-text-subtle underline-offset-2 hover:text-accent hover:underline">
         {chip.label}
       </a>
     );
@@ -216,7 +216,7 @@ function GroupSurfaceChip({ chip, agentId }: { chip: SurfaceChip; agentId: strin
     <Link
       to={`/agents/${agentId}/channels?c=${encodeURIComponent(chip.channelId)}`}
       aria-label={`Open ${chip.label} in Channels`}
-      className={`${SURFACE_CHIP_BASE} cursor-pointer underline-offset-2 transition-colors hover:text-accent hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent`}
+      className={`${SURFACE_CHIP_BASE} cursor-pointer underline-offset-2 transition-colors hover:text-accent hover:underline`}
     >
       {chip.label}
     </Link>
@@ -229,8 +229,8 @@ function flashThreadTarget(threadTs: string) {
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   // Soft arrival flash: the wrapper has transition-colors, so adding then
   // removing a faint accent wash fades in and out gently.
-  el.classList.add('bg-accent/10');
-  window.setTimeout(() => el.classList.remove('bg-accent/10'), 1200);
+  el.classList.add('bg-accent-soft');
+  window.setTimeout(() => el.classList.remove('bg-accent-soft'), 1200);
 }
 
 // The clickable back-reference on a reply. Degrades to plain, non-interactive
@@ -239,8 +239,8 @@ function flashThreadTarget(threadTs: string) {
 function ThreadBackRef({ threadTs, parent }: { threadTs: string; parent?: ThreadParentInfo }) {
   if (!parent) {
     return (
-      <div className="flex items-center gap-1 font-sans text-[11px] text-text-subtle">
-        <CornerDownRight className="h-3 w-3 shrink-0 text-text-subtle/60" aria-hidden />
+      <div className="flex items-center gap-1 type-meta text-text-subtle">
+        <CornerDownRight className="h-3 w-3 shrink-0 text-text-subtle" aria-hidden />
         <span>reply in thread</span>
       </div>
     );
@@ -250,10 +250,10 @@ function ThreadBackRef({ threadTs, parent }: { threadTs: string; parent?: Thread
       type="button"
       onClick={() => flashThreadTarget(threadTs)}
       aria-label={`Jump to the message this replies to, by ${parent.author}`}
-      className="group/threadref flex min-w-0 items-center gap-1 self-start rounded-sm font-sans text-[11px] text-text-subtle transition-colors hover:text-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+      className="group/threadref flex min-w-0 items-center gap-1 self-start rounded-sm type-meta text-text-subtle transition-colors hover:text-accent"
     >
       <CornerDownRight
-        className="h-3 w-3 shrink-0 text-text-subtle/60 transition-colors group-hover/threadref:text-accent"
+        className="h-3 w-3 shrink-0 text-text-subtle transition-colors group-hover/threadref:text-accent"
         aria-hidden
       />
       <span className="min-w-0 truncate">
@@ -268,8 +268,8 @@ function ThreadBackRef({ threadTs, parent }: { threadTs: string; parent?: Thread
 function ReplyCountBadge({ count, exact }: { count: number; exact: boolean }) {
   const noun = exact && count === 1 ? 'reply' : 'replies';
   return (
-    <span className="inline-flex items-center gap-1 self-start font-sans text-[11px] text-text-subtle">
-      <MessageSquareReply className="h-3 w-3 shrink-0 text-text-subtle/60" aria-hidden />
+    <span className="inline-flex items-center gap-1 self-start type-meta text-text-subtle">
+      <MessageSquareReply className="h-3 w-3 shrink-0 text-text-subtle" aria-hidden />
       {exact ? count : `${count}+`} {noun}
     </span>
   );
@@ -325,11 +325,11 @@ function MessageGroupRowImpl({
       <MsgAvatar author={group.author} />
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className={`truncate font-sans text-[13px] font-semibold text-text${group.surface?.href ? ' max-w-[40%] shrink-0' : ''}`}>
+          <span className={`truncate type-ui font-semibold text-text${group.surface?.href ? ' max-w-[40%] shrink-0' : ''}`}>
             {group.author.name}
           </span>
           <span
-            className="shrink-0 cursor-default font-sans text-[11px] text-text-subtle"
+            className="shrink-0 cursor-default type-meta text-text-subtle"
             title={dateTimeFull(group.startTs)}
           >
             {clockHM(group.startTs)}

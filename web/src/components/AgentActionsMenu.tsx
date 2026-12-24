@@ -73,22 +73,22 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
       <div className="relative" ref={menuRef}>
         <Button
           size="xs"
-          variant="ghost"
+          variant="quiet"
           aria-label="More actions"
           onClick={() => setMenuOpen((v) => !v)}
-          className={buttonClassName ?? 'min-h-[44px] min-w-[44px]'}
+          className={buttonClassName ?? 'min-h-11 min-w-11'}
         >
           <MoreHorizontal className="h-4 w-4" />
         </Button>
         {menuOpen && (
-          <div className="absolute right-0 top-full z-10 mt-1 min-w-[180px] rounded-sm border border-border-soft bg-surface py-1 shadow-deep">
+          <div className="absolute right-0 top-full z-10 mt-1 min-w-45 rounded-sm border border-border-soft bg-surface py-1 shadow-deep">
             {/* Disable / Enable — top, state-labeled, frequent + reversible.
                 Always clickable while running (totoday 08-17): the click opens
                 a notice dialog via requestDisable instead of a dead row. */}
             {enabled ? (
               <button
                 disabled={toggling}
-                className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left font-sans text-[13px] text-text-muted hover:bg-surface-elevated hover:text-text disabled:opacity-50"
+                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-50"
                 onClick={() => {
                   setMenuOpen(false);
                   requestDisable();
@@ -100,7 +100,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
             ) : (
               <button
                 disabled={toggling}
-                className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left font-sans text-[13px] text-text-muted hover:bg-surface-elevated hover:text-text disabled:opacity-50"
+                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-50"
                 onClick={() => {
                   setMenuOpen(false);
                   void toggleEnabled(true);
@@ -112,7 +112,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
             )}
             {/* Rotate session */}
             <button
-              className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left font-sans text-[13px] text-text-muted hover:bg-surface-elevated hover:text-text"
+              className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text"
               onClick={() => {
                 setMenuOpen(false);
                 confirmRotateSession();
@@ -130,7 +130,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
                 still surfaces in the confirm modal if state changes under us. */}
             {providerAction ? (
               <button
-                className="flex min-h-[44px] w-full items-start gap-2.5 px-3 py-2 text-left font-sans text-[13px] text-text-muted hover:bg-surface-elevated hover:text-text"
+                className="flex min-h-11 w-full items-start gap-2.5 px-3 py-2 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text"
                 onClick={() => {
                   setMenuOpen(false);
                   goToProviderSettings();
@@ -139,7 +139,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-health-error" />
                 <span className="flex min-w-0 flex-col">
                   <span className="text-text">{providerAction.label}</span>
-                  <span className="mt-0.5 text-[11px] leading-tight text-text-muted">
+                  <span className="mt-0.5 type-meta text-text-muted">
                     {providerAction.description}
                   </span>
                 </span>
@@ -148,7 +148,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
               <button
                 disabled={!enabled}
                 title={!enabled ? 'Enable this agent before restarting.' : undefined}
-                className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left font-sans text-[13px] text-text-muted hover:bg-surface-elevated hover:text-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-muted"
+                className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-muted"
                 onClick={() => {
                   setMenuOpen(false);
                   confirmRestart();
@@ -160,7 +160,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
             )}
             <button
               disabled={copyingDiagnostics}
-              className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left font-sans text-[13px] text-text-muted hover:bg-surface-elevated hover:text-text disabled:opacity-50"
+              className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-text-muted hover:bg-surface-hover hover:text-text disabled:opacity-50"
               onClick={() => {
                 void copyDiagnostics();
               }}
@@ -176,7 +176,7 @@ export default function AgentActionsMenu({ buttonClassName }: { buttonClassName?
             <div className="my-1 h-px bg-border-soft" />
             {/* Remove agent — destructive, bottom */}
             <button
-              className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left font-sans text-[13px] text-health-error hover:bg-health-error-soft"
+              className="flex min-h-11 w-full items-center gap-2.5 px-3 text-left type-ui text-health-error hover:bg-health-error-soft"
               onClick={() => {
                 setMenuOpen(false);
                 confirmRemove();

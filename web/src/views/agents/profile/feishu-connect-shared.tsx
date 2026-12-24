@@ -4,11 +4,11 @@ import { QRCode } from 'react-qr-code';
 
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { buttonRow, fieldClass, quietLink } from './Connection';
+import { buttonRow, fieldMono, quietLink } from './Connection';
 
 export const FEISHU_CONNECT_SLOW_SOFTEN_MS = 15_000;
 
-const sentence = 'font-sans text-[13px] leading-5 text-text-muted';
+const sentence = 'type-ui text-text-muted';
 
 export function FeishuCreatingAppLabel() {
   return (
@@ -57,7 +57,7 @@ export function FeishuConnectAffordances({ verificationUrl, children }: { verifi
 
   return (
     <div className="flex items-center gap-5 pt-1">
-      <span className="shrink-0 rounded-lg border border-border-soft bg-white p-2.5">
+      <span className="shrink-0 rounded-md border border-border-soft bg-white p-2.5">
         <QRCode value={verificationUrl} size={136} bgColor="#ffffff" fgColor="#1c1a17" level="M" />
       </span>
       <div className="flex min-w-0 flex-col items-start gap-2.5">
@@ -131,10 +131,10 @@ function FeishuCredentialField({
 }) {
   return (
     <label className="block space-y-1">
-      <span className="block font-sans text-[13px] text-text-muted">{label}</span>
+      <span className="block type-ui text-text-muted">{label}</span>
       <input
         autoComplete="off"
-        className={`${fieldClass} font-mono`}
+        className={fieldMono}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
         spellCheck={false}

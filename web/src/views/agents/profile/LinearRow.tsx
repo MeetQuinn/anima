@@ -352,9 +352,9 @@ function LinearDialogBody({
         onInstall={onInstall}
       />
       <PublicAddressTrouble publicUrl={setup.data.publicUrl}>
-        <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
+        <p className="flex flex-wrap items-baseline gap-x-2 type-ui text-text-muted">
           <span>Public address</span>
-          <span className="break-all font-mono text-[12px] text-text">{setup.data.publicUrl}</span>
+          <span className="break-all type-code text-text">{setup.data.publicUrl}</span>
           <a href="/settings/server#public-url" aria-label="Change public address" className={`${quietLink} ml-auto`}>
             Change
           </a>
@@ -429,14 +429,14 @@ function ConnectedView({
       )}
 
       {data.signatureFailures ? (
-        <p className="font-sans text-[13px] leading-5 text-health-warn-ink">
+        <p className="type-ui text-health-warn-ink">
           {data.signatureFailures} incoming {data.signatureFailures === 1 ? 'request' : 'requests'} claiming this app
           failed webhook signature verification and {data.signatureFailures === 1 ? 'was' : 'were'} rejected.
         </p>
       ) : null}
 
       <details open={data.clientRejected || undefined} className="group/connection">
-        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 font-sans text-[13px] text-text-muted hover:text-text md:min-h-0 [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 type-ui text-text-muted hover:text-text md:min-h-0 [&::-webkit-details-marker]:hidden">
           <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/connection:rotate-90" aria-hidden="true" />
           Connection details
         </summary>
@@ -462,7 +462,7 @@ function ConnectedView({
       <ConnectionFooter>
         {confirming ? (
           <>
-            <p className="w-full pb-1 font-sans text-[13px] leading-5 text-text-muted">
+            <p className="w-full pb-1 type-ui text-text-muted">
               Disconnect? The app stays in Linear.
             </p>
             <Button variant="destructive" disabled={busy} onClick={() => void onRemove()}>
@@ -521,9 +521,9 @@ function ReauthorizeForm({
   if (asFact && !askSecret)
     return (
       <form onSubmit={(event) => void authorize(event)} className={factRow}>
-        <dt className="font-sans text-[13px] leading-6 text-text-muted">Permissions</dt>
+        <dt className="type-ui text-text-muted">Permissions</dt>
         <dd className="flex min-w-0 items-center justify-between gap-3">
-          <span className="font-serif text-[15px] leading-6 text-text">Up to date</span>
+          <span className="type-name text-text">Up to date</span>
           <button type="submit" disabled={busy || !data.installationId} className={textAction}>
             {starting ? 'Opening Linear…' : 'Authorize again'}
           </button>
@@ -536,27 +536,27 @@ function ReauthorizeForm({
       className={asFact ? 'space-y-3 py-3' : 'space-y-3'}
     >
       <div className="space-y-1">
-        <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Permissions</h4>
+        <h4 className="type-name font-semibold text-text">Permissions</h4>
         {data.needsReauthorization && (
-          <p className="font-sans text-[13px] leading-5 text-text-muted">
+          <p className="type-ui text-text-muted">
             This connection is missing some. Your Linear history stays.
           </p>
         )}
       </div>
       {data.reauthorizing && (
-        <p role="status" className="font-sans text-[13px] leading-5 text-text-muted">
+        <p role="status" className="type-ui text-text-muted">
           Waiting for you in Linear. If you closed it, authorize again.
         </p>
       )}
       {notice && (
-        <div role="alert" className="space-y-1 font-sans text-[13px] leading-5 text-health-error">
+        <div role="alert" className="space-y-1 type-ui text-health-error">
           <p>{notice.title}</p>
           {notice.body && <p>{notice.body}</p>}
         </div>
       )}
       {askSecret && (
         <div className="space-y-2">
-          <label htmlFor={id} className="block font-sans text-[13px] text-text-muted">
+          <label htmlFor={id} className="block type-ui text-text-muted">
             Client secret
           </label>
           <input
@@ -568,7 +568,7 @@ function ReauthorizeForm({
             className={inputClass}
             {...notACredentialField}
           />
-          <p className="font-sans text-[13px] leading-5 text-text-muted">
+          <p className="type-ui text-text-muted">
             Copy it from this app’s page in Linear.
           </p>
         </div>
@@ -662,10 +662,10 @@ function ClientSecretFact({
 
   return (
     <div className={factRow}>
-      <dt className="font-sans text-[13px] leading-6 text-text-muted">Client secret</dt>
+      <dt className="type-ui text-text-muted">Client secret</dt>
       <dd className="min-w-0 space-y-2">
         <div className="flex min-w-0 items-center justify-between gap-3">
-          <span className={`font-serif text-[15px] leading-6 ${saved ? 'text-text' : 'text-text-muted'}`}>
+          <span className={`type-name ${saved ? 'text-text' : 'text-text-muted'}`}>
             {saved ? 'Stored on this machine' : 'Not stored'}
           </span>
           {action && !editing && (
@@ -699,7 +699,7 @@ function ClientSecretFact({
               {...notACredentialField}
               className={inputClass}
             />
-            <p id={`${ids}-client-secret-help`} className="font-sans text-[12px] leading-relaxed text-text-subtle">
+            <p id={`${ids}-client-secret-help`} className="type-ui text-text-subtle">
               Copy it from the app’s page in Linear.
             </p>
             <div className="flex flex-wrap items-center gap-2">
@@ -724,7 +724,7 @@ function ClientSecretFact({
         {message && (
           <p
             role={message.ok ? 'status' : 'alert'}
-            className={`font-sans text-[13px] leading-5 ${message.ok ? 'text-health-ok' : 'text-health-error'}`}
+            className={`type-ui ${message.ok ? 'text-health-ok' : 'text-health-error'}`}
           >
             {message.text}
           </p>
@@ -756,7 +756,7 @@ function ReadError({
 }) {
   const line = (
     <div className="flex items-center gap-3">
-      <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+      <p role="alert" className="type-ui text-health-error">
         Couldn’t {refresh ? 'refresh' : 'load'} {what}.
       </p>
       <Button type="button" variant="outline" size="row" onClick={onRetry}>

@@ -70,7 +70,7 @@ export function DialogShell({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className={`dialog-panel relative flex h-full w-full flex-col overflow-hidden bg-surface outline-none md:h-auto md:max-h-[88dvh] md:rounded-xl ${widths[size]}`}
+        className={`dialog-panel relative flex h-full w-full flex-col overflow-hidden bg-surface md:h-auto md:max-h-[88dvh] md:rounded-lg ${widths[size]}`}
       >
         <div className="flex shrink-0 justify-end px-2 pt-2 md:absolute md:right-4 md:top-4 md:z-20 md:p-0">
           <button
@@ -78,7 +78,7 @@ export function DialogShell({
             onClick={onClose}
             disabled={busy}
             aria-label={closeLabel}
-            className="flex size-11 items-center justify-center rounded-md text-text-muted outline-none transition-colors hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-40 md:size-8"
+            className="flex size-11 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text disabled:opacity-40 md:size-8"
           >
             <X className="size-4" aria-hidden="true" />
           </button>
@@ -90,7 +90,7 @@ export function DialogShell({
             </h2>
           ) : (
             <DialogHeader>
-              <h2 id={titleId} className="font-serif text-[20px] font-semibold leading-8 text-text">
+              <h2 id={titleId} className="type-title text-text">
                 {title}
               </h2>
             </DialogHeader>

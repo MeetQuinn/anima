@@ -110,7 +110,7 @@ export default function Profile() {
   if (agentNotFound) {
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-surface">
-        <span className="font-serif text-[14px] text-text-muted">Agent not found.</span>
+        <span className="type-name text-text-muted">Agent not found.</span>
       </div>
     );
   }
@@ -118,7 +118,7 @@ export default function Profile() {
     // Data still loading.
     return (
       <div className="absolute inset-0 flex items-center justify-center bg-surface">
-        <div className="h-6 w-28 animate-pulse rounded bg-surface-elevated" />
+        <div className="h-6 w-28 animate-pulse rounded-sm bg-surface-sunken" />
       </div>
     );
   }
@@ -214,7 +214,7 @@ export default function Profile() {
         {applyNotice && (
           <div className="relative mb-8 rounded-sm border border-health-warn/30 bg-health-warn-soft px-4 py-3 pl-5">
             <span aria-hidden className="absolute left-0 top-2 bottom-2 w-px bg-health-warn/60" />
-            <span className="font-serif text-[14px] text-text">{applyNotice}</span>
+            <span className="type-name text-text">{applyNotice}</span>
           </div>
         )}
 
@@ -231,7 +231,7 @@ export default function Profile() {
           {/* The facts run inline from md up, a dot before each. Every line starts
               with a dot too, pulled out of the clipped box, so a wrapped line
               doesn't begin with a stray one. */}
-          <div className="overflow-hidden font-sans text-[13px] text-text-subtle">
+          <div className="overflow-hidden type-ui text-text-subtle">
             <div className="flex flex-col gap-y-1 md:-ml-4 md:flex-row md:flex-wrap">
             {[
               createdAt ? (
@@ -274,8 +274,8 @@ export default function Profile() {
             {teamWarning && (
               <div className="relative py-3 pl-5" role="status">
                 <span aria-hidden className="absolute left-0 top-3 bottom-3 w-px bg-health-warn/60" />
-                <span className="font-serif text-[13px] leading-snug text-text-muted">
-                  Team <span className="font-mono text-text">"{teamWarning.teamId}"</span> no longer exists, so this
+                <span className="type-name text-text-muted">
+                  Team <span className="type-code text-text">"{teamWarning.teamId}"</span> no longer exists, so this
                   agent is under the default team. Pick a team above to reassign it.
                 </span>
               </div>
@@ -297,13 +297,13 @@ export default function Profile() {
                       {owner.avatarUrl ? (
                         <img src={owner.avatarUrl} alt="" className="size-5 shrink-0 rounded-full object-cover ring-1 ring-text/10" />
                       ) : (
-                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-muted font-sans text-[11px] font-semibold text-text-muted">
+                        <span className="flex size-5 shrink-0 items-center justify-center rounded-full bg-surface-sunken type-meta font-semibold text-text-muted">
                           {owner.displayName.charAt(0).toUpperCase()}
                         </span>
                       )}
                       <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                        <span className="font-serif text-[15px] leading-6 text-text">{owner.displayName}</span>
-                        {owner.handle && <span className="font-sans text-[13px] text-text-subtle">@{owner.handle}</span>}
+                        <span className="type-name text-text">{owner.displayName}</span>
+                        {owner.handle && <span className="type-ui text-text-subtle">@{owner.handle}</span>}
                       </span>
                     </span>
                   );

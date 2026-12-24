@@ -11,7 +11,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
 import { copyTextToClipboard } from '@/lib/clipboard';
-import { fieldClass, InlineError } from './Connection';
+import { fieldMono, InlineError } from './Connection';
 import { extractError } from './Primitives';
 import { Step } from './Steps';
 
@@ -66,7 +66,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
 
   return (
     <section className="space-y-4 border-y border-border-soft py-5">
-      <h4 className="font-serif text-[16px] font-semibold leading-6 text-text">Slack app update available</h4>
+      <h4 className="type-name font-semibold text-text">Slack app update available</h4>
 
       <ol>
         <Step n={1} state="open" title="Replace the app manifest in Slack">
@@ -90,7 +90,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
             {copyFailed && (
               <>
                 <InlineError>Couldn’t copy it. Copy it from here:</InlineError>
-                <pre className="max-h-52 overflow-auto rounded-lg bg-surface-elevated px-3 py-2.5 font-mono text-[12px] leading-relaxed text-text-muted">
+                <pre className="max-h-52 overflow-auto rounded-md bg-surface-sunken px-3 py-2.5 type-code text-text-muted">
                   {data.manifestUpdateYaml}
                 </pre>
               </>
@@ -119,7 +119,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
                 }}
                 aria-label="Bot User OAuth Token"
                 placeholder="Bot User OAuth Token (xoxb-…)"
-                className={`${fieldClass} flex-1 font-mono`}
+                className={`${fieldMono} flex-1`}
               />
               <Button onClick={() => void saveUpgrade()} disabled={saving || !botToken.trim()}>
                 {saving ? (

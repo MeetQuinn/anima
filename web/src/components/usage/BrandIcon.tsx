@@ -41,14 +41,14 @@ export function BrandIcon({ provider, label }: { provider: ProviderUsageKind; la
   return (
     <span
       aria-hidden
-      className="flex size-11 shrink-0 items-center justify-center rounded-[11px] bg-white text-text ring-1 ring-border-soft"
+      className="flex size-11 shrink-0 items-center justify-center rounded-lg bg-white text-text ring-1 ring-border-soft"
     >
       {mark ? (
         <svg viewBox="0 0 24 24" className="size-6" fill={mark.fill}>
           <path d={mark.path} fillRule={mark.fillRule} />
         </svg>
       ) : (
-        <span className="font-serif text-[18px] font-semibold text-text-muted">{label.charAt(0).toUpperCase()}</span>
+        <span className="type-title text-text-muted">{label.charAt(0).toUpperCase()}</span>
       )}
     </span>
   );

@@ -126,13 +126,13 @@ export default function MobileNavScreen({
         <button
           type="button"
           onClick={() => setShowTeamMenu((v) => !v)}
-          className="flex h-full w-full items-center gap-2.5 px-5 text-left transition-colors hover:bg-spine-elevated/60"
+          className="flex h-full w-full items-center gap-2.5 px-5 text-left transition-colors hover:bg-spine-elevated"
           aria-haspopup="menu"
           aria-expanded={showTeamMenu}
           title={multiTeam ? `Team: ${currentTeam?.name ?? 'Anima'}` : 'Anima'}
         >
           <AnimaIcon className="h-4 w-4 shrink-0 text-accent" />
-          <span className="display min-w-0 truncate text-[18px] font-semibold tracking-tight text-text-on-spine">
+          <span className="type-title min-w-0 truncate text-text-on-spine">
             {multiTeam ? currentTeam?.name ?? 'Anima' : 'Anima'}
           </span>
           <ChevronDown
@@ -157,7 +157,7 @@ export default function MobileNavScreen({
                 shadow) rather than the desktop menu's dark elevation. */}
             <div
               role="menu"
-              className="absolute left-2.5 right-2.5 top-[60px] z-30 origin-top overflow-hidden rounded-xl border border-border-soft bg-surface-raised p-1.5 shadow-deep ring-1 ring-black/5 animate-in fade-in slide-in-from-top-1 duration-150"
+              className="absolute left-2.5 right-2.5 top-15 z-30 origin-top overflow-hidden rounded-lg border border-border-soft bg-surface-raised p-1.5 shadow-deep ring-1 ring-black/5 animate-in fade-in slide-in-from-top-1 duration-150"
             >
               {/* Team list (only when there is more than one team to switch between). */}
               {multiTeam && (
@@ -168,8 +168,8 @@ export default function MobileNavScreen({
                       <div
                         key={team.id}
                         className={[
-                          'relative flex items-center rounded-lg transition-colors',
-                          active ? 'bg-surface-elevated' : 'hover:bg-surface-hover/60',
+                          'relative flex items-center rounded-md transition-colors',
+                          active ? 'bg-surface-sunken' : 'hover:bg-surface-hover',
                         ].join(' ')}
                       >
                         <button
@@ -179,20 +179,20 @@ export default function MobileNavScreen({
                             setCurrentTeamId(team.id);
                             setShowTeamMenu(false);
                           }}
-                          className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2 rounded-lg py-2.5 pl-3 pr-2 text-left"
+                          className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-md py-2.5 pl-3 pr-2 text-left"
                         >
                           <span
                             className={[
-                              'min-w-0 truncate font-sans text-[14px] leading-tight',
+                              'min-w-0 truncate type-body',
                               active
                                 ? 'font-semibold text-text-on-spine'
-                                : 'font-medium text-text-on-spine/90',
+                                : 'font-medium text-text-on-spine',
                             ].join(' ')}
                           >
                             {team.name}
                           </span>
                           {active && (
-                            <Check className="h-3.5 w-3.5 shrink-0 text-accent/80" />
+                            <Check className="h-3.5 w-3.5 shrink-0 text-accent" />
                           )}
                         </button>
                         {/* Edit (rename / change home). Always visible on touch (no hover);
@@ -206,7 +206,7 @@ export default function MobileNavScreen({
                             setEditTeam(team);
                             setShowTeamMenu(false);
                           }}
-                          className="mr-0.5 flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-md text-text-on-spine-muted hover:bg-surface-hover hover:text-text-on-spine"
+                          className="mr-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-on-spine-muted hover:bg-surface-hover hover:text-text-on-spine"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -223,10 +223,10 @@ export default function MobileNavScreen({
                   setShowCreateTeamModal(true);
                   setShowTeamMenu(false);
                 }}
-                className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-surface-hover/60"
+                className="flex min-h-11 w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-surface-hover"
               >
                 <Plus className="h-4 w-4 shrink-0 text-accent" />
-                <span className="truncate font-sans text-[14px] font-medium leading-tight text-text-on-spine">
+                <span className="truncate type-body font-medium text-text-on-spine">
                   New team
                 </span>
               </button>
@@ -240,10 +240,10 @@ export default function MobileNavScreen({
         {/* Knowledge Base section */}
         <div className="mb-4">
           <div className="mb-2 flex items-center justify-between pl-3">
-            <span className="caps text-text-on-spine-subtle">Knowledge bases</span>
+            <span className="type-section text-text-on-spine-subtle">Knowledge bases</span>
             <button
               onClick={() => setShowAddKbModal(true)}
-              className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
+              className="flex h-11 w-11 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
               aria-label="Add knowledge base"
               title="Add knowledge base"
             >
@@ -266,7 +266,7 @@ export default function MobileNavScreen({
                 {orderedKbs.length === 0 && (
                   <button
                     onClick={() => setShowAddKbModal(true)}
-                    className="flex items-center gap-1.5 px-2 font-sans text-[11px] text-text-on-spine-subtle hover:text-text-on-spine"
+                    className="flex items-center gap-1.5 px-2 type-meta text-text-on-spine-subtle hover:text-text-on-spine"
                   >
                     <Plus className="h-3 w-3" />
                     Add knowledge base
@@ -280,10 +280,10 @@ export default function MobileNavScreen({
         {/* Agents section */}
         <div>
           <div className="mb-2 flex items-center justify-between pl-3">
-            <span className="caps text-text-on-spine-subtle">Agents</span>
+            <span className="type-section text-text-on-spine-subtle">Agents</span>
             <button
               onClick={() => setShowAddAgentModal(true)}
-              className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
+              className="flex h-11 w-11 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
               aria-label="Add agent"
               title="Add agent"
             >
@@ -314,7 +314,7 @@ export default function MobileNavScreen({
                 {orderedAgents.length === 0 && (
                   <button
                     onClick={() => setShowAddAgentModal(true)}
-                    className="flex items-center gap-1.5 px-2 font-sans text-[11px] text-text-on-spine-subtle hover:text-text-on-spine"
+                    className="flex items-center gap-1.5 px-2 type-meta text-text-on-spine-subtle hover:text-text-on-spine"
                   >
                     <Plus className="h-3 w-3" />
                     Add agent
@@ -334,7 +334,7 @@ export default function MobileNavScreen({
         <button
           onClick={openSettings}
           title="Settings"
-          className="chrome flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-sm px-2.5 text-[11px] uppercase tracking-[0.1em] text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
+          className="type-label flex min-h-11 flex-1 items-center justify-center gap-2 rounded-sm px-2.5 text-text-on-spine-muted transition-colors hover:bg-spine-elevated hover:text-text-on-spine"
         >
           <Settings className="h-3.5 w-3.5" />
           <span>Settings</span>

@@ -41,7 +41,7 @@ export function ReactOutRow({
           {item.emoji &&
             (glyph ? (
               <span
-                className="text-[14px] leading-none normal-case"
+                className="type-body normal-case"
                 title={item.emoji}
                 aria-label={item.emoji}
               >
@@ -49,7 +49,7 @@ export function ReactOutRow({
               </span>
             ) : (
               <span
-                className="font-mono text-[11px] tracking-normal text-text normal-case"
+                className="type-code text-text normal-case"
                 title={item.emoji}
               >
                 :{item.emoji}:
@@ -61,7 +61,7 @@ export function ReactOutRow({
         <span className="inline-flex items-center gap-2">
           <SurfaceText chip={item.surface} />
           {item.noop && (
-            <span className="chrome text-[10px] text-text-subtle">
+            <span className="type-meta text-text-subtle">
               {item.action === 'added' ? 'already present' : 'not present'}
             </span>
           )}
@@ -163,7 +163,7 @@ function StepRowImpl({ item, time }: { item: StepItem; time: string }) {
   const secondary = (
     <span className="inline-flex min-w-0 items-center gap-2 overflow-hidden">
       {secondaryText ? (
-        <span className="chrome min-w-0 truncate text-[11px] tracking-normal text-text-subtle normal-case">
+        <span className="type-meta min-w-0 truncate text-text-subtle normal-case">
           {replaceEmojiShortcodes(secondaryText)}
         </span>
       ) : null}
@@ -173,7 +173,7 @@ function StepRowImpl({ item, time }: { item: StepItem; time: string }) {
             e.stopPropagation();
             setStreamsOpen((v) => !v);
           }}
-          className="inline-flex shrink-0 items-center gap-0.5 chrome text-[10px] uppercase tracking-[0.1em] text-accent hover:text-accent/80 focus-visible:outline-none"
+          className="inline-flex shrink-0 items-center gap-0.5 type-label text-accent hover:text-accent"
           aria-expanded={streamsOpen}
           aria-label={streamsOpen ? 'Collapse subagent steps' : 'Expand subagent steps'}
         >
@@ -196,7 +196,7 @@ function StepRowImpl({ item, time }: { item: StepItem; time: string }) {
   const expandableBody = full
     ? {
         full: (
-          <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-[1.55] text-text-muted">
+          <pre className="whitespace-pre-wrap break-words type-code text-text-muted">
             {replaceEmojiShortcodes(full)}
           </pre>
         ),
@@ -244,10 +244,10 @@ export function LinearStepRow({ item, time }: { item: LinearItem; time: string }
       register="chrome"
       failed={!!trouble && api.state !== 'unconfirmed'}
       title="Linear"
-      secondary={<span className="chrome min-w-0 truncate text-[11px] tracking-normal text-text-subtle normal-case">{text}</span>}
+      secondary={<span className="type-meta min-w-0 truncate text-text-subtle normal-case">{text}</span>}
       expandableBody={{
         full: (
-          <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-[1.55] text-text-muted">
+          <pre className="whitespace-pre-wrap break-words type-code text-text-muted">
             {[text, [api.operation, ...api.fields].join(' '), api.result].join('\n')}
           </pre>
         ),
@@ -296,7 +296,7 @@ export function SubagentStreamSection({
   return (
     <div className="py-0.5">
       {showHeader && label && (
-        <span className="chrome block mb-0.5 text-[10px] uppercase tracking-[0.12em] text-text-subtle">
+        <span className="type-label block mb-0.5 text-text-subtle">
           {label}
         </span>
       )}
@@ -317,7 +317,7 @@ export function SubagentStreamSection({
           if (row.kind === 'unknown') return null;
           const failed = activityIsFailure(child.activity);
           const secondary = row.target ? (
-            <span className="chrome min-w-0 truncate text-[11px] tracking-normal text-text-subtle normal-case">
+            <span className="type-meta min-w-0 truncate text-text-subtle normal-case">
               {replaceEmojiShortcodes(row.target)}
             </span>
           ) : undefined;
@@ -325,7 +325,7 @@ export function SubagentStreamSection({
           const expandableBody = full
             ? {
                 full: (
-                  <pre className="whitespace-pre-wrap break-words font-mono text-[12px] leading-[1.55] text-text-muted">
+                  <pre className="whitespace-pre-wrap break-words type-code text-text-muted">
                     {replaceEmojiShortcodes(full)}
                   </pre>
                 ),
@@ -383,7 +383,7 @@ export function WorkingIndicator({
   // in an empty lane.
   return (
     <div className="grid grid-cols-[2.5rem_0.75rem_minmax(0,1fr)] items-baseline gap-2 py-2 pr-2 md:grid-cols-[3.5rem_0.75rem_minmax(0,1fr)] md:gap-3 md:py-2.5 md:pr-3">
-      <span className="text-right font-mono text-[10px] leading-6 text-text-subtle md:text-[11px]">
+      <span className="text-right type-code text-text-subtle">
         {time}
       </span>
       <span className="flex h-6 items-center self-start" aria-hidden>
@@ -392,8 +392,8 @@ export function WorkingIndicator({
           style={{ background: 'var(--color-health-warn)' }}
         />
       </span>
-      <div className="leading-6">
-        <span className="chrome text-[11px] font-medium uppercase tracking-[0.12em] text-text-muted">
+      <div className="type-body">
+        <span className="type-label text-text-muted">
           {label}…
         </span>
       </div>

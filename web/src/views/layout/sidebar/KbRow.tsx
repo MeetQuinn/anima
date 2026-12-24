@@ -31,7 +31,7 @@ export function KbRow({
     <div
       className={[
         'group relative flex w-full items-center rounded-sm transition-colors',
-        active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/60',
+        active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated',
       ].join(' ')}
     >
       {active && (
@@ -43,8 +43,8 @@ export function KbRow({
       <button
         onClick={onClick}
         className={[
-          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset',
-          touch ? 'min-h-[44px] py-3 pl-6 pr-3' : 'min-h-[40px] px-3 py-2',
+          'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left',
+          touch ? 'min-h-11 py-3 pl-6 pr-3' : 'min-h-10 px-3 py-2',
         ].join(' ')}
       >
         {/* As wide as an agent's avatar, so both lists' names start on one line. */}
@@ -53,8 +53,7 @@ export function KbRow({
         </span>
         <span
           className={[
-            'truncate font-serif leading-tight text-text-on-spine',
-            touch ? 'text-[15px]' : 'text-[14px]',
+            'type-name truncate text-text-on-spine',
             active ? 'font-semibold' : 'font-medium',
           ].join(' ')}
         >
@@ -64,7 +63,7 @@ export function KbRow({
       {onMenu && (
         <button
           onClick={onMenu}
-          className="mr-1 flex min-h-[40px] w-8 shrink-0 items-center justify-center rounded-sm text-text-on-spine-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent"
+          className="mr-1 flex min-h-10 w-8 shrink-0 items-center justify-center rounded-sm text-text-on-spine-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:opacity-100"
           title="Knowledge base options"
           aria-label="Knowledge base options"
         >

@@ -117,7 +117,7 @@ function KeySource({ service, region }: { service: KeyService; region: ZoomRegio
       href={service === 'recall' ? `https://${region}.recall.ai/dashboard/developers/api-keys` : 'https://platform.openai.com/api-keys'}
       target="_blank"
       rel="noreferrer"
-      className="underline decoration-text-subtle/40 underline-offset-2 outline-none hover:text-text hover:decoration-text-muted focus-visible:outline focus-visible:outline-accent"
+      className="underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted"
     >
       Get a key
     </a>
@@ -133,7 +133,7 @@ export function MissingKeysForm({ ask, onSaved }: { ask: KeyService[]; onSaved: 
       <div className="divide-y divide-border-soft/60 border-y border-border-soft/60">
         {ask.map((service, index) => (
           <div key={service} className="grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[9rem_1fr]">
-            <label htmlFor={id + service} className="font-sans text-[13px] leading-5 text-text-muted md:py-2">
+            <label htmlFor={id + service} className="type-ui text-text-muted md:py-2">
               {services[service].name} API key
             </label>
             <div className="space-y-2">
@@ -145,7 +145,7 @@ export function MissingKeysForm({ ask, onSaved }: { ask: KeyService[]; onSaved: 
                 busy={form.busy}
                 autoFocus={index === 0}
               />
-              <p className="font-sans text-[12px] leading-[18px] text-text-subtle">
+              <p className="type-ui text-text-subtle">
                 {services[service].does}. <KeySource service={service} region={form.draft.region} />
               </p>
             </div>
@@ -197,7 +197,7 @@ function KeyRow({ service, saved, region }: { service: KeyService; saved: boolea
         saved && (
           <RowNote>
             <EditAffordance ref={opens} label={`Change the ${name} key`} onEdit={edit}>
-              <span className="mr-2.5 tracking-[0.08em]" aria-hidden="true">
+              <span className="mr-2.5" aria-hidden="true">
                 ••••••••••
               </span>
               {justSaved ? (
@@ -265,7 +265,7 @@ export default function ApiKeySettings() {
     <div id="api-keys">
       <Section title="API keys">
         {query.isPending && (
-          <p role="status" className="py-3 font-sans text-[13px] text-text-muted">
+          <p role="status" className="py-3 type-ui text-text-muted">
             Loading…
           </p>
         )}

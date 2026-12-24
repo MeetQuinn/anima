@@ -15,9 +15,9 @@ export function AgentUsageSection({ agentId }: { agentId: string }) {
   });
   const usage = data?.agents[0];
 
-  if (isLoading) return <div className="h-36 animate-pulse rounded-sm bg-surface-elevated" />;
+  if (isLoading) return <div className="h-36 animate-pulse rounded-sm bg-surface-sunken" />;
   if (isError || !usage) {
-    return <p className="font-serif text-[13px] text-text-muted">Token usage is unavailable right now.</p>;
+    return <p className="type-name text-text-muted">Token usage is unavailable right now.</p>;
   }
 
   const firstDate = firstUsageDate(usage.days, usage.coverageStartedAt);
@@ -25,8 +25,8 @@ export function AgentUsageSection({ agentId }: { agentId: string }) {
   return (
     <div className="space-y-6 pt-2">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <p className="flex items-baseline gap-2 font-sans text-[13px] text-text-subtle">
-          <span className="font-serif text-[28px] tabular-nums leading-none text-text">{formatTokens(usage.totalTokens)}</span>
+        <p className="flex items-baseline gap-2 type-ui text-text-subtle">
+          <span className="type-page font-normal tabular-nums text-text">{formatTokens(usage.totalTokens)}</span>
           tokens {firstDate && firstDate > range.from ? `since ${formatUsageDate(firstDate)}` : 'in the past 52 weeks'}
         </p>
         <TrackingNote coverageStartedAt={usage.coverageStartedAt} from={range.from} />
@@ -39,7 +39,7 @@ export function AgentUsageSection({ agentId }: { agentId: string }) {
         sinceFirstData
       />
       <UsageTotals totals={usage} />
-      <p className="font-sans text-[13px] leading-5 text-text-subtle">
+      <p className="type-ui text-text-subtle">
         Provider-reported totals only. Output includes reasoning tokens.
       </p>
     </div>
@@ -49,14 +49,14 @@ export function AgentUsageSection({ agentId }: { agentId: string }) {
 function TrackingNote({ coverageStartedAt, from }: { coverageStartedAt?: string; from: string }) {
   if (!coverageStartedAt) {
     return (
-      <span className="max-w-xs font-sans text-[13px] leading-5 text-text-subtle">
+      <span className="max-w-xs type-ui text-text-subtle">
         Exact tracking begins the next time this agent starts.
       </span>
     );
   }
   if (hasCoverageRule(coverageStartedAt, from)) return null;
   return (
-    <span className="max-w-xs text-right font-sans text-[13px] leading-5 text-text-subtle">
+    <span className="max-w-xs text-right type-ui text-text-subtle">
       Exact since {formatUsageDate(localDate(new Date(coverageStartedAt)), { includeYear: true })}
     </span>
   );

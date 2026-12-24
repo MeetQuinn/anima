@@ -240,16 +240,16 @@ export default function ProvidersPage() {
       <PageAction>
         <div className="flex items-center gap-2">
           {checkedAt && !fetching && (
-            <span className="hidden font-sans text-[13px] text-text-subtle md:inline">
+            <span className="hidden type-ui text-text-subtle md:inline">
               Checked {formatAgo(checkedAt, now)}
             </span>
           )}
-          {fetching && <span className="hidden font-sans text-[13px] text-text-subtle md:inline">Checking…</span>}
+          {fetching && <span className="hidden type-ui text-text-subtle md:inline">Checking…</span>}
           <button
             type="button"
             onClick={() => void refreshAll()}
             disabled={fetching}
-            className="flex size-11 items-center justify-center rounded-md text-text-muted outline-none transition-colors hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-accent md:-mr-2 md:size-8"
+            className="flex size-11 items-center justify-center rounded-md text-text-muted transition-colors hover:bg-surface-hover hover:text-text md:-mr-2 md:size-8"
             aria-label="Refresh providers"
             title="Refresh"
           >
@@ -262,7 +262,7 @@ export default function ProvidersPage() {
         <ul aria-hidden className="-mt-2 divide-y divide-border-soft/60">
           {[0, 1, 2, 3].map((row) => (
             <li key={row} className="flex animate-pulse items-center gap-4 py-4">
-              <span className="size-11 rounded-[11px] bg-surface-hover" />
+              <span className="size-11 rounded-lg bg-surface-hover" />
               <span className="space-y-2">
                 <span className="block h-4 w-28 rounded-sm bg-surface-hover" />
                 <span className="block h-3 w-44 rounded-sm bg-surface-hover" />
@@ -286,7 +286,7 @@ export default function ProvidersPage() {
           ))}
         </ul>
       ) : (
-        <p className="font-sans text-[14px] leading-6 text-text-muted">No installed providers found.</p>
+        <p className="type-body text-text-muted">No installed providers found.</p>
       )}
 
       {opened && (

@@ -70,11 +70,11 @@ export default function AgentHeader() {
           <img
             src={avatarUrl}
             alt=""
-            className="h-7 w-7 shrink-0 rounded-lg object-cover ring-1 ring-border-soft"
+            className="h-7 w-7 shrink-0 rounded-md object-cover ring-1 ring-border-soft"
           />
         ) : (
           <span
-            className="font-sans flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white ring-1 ring-border-soft"
+            className="type-meta flex h-7 w-7 shrink-0 items-center justify-center rounded-md font-semibold text-white ring-1 ring-border-soft"
             style={{ background: color }}
           >
             {initial}
@@ -84,7 +84,7 @@ export default function AgentHeader() {
             looking at" on every tab, while the role sentence lives on the
             Profile hero (the page that owns identity). Carrying it in both
             places made the header and the hero read as the same card twice. */}
-        <span className="display truncate text-[20px] font-semibold leading-tight text-text">
+        <span className="type-title truncate text-text">
           {displayName}
         </span>
         <div className="ml-auto flex items-center gap-1">
@@ -101,7 +101,7 @@ export default function AgentHeader() {
                 {stopping ? 'Stopping…' : 'Stop'}
               </Button>
               {stopError && (
-                <span className="font-sans text-[11px] text-health-error">{stopError}</span>
+                <span className="type-meta text-health-error">{stopError}</span>
               )}
             </>
           )}
@@ -117,7 +117,7 @@ export default function AgentHeader() {
                 key={t.id}
                 onClick={() => setTab(t.id)}
                 className={[
-                  'relative -mb-px border-b-2 px-3 py-2.5 font-sans text-[11px] font-medium uppercase tracking-[0.08em] transition-colors',
+                  'relative -mb-px border-b-2 px-3 py-2.5 type-label transition-colors',
                   active
                     ? 'border-accent text-text'
                     : 'border-transparent text-text-muted hover:text-text',

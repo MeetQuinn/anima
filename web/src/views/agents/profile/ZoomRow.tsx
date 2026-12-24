@@ -196,12 +196,12 @@ function ZoomMeetingPresence({ agentId, agentName, data, busy, error, setError, 
         aria-haspopup="dialog"
         aria-label={`${agentName} is On Zoom · ${elapsed}`}
         onClick={() => setOpen(true)}
-        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-health-ok-soft px-3 font-sans text-[12px] font-medium text-health-ok transition-colors hover:bg-health-ok-soft/70 focus-visible:outline focus-visible:outline-accent"
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-health-ok-soft px-3 type-ui font-medium text-health-ok transition-colors hover:bg-health-ok-soft/70"
       >
         <Video className="size-3.5" aria-hidden="true" />
         <span>On Zoom</span>
         {meeting.presentation?.source && <MonitorUp className="size-3.5" aria-label="Screen sharing" />}
-        <span className="border-l border-health-ok/30 pl-1.5 font-mono text-[11px] tabular-nums">{elapsed}</span>
+        <span className="border-l border-health-ok/30 pl-1.5 type-code tabular-nums">{elapsed}</span>
         <ChevronDown className="size-3.5" aria-hidden="true" />
       </button>
       {open && (
@@ -242,7 +242,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
         <VoiceSetting agentId={agentId} voice={voice} onVoice={setVoice} />
       </Settings>
       {/* The one thing the people in the meeting need to hear from whoever enables this. */}
-      <p className="font-sans text-[13px] leading-5 text-text-muted">
+      <p className="type-ui text-text-muted">
         Before it joins a call, get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI.
       </p>
       {error && <Notice>{error}</Notice>}
@@ -342,12 +342,12 @@ function Setting({ label, htmlFor, hint, children }: { label: string; htmlFor?: 
   const Label = htmlFor ? 'label' : 'span';
   return (
     <div className="grid gap-x-4 gap-y-1 py-3.5 md:grid-cols-[9rem_1fr]">
-      <Label htmlFor={htmlFor} className="font-sans text-[13px] leading-5 text-text-muted md:py-2">
+      <Label htmlFor={htmlFor} className="type-ui text-text-muted md:py-2">
         {label}
       </Label>
       <div className="min-w-0 space-y-2">
         {children}
-        {hint && <p className="font-sans text-[12px] leading-[18px] text-text-subtle">{hint}</p>}
+        {hint && <p className="type-ui text-text-subtle">{hint}</p>}
       </div>
     </div>
   );
@@ -428,7 +428,7 @@ function MeetingCard({ agentId, data, busy, error, onLeave }: { agentId: string;
       {live && meeting.id && meeting.presentation && meeting.presentation.state !== 'idle' &&
         <PresentationControl agentId={agentId} meetingId={meeting.id} presentation={meeting.presentation} />}
       <div className="flex items-center justify-between border-t border-border-soft/60 pt-4">
-        <span className="font-sans text-[13px] tabular-nums text-text-muted">{elapsed} of 60 min</span>
+        <span className="type-ui tabular-nums text-text-muted">{elapsed} of 60 min</span>
         <Button variant="destructive" disabled={busy || meeting.state === 'leaving'} onClick={onLeave}>
           <Square className="size-3" aria-hidden="true" /> {meeting.state === 'leave_failed' ? 'Retry leave' : 'Leave'}
         </Button>
@@ -453,8 +453,8 @@ function PresentationControl({ agentId, meetingId, presentation }: {
   const label = stopping ? 'Stopping…' : presentation.state === 'starting' ? 'Starting…'
     : presentation.state === 'failed' ? 'Screen sharing' : 'Sharing';
   return (
-    <div className="space-y-2 font-sans text-[13px] text-text">
-      {presentation.source && <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-elevated py-2 pl-3.5 pr-2">
+    <div className="space-y-2 type-ui text-text">
+      {presentation.source && <div className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-surface-sunken py-2 pl-3.5 pr-2">
         <span className="flex items-center gap-2" role="status">
           <MonitorUp className="size-4" aria-hidden="true" /> {label} · {target}
         </span>
