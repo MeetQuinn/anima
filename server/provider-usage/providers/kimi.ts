@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { ProviderUsageExtra, ProviderUsageRow, ProviderUsageWindow } from '../../../shared/provider-usage.js';
 import { bearer, fetchJson } from '../http.js';
+import { explainUnauthorized, type StoredSignIn } from '../renewal.js';
 import { available, unavailable, usageError } from '../result.js';
 import {
   clampPercent,
@@ -23,6 +24,7 @@ const KIMI_OPENCODE_AUTH_PATH = ['.local', 'share', 'opencode', 'auth.json'];
 interface KimiCredentials {
   account?: string;
   accessToken: string;
+  signIn?: StoredSignIn;
 }
 
 export async function fetchKimiUsage(): Promise<Omit<ProviderUsageRow, 'checkedAt' | 'label' | 'provider' | 'source'>> {
@@ -44,7 +46,7 @@ export async function fetchKimiUsage(): Promise<Omit<ProviderUsageRow, 'checkedA
     }
   }
 
-  if (result.error) return unavailable(result.error, activeCredentials.account);
+  if (result.error) return unavailable(explainUnauthorized(result.error, activeCredentials.signIn), activeCredentials.account);
   const parsed = parseKimiUsageResponse(result.data);
   if (parsed.error) return unavailable(parsed.error, activeCredentials.account);
   return available(parsed.windows, parsed.extras, parsed.account ?? activeCredentials.account);
@@ -95,7 +97,11 @@ async function readKimiCredentials(): Promise<KimiCredentials | undefined> {
     const nativeToken = stringValue(native?.access_token);
     if (nativeToken) {
       const account = kimiAccount(nativeToken);
-      return { ...(account ? { account } : {}), accessToken: nativeToken };
+      return {
+        ...(account ? { account } : {}),
+        accessToken: nativeToken,
+        signIn: { accessToken: nativeToken, expiresAt: native?.expires_at, refreshToken: native?.refresh_token },
+      };
     }
   }
   const opencode = record(await readJsonFile(homePath(...KIMI_OPENCODE_AUTH_PATH)));

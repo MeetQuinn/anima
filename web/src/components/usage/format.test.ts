@@ -58,6 +58,9 @@ it('says in one line whose account it is and what is left, or what is wrong', ()
     .toEqual({ text: 'API key · 127.0.0.1:18318', trouble: false });
   expect(providerLine(row({ error: { message: 'expired', type: 'unauthorized' }, status: 'unavailable' })))
     .toEqual({ text: 'Sign-in expired', trouble: true });
+  // One that only waits for its provider to run is not trouble.
+  expect(providerLine(row({ error: { message: 'renews', type: 'awaiting_renewal' }, label: 'Codex', status: 'unavailable' })))
+    .toEqual({ text: 'Usage shows after Codex runs again' });
   // Credentials that couldn't be told are neither signed out nor connected.
   expect(providerLine(row({ connection: { ...connection, credential: 'none', method: 'unknown', status: 'unknown' }, status: 'unavailable' })).text)
     .toBe('Credentials · Not checked');

@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 
 import type { ProviderUsageExtra, ProviderUsageRow, ProviderUsageWindow } from '../../../shared/provider-usage.js';
 import { bearer, fetchJson } from '../http.js';
+import { explainUnauthorized, type StoredSignIn } from '../renewal.js';
 import { available, unavailable, usageError } from '../result.js';
 import {
   claudeKeychainService,
@@ -31,6 +32,7 @@ interface ClaudeCredentials {
   organizationName?: string;
   organizationType?: string;
   rateLimitTier?: string;
+  signIn?: StoredSignIn;
   subscriptionType?: string;
 }
 
@@ -87,7 +89,10 @@ async function fetchClaudeUsageOnce(
     }
   }
 
-  if (result.error) return { credentialStatus: 'found', usage: unavailable(result.error, activeCredentials.account) };
+  if (result.error) {
+    const error = explainUnauthorized(result.error, activeCredentials.signIn);
+    return { credentialStatus: 'found', usage: unavailable(error, activeCredentials.account) };
+  }
   const parsed = parseClaudeUsageResponse(result.data, activeCredentials);
   if (parsed.error) return { credentialStatus: 'found', usage: unavailable(parsed.error, activeCredentials.account) };
   return { credentialStatus: 'found', usage: available(parsed.windows, parsed.extras, activeCredentials.account) };
@@ -199,6 +204,7 @@ function extractClaudeCredentials(
     ...(profile.organizationName ? { organizationName: profile.organizationName } : {}),
     ...(profile.organizationType ? { organizationType: profile.organizationType } : {}),
     rateLimitTier: stringValue(oauth?.rateLimitTier) ?? stringValue(oauth?.rate_limit_tier),
+    signIn: { accessToken, expiresAt: oauth?.expiresAt, refreshToken: oauth?.refreshToken },
     subscriptionType: stringValue(oauth?.subscriptionType) ?? stringValue(oauth?.subscription_type),
   };
 }

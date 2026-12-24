@@ -12,6 +12,8 @@ export const ProviderUsageKind = z.enum([
 export type ProviderUsageKind = z.infer<typeof ProviderUsageKind>;
 
 export const ProviderUsageErrorType = z.enum([
+  // The token ran out while the provider wasn't running; it renews it itself when it runs.
+  "awaiting_renewal",
   "network_error",
   "not_configured",
   "parse_error",
