@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { normalizeFeishuMessage } from '../feishu/events.js';
 import { fetchFeishuBotInfo, fetchFeishuTenantAccessToken } from '../feishu/client.js';
 import { AgentFeishuService } from '../agents/agent-feishu.service.js';
+import { agentSlackServiceForAgent } from '../agents/agent-slack.service.js';
 import { defaultAgentRegistryService } from '../agents/agent.service.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { buildCodeAgentDeliveryPrompt } from '../runtime/delivery-prompt.js';
@@ -14,6 +15,7 @@ import { messageFromInboxItem } from '../messages/message.projection.js';
 import { withAnimaHome } from './anima-home.js';
 import type { FeishuConfig } from '../../shared/agent-config.js';
 import { makeFeishuEvent, waitForRegistration } from './helpers/feishu.js';
+import { startSlackApiMock } from './helpers/slack-api.js';
 
 test('mints Feishu tenant access token from app credentials', async () => {
   const result = await fetchFeishuTenantAccessToken({
@@ -477,3 +479,58 @@ for (const edit of ['app-id', 'app-secret', 'disconnect', 'profile'] as const) {
     } else assert.deepEqual(stored.feishu, changed.feishu);
   }));
 }
+
+test('connecting Slack ends the wait for a Feishu app: confirming it later connects nothing', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-feishu-then-slack-test-'));
+  const slackApi = await startSlackApiMock((method) => {
+    if (method === 'apps.connections.open') return { ok: true, url: 'wss://socket.example.test/' };
+    if (method === 'auth.test') return { app_id: 'ADEMO123', ok: true, team: 'Acme', team_id: 'T-acme', user_id: 'U-bot' };
+    if (method === 'users.info') return { ok: true, user: { id: 'U-bot', name: 'kai', profile: {} } };
+    return { ok: true, team: { id: 'T-acme', name: 'Acme' } };
+  });
+  const previousSlackApiUrl = process.env.ANIMA_SLACK_API_URL;
+  process.env.ANIMA_SLACK_API_URL = slackApi.url;
+  try {
+    await withAnimaHome(stateDir, async () => {
+      await defaultAgentRegistryService.createAgent({
+        homePath: join(stateDir, 'home'),
+        name: 'Kai',
+        provider: { kind: 'codex-cli', model: 'gpt-5.5' },
+        role: 'Test agent.',
+      });
+      let confirm = (_result: { appId: string; appSecret: string; userOpenId: string }) => {};
+      const feishu = new AgentFeishuService('kai', {
+        async getFeishuBotInfo() {
+          return { openId: 'ou_bot' };
+        },
+        registerFeishuApp(input) {
+          input.onQRCodeReady({ expireIn: 600, url: 'https://accounts.feishu.cn/verify?registration=test' });
+          return new Promise((resolve) => {
+            confirm = resolve;
+          });
+        },
+      });
+      const { registrationId } = await feishu.startAppRegistration();
+
+      // Tokens Slack turns down change nothing: the code can still be confirmed.
+      const slack = agentSlackServiceForAgent('kai');
+      await assert.rejects(slack.connect({ appToken: 'not-a-token', botToken: 'xoxb-valid-bot' }));
+      assert.equal((await feishu.registrationStatus(registrationId)).state, 'waiting');
+
+      await slack.connect({ appToken: 'xapp-1-ADEMO123-valid', botToken: 'xoxb-valid-bot' });
+      assert.equal((await feishu.registrationStatus(registrationId)).state, 'failed');
+      confirm({ appId: 'cli_late', appSecret: 'late-secret', userOpenId: 'ou_owner' });
+      await sleep(50);
+
+      const agent = await defaultAgentRegistryService.serviceFor('kai').getConfig();
+      assert.equal(agent.slack.connected, true);
+      assert.equal(agent.feishu.connected, false);
+      assert.deepEqual(await new WakeQueueService('kai').list(), []);
+    });
+  } finally {
+    if (previousSlackApiUrl === undefined) delete process.env.ANIMA_SLACK_API_URL;
+    else process.env.ANIMA_SLACK_API_URL = previousSlackApiUrl;
+    await slackApi.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});

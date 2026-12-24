@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Check, Loader2, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2 } from 'lucide-react';
 import {
   connectAgentSlack,
   refreshDashboardData,
   validateAgentSlackTokens,
 } from '@/api/agents';
 import type { SlackTokenValidation, SlackValidateResponse } from '@/api/agents';
+import { Button } from '@/components/ui/button';
+import { buttonRow, dialogButton, fieldClass, InlineError, textAction } from './Connection';
+import { Step } from './Steps';
 
 // ---------------------------------------------------------------------------
 // Copy — user-facing strings for each reason code
@@ -54,107 +57,72 @@ function reasonMessage(result: SlackTokenValidation, field: 'app' | 'bot'): stri
 }
 
 // ---------------------------------------------------------------------------
-// StepCircle
+// TokenField — one token: pasted, checked with Slack, then put away
 // ---------------------------------------------------------------------------
 
-function StepCircle({
-  n,
-  done,
-  active,
-  onClick,
+const copied = 'font-sans text-[13px] leading-5 text-text-muted';
+const mono = 'font-mono text-[12px] text-text';
+
+function TokenField({
+  field,
+  label,
+  placeholder,
+  value,
+  state,
+  disabled,
+  onChange,
+  onCheck,
+  onReset,
 }: {
-  n: number;
-  done: boolean;
-  active: boolean;
-  onClick?: () => void;
+  field: 'app' | 'bot';
+  label: string;
+  placeholder: string;
+  value: string;
+  state: FieldState;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  onCheck: (token: string) => void;
+  onReset: () => void;
 }) {
-  return (
-    <span
-      onClick={onClick}
-      title={onClick ? 'Go back to this step' : undefined}
-      className={[
-        'font-sans mt-px flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold transition-opacity',
-        done
-          ? 'border-health-ok bg-health-ok-soft text-health-ok'
-          : active
-            ? 'border-health-warn/50 text-health-warn'
-            : 'border-border text-text-subtle',
-        onClick ? 'cursor-pointer hover:opacity-60' : '',
-      ].join(' ')}
-    >
-      {done ? <Check className="h-3.5 w-3.5" /> : n}
-    </span>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// FieldStatus — inline pending / verified / failed indicator
-// ---------------------------------------------------------------------------
-
-function FieldStatus({ state, field }: { state: FieldState; field: 'app' | 'bot' }) {
-  if (state.status === 'idle') return null;
-  if (state.status === 'pending') {
-    return (
-      <div className="mt-1.5 flex items-center gap-1.5 font-sans text-[12px] text-text-muted">
-        <Loader2 className="h-3.5 w-3.5 animate-spin" />
-        <span>Checking with Slack…</span>
-      </div>
-    );
-  }
   if (state.status === 'verified') {
-    const label =
-      field === 'bot' && state.result.botName
-        ? `@${state.result.botName}${state.result.workspaceName ? ` · ${state.result.workspaceName}` : ''}`
-        : (state.result.workspaceName ?? 'Verified');
+    const { botName, workspaceName } = state.result;
     return (
-      <div className="mt-1.5 flex items-center gap-1.5 font-sans text-[12px] text-health-ok">
-        <Check className="h-3.5 w-3.5 shrink-0" />
-        <span>{label}</span>
-      </div>
+      <p className={`flex items-center gap-3 ${copied}`}>
+        <span className="text-text">{field === 'bot' && botName ? `@${botName}` : (workspaceName ?? 'Verified')}</span>
+        <button type="button" disabled={disabled} onClick={onReset} className={textAction}>
+          Change
+        </button>
+      </p>
     );
   }
-  // failed
+  const reason = state.status === 'failed' ? reasonMessage(state.result, field) : '';
   return (
-    <div className="mt-1.5 flex items-start gap-1.5 font-sans text-[12px] text-health-error">
-      <X className="mt-px h-3.5 w-3.5 shrink-0" />
-      <span>{reasonMessage(state.result, field)}</span>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// ConnectionSuccess — shown when both tokens verify and connection.valid
-// ---------------------------------------------------------------------------
-
-function ConnectionSuccess({ conn }: { conn: SlackValidateResponse['connection'] }) {
-  return (
-    <div className="flex items-center gap-3 rounded-sm border border-health-ok/30 bg-health-ok-soft px-4 py-3">
-      <div className="flex flex-1 min-w-0 items-center gap-2">
-        {conn.workspaceIconUrl && (
-          <img
-            src={conn.workspaceIconUrl}
-            alt=""
-            className="h-5 w-5 shrink-0 rounded-sm object-cover"
-          />
-        )}
-        <span className="font-serif text-[13px] text-text">
-          Connected to <strong>{conn.workspaceName ?? 'your workspace'}</strong>
-          {conn.botName ? (
-            <>
-              {' '}as{' '}
-              {conn.botAvatarUrl && (
-                <img
-                  src={conn.botAvatarUrl}
-                  alt=""
-                  className="mx-0.5 inline h-4 w-4 rounded-full object-cover align-middle"
-                />
-              )}
-              <strong>@{conn.botName}</strong>
-            </>
-          ) : null}
-        </span>
-      </div>
-      <Check className="h-4 w-4 shrink-0 text-health-ok" />
+    <div className="space-y-2">
+      <input
+        aria-label={label}
+        aria-invalid={reason ? true : undefined}
+        autoComplete="off"
+        autoFocus
+        data-1p-ignore
+        type="text"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={() => {
+          const token = value.trim();
+          if (token.length > 20 && state.status === 'idle') onCheck(token);
+        }}
+        placeholder={placeholder}
+        disabled={disabled}
+        spellCheck={false}
+        className={`${fieldClass} font-mono`}
+      />
+      {state.status === 'pending' && (
+        <p role="status" className={`flex items-center gap-1.5 ${copied}`}>
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          Checking with Slack…
+        </p>
+      )}
+      {reason && <InlineError>{reason}</InlineError>}
     </div>
   );
 }
@@ -165,11 +133,14 @@ function ConnectionSuccess({ conn }: { conn: SlackValidateResponse['connection']
 
 interface Props {
   agentId: string;
+  /** Checking the tokens or connecting: no leaving until it is known how that ended. */
+  onBusyChange?: (busy: boolean) => void;
   onConnect?: () => void;
 }
 
-export function SlackConnectStepper({ agentId, onConnect }: Props) {
+export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props) {
   const [step1Done, setStep1Done] = useState(false);
+  const [reusedApp, setReusedApp] = useState(false);
   const [appToken, setAppToken] = useState('');
   const [botToken, setBotToken] = useState('');
   const [appState, setAppState] = useState<FieldState>({ status: 'idle' });
@@ -181,13 +152,13 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
 
   const validateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  useEffect(() => {
+    onBusyChange?.(connecting);
+    return () => onBusyChange?.(false);
+  }, [connecting, onBusyChange]);
+
   const appVerified = appState.status === 'verified';
   const botVerified = botState.status === 'verified';
-
-  const step2Active = step1Done;
-  const step2Done = appVerified;
-  const step3Active = step1Done && step2Done;
-  const step3Done = botVerified;
 
   // ---------------------------------------------------------------------------
   // Validation helpers
@@ -224,9 +195,6 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
   );
 
   async function handleConnect() {
-    if (connecting || connected) return;
-    setConnecting(true);
-    setConnectError(undefined);
     try {
       await connectAgentSlack(agentId, { appToken: appToken.trim(), botToken: botToken.trim() });
       setConnected(true);
@@ -235,12 +203,12 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Couldn’t connect to Slack. Try again.');
       setConnectionResult(null);
-    } finally {
-      setConnecting(false);
     }
   }
 
   async function checkConnection() {
+    setConnecting(true);
+    setConnectError(undefined);
     try {
       const res = await validateAgentSlackTokens(agentId, {
         appToken: appToken.trim(),
@@ -248,7 +216,7 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
       });
       if (res.connection.valid) {
         setConnectionResult(res.connection);
-        void handleConnect();
+        await handleConnect();
       } else if (res.connection.reason === 'app_mismatch') {
         setConnectError(MISMATCH_COPY);
         setAppState({ status: 'idle' });
@@ -261,14 +229,16 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
       }
     } catch {
       setConnectError('Couldn’t reach Slack to verify your tokens. Try again in a moment.');
+    } finally {
+      setConnecting(false);
     }
   }
 
   // Once both tokens are individually verified, validate the pair.
   useEffect(() => {
-    if (appVerified && botVerified && !connecting && !connected) {
-      setTimeout(() => void checkConnection(), 0);
-    }
+    if (!appVerified || !botVerified || connecting || connected) return;
+    const timer = setTimeout(() => void checkConnection(), 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appVerified, botVerified]);
 
@@ -318,189 +288,132 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
     setStep1Done(true);
   }
 
+  function resetApp() {
+    setAppToken('');
+    setAppState({ status: 'idle' });
+    setConnectError(undefined);
+    setConnectionResult(null);
+  }
+
+  function resetBot() {
+    setBotToken('');
+    setBotState({ status: 'idle' });
+    setConnectError(undefined);
+    setConnectionResult(null);
+  }
+
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
 
+  const busy = connecting || connected;
   return (
-    <div className="space-y-5">
-      {/* Step 1 */}
-      <div className="flex gap-3">
-        <StepCircle
-          n={1}
-          done={step1Done}
-          active={true}
-          onClick={
-            step1Done
-              ? () => {
-                  setStep1Done(false);
-                  setAppToken('');
-                  setBotToken('');
-                  setAppState({ status: 'idle' });
-                  setBotState({ status: 'idle' });
-                  setConnected(false);
-                  setConnectError(undefined);
-                  setConnectionResult(null);
-                }
-              : undefined
-          }
-        />
-        <div className="flex-1">
-          <div className="font-serif text-[14px] font-semibold text-text">
-            Create the Slack app
-          </div>
-          <div className="mt-1 font-serif text-[13px] leading-snug text-text-muted">
+    <ol aria-label="Connection steps">
+      <Step n={1} state={step1Done ? 'done' : 'active'} title={reusedApp ? 'Use your Slack app' : 'Create its app in Slack'}>
+        {step1Done ? (
+          <p className={`flex items-center gap-3 ${copied}`}>
+            {reusedApp ? 'Turn on Interactivity in its settings.' : 'Opened in Slack.'}
             <button
-              onClick={openInstall}
-              className="font-serif text-[13px] text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent"
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setStep1Done(false);
+                setReusedApp(false);
+                resetApp();
+                resetBot();
+              }}
+              className={textAction}
             >
-              Create app in Slack
+              Change
             </button>
-            {' '}→ pick your workspace → click <strong>Create</strong>.
-            {' '}Anima prefills the app settings. If you reuse an existing app, enable Interactivity in Slack first.
-          </div>
-          {!step1Done && (
-            <button
-              onClick={() => setStep1Done(true)}
-              className="mt-1.5 font-sans text-[11px] text-text-subtle underline decoration-text-subtle/40 underline-offset-2 hover:text-text-muted hover:decoration-text-muted/40"
-            >
-              Use an existing app
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Step 2 — App-Level Token */}
-      <div
-        className={['flex gap-3', !step2Active ? 'pointer-events-none opacity-40' : ''].join(' ')}
-      >
-        <StepCircle
-          n={2}
-          done={step2Done}
-          active={step2Active}
-          onClick={
-            step2Done
-              ? () => {
-                  setAppToken('');
-                  setAppState({ status: 'idle' });
-                  setConnected(false);
-                  setConnectError(undefined);
-                  setConnectionResult(null);
-                }
-              : undefined
-          }
-        />
-        <div className="flex-1">
-          <div className="font-serif text-[14px] font-semibold text-text">Paste App-Level Token</div>
-          <div className="mt-1 font-serif text-[13px] leading-snug text-text-muted">
-            In Slack: Basic Information → App-Level Tokens → Generate. Add scope{' '}
-            <span className="font-mono text-[11px]">connections:write</span>, then paste the{' '}
-            <span className="font-mono text-[11px]">xapp-…</span> token here.
-          </div>
-          {step2Active && (
-            <div className="mt-2">
-              <input
-                aria-label="App-Level Token"
-                autoComplete="off"
-                type="text"
-                value={appToken}
-                onChange={(e) => handleAppTokenChange(e.target.value)}
-                onBlur={() => {
-                  const t = appToken.trim();
-                  if (t.length > 20 && appState.status === 'idle') void validateApp(t);
+          </p>
+        ) : (
+          <div className="space-y-3">
+            <p className={copied}>Pick your workspace, then click Create. The settings are already filled in.</p>
+            <div className={buttonRow}>
+              <Button onClick={openInstall} className={`${dialogButton} gap-2`}>
+                Create app in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setReusedApp(true);
+                  setStep1Done(true);
                 }}
-                placeholder="xapp-…"
-                disabled={appVerified || connecting}
-                spellCheck={false}
-                className={[
-                  'w-full rounded-sm border bg-muted/30 px-3 py-1.5 font-mono text-[12px] text-text placeholder:font-sans placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-ring',
-                  appState.status === 'verified'
-                    ? 'border-health-ok/50'
-                    : appState.status === 'failed'
-                      ? 'border-health-error/50'
-                      : 'border-border',
-                ].join(' ')}
-              />
-              <FieldStatus state={appState} field="app" />
+                className={dialogButton}
+              >
+                Use an existing app
+              </Button>
             </div>
-          )}
-        </div>
-      </div>
-
-      {/* Step 3 — Bot Token */}
-      <div
-        className={['flex gap-3', !step3Active ? 'pointer-events-none opacity-40' : ''].join(' ')}
-      >
-        <StepCircle
-          n={3}
-          done={step3Done}
-          active={step3Active}
-          onClick={
-            step3Done
-              ? () => {
-                  setBotToken('');
-                  setBotState({ status: 'idle' });
-                  setConnected(false);
-                  setConnectError(undefined);
-                  setConnectionResult(null);
-                }
-              : undefined
-          }
-        />
-        <div className="flex-1">
-          <div className="font-serif text-[14px] font-semibold text-text">Paste Bot User OAuth Token</div>
-          <div className="mt-1 font-serif text-[13px] leading-snug text-text-muted">
-            In Slack: OAuth &amp; Permissions → Install to Workspace, then paste the{' '}
-            <strong>Bot User OAuth Token</strong> (<span className="font-mono text-[11px]">xoxb-…</span>) below.
           </div>
-          {step3Active && (
-            <div className="mt-2 space-y-3">
-              <div>
-                <input
-                  aria-label="Bot User OAuth Token"
-                  autoComplete="off"
-                  type="text"
-                  value={botToken}
-                  onChange={(e) => handleBotTokenChange(e.target.value)}
-                  onBlur={() => {
-                    const t = botToken.trim();
-                    if (t.length > 20 && botState.status === 'idle') void validateBot(t);
-                  }}
-                  placeholder="xoxb-…"
-                  disabled={botVerified || connecting}
-                  spellCheck={false}
-                  className={[
-                    'w-full rounded-sm border bg-muted/30 px-3 py-1.5 font-mono text-[12px] text-text placeholder:font-sans placeholder:text-text-muted focus:outline-none focus:ring-1 focus:ring-ring',
-                    botState.status === 'verified'
-                      ? 'border-health-ok/50'
-                      : botState.status === 'failed'
-                        ? 'border-health-error/50'
-                        : 'border-border',
-                  ].join(' ')}
-                />
-                <FieldStatus state={botState} field="bot" />
-              </div>
-              {connecting && (
-                <div className="flex items-center gap-1.5 font-sans text-[12px] text-text-muted">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>Connecting…</span>
-                </div>
-              )}
-              {connectError && (
-                <div className="flex items-start gap-2">
-                  <X className="mt-px h-3.5 w-3.5 shrink-0 text-health-error" />
-                  <span className="font-sans text-[12px] text-health-error">{connectError}</span>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+        )}
+      </Step>
 
-      {/* Success card — shown once connected */}
-      {connected && connectionResult?.valid && (
-        <ConnectionSuccess conn={connectionResult} />
-      )}
-    </div>
+      <Step n={2} state={appVerified ? 'done' : step1Done ? 'active' : 'upcoming'} title="Paste its App-Level Token">
+        {step1Done && (
+          <div className="space-y-3">
+            {!appVerified && (
+              <p className={copied}>
+                In Slack, open Basic Information → App-Level Tokens and generate one with the scope{' '}
+                <span className={mono}>connections:write</span>.
+              </p>
+            )}
+            <TokenField
+              field="app"
+              label="App-Level Token"
+              placeholder="xapp-…"
+              value={appToken}
+              state={appState}
+              disabled={busy}
+              onChange={handleAppTokenChange}
+              onCheck={(token) => void validateApp(token)}
+              onReset={resetApp}
+            />
+          </div>
+        )}
+      </Step>
+
+      <Step
+        n={3}
+        last
+        state={connected ? 'done' : step1Done && appVerified ? 'active' : 'upcoming'}
+        title="Paste its Bot User OAuth Token"
+      >
+        {step1Done && appVerified && (
+          <div className="space-y-3">
+            {!botVerified && (
+              <p className={copied}>
+                In Slack, open OAuth &amp; Permissions, click Install to Workspace, then copy the token.
+              </p>
+            )}
+            <TokenField
+              field="bot"
+              label="Bot User OAuth Token"
+              placeholder="xoxb-…"
+              value={botToken}
+              state={botState}
+              disabled={busy}
+              onChange={handleBotTokenChange}
+              onCheck={(token) => void validateBot(token)}
+              onReset={resetBot}
+            />
+            {connecting && (
+              <p role="status" className={`flex items-center gap-1.5 ${copied}`}>
+                <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                <span>Connecting…</span>
+              </p>
+            )}
+            {connectError && <InlineError>{connectError}</InlineError>}
+            {connected && connectionResult?.valid && (
+              <p role="status" className="flex items-center gap-1.5 font-sans text-[13px] leading-5 text-health-ok">
+                <Check className="size-3.5 shrink-0" aria-hidden="true" />
+                <span>Connected to {connectionResult.workspaceName ?? 'your workspace'}</span>
+              </p>
+            )}
+          </div>
+        )}
+      </Step>
+    </ol>
   );
 }

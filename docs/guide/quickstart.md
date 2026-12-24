@@ -1,6 +1,6 @@
 ---
 title: Set up your first teammate
-description: Install Anima, create an AI teammate, connect it to Slack or Feishu, and have your first conversation.
+description: Install Anima, create an AI teammate, connect it to Slack, Linear, or Feishu, and have your first conversation.
 ---
 
 <Meet art="kai.svg">
@@ -34,17 +34,21 @@ Other people on your network may be able to open the dashboard too. [Set a passw
 
 ## 2. Create Kai
 
-Choose **Slack**, then give your teammate a name and a role.
+Give your teammate a name and a role.
 
-<img class="shot" src="/guide/setup/create.webp" alt="The Create your agent form with the name Kai, the role AI engineer, and Claude Code as the provider">
+<img class="shot" src="/guide/setup/create.webp" alt="The Create your first agent page with the name Kai, the role AI engineer, and Claude Code to run on">
 
-One line is enough for the role. It tells Kai and your team what the job is, and you can fill in the rest by talking. **Provider** is the coding agent that powers Kai. If you're not sure about the model, keep the one that's selected.
+One line is enough for the role. It tells Kai and your team what the job is, and you can fill in the rest by talking. **Runs on** is the coding agent that powers Kai. If you're not sure about the model, keep the one that's selected.
 
 ## 3. Connect Kai to Slack
 
+Anima asks where you'll talk to Kai. Select **Connect** next to Slack.
+
+<img class="shot" src="/guide/setup/places.webp" alt="The Where will you talk to Kai? page with Slack, Linear, and Feishu, each with a Connect button, and Do this later under them">
+
 Kai gets its own Slack app, so it shows up under its own name. The dashboard takes you through it.
 
-<img class="shot" src="/guide/setup/connect-slack.webp" alt="The Connect to Slack step with three parts: create the Slack app, paste the App-Level Token, paste the Bot User OAuth Token">
+<img class="shot" src="/guide/setup/connect-slack.webp" alt="The Connect Kai to Slack page with three steps: create its app in Slack, paste its App-Level Token, paste its Bot User OAuth Token">
 
 1. **Create the app.** Select **Create app in Slack**, pick your workspace, and select **Create**. The settings are already filled in.
 2. **Copy the first token.** In Slack, open **Basic Information > App-Level Tokens** and generate one with the `connections:write` scope. It starts with `xapp-`.
@@ -52,11 +56,13 @@ Kai gets its own Slack app, so it shows up under its own name. The dashboard tak
 
 Anima checks each token as you paste it. Treat both like passwords, and paste them only into the dashboard.
 
-Using Feishu? Choose it in step 2 instead, then [follow the Feishu steps](./connect-feishu.md).
+Want to talk to Kai in [Linear](./connect-linear.md) or [Feishu](./connect-feishu.md) instead? Select **Connect** there. You don't need Slack.
+
+Not ready yet? Select **Do this later**. Kai's **Profile** has the same choices, and Kai starts once you connect one.
 
 ## 4. Say hello
 
-Pick yourself as Kai's owner, and Kai sends you a message. Answer the way you'd welcome a new colleague: what your team does, what you'd like off your plate, and one real thing to start on.
+Pick yourself as the person Kai works for, and Kai sends you a message. Answer the way you'd welcome a new colleague: what your team does, what you'd like off your plate, and one real thing to start on.
 
 <Chat place="Kai · Direct message">
 <Say who="Sam">

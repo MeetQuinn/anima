@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 
 import { queryKeys } from '@/lib/query-keys';
-import { RecommendedPermissionsState } from './FeishuOnboardingConnect';
+import { RecommendedPermissionsState } from './FeishuPermissionsStep';
 import type { AgentFeishuScopeStatus } from '@shared/agent-config';
 
 // Focus and semantics contract for the Feishu onboarding skip warning, which

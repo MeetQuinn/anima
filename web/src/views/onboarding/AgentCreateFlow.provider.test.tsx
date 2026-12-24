@@ -162,13 +162,13 @@ describe('create page: effort follows the menu of the model it sends', () => {
       { kind: 'grok-cli', present: true },
     ]);
 
-    const codexHint = await screen.findByText(/Install Codex CLI so/);
-    expect(codexHint.textContent).toContain('Codex (not installed):');
+    expect(await screen.findByText('Codex (not installed)')).toBeTruthy();
+    const codexHint = screen.getByText(/Install Codex CLI so/);
     expect(codexHint.textContent).not.toContain('`');
     expect(codexHint.querySelector('code')?.textContent).toBe('codex --version');
 
-    const grokHint = screen.getByText(/Sign in or add credentials for this provider/);
-    expect(grokHint.textContent).toContain('Grok Build (models unavailable):');
+    expect(screen.getByText('Grok Build (models unavailable)')).toBeTruthy();
+    expect(screen.getByText(/Sign in or add credentials for this provider/)).toBeTruthy();
   });
 
   it('omits the per-provider unavailable hint list when all providers are unavailable', () => {

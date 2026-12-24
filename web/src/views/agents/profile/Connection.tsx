@@ -1,19 +1,23 @@
-import { type ComponentProps, type ReactNode, type Ref } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react';
+import { AlertTriangle, ChevronLeft } from 'lucide-react';
 import { DialogHeader, DialogShell } from '@/components/DialogShell';
+import { Button } from '@/components/ui/button';
 
 // Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
 // row with the same anatomy: the platform's own logo and name, one line on where
 // it is connected, and a single action that opens the platform's dialog. A
 // connected row stays quiet and offers Manage on hover. A row that isn't connected
-// has no line: its button already says so. One that needs the user says why and
-// shows its button, so the same situation reads the same on every platform.
+// says what the agent can do there, never "not connected": its button already says
+// so. One that needs the user says why and shows its button, so the same situation
+// reads the same on every platform.
 // Handles, IDs and secondary actions live in the dialog.
 
-function Logo({ src, fills = false }: { src: string; fills?: boolean }) {
+function Logo({ src, fills = false, large = false }: { src: string; fills?: boolean; large?: boolean }) {
   return (
-    <span className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-[11px] bg-white ring-1 ring-border-soft">
-      <img src={src} alt="" className={fills ? 'size-full' : 'size-6'} />
+    <span
+      className={`flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-border-soft ${large ? 'size-14 rounded-xl' : 'size-11 rounded-[11px]'}`}
+    >
+      <img src={src} alt="" className={fills ? 'size-full' : large ? 'size-8' : 'size-6'} />
     </span>
   );
 }
@@ -30,6 +34,7 @@ export function ConnectionRow({
   notes = [],
   action,
   loading = false,
+  primary = false,
   onAction,
 }: {
   label: string;
@@ -40,13 +45,15 @@ export function ConnectionRow({
   connected: boolean;
   /** The workspace name, when the platform reports one. */
   workspace?: string;
-  /** Said when not connected and the button alone would mislead, e.g. "Unavailable". */
+  /** Said when not connected: what the agent does there, or why the button alone would mislead. */
   status?: string;
   notes?: ConnectionNote[];
   /** What the action is called when nothing needs the user (or to connect). */
   action: string;
   /** The state is not known yet: no action, rather than one that may be wrong. */
   loading?: boolean;
+  /** The one to start with when nothing is connected. */
+  primary?: boolean;
   onAction: () => void;
 }) {
   const needsUser = connected && notes.length > 0;
@@ -78,7 +85,9 @@ export function ConnectionRow({
           className={`inline-flex h-8 shrink-0 items-center rounded-md border px-3 font-sans text-[13px] font-medium outline-none transition after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent ${
             quiet
               ? 'border-transparent text-text-muted opacity-0 focus-visible:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100'
-              : 'border-border bg-surface text-text'
+              : primary
+                ? 'border-transparent bg-primary text-primary-foreground group-hover:bg-primary/85'
+                : 'border-border bg-surface text-text group-hover:bg-surface-elevated'
           }`}
         >
           {verb}
@@ -87,6 +96,20 @@ export function ConnectionRow({
     </div>
   );
 }
+
+/** On a page of its own a step opens at the page's scale: the mark, then the headline under it. */
+export function PageHeading({ mark, title, children }: { mark: ReactNode; title: string; children?: ReactNode }) {
+  return (
+    <header className="pb-2">
+      <span className="flex size-14 items-center">{mark}</span>
+      <h1 className="display mt-5 text-balance text-[30px] font-semibold leading-[1.15] text-text">{title}</h1>
+      {children && <div className="mt-2.5 font-sans text-[15px] leading-6 text-text-muted">{children}</div>}
+    </header>
+  );
+}
+
+/** True where a platform's steps are the page itself, not a dialog over one. */
+export const OwnPage = createContext(false);
 
 /** Opens a platform's dialog with the same mark as its row. */
 export function ConnectionHeader({
@@ -102,6 +125,12 @@ export function ConnectionHeader({
   title: string;
   children?: ReactNode;
 }) {
+  if (useContext(OwnPage))
+    return (
+      <PageHeading mark={<Logo src={logo} fills={logoFills} large />} title={title}>
+        {children}
+      </PageHeading>
+    );
   return (
     <DialogHeader>
       <div className={`flex gap-4 ${children ? 'items-start' : 'items-center'}`}>
@@ -197,10 +226,86 @@ export function ConnectionFooter({ children }: { children: ReactNode }) {
   return <footer className="flex flex-wrap items-center gap-2">{children}</footer>;
 }
 
+/** Two ways to do the same thing, side by side; on a phone each fills the line. */
+export const buttonRow = 'flex flex-col gap-2 sm:flex-row sm:items-center';
+
 export const dialogButton = 'h-[44px] px-3.5 text-[13px] md:h-9';
 
 export const quietLink =
   'inline-flex min-h-[44px] items-center font-sans text-[13px] text-text-muted underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted disabled:opacity-50 md:min-h-0';
+
+/** A small action at the end of the line it changes. Underlines are for links, which lead somewhere else. */
+export const textAction =
+  '-mr-2 ml-auto inline-flex min-h-[44px] shrink-0 items-center rounded-md px-2 font-sans text-[13px] font-medium leading-5 text-text-muted outline-none transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:min-h-7';
+
+/**
+ * What a step ends with, in three weights: ink moves on, a frame is another way that
+ * also gets there, and bare text leaves the step (`skip`, `back`).
+ * On a page of its own they fill the column, one under the other. In a dialog they sit
+ * at the bottom right, where every dialog has them, and the way back is on the left;
+ * on a phone a dialog is a page too, and they stack.
+ * On a page the way back is above the step (`PageBack`).
+ */
+export function StepActions({
+  back,
+  skip,
+  other,
+  children,
+}: {
+  back?: StepAction;
+  skip?: StepAction;
+  other?: StepAction;
+  children?: ReactNode;
+}) {
+  const own = useContext(OwnPage);
+  const second = other && (
+    <Button type="button" variant="outline" disabled={other.disabled} onClick={other.onClick}>
+      {other.label}
+    </Button>
+  );
+  const leave = (action: StepAction, className = '') => (
+    <Button type="button" variant="ghost" disabled={action.disabled} onClick={action.onClick} className={`text-text-muted ${className}`}>
+      {action.label}
+    </Button>
+  );
+  if (own)
+    return children || second || skip ? (
+      <div className="mt-7 grid gap-2.5 [&>*]:h-11 [&>*]:w-full [&>*]:text-[14px]">
+        {children}
+        {second}
+        {skip && leave(skip)}
+      </div>
+    ) : null;
+  return (
+    <div className="-mx-5 -mb-6 mt-6 flex flex-col-reverse gap-2 border-t border-border-soft px-5 py-3.5 md:-mx-7 md:-mb-7 md:flex-row md:items-center md:justify-end md:px-7 [&>*]:px-4 md:[&>*]:h-9">
+      {back && leave(back, 'md:-ml-4 md:mr-auto')}
+      {skip && leave(skip, children || second ? '' : 'md:-mr-4')}
+      {second}
+      {children}
+    </div>
+  );
+}
+
+/** Back, over a page's mark: it stays there from step to step and moves nothing under it. */
+export function PageBack({ disabled, onClick }: Omit<StepAction, 'label'>) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="absolute bottom-full -left-2 mb-3 inline-flex h-11 items-center gap-1 rounded-md pl-1 pr-2.5 font-sans text-[14px] text-text-muted outline-none transition-colors hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:h-9"
+    >
+      <ChevronLeft className="size-4" aria-hidden="true" />
+      Back
+    </button>
+  );
+}
+
+export interface StepAction {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
 
 export const fieldClass =
   'h-[44px] w-full min-w-0 rounded-lg border border-border bg-surface-raised px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:font-sans placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-9';

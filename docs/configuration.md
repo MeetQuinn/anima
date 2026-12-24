@@ -29,7 +29,7 @@ modification time and size, so the first read after a save sees the new contents
 | `providerCommands`, `providerArgs` | **Settings > Providers**        | affected agents reload at a safe boundary      |
 | `providerContextLimits`            | **Settings > Providers**        | when saved, and at each provider session start |
 | `releaseTrack`                     | `animactl release-track`        | next update check                              |
-| `workspacePlatform`                | onboarding                      | next dashboard read                            |
+| `workspacePlatform`                | connecting an agent             | next dashboard read                            |
 | `linearWebhook`                    | the agent's Linear setup dialog | next agent-service check                       |
 | `dashboardHost`, `dashboardPort`   | hand edit                       | after a service restart (see below)            |
 | `dashboardAuth`                    | `animactl dashboard-auth`       | next dashboard request                         |
@@ -147,9 +147,9 @@ The package you pass to `npx` still decides what `start` and `restart` install. 
 
 ## Workspace platform (`workspacePlatform`)
 
-| Key                 | Type                    | Default   | What it does                                                                                                                               |
-| ------------------- | ----------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `workspacePlatform` | `"slack"` or `"feishu"` | `"slack"` | The chat platform chosen during onboarding. For an agent with no connected chat yet, the dashboard shows that platform's connection setup. |
+| Key                 | Type                    | Default   | What it does                                                                                                     |
+| ------------------- | ----------------------- | --------- | ---------------------------------------------------------------------------------------------------------------- |
+| `workspacePlatform` | `"slack"` or `"feishu"` | `"slack"` | The chat platform your team last connected. The dashboard offers it first for an agent that isn't connected yet. |
 
 ## Public address (`publicUrl`)
 

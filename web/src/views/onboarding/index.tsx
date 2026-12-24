@@ -1,959 +1,369 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronLeft, ChevronRight, Loader2, X } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  awaitAgentsRefresh,
-  createAgent,
-  refreshDashboardData,
-  startAgentFeishuAppRegistration,
-  updateAgentProfile,
-  updateAgentProvider,
-} from '@/api/agents';
-import { fetchProviderAvailability, fetchWorkspacePlatform, saveWorkspacePlatform } from '@/api/system';
-import {
-  DEFAULT_REASONING_EFFORT,
-  DEFAULT_PROVIDER_KIND,
-  providerCatalog,
-  type ProviderCatalogEntry,
-} from '@shared/provider-catalog';
-import { DEFAULT_AGENT_HOMES_ROOT, defaultAgentHomePath } from '@shared/agent-home';
-import { agentIdFromName } from '@shared/agent-config';
-import {
-  effortOptionsForSelectedModel,
-  firstReadyProvider,
-  preferredEffort,
-  providerCatalogForAvailability,
-  providerModelAuthorityLabel,
-  providerReady,
-  providerUnavailableHint,
-  providerUnavailableLabel,
-  unavailableProviderHints,
-} from '@/lib/provider-availability';
-import { renderInlineCode } from '@/lib/inline-code';
-import { providerLabelList, providerValueLabel } from '@/lib/provider-display';
+import { useCallback, useId, useRef, useState, type FormEvent, type ReactNode, type RefObject } from 'react';
+import { Navigate, useNavigate, type NavigateOptions } from 'react-router-dom';
+import { awaitAgentsRefresh, createAgent, refreshDashboardData } from '@/api/agents';
 import AnimaIcon from '@/components/AnimaIcon';
-import { StepDot, WorkspacePlatformStep } from './components';
-import { Button } from '@/components/ui/button';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DialogHeader, DialogShell } from '@/components/DialogShell';
 import FolderDialog from '@/components/FolderDialog';
-import { SlackConnectStepper } from '@/views/agents/profile/SlackConnectStepper';
-import { FeishuOnboardingConnect, type FeishuOnboardingPhase } from '@/views/agents/profile/FeishuOnboardingConnect';
-import { OwnerPickerForm } from '@/views/agents/profile/OwnerPickerForm';
-import { queryKeys } from '@/lib/query-keys';
-import { isFeishuRegistrationActive, useFeishuRegistrationPoll } from '@/hooks/useFeishuRegistrationPoll';
-import type { AgentFeishuRegisterAppStatus } from '@shared/agent-config';
-import { DEFAULT_TEAM_ID, type TeamConfig, type WorkspacePlatform } from '@shared/server-settings';
+import { Button } from '@/components/ui/button';
+import { useAgents } from '@/hooks/useAgentDirectory';
+import { agentColor, initialOf } from '@/lib/avatars';
+import { InlineError, OwnPage, PageBack, PageHeading, StepActions } from '@/views/agents/profile/Connection';
+import { PlaceConnect, PlaceList, PLACES, useAgentChat, type Place } from '@/views/agents/profile/Places';
+import { EditAffordance } from '@/views/agents/profile/Primitives';
+import { agentIdFromName } from '@shared/agent-config';
+import { DEFAULT_AGENT_HOMES_ROOT, defaultAgentHomePath } from '@shared/agent-home';
+import { DEFAULT_TEAM_ID, type TeamConfig } from '@shared/server-settings';
+import { RuntimePicker } from './RuntimePicker';
+import { useRuntimePick } from './useRuntimePick';
 
-const WORKSPACE_PLATFORM_LABELS: Record<WorkspacePlatform, string> = {
-  feishu: 'Feishu',
-  slack: 'Slack',
-};
-
-const FEISHU_CREATE_SLOW_MS = 15_000;
-
-// ---------------------------------------------------------------------------
-// AgentCreateFlow
-// ---------------------------------------------------------------------------
-
-interface AgentCreateFlowProps {
-  firstRun: boolean;
-  onClose: (createdAgentId?: string) => void;
-  // The team registry + the working-context team a new agent should land in. When
-  // there is only the default team, no team chrome appears and behavior is
-  // identical to the pre-teams flow.
-  teams?: TeamConfig[];
-  defaultTeamId?: string;
-  onComplete?: (
-    agentId: string,
-    justConnected?: 'feishu',
-    /**
-     * True only when the connect will produce a Feishu greeting (auto-registered
-     * app). The manual existing-app path is left ungreeted (#154), so it lands on
-     * the activity view but must NOT arm the "say hi" banner.
-     */
-    greetingBanner?: boolean,
-  ) => void;
+/** What the page the flow hands over to should say about how it ended. */
+interface FlowResult {
+  /** The place connected here. Without one, the agent waits on its Profile. */
+  place?: Place;
+  /** The agent writes to its owner by itself, so the page can say a message is on its way. */
+  greets?: boolean;
 }
 
-type FlowStep = 'agent' | 'connect' | 'permissions' | 'owner' | 'platform';
+const label = 'mb-1.5 block font-sans text-[13px] leading-5 text-text-muted';
+const field =
+  'h-11 w-full rounded-lg border border-border bg-surface-raised px-3.5 font-sans text-[16px] text-text outline-none transition-colors placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:opacity-60 md:h-10 md:text-[14px]';
 
-export function AgentCreateFlow({ firstRun, onClose, onComplete, teams, defaultTeamId }: AgentCreateFlowProps) {
-  const queryClient = useQueryClient();
-  // Optional preview params for dev/screenshot use
-  const previewSearch =
-    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
-  const previewStepRaw = Number(previewSearch.get('_previewStep') ?? 0);
-  const previewFeishuPhase = (previewSearch.get('_previewFeishu') as FeishuOnboardingPhase | null) ?? undefined;
-  const previewPlatform = (previewSearch.get('_previewPlatform') as WorkspacePlatform | null) ?? undefined;
-  const previewCreateLoading = import.meta.env.DEV && previewSearch.get('_previewCreateLoading') === 'feishu';
-  const previewCreateSlow = previewCreateLoading && previewSearch.get('_previewSlow') === '1';
-  const previewStepName = previewSearch.get('_previewStep');
-  const previewStep: FlowStep | undefined = previewFeishuPhase
-    ? previewFeishuPhase === 'permissions' || previewFeishuPhase === 'connected'
-      ? 'permissions'
-      : 'connect'
-    : previewStepName === 'platform'
-      ? 'platform'
-      : previewStepRaw === 1
-        ? 'agent'
-        : previewStepRaw === 2
-          ? 'connect'
-          : previewStepRaw === 3
-            ? previewPlatform === 'feishu'
-              ? 'permissions'
-              : 'owner'
-            : undefined;
+/**
+ * A new agent, in one go: who it is, then where people talk to it. The agent is
+ * real after the first step, so the second can wait: its Profile keeps asking.
+ */
+export function AgentCreateFlow({
+  firstRun,
+  teams = [],
+  defaultTeamId = DEFAULT_TEAM_ID,
+  onClose,
+  onCreated,
+  onFinish,
+}: {
+  /** The first agent ever: a page of its own, with nothing behind it to go back to. */
+  firstRun: boolean;
+  teams?: TeamConfig[];
+  /** The team whose sidebar this was opened from; the agent joins it. */
+  defaultTeamId?: string;
+  /** Left before there was an agent. */
+  onClose: () => void;
+  onCreated?: () => void;
+  onFinish?: (agentId: string, result: FlowResult) => void;
+}) {
+  const [agent, setAgent] = useState<{ id: string; name: string } | null>(null);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const chat = useAgentChat(agent?.id);
+  // In a chat already, the flow goes on from there. Linear can come beside it.
+  const at = place === 'linear' ? place : (chat ?? place);
 
-  const [step, setStep] = useState<FlowStep>(previewStep ?? (firstRun ? 'platform' : 'agent'));
-  const [workspacePlatform, setWorkspacePlatform] = useState<WorkspacePlatform>(
-    previewFeishuPhase ? 'feishu' : (previewPlatform ?? 'slack'),
-  );
-  const [workspacePlatformTouched, setWorkspacePlatformTouched] = useState(false);
-  const [platformSaving, setPlatformSaving] = useState(false);
-  const [platformError, setPlatformError] = useState<string | undefined>();
-
-  // Step 1 state
-  const [name, setName] = useState('');
-  const [nameTouched, setNameTouched] = useState(false);
-  const [role, setRole] = useState('');
-  const [providerKind, setProviderKind] = useState<ProviderCatalogEntry['kind']>(DEFAULT_PROVIDER_KIND);
-  const [model, setModel] = useState(
-    providerCatalog().find((o) => o.kind === DEFAULT_PROVIDER_KIND)?.defaultModel ?? '',
-  );
-  const [effort, setEffort] = useState(DEFAULT_REASONING_EFFORT);
-
-  // Home section state
-  const [homeExpanded, setHomeExpanded] = useState(false);
-  const [customParent, setCustomParent] = useState<string | null>(null);
-  const [showPicker, setShowPicker] = useState(false);
-
-  // Team a new agent lands in. Fixed to the team the create action launched from
-  // (defaultTeamId) — there is no in-modal team picker, so the agent joins
-  // whichever team's sidebar it was started from.
-  const teamsList = teams ?? [];
-  const [teamId] = useState(defaultTeamId ?? DEFAULT_TEAM_ID);
-  const selectedTeam = teamsList.find((t) => t.id === teamId);
-  // The team's agents live under $TEAM_HOME/agents/. For the default team this is
-  // exactly DEFAULT_AGENT_HOMES_ROOT, so N=1 create is byte-identical to today.
-  const teamAgentsRoot = selectedTeam ? `${selectedTeam.home.replace(/\/+$/, '')}/agents` : DEFAULT_AGENT_HOMES_ROOT;
-
-  // Create state
-  const [createdAgentId, setCreatedAgentId] = useState<string | null>(previewFeishuPhase ? 'preview-agent' : null);
-  const [createError, setCreateError] = useState<string | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [createStage, setCreateStage] = useState<'agent' | 'feishu' | undefined>();
-  const [feishuCreateSlow, setFeishuCreateSlow] = useState(false);
-  const [feishuRegistration, setFeishuRegistration] = useState<AgentFeishuRegisterAppStatus | null>(null);
-  const [feishuRegistrationError, setFeishuRegistrationError] = useState<string | undefined>();
-
-  // Feishu connect sub-phase, reported up by FeishuOnboardingConnect.
-  const [feishuPhase, setFeishuPhase] = useState<FeishuOnboardingPhase | undefined>(previewFeishuPhase);
-  const [feishuConnectSource, setFeishuConnectSource] = useState<'registerApp' | 'manual' | null>(
-    previewFeishuPhase === 'permissions' || previewFeishuPhase === 'connected' ? 'registerApp' : null,
-  );
-
-  const nameInputRef = useRef<HTMLInputElement>(null);
-  const createRunRef = useRef(0);
-  const feishuSlowTimerRef = useRef<number | null>(null);
-
-  const { data: providerAvailability, error: providerAvailabilityError } = useQuery({
-    queryKey: queryKeys.providerAvailability(),
-    queryFn: fetchProviderAvailability,
-  });
-  const { data: savedWorkspacePlatform } = useQuery({
-    queryKey: queryKeys.workspacePlatform(),
-    queryFn: fetchWorkspacePlatform,
-  });
-
-  const providerOptions = useMemo(
-    () => providerCatalogForAvailability(providerCatalog(), providerAvailability),
-    [providerAvailability],
-  );
-  // Platform is a pre-step fork, not a numbered step. Each platform gets its own
-  // numbered sequence (Slack: agent → connect → owner; Feishu: agent → connect → permissions),
-  // so the two flows no longer share a stepper count.
-  const numberedSteps = useMemo<FlowStep[]>(() => {
-    const tail: FlowStep[] = workspacePlatform === 'slack' ? ['connect', 'owner'] : ['connect', 'permissions'];
-    return ['agent', ...tail];
-  }, [workspacePlatform]);
-  const onPlatformFork = step === 'platform';
-  const currentStepIndex = Math.max(0, numberedSteps.indexOf(step));
-  // When Feishu reaches its connected moment, the whole sequence reads done so
-  // the success check never sits under an active (red) step dot.
-  const feishuAllDone = workspacePlatform === 'feishu' && feishuPhase === 'connected';
-  const derivedId = agentIdFromName(name.trim());
-  const { pollUntil: pollFeishuRegistrationUntil } = useFeishuRegistrationPoll({
-    agentId: createdAgentId ?? derivedId,
-  });
-
-  // Display helpers — Base UI SelectValue shows raw value before items register;
-  // use render-prop form to always resolve a human label.
-  const displayProvider = (v: string) => providerOptions.find((r) => r.kind === v)?.label ?? v;
-  const currentProvider = providerOptions.find((o) => o.kind === providerKind);
-  // A live model list can arrive after the pick: keep the pick while it is listed,
-  // else the provider's default. The effort follows the same rule for its menu.
-  const selectedModel =
-    currentProvider?.models.length && !currentProvider.models.includes(model)
-      ? currentProvider.defaultModel
-      : model;
-  const selectedEffortOptions = effortOptionsForSelectedModel(
-    currentProvider,
-    selectedModel,
-    providerAvailability,
-  );
-  const selectedEffort = preferredEffort(selectedEffortOptions, effort);
-  const selectedProviderReady = providerReady(currentProvider, providerAvailability);
-  const selectedProviderHint = providerUnavailableHint(currentProvider, providerAvailability);
-  const selectedProviderAuthority = providerModelAuthorityLabel(currentProvider, providerAvailability);
-  const unavailableProviders = unavailableProviderHints(providerOptions, providerAvailability);
-  const allProvidersUnavailable = Boolean(
-    providerAvailability && unavailableProviders.length === providerOptions.length,
-  );
-  const otherUnavailableProviders = allProvidersUnavailable
-    ? []
-    : unavailableProviders.filter((item) => !(selectedProviderHint && item.kind === providerKind));
-  const providerCheckPending = !providerAvailability && !providerAvailabilityError;
-  const effectiveCreating = previewCreateLoading || creating;
-  const effectiveCreateStage = previewCreateLoading ? 'feishu' : createStage;
-  const effectiveFeishuCreateSlow = previewCreateSlow || feishuCreateSlow;
-
-  const homePath = derivedId
-    ? defaultAgentHomePath(derivedId, customParent ?? teamAgentsRoot)
-    : `${customParent ?? teamAgentsRoot}/<name>`;
-
-  // Auto-select a ready provider when availability resolves.
-  useEffect(() => {
-    if (!providerAvailability) return;
-    if (
-      providerReady(
-        providerOptions.find((o) => o.kind === providerKind),
-        providerAvailability,
-      )
-    )
-      return;
-    const next = firstReadyProvider(providerOptions, providerAvailability);
-    if (!next) return;
-    setTimeout(() => {
-      setProviderKind(next.kind);
-      setModel(next.defaultModel);
-      setEffort(
-        preferredEffort(effortOptionsForSelectedModel(next, next.defaultModel, providerAvailability)),
-      );
-    }, 0);
-  }, [providerAvailability, providerKind, providerOptions]);
-
-  // Auto-focus the name field whenever we land on the agent step. Keyed to
-  // `step` (not mount): on first-run the component mounts on the platform fork,
-  // so the input doesn't exist yet — focus only once it's rendered.
-  useEffect(() => {
-    if (step !== 'agent') return;
-    const t = setTimeout(() => nameInputRef.current?.focus(), 50);
-    return () => clearTimeout(t);
-  }, [step]);
-
-  useEffect(() => {
-    if (previewPlatform || previewFeishuPhase) return;
-    if (!savedWorkspacePlatform) return;
-    if (workspacePlatformTouched) return;
-    const timer = setTimeout(() => setWorkspacePlatform(savedWorkspacePlatform), 0);
-    return () => clearTimeout(timer);
-  }, [savedWorkspacePlatform, workspacePlatformTouched, previewPlatform, previewFeishuPhase]);
-
-  useEffect(() => {
-    if (step === 'platform' || numberedSteps.includes(step)) return;
-    const timer = setTimeout(() => setStep(numberedSteps[numberedSteps.length - 1] ?? 'agent'), 0);
-    return () => clearTimeout(timer);
-  }, [step, numberedSteps]);
-
-  const handleClose = useCallback(async () => {
-    if (createdAgentId) {
+  const leave = useCallback(
+    async (result: FlowResult = {}) => {
+      if (!agent) return onClose();
       refreshDashboardData();
-      // Closing after Step 1 leaves a real, inert agent behind. Make sure the
-      // shell sees it before we leave the flow so the user lands on that agent's
-      // Profile instead of bouncing through the first-run redirect.
+      // The shell must know the agent before the flow lands on it, or it picks another.
       await awaitAgentsRefresh().catch(() => undefined);
-    }
-    onClose(createdAgentId ?? undefined);
-  }, [createdAgentId, onClose]);
+      onFinish?.(agent.id, result);
+    },
+    [agent, onClose, onFinish],
+  );
 
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || e.defaultPrevented || effectiveCreating) return;
-      if (showPicker) {
-        setShowPicker(false);
-        return;
-      }
-      void handleClose();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [handleClose, effectiveCreating, showPicker]);
+  const Frame = firstRun ? PageFrame : DialogFrame;
 
-  useEffect(() => {
-    return () => {
-      createRunRef.current += 1;
-      clearFeishuSlowTimer();
-    };
-  }, []);
-
-  function handleProviderChange(next: ProviderCatalogEntry['kind']) {
-    const nextProvider = providerOptions.find((o) => o.kind === next);
-    const nextModel = nextProvider?.defaultModel ?? '';
-    const nextEfforts = effortOptionsForSelectedModel(nextProvider, nextModel, providerAvailability);
-    setProviderKind(next);
-    setModel(nextModel);
-    setEffort(preferredEffort(nextEfforts));
-  }
-
-  async function persistPlatform(next: WorkspacePlatform) {
-    if (platformSaving) return;
-    setPlatformSaving(true);
-    setPlatformError(undefined);
-    try {
-      // Keep the chosen-card "settle" beat visible even when the save is
-      // instant (e.g. local dev), so the selection registers before the next
-      // step slides in. Sub-250ms reads as polish, not friction.
-      const [savedPlatform] = await Promise.all([
-        saveWorkspacePlatform(next),
-        new Promise((resolve) => setTimeout(resolve, 220)),
-      ]);
-      setWorkspacePlatform(savedPlatform);
-      queryClient.setQueryData(queryKeys.workspacePlatform(), savedPlatform);
-      setStep('agent');
-    } catch (err) {
-      setPlatformError(err instanceof Error ? err.message : 'Could not save platform');
-    } finally {
-      setPlatformSaving(false);
-    }
-  }
-
-  // Click-to-advance: pick the platform and persist in one action (no Confirm).
-  function handlePlatformChoose(next: WorkspacePlatform) {
-    if (platformSaving) return;
-    setWorkspacePlatformTouched(true);
-    setWorkspacePlatform(next);
-    void persistPlatform(next);
-  }
-
-  function clearFeishuSlowTimer() {
-    if (feishuSlowTimerRef.current !== null) {
-      window.clearTimeout(feishuSlowTimerRef.current);
-      feishuSlowTimerRef.current = null;
-    }
-  }
-
-  function startFeishuSlowTimer(runId: number) {
-    clearFeishuSlowTimer();
-    setFeishuCreateSlow(false);
-    feishuSlowTimerRef.current = window.setTimeout(() => {
-      if (createRunRef.current === runId) setFeishuCreateSlow(true);
-    }, FEISHU_CREATE_SLOW_MS);
-  }
-
-  async function waitForFeishuVerification(
-    agentId: string,
-    runId: number,
-  ): Promise<AgentFeishuRegisterAppStatus | null> {
-    const next = await startAgentFeishuAppRegistration(agentId, {
-      botName: name.trim() || undefined,
-    });
-    if (createRunRef.current !== runId) return null;
-    setFeishuRegistration(next);
-
-    return pollFeishuRegistrationUntil(next, {
-      agentId,
-      isCurrentRun: () => createRunRef.current === runId,
-      onStatus: setFeishuRegistration,
-      shouldContinue: (status) => isFeishuRegistrationActive(status) && !status.verificationUrl,
-    });
-  }
-
-  async function handleCreate() {
-    if (creating) return;
-    setNameTouched(true);
-    if (!derivedId || !role.trim() || !selectedProviderReady) return;
-
-    const runId = createRunRef.current + 1;
-    const preserveFeishuPermissions =
-      workspacePlatform === 'feishu' &&
-      Boolean(createdAgentId) &&
-      (feishuPhase === 'permissions' || feishuPhase === 'connected');
-    createRunRef.current = runId;
-    setCreating(true);
-    setCreateStage(workspacePlatform === 'feishu' && !createdAgentId ? 'feishu' : 'agent');
-    setCreateError(null);
-    if (!preserveFeishuPermissions) {
-      setFeishuRegistration(null);
-      setFeishuRegistrationError(undefined);
-      setFeishuPhase(undefined);
-      setFeishuConnectSource(null);
-    }
-    if (workspacePlatform === 'feishu' && !preserveFeishuPermissions) startFeishuSlowTimer(runId);
-    else clearFeishuSlowTimer();
-
-    let nextAgentId = createdAgentId;
-    const provider = {
-      kind: providerKind,
-      model: selectedModel,
-      ...(selectedEffort ? { reasoningEffort: selectedEffort } : {}),
-    };
-    try {
-      // Agent already created (user went back from connect) — re-apply the full
-      // draft, including provider. Skipping provider left the first create's kind
-      // (e.g. Claude Code) when the user switched to Grok on the return pass.
-      if (nextAgentId) {
-        await updateAgentProfile(nextAgentId, { displayName: name.trim(), role: role.trim() });
-        // No effort menu: clear the one the first create may have saved.
-        await updateAgentProvider(nextAgentId, { ...provider, reasoningEffort: selectedEffort || null });
-        refreshDashboardData();
-      } else {
-        const agent = await createAgent({
-          name: name.trim(),
-          role: role.trim(),
-          homePath,
-          provider,
-          teamId,
-        });
-        nextAgentId = agent.id;
-        setCreatedAgentId(agent.id);
-      }
-
-      if (createRunRef.current !== runId) return;
-      if (workspacePlatform === 'feishu') {
-        if (preserveFeishuPermissions) {
-          setStep('permissions');
-          return;
-        }
-        try {
-          const registration = await waitForFeishuVerification(nextAgentId, runId);
-          if (!registration || createRunRef.current !== runId) return;
-
-          if (registration.state === 'connected') {
-            setFeishuConnectSource('registerApp');
-            setFeishuPhase('permissions');
-            setStep('permissions');
-            return;
-          }
-
-          if (registration.state === 'failed') {
-            setFeishuRegistrationError(
-              registration.error?.description ?? registration.error?.message ?? 'Could not start Feishu app setup',
-            );
-            setFeishuPhase('fallback');
-            setStep('connect');
-            return;
-          }
-
-          setFeishuPhase('authorizing');
-          setStep('connect');
-          return;
-        } catch (err) {
-          if (createRunRef.current !== runId) return;
-          setFeishuRegistrationError(err instanceof Error ? err.message : 'Could not start Feishu app setup');
-          setFeishuPhase('fallback');
-          setStep('connect');
-          return;
-        }
-      }
-
-      setStep('connect');
-    } catch (err) {
-      if (createRunRef.current !== runId) return;
-      setCreateError(
-        err instanceof Error ? err.message : createdAgentId ? 'Failed to update agent' : 'Failed to create agent',
-      );
-    } finally {
-      if (createRunRef.current === runId) {
-        clearFeishuSlowTimer();
-        setCreating(false);
-        setCreateStage(undefined);
-        setFeishuCreateSlow(false);
-      }
-    }
-  }
-
-  async function handleSlackConnected() {
-    // Await the agents refetch so AgentReconciler sees the new agent before
-    // we navigate — otherwise it redirects to a different agent (stale cache).
-    await awaitAgentsRefresh();
-    setStep('owner');
-  }
-
-  async function handleFeishuConnected(source: 'registerApp' | 'manual', agentIdOverride = createdAgentId) {
-    setFeishuConnectSource(source);
-    await awaitAgentsRefresh();
-    // Jump to activity on any successful connect, but only arm the greeting
-    // banner when the app was auto-registered — the manual path has no owner
-    // open_id and never greets (#154), so a "say hi" promise there would be false.
-    if (agentIdOverride) onComplete?.(agentIdOverride, 'feishu', source === 'registerApp');
-  }
-
-  function handleFeishuPhaseChange(phase: FeishuOnboardingPhase) {
-    setFeishuPhase(phase);
-    if (phase === 'permissions') setStep('permissions');
-  }
-
-  function handleOwnerComplete() {
-    if (createdAgentId) onComplete?.(createdAgentId);
-  }
-
-  const stepTitle =
-    step === 'platform'
-      ? 'Where does your team work?'
-      : step === 'agent'
-        ? 'Create your agent'
-        : step === 'connect'
-          ? `Connect to ${WORKSPACE_PLATFORM_LABELS[workspacePlatform]}`
-          : step === 'permissions'
-            ? 'Authorize Feishu permissions'
-            : 'Pick an owner';
-  const createDisabledReason = (() => {
-    if (effectiveCreating) return undefined;
-    if (!derivedId) return 'Enter a name';
-    if (!role.trim()) return 'Enter a role';
-    if (providerAvailabilityError) return 'Provider check failed';
-    if (providerCheckPending) return 'Checking providers…';
-    if (!selectedProviderReady) return 'Set up a provider first';
-    return undefined;
-  })();
-  const createButtonLabel = effectiveCreating
-    ? effectiveCreateStage === 'feishu'
-      ? 'Creating your Feishu app…'
-      : createdAgentId
-        ? 'Saving…'
-        : 'Creating…'
-    : (createDisabledReason ?? (createdAgentId ? 'Save & continue →' : 'Create agent →'));
-
-  // -------------------------------------------------------------------------
-  // Directory picker overlay
-  // -------------------------------------------------------------------------
-
-  if (showPicker) {
+  if (!agent)
     return (
-      <FolderDialog
-        title="Choose home folder"
-        onChoose={(dir) => {
-          setCustomParent(dir);
-          setShowPicker(false);
-        }}
-        onClose={() => setShowPicker(false)}
-      />
+      <Frame
+        title={firstRun ? 'Create your first agent' : 'New agent'}
+        lead={firstRun ? 'It lives on this computer. You talk to it in Slack or Linear.' : undefined}
+        busy={busy}
+        initialFocus={nameRef}
+        onClose={onClose}
+      >
+        <CreateForm
+          nameRef={nameRef}
+          team={teams.find((team) => team.id === defaultTeamId)}
+          teamId={defaultTeamId}
+          wide={firstRun}
+          onBusyChange={setBusy}
+          onCreated={(created) => {
+            setAgent(created);
+            onCreated?.();
+          }}
+        />
+      </Frame>
     );
+
+  if (!at)
+    return (
+      <Frame
+        key="places"
+        mark={agent.name}
+        title={`Where will you talk to ${agent.name}?`}
+        lead="Start with one. You can add more later."
+        onClose={() => void leave()}
+      >
+        <div className="pt-2">
+          <PlaceList onChoose={setPlace} />
+          <StepActions skip={{ label: 'Do this later', onClick: () => void leave() }} />
+        </div>
+      </Frame>
+    );
+
+  const back = connected || at === chat ? undefined : () => setPlace(null);
+  return (
+    <Frame
+      key={at}
+      announce={`Connect ${agent.name} to ${PLACES[at].label}`}
+      busy={busy}
+      onBack={back}
+      onClose={() => void leave({ place: connected ? at : chat })}
+    >
+      <PlaceConnect
+        agentId={agent.id}
+        agentName={agent.name}
+        place={at}
+        already={at !== place}
+        back={back && { label: 'Back', disabled: busy, onClick: back }}
+        onBusyChange={setBusy}
+        onConnected={() => setConnected(true)}
+        onDone={(result) => void leave(result)}
+      />
+    </Frame>
+  );
+}
+
+function CreateForm({
+  nameRef,
+  team,
+  teamId,
+  wide,
+  onBusyChange,
+  onCreated,
+}: {
+  nameRef: RefObject<HTMLInputElement | null>;
+  team?: TeamConfig;
+  teamId: string;
+  wide: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onCreated: (agent: { id: string; name: string }) => void;
+}) {
+  const [name, setName] = useState('');
+  const [role, setRole] = useState('');
+  const [parent, setParent] = useState<string | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [error, setError] = useState('');
+  const pick = useRuntimePick();
+  const ids = useId();
+
+  // The team's agents live together in its home folder.
+  const root = parent ?? (team ? `${team.home.replace(/\/+$/, '')}/agents` : DEFAULT_AGENT_HOMES_ROOT);
+  const agentId = agentIdFromName(name.trim());
+  const homePath = agentId ? defaultAgentHomePath(agentId, root) : `${root}/…`;
+  const unusableName = Boolean(name.trim()) && !agentId;
+  const ready = Boolean(agentId && role.trim() && pick.ready) && !creating;
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    if (!ready) return;
+    setCreating(true);
+    onBusyChange(true);
+    setError('');
+    try {
+      const agent = await createAgent({ name: name.trim(), role: role.trim(), homePath, provider: pick.value, teamId });
+      onBusyChange(false);
+      onCreated({ id: agent.id, name: name.trim() });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Failed to create agent');
+      setCreating(false);
+      onBusyChange(false);
+    }
   }
 
-  // -------------------------------------------------------------------------
-  // Card content
-  // -------------------------------------------------------------------------
-
-  const card = (
-    <div className="relative w-full max-w-xl rounded-sm border border-border-soft bg-surface shadow-deep">
-      {/* hero lives outside the card now — see shell below */}
-
-      {/* ---- Card header row ---- */}
-      <div className="flex items-start justify-between gap-3 border-b border-border-soft px-6 py-4">
-        <div className="min-w-0 space-y-3">
-          <div className="flex items-center gap-2">
-            {step === 'agent' && firstRun && (
-              <button
-                onClick={() => setStep('platform')}
-                className="-ml-1.5 flex size-[44px] md:size-7 items-center justify-center rounded-sm text-text-subtle transition-colors hover:bg-surface-elevated hover:text-text-muted"
-                title="Back to platform"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-            )}
-            <span className="font-serif text-[18px] font-semibold leading-tight text-text">{stepTitle}</span>
-          </div>
-          {!onPlatformFork && (
-            <div className="flex items-center gap-1">
-              {numberedSteps.map((entry, index) => (
-                <StepDot
-                  key={entry}
-                  n={index + 1}
-                  current={feishuAllDone ? numberedSteps.length + 1 : currentStepIndex + 1}
-                  done={feishuAllDone || index < currentStepIndex}
-                  last={index === numberedSteps.length - 1}
-                  onClick={
-                    index < currentStepIndex && !(workspacePlatform === 'feishu' && entry === 'connect')
-                      ? () => setStep(entry)
-                      : undefined
-                  }
-                />
-              ))}
-            </div>
+  return (
+    <>
+      <form onSubmit={(event) => void create(event)} className="space-y-5 pt-4">
+        <div>
+          <label htmlFor={`${ids}name`} className={label}>
+            Name
+          </label>
+          <input
+            id={`${ids}name`}
+            ref={nameRef}
+            autoFocus={wide}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            disabled={creating}
+            autoComplete="off"
+            data-1p-ignore
+            aria-invalid={unusableName || undefined}
+            placeholder="e.g. Aria"
+            className={field}
+          />
+          {unusableName && (
+            <p role="alert" className="mt-1.5 font-sans text-[13px] leading-5 text-health-error">
+              Name must include at least one letter or number.
+            </p>
           )}
         </div>
-        {/* X close — hidden on first-run before any agent is created (no destination behind it) */}
-        {(!firstRun || createdAgentId) && (
-          <button
-            onClick={() => void handleClose()}
-            className="-mt-3 flex size-[44px] shrink-0 md:-mt-1 md:size-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface-elevated hover:text-text"
-            title="Close"
-          >
-            <X className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      {/* Platform fork renders as its own welcome surface (see firstRun shell),
-          not inside this card chrome. */}
-
-      {/* ---- Step: Create agent + home ---- */}
-      {step === 'agent' && (
-        <div className="animate-in fade-in slide-in-from-right-4 fill-mode-both duration-300 motion-reduce:animate-none px-6 py-6">
-          <div className="space-y-4">
-            {/* Name */}
-            <div>
-              <label className="font-sans mb-1.5 block text-[12px] font-medium uppercase tracking-[0.08em] text-text-muted">
-                Name
-              </label>
-              <input
-                ref={nameInputRef}
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleCreate();
-                }}
-                placeholder="e.g. Aria"
-                className="h-[44px] w-full rounded-sm border border-border-soft bg-surface px-3 py-2 font-sans text-[13px] leading-5 md:h-10 text-text placeholder:text-text-subtle focus:border-accent focus:outline-none"
-              />
-              {nameTouched && !derivedId && (
-                <p className="font-sans mt-1 text-[11px] text-health-error">
-                  Name must include at least one letter or number.
-                </p>
-              )}
-            </div>
-
-            {/* Role */}
-            <div>
-              <label className="font-sans mb-1.5 block text-[12px] font-medium uppercase tracking-[0.08em] text-text-muted">
-                Role
-              </label>
-              <input
-                type="text"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') void handleCreate();
-                }}
-                placeholder="e.g. Full-stack developer"
-                className="h-[44px] w-full rounded-sm border border-border-soft bg-surface px-3 py-2 font-sans text-[13px] leading-5 md:h-10 text-text placeholder:text-text-subtle focus:border-accent focus:outline-none"
-              />
-            </div>
-
-            {/* Provider */}
-            <div>
-              <label className="font-sans mb-1.5 block text-[12px] font-medium uppercase tracking-[0.08em] text-text-muted">
-                Provider
-              </label>
-              {allProvidersUnavailable ? (
-                <p className="font-sans text-[12px] text-health-warn">
-                  No providers detected. Install {providerLabelList(providerOptions)} first.
-                </p>
-              ) : (
-                /* Stack on phones: three columns inside the card leave ~100px
-                   per select at 375px, truncating every provider/model name. */
-                <div
-                  className={[
-                    'grid grid-cols-1 gap-2',
-                    selectedEffortOptions.length > 0 ? 'sm:grid-cols-3' : 'sm:grid-cols-2',
-                  ].join(' ')}
-                >
-                  <Select
-                    value={providerKind}
-                    onValueChange={(v) => handleProviderChange(v as ProviderCatalogEntry['kind'])}
-                  >
-                    <SelectTrigger className="!h-[44px] w-full font-sans text-[13px] md:!h-10">
-                      <SelectValue>{(v: string) => displayProvider(v)}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {providerOptions.map((r) => {
-                        const unavailableLabel = providerAvailability
-                          ? providerUnavailableLabel(r, providerAvailability)
-                          : undefined;
-                        return (
-                          <SelectItem key={r.kind} value={r.kind} disabled={Boolean(unavailableLabel)}>
-                            {r.label}
-                            {unavailableLabel ? ` · ${unavailableLabel}` : ''}
-                          </SelectItem>
-                        );
-                      })}
-                    </SelectContent>
-                  </Select>
-                  <Select
-                    value={selectedModel}
-                    onValueChange={(v) => {
-                      if (!v) return;
-                      const nextEfforts = effortOptionsForSelectedModel(
-                        currentProvider,
-                        v,
-                        providerAvailability,
-                      );
-                      setModel(v);
-                      setEffort(preferredEffort(nextEfforts));
-                    }}
-                  >
-                    <SelectTrigger className="!h-[44px] w-full font-sans text-[13px] md:!h-10">
-                      <SelectValue>{(v: string) => providerValueLabel(v, currentProvider)}</SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {(currentProvider?.models ?? []).map((m) => (
-                        <SelectItem key={m} value={m}>
-                          {providerValueLabel(m, currentProvider)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  {selectedEffortOptions.length > 0 && (
-                    <Select
-                      value={selectedEffort}
-                      onValueChange={(v) => {
-                        if (v) setEffort(v);
-                      }}
-                    >
-                      <SelectTrigger className="!h-[44px] w-full font-sans text-[13px] md:!h-10">
-                        <SelectValue>{(v: string) => providerValueLabel(v)}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {selectedEffortOptions.map((e) => (
-                          <SelectItem key={e} value={e}>
-                            {providerValueLabel(e)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
-                </div>
-              )}
-              {selectedProviderHint && (
-                <p className="font-sans mt-1 text-[11px] leading-snug text-health-warn">
-                  {renderInlineCode(selectedProviderHint)}
-                </p>
-              )}
-              {otherUnavailableProviders.length > 0 && (
-                <div className="mt-1.5 space-y-1 font-sans text-[11px] leading-snug text-text-muted">
-                  {otherUnavailableProviders.map((item) => (
-                    <p key={item.kind}>
-                      <span className="font-medium text-text">{item.label}</span> ({item.status}):{' '}
-                      {renderInlineCode(item.hint)}
-                    </p>
-                  ))}
-                </div>
-              )}
-              {selectedProviderAuthority && !selectedProviderHint && (
-                <p className="font-sans mt-1 text-[10px] text-text-subtle">{selectedProviderAuthority}</p>
-              )}
-              {providerCheckPending && (
-                <p className="font-sans mt-1 text-[11px] text-text-subtle">Checking providers…</p>
-              )}
-              {providerAvailabilityError && (
-                <p className="font-sans mt-1 text-[11px] text-health-error">
-                  Provider check failed:{' '}
-                  {providerAvailabilityError instanceof Error
-                    ? providerAvailabilityError.message
-                    : String(providerAvailabilityError)}
-                </p>
-              )}
-            </div>
-
-            {/* No team picker here: the agent joins whichever team's sidebar the
-                "+ add agent" action was launched from (passed in as defaultTeamId).
-                Its home lands under that team's folder. */}
-
-            {/* Home — collapsed secondary field; hidden when agent already created (dir exists) */}
-            {!createdAgentId && (
-              <div>
-                <button
-                  type="button"
-                  onClick={() => setHomeExpanded((v) => !v)}
-                  className="font-sans flex items-center gap-1 text-[12px] text-text-muted hover:text-text transition-colors"
-                >
-                  {homeExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-                  Home folder
-                </button>
-
-                {homeExpanded && (
-                  <div className="mt-2 rounded-sm border border-border-soft bg-surface-elevated p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="font-mono text-[13px] text-text break-all">{homePath}</div>
-                        <p className="font-sans mt-1.5 text-[12px] text-text-muted">
-                          Created automatically for this agent's memory and files.
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setShowPicker(true)}
-                        className="font-sans shrink-0 text-[12px] text-text-muted underline decoration-text-muted/40 underline-offset-2 hover:text-text hover:decoration-text/40 transition-colors"
-                      >
-                        Change
-                      </button>
-                    </div>
-                    {customParent && (
-                      <button
-                        type="button"
-                        onClick={() => setCustomParent(null)}
-                        className="font-sans mt-2 text-[11px] text-text-subtle underline underline-offset-2 hover:text-text transition-colors"
-                      >
-                        Reset to default
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {createError && <p className="font-sans mt-3 text-[12px] text-health-error">{createError}</p>}
-
-          <div className="mt-6">
-            <Button
-              className="w-full"
-              onClick={() => void handleCreate()}
-              disabled={effectiveCreating || !!createDisabledReason}
-            >
-              {effectiveCreating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-              {createButtonLabel}
-            </Button>
-            {effectiveCreateStage === 'feishu' && effectiveFeishuCreateSlow && (
-              <p className="mt-2 text-center font-sans text-[11px] text-text-subtle">
-                This is taking longer than usual.
+        <div>
+          <label htmlFor={`${ids}role`} className={label}>
+            Role
+          </label>
+          <input
+            id={`${ids}role`}
+            value={role}
+            onChange={(event) => setRole(event.target.value)}
+            disabled={creating}
+            autoComplete="off"
+            placeholder="e.g. Full-stack developer"
+            className={field}
+          />
+        </div>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <p id={`${ids}runs`} className={label}>
+              Runs on
+            </p>
+            {/* Beside the label: under the field, everything below would jump when it goes. */}
+            {!pick.ready && !pick.nothingReady && pick.checking && (
+              <p role="status" className="font-sans text-[13px] leading-5 text-text-subtle">
+                Checking providers…
               </p>
             )}
           </div>
+          <RuntimePicker pick={pick} labelledBy={`${ids}runs`} />
         </div>
-      )}
-
-      {/* ---- Step: Connect platform ---- */}
-      {step === 'connect' && createdAgentId && workspacePlatform === 'slack' && (
-        <div className="px-6 py-6">
-          <SlackConnectStepper agentId={createdAgentId} onConnect={handleSlackConnected} />
+        <div>
+          <p className={label}>Home folder</p>
+          <EditAffordance label={`Change home folder, ${homePath}`} onEdit={() => setPicking(true)}>
+            <span className="block break-all font-serif text-[15px] leading-6 text-text">{homePath}</span>
+          </EditAffordance>
         </div>
+        {error && <InlineError>{error}</InlineError>}
+        <StepActions>
+          <Button type="submit" disabled={!ready}>
+            {creating ? 'Creating…' : 'Create agent'}
+          </Button>
+        </StepActions>
+      </form>
+      {picking && (
+        <FolderDialog
+          title="Choose home folder"
+          startPath={parent ?? undefined}
+          onChoose={(path) => {
+            setParent(path);
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+        />
       )}
-      {(step === 'connect' || step === 'permissions') && createdAgentId && workspacePlatform === 'feishu' && (
-        <div className="px-6 py-6">
-          <FeishuOnboardingConnect
-            agentId={createdAgentId}
-            initialError={feishuRegistrationError}
-            initialRegistration={feishuRegistration}
-            initialConnectSource={feishuConnectSource ?? undefined}
-            previewPhase={previewFeishuPhase}
-            onPhaseChange={handleFeishuPhaseChange}
-            onPendingConnectSource={setFeishuConnectSource}
-            onConnect={(info) => void handleFeishuConnected(info.source)}
-          />
-        </div>
-      )}
-
-      {/* ---- Step: Pick Owner ---- */}
-      {step === 'owner' && createdAgentId && workspacePlatform === 'slack' && (
-        <div className="px-6 py-6">
-          <OwnerPickerForm
-            agentId={createdAgentId}
-            onConfirm={handleOwnerComplete}
-            onSkip={handleOwnerComplete}
-            submitLabel="Assign & finish →"
-            skipLabel="Skip for now →"
-            showRationale
-          />
-        </div>
-      )}
-    </div>
+    </>
   );
-
-  // -------------------------------------------------------------------------
-  // Full-screen shell vs bare card
-  // -------------------------------------------------------------------------
-
-  if (firstRun) {
-    return (
-      // fixed inset-0 + overflow-y-auto sidesteps body { overflow: hidden } so
-      // the page scrolls when content (e.g. Slack connect steps) is taller than
-      // the viewport.
-      <div className="fixed inset-0 overflow-y-auto bg-surface">
-        {onPlatformFork ? (
-          // Platform fork = the brand arrival moment. No card chrome: the
-          // wordmark, the positioning line, and the two choices breathe on the
-          // open surface so the first screen reads as arriving somewhere, not a
-          // dialog. Everything bends to staying fast (one click advances).
-          <div className="flex min-h-full w-full flex-col items-center justify-center px-4 py-12">
-            <div className="flex w-full max-w-md flex-col items-center text-center">
-              <div className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-500 motion-reduce:animate-none flex items-center justify-center gap-2.5">
-                <AnimaIcon className="h-8 w-8 text-accent" />
-                <span className="font-serif text-[34px] font-semibold leading-none text-text">Anima</span>
-              </div>
-              <p className="animate-in fade-in slide-in-from-bottom-2 fill-mode-both duration-500 delay-75 motion-reduce:animate-none mt-4 max-w-sm text-balance font-serif text-[15px] leading-relaxed text-text-muted">
-                AI teammates in your chat.
-              </p>
-
-              {/* Clear boundary: the brand arrival above, the actual choice
-                  below. A faint rule + the question caption bound tightly to the
-                  cards so the two blocks no longer blur together. */}
-              <span
-                aria-hidden
-                className="animate-in fade-in fill-mode-both duration-500 delay-100 motion-reduce:animate-none mt-11 h-px w-8 bg-border-strong/50"
-              />
-              <p className="animate-in fade-in fill-mode-both duration-500 delay-100 motion-reduce:animate-none mt-5 font-sans text-[11px] font-semibold uppercase tracking-[0.18em] text-text-subtle">
-                Where does your team work?
-              </p>
-              <div className="mt-3 w-full">
-                <WorkspacePlatformStep
-                  error={platformError}
-                  onChoose={handlePlatformChoose}
-                  saving={platformSaving}
-                  value={workspacePlatform}
-                />
-              </div>
-            </div>
-          </div>
-        ) : (
-          // fixed inset-0 + overflow-y-auto sidesteps body { overflow: hidden }
-          // so the page scrolls when content (e.g. Slack connect steps) is
-          // taller than the viewport.
-          <div className="flex min-h-full w-full flex-col items-center justify-center gap-6 px-4 py-12">
-            {/* Compact wordmark above the working steps (the arrival/tagline
-                moment lives on the platform fork only). */}
-            <div className="animate-in fade-in fill-mode-both duration-500 motion-reduce:animate-none flex items-center justify-center gap-2">
-              <AnimaIcon className="h-6 w-6 text-accent" />
-              <span className="font-serif text-[22px] font-semibold text-text">Anima</span>
-            </div>
-            {card}
-          </div>
-        )}
-      </div>
-    );
-  }
-
-  return card;
 }
 
-// ---------------------------------------------------------------------------
-// OnboardingPage — full-screen first-run route
-// ---------------------------------------------------------------------------
+interface FrameProps {
+  /** The step's heading; without one the body brings its own, and `announce` names it. */
+  title?: string;
+  announce?: string;
+  lead?: string;
+  /** The agent's name, once there is an agent: its tile takes the place of Anima's own mark. */
+  mark?: string;
+  busy?: boolean;
+  /** To the step before, while there is nothing to lose. */
+  onBack?: () => void;
+  initialFocus?: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  children: ReactNode;
+}
 
+const arrives = 'animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none';
+
+// Its Back is at the end of the step, beside the button that moves on.
+function DialogFrame({ title, announce, lead, busy, initialFocus, onClose, children }: FrameProps) {
+  return (
+    <DialogShell title={title ?? announce ?? ''} hideTitle={!title || !!lead} busy={busy} initialFocus={initialFocus} onClose={onClose}>
+      {lead && (
+        <DialogHeader>
+          <h3 className="font-serif text-[20px] font-semibold leading-8 text-text">{title}</h3>
+          <p className="font-sans text-[14px] leading-6 text-text-muted">{lead}</p>
+        </DialogHeader>
+      )}
+      {children}
+    </DialogShell>
+  );
+}
+
+function PageFrame({ title, announce, lead, mark, busy, onBack, children }: FrameProps) {
+  return (
+    // Its own scroller: the body never scrolls. Every step starts at the same height,
+    // so only what's under the headline changes.
+    <main aria-label={title ? undefined : announce} className="fixed inset-0 overflow-y-auto bg-surface text-text">
+      <div className="mx-auto w-full max-w-[31rem] px-6 pb-16 pt-[max(4.5rem,15vh)]">
+        <OwnPage value={true}>
+          <div className={`relative ${arrives}`}>
+            {onBack && <PageBack disabled={busy} onClick={onBack} />}
+            {title && (
+              <PageHeading
+                title={title}
+                mark={
+                  mark ? (
+                    <span
+                      aria-hidden="true"
+                      // The first agent, in the colour the sidebar is about to give it.
+                      style={{ background: agentColor(0) }}
+                      className="flex size-14 items-center justify-center rounded-xl font-sans text-[22px] font-bold text-white"
+                    >
+                      {initialOf(mark)}
+                    </span>
+                  ) : (
+                    <AnimaIcon className="-ml-2 size-12 text-accent" />
+                  )
+                }
+              >
+                {lead}
+              </PageHeading>
+            )}
+            <div className={title ? 'mt-3' : ''}>{children}</div>
+          </div>
+        </OwnPage>
+      </div>
+    </main>
+  );
+}
+
+/** Where the flow lands: a connected agent starts working, so its Activity; one that isn't, its Profile. */
+function destination(agentId: string, { place, greets }: FlowResult): [string, NavigateOptions?] {
+  if (!place) return [`/agents/${agentId}/profile`];
+  return [
+    `/agents/${agentId}/activity`,
+    { state: place === 'feishu' ? { onboardingConnected: 'feishu', feishuGreetingBanner: Boolean(greets) } : undefined },
+  ];
+}
+
+/** `/onboarding`: the first page Anima shows while there is no agent. */
 export function OnboardingPage() {
   const navigate = useNavigate();
+  const { data: agents, isPending } = useAgents();
+  // Opened or reloaded with an agent already here: what's left to do is on its Profile.
+  // One made in this visit is still in the flow, also when the list couldn't be read at first.
+  const [first, setFirst] = useState(false);
+  if (!first && agents?.length === 0) setFirst(true);
+  if (!first && isPending) return null;
+  if (!first && agents?.length) return <Navigate to="/" replace />;
   return (
     <AgentCreateFlow
-      firstRun={true}
-      onClose={(createdAgentId) => navigate(createdAgentId ? `/agents/${createdAgentId}/profile` : '/')}
-      onComplete={(id, justConnected, greetingBanner) =>
-        navigate(`/agents/${id}/activity`, {
-          state: justConnected
-            ? { onboardingConnected: justConnected, feishuGreetingBanner: Boolean(greetingBanner) }
-            : undefined,
-        })
-      }
+      firstRun
+      onClose={() => void navigate('/')}
+      onCreated={() => setFirst(true)}
+      onFinish={(id, result) => void navigate(...destination(id, result))}
     />
   );
 }
 
-// ---------------------------------------------------------------------------
-// AgentCreateModal — sidebar "Add agent" entry point
-// ---------------------------------------------------------------------------
-
+/** "Add agent" in the sidebar. */
 export function AgentCreateModal({
   onClose,
   teams,
@@ -965,34 +375,15 @@ export function AgentCreateModal({
 }) {
   const navigate = useNavigate();
   return (
-    // overflow-y-auto on the overlay sidesteps body { overflow: hidden }: when
-    // the create form is taller than the viewport (small phones, open
-    // keyboard) the overlay scrolls; items-center alone would clip the card at
-    // BOTH ends with no way to reach the fields or the Create button. Same
-    // pattern as the first-run route's wrapper above.
-    <div className="fixed inset-0 z-50 overflow-y-auto scrim">
-      <div className="flex min-h-full w-full items-center justify-center px-4 py-8">
-        <AgentCreateFlow
-          firstRun={false}
-          teams={teams}
-          defaultTeamId={defaultTeamId}
-          onClose={(createdAgentId) => {
-            onClose();
-            if (createdAgentId) navigate(`/agents/${createdAgentId}/profile`);
-          }}
-          onComplete={(id, justConnected, greetingBanner) => {
-            onClose();
-            navigate(`/agents/${id}/activity`, {
-              state: justConnected
-                ? {
-                    onboardingConnected: justConnected,
-                    feishuGreetingBanner: Boolean(greetingBanner),
-                  }
-                : undefined,
-            });
-          }}
-        />
-      </div>
-    </div>
+    <AgentCreateFlow
+      firstRun={false}
+      teams={teams}
+      defaultTeamId={defaultTeamId}
+      onClose={onClose}
+      onFinish={(id, result) => {
+        onClose();
+        void navigate(...destination(id, result));
+      }}
+    />
   );
 }

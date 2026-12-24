@@ -26,7 +26,7 @@ Select a teammate, then **Activity**, to see each request and what it did about 
 
 ## Change a teammate
 
-Select **Profile** to change its name, picture, role, owner, coding agent, or model, and to connect it to Linear or Zoom. If it's busy, changes apply when it's done.
+Select **Profile** to change its name, picture, role, owner, coding agent, or model, and to connect it to Slack, Linear, or Zoom. If it's busy, changes apply when it's done.
 
 **Files** shows its memory and notes. **Reminders** shows what it plans to do later.
 
