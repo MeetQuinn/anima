@@ -27,6 +27,7 @@ import {
   Facts,
   InlineError,
   Notice,
+  quietLink,
   textAction,
   type ConnectionNote,
 } from './Connection';
@@ -354,7 +355,7 @@ function LinearDialogBody({
         <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
           <span>Public address</span>
           <span className="break-all font-mono text-[12px] text-text">{setup.data.publicUrl}</span>
-          <a href="/settings/server#public-url" aria-label="Change public address" className={textAction}>
+          <a href="/settings/server#public-url" aria-label="Change public address" className={`${quietLink} ml-auto`}>
             Change
           </a>
         </p>

@@ -72,7 +72,7 @@ export function LoginPage() {
             type="password"
             value={password}
           />
-          <Button type="submit" disabled={submitting || password.length === 0} className="w-full text-[14px]">
+          <Button type="submit" disabled={submitting || password.length === 0} className="w-full text-[14px] md:h-11">
             {submitting ? 'Signing in…' : 'Sign in'}
           </Button>
           <p id="login-error" role="alert" className="min-h-5 text-center font-sans text-[13px] leading-5 text-health-error">
