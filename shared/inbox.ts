@@ -10,6 +10,12 @@ export const InboxItemHandling = z.object({
   /** When the follow-up was handed to the active run's provider. */
   appendedAt: z.string().optional(),
   appendedToItemId: z.string().optional(),
+  /**
+   * The run that claimed this item as a follow-up. The provider may take it much
+   * later (it can be compacting), so until `appendedToItemId` is set this is what
+   * tells a waiting follow-up from the item the run is working on.
+   */
+  claimedForItemId: z.string().optional(),
   completedAt: z.string().optional(),
   createdAt: z.string(),
   /** Count of provider rate-limit deferrals this item has taken (bounded by the worker). */
@@ -355,8 +361,10 @@ export function isAppendedRunningInboxItem(item: InboxItem): boolean {
   return item.handling.status === 'running' && Boolean(item.handling.appendedToItemId);
 }
 
+/** The item a run is working on, not one that joined it or waits to join it. */
 export function isPrimaryRunningInboxItem(item: InboxItem): boolean {
-  return item.handling.status === 'running' && !item.handling.appendedToItemId;
+  const { appendedToItemId, claimedForItemId, status } = item.handling;
+  return status === 'running' && !appendedToItemId && !claimedForItemId;
 }
 
 /** Queued and published — workers may claim. Staged rows are durable but not runnable. */

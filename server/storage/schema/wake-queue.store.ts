@@ -452,6 +452,7 @@ export class WakeQueueStore {
       }
       const now = nowIso();
       claimed = selected.map((item) => withHandling(item, {
+        claimedForItemId: input.activeItemId,
         startedAt: now,
         status: 'running',
         workerId: input.workerId,
@@ -797,6 +798,7 @@ function requeuedItem(
   delete handling.workerId;
   delete handling.appendedAt;
   delete handling.appendedToItemId;
+  delete handling.claimedForItemId;
   delete handling.settledAt;
   delete handling.drainRequestedAt;
   delete handling.drainTimeoutMs;
