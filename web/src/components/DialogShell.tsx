@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
@@ -20,6 +20,7 @@ export function DialogShell({
   size = 'md',
   busy = false,
   closeLabel = 'Close',
+  initialFocus,
   onClose,
   footer,
   children,
@@ -31,19 +32,23 @@ export function DialogShell({
   size?: keyof typeof widths;
   busy?: boolean;
   closeLabel?: string;
+  /** The field a form opens on. Without one, focus rests on the panel. */
+  initialFocus?: RefObject<HTMLElement | null>;
   onClose: () => void;
   /** Stays in place under a body that scrolls. */
   footer?: ReactNode;
   children: ReactNode;
 }) {
-  const { dialogRef, titleId, isTopmostDialog } = useDialogFocus(true);
+  const { dialogRef, titleId, isTopmostDialog } = useDialogFocus(true, initialFocus);
   // Letting go of a text selection on the backdrop is not a click on it.
   const pressedInside = useRef(false);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
-      // A list or a field inside that Escape already closed keeps the dialog open.
-      if (event.key === 'Escape' && !event.defaultPrevented && !busy && isTopmostDialog()) onClose();
+      // A list, a field or a dialog above that Escape already closed keeps this one open.
+      if (event.key !== 'Escape' || event.defaultPrevented || busy || !isTopmostDialog()) return;
+      event.preventDefault();
+      onClose();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

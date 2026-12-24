@@ -3,35 +3,12 @@ import { type ProviderAvailability, type ProviderCatalogEntry } from '@shared/pr
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import ConfirmModal from '@/components/ConfirmModal';
-import { DialogShell } from '@/components/DialogShell';
-import DirectoryPicker from '@/components/DirectoryPicker';
+import FolderDialog from '@/components/FolderDialog';
 import { EditAffordance, ErrorHint, Field, SavedHint } from './Primitives';
 import { ANIMA_MANAGED_PROVIDER_ENV_KEYS } from '@shared/agent-config';
 import type { TeamConfig } from '@shared/server-settings';
 import { effortOptionsForSelectedModel, preferredEffort } from '@/lib/provider-availability';
 export const RESERVED_ENV_KEYS = new Set<string>(ANIMA_MANAGED_PROVIDER_ENV_KEYS);
-
-// ── WorkspacePickerModal ──────────────────────────────────────────────────────
-
-// Named by its visible title. Focus rests on the panel, not on a first control:
-// the picker asks nothing, so nothing in it is a safe answer.
-function WorkspacePickerModal({
-  startPath,
-  onChoose,
-  onClose,
-}: {
-  startPath?: string;
-  onChoose: (path: string) => void;
-  onClose: () => void;
-}) {
-  return (
-    <DialogShell title="Choose home folder" size="lg" onClose={onClose}>
-      <div className="mt-4">
-        <DirectoryPicker startPath={startPath} onChoose={onChoose} onCancel={onClose} confirmLabel="Choose" />
-      </div>
-    </DialogShell>
-  );
-}
 
 // ── HomeRow ─────────────────────────────────────────────────────────────
 
@@ -109,7 +86,8 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
       </Field>
 
       {showPicker && (
-        <WorkspacePickerModal
+        <FolderDialog
+          title="Choose home folder"
           startPath={value || undefined}
           onChoose={(path) => {
             setShowPicker(false);

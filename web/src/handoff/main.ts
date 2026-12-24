@@ -6,8 +6,7 @@ const appRoot = document.querySelector<HTMLElement>('#app');
 if (!appRoot) throw new Error('Handoff app root is missing');
 const app: HTMLElement = appRoot;
 
-const PROOF_LINE =
-  "Your secret is encrypted in this browser before you copy it. Only your agent's key can open it.";
+const PROOF_LINE = 'Encrypted in this browser. Only your agent can open it.';
 
 function element<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -33,25 +32,8 @@ function icon(paths: string[], size = 18): SVGSVGElement {
   return host.firstElementChild as SVGSVGElement;
 }
 
-function lockIcon(size = 18): SVGSVGElement {
-  return icon(
-    [
-      'M5 11.5a1.8 1.8 0 0 1 1.8-1.8h10.4a1.8 1.8 0 0 1 1.8 1.8v6.7a1.8 1.8 0 0 1-1.8 1.8H6.8A1.8 1.8 0 0 1 5 18.2z',
-      'M8.2 9.7V7.3a3.8 3.8 0 0 1 7.6 0v2.4',
-      'M12 14v2.2',
-    ],
-    size,
-  );
-}
-
 function checkIcon(size = 18): SVGSVGElement {
   return icon(['M5.5 12.5l4.2 4.2L18.5 7.5'], size);
-}
-
-function seal(kind: 'lock' | 'check'): HTMLElement {
-  const mark = element('div', kind === 'check' ? 'seal success' : 'seal');
-  mark.append(kind === 'check' ? checkIcon() : lockIcon());
-  return mark;
 }
 
 function render(): void {
@@ -63,6 +45,7 @@ function render(): void {
       : errorView(state.title, state.message),
     siteFooter(),
   );
+  app.querySelector<HTMLInputElement>('#secret-value')?.focus();
 }
 
 // The Ember mark (open halo + glowing core) from web/src/components/AnimaIcon.tsx,
@@ -101,11 +84,7 @@ function errorView(title: string, message: string): HTMLElement {
   panel.setAttribute('aria-labelledby', 'error-title');
   const heading = element('h1', undefined, title);
   heading.id = 'error-title';
-  panel.append(
-    seal('lock'),
-    heading,
-    element('p', 'lede', message),
-  );
+  panel.append(heading, element('p', 'lede', message));
   main.append(panel);
   return main;
 }
@@ -117,7 +96,6 @@ function encryptionView(publicKey: string): HTMLElement {
   const heading = element('h1', undefined, 'Encrypt a secret for your agent');
   heading.id = 'handoff-title';
   panel.append(
-    seal('lock'),
     heading,
     element('p', 'lede', PROOF_LINE),
     secretForm(publicKey, panel),
@@ -132,7 +110,6 @@ function secretForm(publicKey: string, panel: HTMLElement): HTMLElement {
   form.noValidate = true;
   form.autocomplete = 'off';
 
-  const labelRow = element('div', 'label-row');
   const label = element('label', undefined, 'Secret');
   label.htmlFor = 'secret-value';
 
@@ -161,8 +138,7 @@ function secretForm(publicKey: string, panel: HTMLElement): HTMLElement {
     show.setAttribute('aria-pressed', String(reveal));
     input.focus();
   });
-  labelRow.append(label, show);
-  fieldWrap.append(input);
+  fieldWrap.append(input, show);
 
   const status = element('p', 'form-status');
   status.id = 'form-status';
@@ -171,7 +147,7 @@ function secretForm(publicKey: string, panel: HTMLElement): HTMLElement {
   const submit = element('button', 'primary-action', 'Encrypt');
   submit.type = 'submit';
 
-  form.append(labelRow, fieldWrap, status, submit);
+  form.append(label, fieldWrap, status, submit);
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!input.value) {
@@ -186,6 +162,7 @@ function secretForm(publicKey: string, panel: HTMLElement): HTMLElement {
       input.value = '';
       panel.setAttribute('aria-labelledby', 'result-title');
       panel.replaceChildren(resultView(transfer.fencedBox));
+      panel.querySelector<HTMLButtonElement>('.primary-action')?.focus();
     } catch (error) {
       status.textContent =
         error instanceof Error ? error.message : 'Could not encrypt this secret.';
@@ -200,18 +177,15 @@ function secretForm(publicKey: string, panel: HTMLElement): HTMLElement {
 function resultView(fencedBox: string): HTMLElement {
   const result = element('section', 'result-view');
   result.setAttribute('aria-labelledby', 'result-title');
-  result.append(seal('check'), element('p', 'eyebrow success', 'Encrypted'));
-  const heading = element('h2', undefined, 'Copy the encrypted secret');
+  const heading = element('h1', 'result-title', 'Encrypted');
   heading.id = 'result-title';
-  result.append(
-    heading,
-    element('p', 'lede', 'Send this entire block back to your agent exactly as copied.'),
-  );
+  heading.prepend(checkIcon(26));
+  result.append(heading, element('p', 'lede', 'Copy all of it and send it to your agent.'));
 
   const output = element('textarea', 'encrypted-output');
   output.readOnly = true;
   output.value = fencedBox;
-  output.rows = 8;
+  output.rows = 10;
   output.setAttribute('aria-label', 'Encrypted secret');
   const copyStatus = element('p', 'form-status sr-only');
   copyStatus.setAttribute('role', 'status');

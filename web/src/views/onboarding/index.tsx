@@ -36,7 +36,7 @@ import AnimaIcon from '@/components/AnimaIcon';
 import { StepDot, WorkspacePlatformStep } from './components';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import DirectoryPicker from '@/components/DirectoryPicker';
+import FolderDialog from '@/components/FolderDialog';
 import { SlackConnectStepper } from '@/views/agents/profile/SlackConnectStepper';
 import { FeishuOnboardingConnect, type FeishuOnboardingPhase } from '@/views/agents/profile/FeishuOnboardingConnect';
 import { OwnerPickerForm } from '@/views/agents/profile/OwnerPickerForm';
@@ -279,7 +279,7 @@ export function AgentCreateFlow({ firstRun, onClose, onComplete, teams, defaultT
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.key !== 'Escape' || effectiveCreating) return;
+      if (e.key !== 'Escape' || e.defaultPrevented || effectiveCreating) return;
       if (showPicker) {
         setShowPicker(false);
         return;
@@ -531,34 +531,14 @@ export function AgentCreateFlow({ firstRun, onClose, onComplete, teams, defaultT
 
   if (showPicker) {
     return (
-      // overflow-y-auto on the overlay (not the card) sidesteps
-      // body { overflow: hidden }: when the picker is taller than the viewport
-      // (short screens, open keyboard) the overlay scrolls instead of clipping
-      // the card at both ends behind items-center.
-      <div className="fixed inset-0 z-50 overflow-y-auto scrim">
-        <div className="flex min-h-full w-full items-center justify-center px-4 py-8">
-          <div className="relative w-full max-w-2xl rounded-sm border border-border-soft bg-surface shadow-deep">
-            <div className="flex items-center justify-between border-b border-border-soft px-5 py-4">
-              <span className="font-serif text-[15px] font-semibold text-text">Choose home folder</span>
-              <button
-                onClick={() => setShowPicker(false)}
-                className="flex h-8 w-8 items-center justify-center rounded-sm text-text-muted hover:bg-surface-elevated hover:text-text"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <div className="p-5">
-              <DirectoryPicker
-                onChoose={(dir) => {
-                  setCustomParent(dir);
-                  setShowPicker(false);
-                }}
-                onCancel={() => setShowPicker(false)}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
+      <FolderDialog
+        title="Choose home folder"
+        onChoose={(dir) => {
+          setCustomParent(dir);
+          setShowPicker(false);
+        }}
+        onClose={() => setShowPicker(false)}
+      />
     );
   }
 

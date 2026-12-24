@@ -1,15 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { addKb } from '@/api/kb';
+import ConfirmModal from '@/components/ConfirmModal';
+import { DialogShell } from '@/components/DialogShell';
+import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
-import { useDialogFocus } from '@/hooks/useDialogFocus';
-import DirectoryPicker from '@/components/DirectoryPicker';
+import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
 import { slugify, basename } from './utils';
 import type { KbView } from '@shared/kb';
 
-// ---------------------------------------------------------------------------
-// Add Knowledge Base modal
-// ---------------------------------------------------------------------------
+/** A knowledge base is a folder: picking one adds it, under the folder's name. */
 export function AddKbModal({
   teamId,
   onClose,
@@ -23,27 +23,7 @@ export function AddKbModal({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Focus lifecycle: contain Tab and hand focus back to the sidebar control that
-  // opened this. No `initialFocusRef`: every control inside belongs to
-  // DirectoryPicker, which owns its own arrow-key row navigation, so naming one
-  // of its rows "the safe control" from out here would be this file deciding
-  // something it does not own. Focus lands on the container instead, which is a
-  // resting place the hook keeps and Tab moves off immediately.
-  //
-  // `titleId` wires the visible heading as the accessible name. No
-  // `descriptionId`: this dialog's body is the picker itself, and pointing
-  // `aria-describedby` at a live directory listing would read the whole tree.
-  const { dialogRef, titleId } = useDialogFocus(true);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, busy]);
-
-  async function handleSelect(path: string) {
+  async function add(path: string) {
     const label = basename(path);
     const id = slugify(label);
     setBusy(true);
@@ -52,50 +32,24 @@ export function AddKbModal({
       await addKb({ id, label, path, teamId });
       onAdded(id);
       onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add knowledge base');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not add knowledge base');
       setBusy(false);
     }
   }
 
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center scrim"
-      onClick={() => {
-        if (!busy) onClose();
-      }}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative mx-4 max-h-[90dvh] w-full max-w-2xl overflow-y-auto rounded-sm border border-border-soft bg-surface p-5 shadow-deep"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div id={titleId} className="mb-3 font-serif text-[17px] font-semibold text-text">
-          Add knowledge base
-        </div>
-        <DirectoryPicker
-          onChoose={handleSelect}
-          onCancel={onClose}
-          confirmLabel={busy ? 'Adding…' : 'Add'}
-          confirmDisabled={busy}
-        />
-        {error && (
-          <div className="mt-2 font-sans text-[12px] leading-snug text-health-error">{error}</div>
-        )}
-      </div>
-    </div>,
-    document.body,
+  return (
+    <FolderDialog
+      title="Add knowledge base"
+      confirmLabel={busy ? 'Adding…' : 'Add'}
+      busy={busy}
+      error={error}
+      onChoose={(path) => void add(path)}
+      onClose={onClose}
+    />
   );
 }
 
-// ---------------------------------------------------------------------------
-// Rename Knowledge Base modal
-// ---------------------------------------------------------------------------
 export function RenameKbModal({
   kb,
   busy,
@@ -110,94 +64,52 @@ export function RenameKbModal({
   onCancel: () => void;
 }) {
   const [label, setLabel] = useState(kb.label);
+  const next = label.trim();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const form = useId();
 
-  // A rename dialog is a form: the field is the safe control, not Cancel. That
-  // is what the hook's call-site type parameter is for — the ref is typed to the
-  // element it will be attached to, so landing focus on a button here would be a
-  // compile error rather than a keyboard user typing into nothing.
-  //
-  // This also replaces a `setTimeout(…, 0)` that focused the input a tick after
-  // mount. The hook focuses in the effect, which is already after the browser
-  // has the node.
-  //
-  // No `descriptionId`: the field IS the explanation, and a description that
-  // repeats the title is noise read out on every focus.
-  const { dialogRef, initialFocusRef, titleId } = useDialogFocus<HTMLInputElement>(true);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel, busy]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center scrim"
-      onClick={() => {
-        if (!busy) onCancel();
-      }}
-      role="presentation"
+  return (
+    <DialogShell
+      title="Rename knowledge base"
+      size="sm"
+      busy={busy}
+      initialFocus={nameRef}
+      onClose={onCancel}
+      footer={
+        <>
+          <Button variant="outline" disabled={busy} onClick={onCancel} className="px-4 md:h-9">
+            Cancel
+          </Button>
+          <Button type="submit" form={form} disabled={busy || !next || next === kb.label} className="px-4 md:h-9">
+            {busy ? 'Saving…' : 'Save'}
+          </Button>
+        </>
+      }
     >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        className="relative mx-4 max-h-[90dvh] w-full max-w-sm overflow-y-auto rounded-sm border border-border-soft bg-surface p-6 shadow-deep"
-        onClick={(e) => e.stopPropagation()}
+      <form
+        id={form}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (next && next !== kb.label && !busy) onConfirm(next);
+        }}
+        className="space-y-3 pt-4"
       >
-        <div id={titleId} className="font-serif text-[17px] font-semibold text-text">
-          Rename knowledge base
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (label.trim()) onConfirm(label.trim());
-          }}
-          className="mt-3 space-y-3"
-        >
-          <input
-            ref={initialFocusRef}
-            type="text"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-            disabled={busy}
-            className="w-full rounded-sm border border-border bg-muted/30 px-3 py-1.5 font-sans text-[14px] text-text placeholder:text-text-subtle focus:outline-none focus:ring-1 focus:ring-ring"
-          />
-          {error && (
-            <div className="font-sans text-[12px] leading-snug text-health-error">{error}</div>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              onClick={onCancel}
-              variant="outline"
-              disabled={busy}
-              className="min-h-[44px] md:min-h-0"
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              disabled={busy || !label.trim() || label.trim() === kb.label}
-              className="min-h-[44px] md:min-h-0"
-            >
-              {busy ? 'Saving…' : 'Save'}
-            </Button>
-          </div>
-        </form>
-      </div>
-    </div>,
-    document.body,
+        <input
+          ref={nameRef}
+          aria-label="Name"
+          value={label}
+          onChange={(event) => setLabel(event.target.value)}
+          onFocus={(event) => event.target.select()}
+          disabled={busy}
+          autoComplete="off"
+          className={fieldClass}
+        />
+        {error && <InlineError>{error}</InlineError>}
+      </form>
+    </DialogShell>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Confirm delete modal
-// ---------------------------------------------------------------------------
 export function ConfirmDeleteModal({
   kb,
   busy,
@@ -209,76 +121,22 @@ export function ConfirmDeleteModal({
   onConfirm: () => void;
   onCancel: () => void;
 }) {
-  // Destructive confirm, so the safe control gets focus: Cancel, never Remove.
-  // Same choice ConfirmModal and BusyConfirmModal already make, which is why the
-  // ref stays button-typed here.
-  //
-  // A destructive confirm is the one dialog where the description carries the
-  // decision — what is removed, and what is not — so it gets `descriptionId`.
-  const { dialogRef, initialFocusRef, titleId, descriptionId } = useDialogFocus(true);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !busy) onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel, busy]);
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center scrim"
-      onClick={() => {
-        if (!busy) onCancel();
-      }}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        className="relative w-full max-w-sm rounded-sm border border-health-error/30 bg-surface p-6 pl-8 shadow-deep"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span aria-hidden className="absolute left-0 top-4 bottom-4 w-px bg-health-error/50" />
-        <div id={titleId} className="font-serif text-[17px] font-semibold text-text">
-          Remove knowledge base?
-        </div>
-        <div id={descriptionId} className="font-serif mt-2 text-[14px] leading-relaxed text-text-muted">
-          <span className="font-semibold text-text">{kb.label}</span> will be removed from
-          the sidebar. Files on disk are not affected.
-        </div>
-        <div className="mt-5 flex justify-end gap-2">
-          <Button
-            ref={initialFocusRef}
-            onClick={onCancel}
-            variant="outline"
-            disabled={busy}
-            className="min-h-[44px] md:min-h-0"
-          >
-            Cancel
-          </Button>
-          <Button
-            onClick={onConfirm}
-            variant="destructive"
-            disabled={busy}
-            className="min-h-[44px] md:min-h-0"
-          >
-            {busy ? 'Removing…' : 'Remove'}
-          </Button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  return (
+    <ConfirmModal
+      open
+      title={`Remove ${kb.label}?`}
+      description="It leaves the sidebar. The folder and its files stay on disk."
+      busy={busy}
+      confirmLabel="Remove"
+      busyLabel="Removing…"
+      confirmVariant="destructive"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
   );
 }
 
-// ---------------------------------------------------------------------------
-// Kb kebab dropdown
-// ---------------------------------------------------------------------------
+/** What the ⋯ on a knowledge base opens: the same floating card as the team menu. */
 export function KebabDropdown({
   anchorRect,
   onRename,
@@ -304,29 +162,24 @@ export function KebabDropdown({
     return () => document.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  const item =
+    'flex w-full items-center rounded-lg px-3 py-2 text-left font-sans text-[13.5px] font-medium leading-tight transition-colors hover:bg-white/[0.07] focus-visible:bg-white/[0.07] focus-visible:outline-none';
   return createPortal(
     <div
-      className="fixed z-40 min-w-[128px] rounded-sm border border-border bg-surface py-0.5 shadow-md"
+      className="fixed z-40 min-w-[136px] rounded-xl border border-spine-border bg-spine-elevated p-1.5 shadow-deep animate-in fade-in slide-in-from-top-1 duration-150"
       style={{
         top: anchorRect.bottom + 4,
         right: window.innerWidth - anchorRect.right,
       }}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <button
-        onClick={onRename}
-        className="flex w-full items-center px-3 py-1.5 font-sans text-[13px] text-text hover:bg-muted"
-      >
+      <button type="button" onClick={onRename} className={`${item} text-text-on-spine`}>
         Rename
       </button>
-      <button
-        onClick={onDelete}
-        className="flex w-full items-center px-3 py-1.5 font-sans text-[13px] text-health-error hover:bg-muted"
-      >
+      <button type="button" onClick={onDelete} className={`${item} text-health-error-on-spine`}>
         Remove
       </button>
     </div>,
     document.body,
   );
 }
-

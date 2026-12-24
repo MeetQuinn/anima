@@ -44,7 +44,10 @@ export default function ConfirmModal({
   useEffect(() => {
     if (!open) return;
     function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' && !busy) onCancel();
+      if (e.key !== 'Escape' || busy) return;
+      // The dialog under this one hears the same key.
+      e.preventDefault();
+      onCancel();
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 
+import { WithQueries, browseTmp } from '@/test/folders';
 import { HomeRow } from './AgentFields';
 
 // Focus and semantics contract for the profile Home row's workspace picker —
@@ -25,21 +26,10 @@ import { HomeRow } from './AgentFields';
 //
 // Runs in CI (`pnpm --dir web test`) and locally the same way.
 
-// The picker fetches directories and owns its own arrow-key row navigation.
-// Stubbed to two plain buttons so these cases measure the dialog lifecycle
-// around it, not the tree inside it. Same stub as
-// `TeamModals.focus.test.tsx` — deliberately, since it is the same widget.
-vi.mock('@/components/DirectoryPicker', () => ({
-  default: ({ onChoose, onCancel }: { onChoose: (dir: string) => void; onCancel: () => void }) => (
-    <div>
-      <button type="button" onClick={() => onChoose('/tmp/picked')}>
-        Choose /tmp/picked
-      </button>
-      <button type="button" onClick={onCancel}>
-        Cancel picking
-      </button>
-    </div>
-  ),
+// Only the folder listing is stood in for: the dialog and its list are the real ones.
+vi.mock('@/api/kb', async (original) => ({
+  ...(await original<typeof import('@/api/kb')>()),
+  fetchKbBrowse: browseTmp,
 }));
 
 /** Open the picker the way a user does: focus the path, then click. */
@@ -47,7 +37,7 @@ function openPicker() {
   // `onCommit` is never reached — nothing here confirms a path. Passed as a
   // rejecting stub so a future case that does confirm fails loudly rather than
   // silently resolving.
-  render(<HomeRow value="/tmp/agent-home" onCommit={vi.fn()} />);
+  render(<HomeRow value="/tmp/agent-home" onCommit={vi.fn()} />, { wrapper: WithQueries });
   const opener = screen.getByRole('button', { name: '/tmp/agent-home' });
   // Focused first on purpose: a keyboard user reaches it by Tab and presses
   // Enter, and the hook records "focus came from here" from `activeElement`.
@@ -79,23 +69,23 @@ describe('Profile Home row — workspace picker focus contract', () => {
   });
 
   it('lands focus in the dialog, on nothing that would act', () => {
-    // No `initialFocusRef`. The picker asks nothing, so neither of its controls
-    // is a safe ANSWER the way a confirm's Cancel is: "Choose" commits a path
-    // the user has not chosen yet, and "Cancel picking" undoes the open. The
-    // container is the landing spot, and the next case shows Tab leaves it.
+    // The picker asks nothing, so neither of its controls is a safe ANSWER the
+    // way a confirm's Cancel is: "Choose" commits a path the user has not chosen
+    // yet, and "Cancel" undoes the open. The container is the landing spot, and
+    // the next case shows Tab leaves it.
     const { opener } = openPicker();
 
     const dialog = screen.getByRole('dialog', { name: 'Choose home folder' });
     expect(document.activeElement).toBe(dialog);
     expect(document.activeElement).not.toBe(opener);
-    expect(document.activeElement).not.toBe(
-      screen.getByRole('button', { name: 'Choose /tmp/picked' }),
-    );
+    expect(document.activeElement).not.toBe(screen.getByRole('button', { name: 'Choose' }));
   });
 
-  it('keeps Tab inside the dialog instead of the profile page behind it', () => {
+  it('keeps Tab inside the dialog instead of the profile page behind it', async () => {
     openPicker();
     const dialog = screen.getByRole('dialog', { name: 'Choose home folder' });
+    // "Choose" is off until the folder it starts on is known to be there.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Choose' })).toHaveProperty('disabled', false));
 
     // jsdom implements no native Tab movement, so a mid-dialog Tab is not
     // observable as a focus move. What IS observable is that the hook cancelled
@@ -107,7 +97,7 @@ describe('Profile Home row — workspace picker focus contract', () => {
 
     const backward = fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
     expect(backward).toBe(false);
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel picking' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Choose' }));
   });
 
   it('returns focus to the path that opened it', () => {
@@ -117,18 +107,13 @@ describe('Profile Home row — workspace picker focus contract', () => {
     const { opener } = openPicker();
     expect(document.activeElement).not.toBe(opener);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel picking' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
 
   it('still closes on Escape, and hands focus back the same way', () => {
-    // CHARACTERIZATION for the dismissal, INSTRUMENT for the restore. Escape is
-    // unchanged by this cut and deliberately ungated: `DirectoryPicker` mounts
-    // no dialog of its own, so nothing can layer over this one and there is no
-    // case for `isTopmostDialog()` here. What is new is that closing this way
-    // also returns focus, which it did not before.
     const { opener } = openPicker();
     const dialog = screen.getByRole('dialog', { name: 'Choose home folder' });
     expect(document.activeElement).not.toBe(opener);
