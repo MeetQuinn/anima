@@ -9,7 +9,7 @@ import {
   FeishuRecommendedPermissionsChecklist,
   recommendedScopesForDisplay,
 } from './FeishuRecommendedPermissionsChecklist';
-import { quietLink } from './Connection';
+import { StepActions } from './Connection';
 import { queryKeys } from '@/lib/query-keys';
 import { FEISHU_RECOMMENDED_SCOPES, type AgentFeishuScopeStatus } from '@shared/agent-config';
 
@@ -93,9 +93,7 @@ export function RecommendedPermissionsState({
           </>
         }
         footer={
-          <button type="button" onClick={() => setSkipModal(true)} className={quietLink}>
-            Skip for now
-          </button>
+          <StepActions other={{ label: 'Skip for now', onClick: () => setSkipModal(true) }} />
         }
       />
 

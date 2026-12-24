@@ -7,7 +7,7 @@ import FolderDialog from '@/components/FolderDialog';
 import { Button } from '@/components/ui/button';
 import { useAgents } from '@/hooks/useAgentDirectory';
 import { agentColor, initialOf } from '@/lib/avatars';
-import { InlineError, OwnPage, PageHeading, quietLink } from '@/views/agents/profile/Connection';
+import { InlineError, OwnPage, PageBack, PageHeading, StepActions } from '@/views/agents/profile/Connection';
 import { PlaceConnect, PlaceList, PLACES, type Place } from '@/views/agents/profile/Places';
 import { EditAffordance } from '@/views/agents/profile/Primitives';
 import { agentIdFromName } from '@shared/agent-config';
@@ -98,9 +98,7 @@ export function AgentCreateFlow({
       >
         <div className="pt-2">
           <PlaceList onChoose={setPlace} />
-          <button type="button" onClick={() => void leave()} className={`mt-3 ${quietLink}`}>
-            Do this later
-          </button>
+          <StepActions other={{ label: 'Do this later', onClick: () => void leave() }} />
         </div>
       </Frame>
     );
@@ -110,6 +108,7 @@ export function AgentCreateFlow({
       key={place}
       announce={`Connect ${agent.name} to ${PLACES[place].label}`}
       busy={busy}
+      onBack={connected ? undefined : () => setPlace(null)}
       onClose={() => void leave(connected ? { place } : {})}
     >
       <PlaceConnect
@@ -120,11 +119,6 @@ export function AgentCreateFlow({
         onConnected={() => setConnected(true)}
         onDone={(result) => void leave(result)}
       />
-      {!connected && (
-        <button type="button" disabled={busy} onClick={() => setPlace(null)} className={`mt-6 ${quietLink}`}>
-          Choose another place
-        </button>
-      )}
     </Frame>
   );
 }
@@ -238,9 +232,11 @@ function CreateForm({
           </EditAffordance>
         </div>
         {error && <InlineError>{error}</InlineError>}
-        <Button type="submit" disabled={!ready} className={`text-[14px] ${wide ? 'w-full' : 'w-full md:ml-auto md:flex md:h-9 md:w-auto md:px-4'}`}>
-          {creating ? 'Creating…' : 'Create agent'}
-        </Button>
+        <StepActions>
+          <Button type="submit" disabled={!ready}>
+            {creating ? 'Creating…' : 'Create agent'}
+          </Button>
+        </StepActions>
       </form>
       {picking && (
         <FolderDialog
@@ -265,6 +261,8 @@ interface FrameProps {
   /** The agent's name, once there is an agent: its tile takes the place of Anima's own mark. */
   mark?: string;
   busy?: boolean;
+  /** To the step before, while there is nothing to lose. */
+  onBack?: () => void;
   initialFocus?: RefObject<HTMLElement | null>;
   onClose: () => void;
   children: ReactNode;
@@ -272,23 +270,25 @@ interface FrameProps {
 
 const arrives = 'animate-in fade-in slide-in-from-bottom-1 fill-mode-both duration-300 motion-reduce:animate-none';
 
-function DialogFrame({ title, announce, lead, busy, initialFocus, onClose, children }: FrameProps) {
+function DialogFrame({ title, announce, lead, busy, initialFocus, onBack, onClose, children }: FrameProps) {
   return (
     <DialogShell title={title ?? announce ?? ''} hideTitle={!title} busy={busy} initialFocus={initialFocus} onClose={onClose}>
       {lead && <p className="font-sans text-[14px] leading-6 text-text-muted">{lead}</p>}
       {children}
+      {onBack && <StepActions back={{ label: 'Back', disabled: busy, onClick: onBack }} />}
     </DialogShell>
   );
 }
 
-function PageFrame({ title, announce, lead, mark, children }: FrameProps) {
+function PageFrame({ title, announce, lead, mark, busy, onBack, children }: FrameProps) {
   return (
     // Its own scroller: the body never scrolls. Every step starts at the same height,
     // so only what's under the headline changes.
     <main aria-label={title ? undefined : announce} className="fixed inset-0 overflow-y-auto bg-surface text-text">
-      <div className="mx-auto w-full max-w-[31rem] px-6 pb-16 pt-[max(2.5rem,15vh)]">
+      <div className="mx-auto w-full max-w-[31rem] px-6 pb-16 pt-[max(4.5rem,15vh)]">
         <OwnPage value={true}>
-          <div className={arrives}>
+          <div className={`relative ${arrives}`}>
+            {onBack && <PageBack disabled={busy} onClick={onBack} />}
             {title && (
               <PageHeading
                 title={title}

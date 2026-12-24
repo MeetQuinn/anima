@@ -10,7 +10,7 @@ import {
 } from '@shared/linear-setup';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
-import { dialogButton, fieldClass, InlineError, quietLink } from './Connection';
+import { buttonRow, dialogButton, fieldClass, InlineError, textAction } from './Connection';
 import { Step, type StepState } from './Steps';
 
 /**
@@ -104,8 +104,8 @@ export function LinearConnectSteps({
         title={reusedApp ? 'Use your Linear app' : 'Create the app in Linear'}
       >
         {appReady ? (
-          <p className="font-sans text-[13px] leading-5 text-text-muted">
-            {!reusedApp && 'Opened in Linear. '}
+          <p className="flex items-center gap-3 font-sans text-[13px] leading-5 text-text-muted">
+            {reusedApp ? 'Already in Linear.' : 'Opened in Linear.'}
             <button
               type="button"
               disabled={busy}
@@ -114,14 +114,14 @@ export function LinearConnectSteps({
                 setReusedApp(false);
                 clearSecrets();
               }}
-              className={quietLink}
+              className={textAction}
             >
               Change
             </button>
           </p>
         ) : (
           <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className={buttonRow}>
               {creationUrl && !disabled ? (
                 <a
                   href={creationUrl}
@@ -140,17 +140,18 @@ export function LinearConnectSteps({
                   Create app in Linear
                 </span>
               )}
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 disabled={disabled}
                 onClick={() => {
                   setReusedApp(true);
                   setAppReady(true);
                 }}
-                className={quietLink}
+                className={dialogButton}
               >
                 Use an existing app
-              </button>
+              </Button>
             </div>
             {renaming || !validName ? (
               <div className="max-w-sm space-y-1">
@@ -179,12 +180,12 @@ export function LinearConnectSteps({
                 )}
               </div>
             ) : (
-              <p className="flex flex-wrap items-center gap-x-1.5 font-sans text-[13px] leading-5 text-text-muted">
+              <p className="flex items-center gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
                 {iconUrl && (
                   <img src={iconUrl} alt="" className="size-5 shrink-0 rounded-full object-cover" />
                 )}
                 <span className="text-text">{name}</span>
-                <button type="button" onClick={() => setRenaming(true)} className={quietLink}>
+                <button type="button" onClick={() => setRenaming(true)} className={textAction}>
                   Rename
                 </button>
               </p>

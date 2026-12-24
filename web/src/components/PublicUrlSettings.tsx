@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2 } from 'lucide-react';
 import { PublicUrl, type PublicUrlCheck } from '@shared/public-url';
 import { checkPublicUrl, fetchPublicUrl, publicUrlCheckKey, publicUrlKey, savePublicUrl } from '@/api/public-url';
 import { linearSetupKey } from '@/api/linear';
 import { Button } from '@/components/ui/button';
-import { Notice, fieldClass } from '@/views/agents/profile/Connection';
+import { Notice, OwnPage, fieldClass } from '@/views/agents/profile/Connection';
 import { EditAffordance, Section } from '@/views/agents/profile/Primitives';
 
 /**
@@ -54,6 +54,7 @@ export function PublicAddressForm({
       setBusy(false);
     }
   }
+  const ownPage = useContext(OwnPage);
   const inputId = useId();
   const errorId = `${inputId}-error`;
   return (
@@ -71,7 +72,7 @@ export function PublicAddressForm({
       <label htmlFor={inputId} className="sr-only">
         Public address
       </label>
-      <div className="flex flex-col gap-2 md:flex-row">
+      <div className={`flex flex-col ${ownPage ? 'gap-4' : 'gap-2 md:flex-row'}`}>
         <input
           id={inputId}
           type="url"
@@ -89,10 +90,10 @@ export function PublicAddressForm({
             setSaved(false);
             setError('');
           }}
-          className={`${fieldClass} md:flex-1`}
+          className={`${fieldClass} ${ownPage ? '!h-11 shrink-0 !text-[14px]' : 'md:flex-1'}`}
         />
         <div className="flex shrink-0 items-center gap-2">
-          <Button type="submit" disabled={busy || unchanged || !value.trim()} className="h-[44px] flex-1 px-4 md:h-9 md:flex-none">
+          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`h-[44px] flex-1 px-4 ${ownPage ? 'text-[14px]' : 'md:h-9 md:flex-none'}`}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
           {onCancel && (

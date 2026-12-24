@@ -1,6 +1,7 @@
 import { createContext, useContext, type ComponentProps, type ReactNode, type Ref } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronLeft } from 'lucide-react';
 import { DialogHeader, DialogShell } from '@/components/DialogShell';
+import { Button } from '@/components/ui/button';
 
 // Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
 // row with the same anatomy: the platform's own logo and name, one line on where
@@ -225,10 +226,70 @@ export function ConnectionFooter({ children }: { children: ReactNode }) {
   return <footer className="flex flex-wrap items-center gap-2">{children}</footer>;
 }
 
+/** Two ways to do the same thing, side by side; on a phone each fills the line. */
+export const buttonRow = 'flex flex-col gap-2 sm:flex-row sm:items-center';
+
 export const dialogButton = 'h-[44px] px-3.5 text-[13px] md:h-9';
 
 export const quietLink =
   'inline-flex min-h-[44px] items-center font-sans text-[13px] text-text-muted underline decoration-text-subtle/40 underline-offset-2 hover:text-text hover:decoration-text-muted disabled:opacity-50 md:min-h-0';
+
+/** A small action at the end of the line it changes. Underlines are for links, which lead somewhere else. */
+export const textAction =
+  '-mr-2 ml-auto inline-flex min-h-[44px] shrink-0 items-center rounded-md px-2 font-sans text-[13px] font-medium leading-5 text-text-muted outline-none transition-colors hover:bg-surface-hover hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:min-h-7';
+
+/**
+ * What a step ends with: the button that moves on and, framed, what else can be done.
+ * On a page of its own they fill the column, one under the other. In a dialog they sit
+ * at the bottom right, where every dialog has them, and the way back is on the left.
+ * On a page the way back is above the step (`PageBack`).
+ */
+export function StepActions({ back, other, children }: { back?: StepAction; other?: StepAction; children?: ReactNode }) {
+  const second = other && (
+    <Button type="button" variant="outline" disabled={other.disabled} onClick={other.onClick}>
+      {other.label}
+    </Button>
+  );
+  if (useContext(OwnPage))
+    return children || second ? (
+      <div className="mt-7 grid gap-2.5 [&>*]:h-11 [&>*]:w-full [&>*]:text-[14px]">
+        {children}
+        {second}
+      </div>
+    ) : null;
+  return (
+    <div className="-mx-5 -mb-6 mt-6 flex items-center justify-end gap-2 border-t border-border-soft px-5 py-3.5 md:-mx-7 md:-mb-7 md:px-7 [&>*]:px-4 md:[&>*]:h-9">
+      {back && (
+        <Button type="button" variant="outline" disabled={back.disabled} onClick={back.onClick} className="mr-auto">
+          {back.label}
+        </Button>
+      )}
+      {second}
+      {children}
+    </div>
+  );
+}
+
+/** Back, over a page's mark: it stays there from step to step and moves nothing under it. */
+export function PageBack({ disabled, onClick }: Omit<StepAction, 'label'>) {
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className="absolute bottom-full -left-2 mb-3 inline-flex h-11 items-center gap-1 rounded-md pl-1 pr-2.5 font-sans text-[14px] text-text-muted outline-none transition-colors hover:text-text focus-visible:outline focus-visible:outline-accent disabled:opacity-50 md:h-9"
+    >
+      <ChevronLeft className="size-4" aria-hidden="true" />
+      Back
+    </button>
+  );
+}
+
+export interface StepAction {
+  label: string;
+  disabled?: boolean;
+  onClick: () => void;
+}
 
 export const fieldClass =
   'h-[44px] w-full min-w-0 rounded-lg border border-border bg-surface-raised px-3 font-sans text-[13px] text-text outline-none transition-colors placeholder:font-sans placeholder:text-text-subtle focus-visible:border-accent focus-visible:ring-2 focus-visible:ring-accent/20 aria-invalid:border-health-error/60 disabled:cursor-not-allowed disabled:opacity-60 md:h-9';

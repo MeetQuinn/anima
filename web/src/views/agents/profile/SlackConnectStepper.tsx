@@ -7,7 +7,7 @@ import {
 } from '@/api/agents';
 import type { SlackTokenValidation, SlackValidateResponse } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { dialogButton, fieldClass, InlineError, quietLink } from './Connection';
+import { buttonRow, dialogButton, fieldClass, InlineError, textAction } from './Connection';
 import { Step } from './Steps';
 
 // ---------------------------------------------------------------------------
@@ -87,9 +87,9 @@ function TokenField({
   if (state.status === 'verified') {
     const { botName, workspaceName } = state.result;
     return (
-      <p className={`flex flex-wrap items-center gap-x-1.5 ${copied}`}>
+      <p className={`flex items-center gap-3 ${copied}`}>
         <span className="text-text">{field === 'bot' && botName ? `@${botName}` : (workspaceName ?? 'Verified')}</span>
-        <button type="button" disabled={disabled} onClick={onReset} className={quietLink}>
+        <button type="button" disabled={disabled} onClick={onReset} className={textAction}>
           Change
         </button>
       </p>
@@ -305,8 +305,8 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
     <ol aria-label="Connection steps">
       <Step n={1} state={step1Done ? 'done' : 'active'} title={reusedApp ? 'Use your Slack app' : 'Create its app in Slack'}>
         {step1Done ? (
-          <p className={copied}>
-            {reusedApp ? 'Turn on Interactivity in its settings. ' : 'Opened in Slack. '}
+          <p className={`flex items-center gap-3 ${copied}`}>
+            {reusedApp ? 'Turn on Interactivity in its settings.' : 'Opened in Slack.'}
             <button
               type="button"
               disabled={busy}
@@ -316,7 +316,7 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
                 resetApp();
                 resetBot();
               }}
-              className={quietLink}
+              className={textAction}
             >
               Change
             </button>
@@ -324,20 +324,21 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
         ) : (
           <div className="space-y-3">
             <p className={copied}>Pick your workspace, then click Create. The settings are already filled in.</p>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <div className={buttonRow}>
               <Button onClick={openInstall} className={`${dialogButton} gap-2`}>
                 Create app in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
               </Button>
-              <button
+              <Button
                 type="button"
+                variant="outline"
                 onClick={() => {
                   setReusedApp(true);
                   setStep1Done(true);
                 }}
-                className={quietLink}
+                className={dialogButton}
               >
                 Use an existing app
-              </button>
+              </Button>
             </div>
           </div>
         )}

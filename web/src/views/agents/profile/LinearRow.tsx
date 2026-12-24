@@ -372,12 +372,9 @@ function PublicAddressStep({ onSaved }: { onSaved: () => void }) {
   return (
     <div className="space-y-5">
       <ConnectionHeader logo={linearLogo} title="Give Anima a public address">
-        Linear needs an HTTPS address that reaches this machine. Every agent uses the same one.
+        Linear needs an HTTPS address that reaches this machine. Every agent uses the same one. <PublicAddressGuide />
       </ConnectionHeader>
       <PublicAddressForm autoFocus onSaved={onSaved} />
-      <p className="font-sans text-[13px] leading-5 text-text-muted">
-        <PublicAddressGuide />
-      </p>
     </div>
   );
 }

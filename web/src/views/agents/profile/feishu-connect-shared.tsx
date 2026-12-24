@@ -4,7 +4,7 @@ import { QRCode } from 'react-qr-code';
 
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { dialogButton, fieldClass, quietLink } from './Connection';
+import { buttonRow, dialogButton, fieldClass, quietLink } from './Connection';
 
 export const FEISHU_CONNECT_SLOW_SOFTEN_MS = 15_000;
 
@@ -78,6 +78,7 @@ export function FeishuExistingCredentialsCard({
   onAppSecret,
   onSubmit,
   saving,
+  children,
 }: {
   appId: string;
   appSecret: string;
@@ -86,6 +87,8 @@ export function FeishuExistingCredentialsCard({
   onAppSecret: (value: string) => void;
   onSubmit: () => void;
   saving: boolean;
+  /** The other way to connect, beside this one. */
+  children?: ReactNode;
 }) {
   return (
     <form
@@ -101,9 +104,12 @@ export function FeishuExistingCredentialsCard({
         Find these under Credentials &amp; Basic Info in the Feishu Developer Console. The app must
         receive events over a long-lived connection.
       </p>
-      <Button type="submit" className={dialogButton} disabled={disabled}>
-        {saving ? <FeishuConnectingAppLabel /> : 'Connect Feishu app'}
-      </Button>
+      <div className={buttonRow}>
+        <Button type="submit" className={dialogButton} disabled={disabled}>
+          {saving ? <FeishuConnectingAppLabel /> : 'Connect Feishu app'}
+        </Button>
+        {children}
+      </div>
     </form>
   );
 }

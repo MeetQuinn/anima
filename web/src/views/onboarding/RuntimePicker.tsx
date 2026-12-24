@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { renderInlineCode } from '@/lib/inline-code';
 import { providerLabelList, providerValueLabel } from '@/lib/provider-display';
-import { InlineError, quietLink } from '@/views/agents/profile/Connection';
+import { InlineError, textAction } from '@/views/agents/profile/Connection';
 import type { ProviderCatalogEntry } from '@shared/provider-catalog';
 import type { useRuntimePick } from './useRuntimePick';
 
@@ -22,7 +22,7 @@ export function RuntimePicker({ pick, labelledBy }: { pick: ReturnType<typeof us
           No providers detected. Install {providerLabelList(pick.providers)} first.
         </p>
         {first && <p>{renderInlineCode(first.hint)}</p>}
-        <button type="button" disabled={pick.checking} onClick={pick.checkAgain} className={quietLink}>
+        <button type="button" disabled={pick.checking} onClick={pick.checkAgain} className={textAction}>
           {pick.checking ? 'Checking…' : 'Check again'}
         </button>
       </div>

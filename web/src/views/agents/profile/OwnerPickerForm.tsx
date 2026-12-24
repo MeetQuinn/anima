@@ -3,7 +3,7 @@ import { Check } from 'lucide-react';
 import { fetchAgentSlackUsers, setAgentOwner, refreshDashboardData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
 import type { SlackUserCandidate } from '@shared/agent-config';
-import { fieldClass, quietLink } from './Connection';
+import { fieldClass, StepActions } from './Connection';
 
 // ---------------------------------------------------------------------------
 // Rationale blurb — shown in onboarding step 3 and Profile entry point
@@ -393,7 +393,7 @@ export function OwnerPickerForm({
           aria-label="Context for the agent’s intro (optional)"
           placeholder="Add context, e.g. here to help with code review"
           rows={2}
-          className={`${fieldClass} !h-auto resize-none py-2`}
+          className={`${fieldClass} block !h-auto resize-none py-2`}
         />
       )}
 
@@ -403,16 +403,11 @@ export function OwnerPickerForm({
       )}
 
       {/* Actions */}
-      <div className={`flex flex-wrap items-center gap-x-4 gap-y-2 ${onSkip ? '' : 'justify-end'}`}>
-        <Button className="px-4 md:h-9" onClick={() => void handleConfirm()} disabled={saving || !selectedId}>
+      <StepActions other={onSkip && { label: skipLabel, disabled: saving, onClick: onSkip }}>
+        <Button onClick={() => void handleConfirm()} disabled={saving || !selectedId}>
           {saving ? 'Saving…' : submitLabel}
         </Button>
-        {onSkip && (
-          <button type="button" onClick={onSkip} disabled={saving} className={quietLink}>
-            {skipLabel}
-          </button>
-        )}
-      </div>
+      </StepActions>
     </div>
   );
 }

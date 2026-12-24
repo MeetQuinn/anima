@@ -7,7 +7,7 @@ import {
   startAgentFeishuAppRegistration,
 } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { dialogButton, InlineError, Notice, quietLink } from './Connection';
+import { buttonRow, dialogButton, InlineError, Notice, textAction } from './Connection';
 import {
   isFeishuRegistrationActive,
   useFeishuRegistrationPoll,
@@ -193,9 +193,9 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
   }
 
   const useExisting = (
-    <button type="button" className={quietLink} onClick={() => showExistingCredentials('manual')}>
+    <Button type="button" variant="outline" className={dialogButton} onClick={() => showExistingCredentials('manual')}>
       Use an existing app
-    </button>
+    </Button>
   );
 
   return (
@@ -208,7 +208,7 @@ export function FeishuConnectStepper({ agentId, agentName, onConnect }: Props) {
             <p className="font-sans text-[13px] leading-5 text-text-muted">
               Anima creates the app. You confirm it by scanning a code with Feishu.
             </p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <div className={buttonRow}>
               <Button
                 className={dialogButton}
                 onClick={() => void handleRegisterApp()}
@@ -279,7 +279,7 @@ function ExistingCredentialsForm({
       {reason === 'failed' && (
         <Notice title="Anima couldn’t create the app">
           <p>Try again, or connect an app you already have.</p>
-          <button type="button" className={`${quietLink} mt-1`} onClick={onRetry} disabled={saving}>
+          <button type="button" className={textAction} onClick={onRetry} disabled={saving}>
             Try again
           </button>
         </Notice>
@@ -292,12 +292,13 @@ function ExistingCredentialsForm({
         onAppId={onAppId}
         onAppSecret={onAppSecret}
         onSubmit={onSubmit}
-      />
-      {reason === 'manual' && (
-        <button type="button" className={quietLink} onClick={onBack}>
-          Create a new Feishu app
-        </button>
-      )}
+      >
+        {reason === 'manual' && (
+          <Button type="button" variant="outline" className={dialogButton} onClick={onBack}>
+            Create a new app
+          </Button>
+        )}
+      </FeishuExistingCredentialsCard>
     </div>
   );
 }
