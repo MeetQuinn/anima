@@ -6,6 +6,7 @@ import test from 'node:test';
 
 import { listFolder, recentDocuments, searchFolder } from '../kb/document-folder.js';
 import { dateIn, titleIn, walkDocuments } from '../kb/documents.js';
+import { searchText, snippetAt, textBlocks } from '../kb/text-search.js';
 import { defaultAgentConfig, withTempAnimaHome, writeAgentConfigs } from './helpers/harness.js';
 
 // A folder of files read as documents. The order comes from what is in a
@@ -95,5 +96,42 @@ test('a walk that is told to stop says that there may be more', async () => {
     assert.deepEqual(cut.documents.map((doc) => doc.path), ['a.md']);
     assert.equal(cut.truncated, true);
     assert.equal((await searchFolder(root, 'c', {}, () => true)).truncated, true);
+  });
+});
+
+test('a document is searched as its reader sees it', () => {
+  const blocks = textBlocks(
+    '---\nowner: kim\n---\n# The **plan**\n\nOne line\nand its [second](https://x.dev/hidden).\n<!-- hidden -->\n- [ ] a *task*\n\n| Who | What |\n|---|---|\n| Kim | `a_b` |\n\n```\n# code\n```\n中文一行\n接着写\n',
+  );
+  assert.deepEqual(blocks, [
+    { text: 'The plan', heading: true },
+    { text: 'One line and its second.', heading: false },
+    { text: 'a task', heading: false },
+    { text: 'Who · What', heading: false },
+    { text: 'Kim · a_b', heading: false },
+    { text: '# code', heading: false },
+    { text: '中文一行接着写', heading: false },
+  ]);
+  const long = `${'Something else was said first. '.repeat(3)}The answer is here, ${'and more '.repeat(30)}`;
+  assert.match(snippetAt(long, long.indexOf('answer')), /^The answer is here, .*…$/);
+});
+
+test('documents are found by what they say: together before apart, the team’s before an agent’s, and not by title again', async () => {
+  await withFolder(['blue whale.md', 'people/kim/heading.md'], async (root) => {
+    const write = (path: string, text: string) => writeFile(join(root, path), text);
+    await write('line.md', 'A whale is not always blue.\n');
+    await write('text.md', 'Then a blue\nwhale came.\n');
+    await write('heading.md', '## The Blue Whale\n');
+    await write('apart.md', 'Blue.\n\nWhale.\n');
+    await write('link.md', '[This](https://x.dev/blue%20whale) <!-- a blue whale -->\n');
+    await write('people/kim/heading.md', '## Blue whale\n');
+    assert.deepEqual((await searchText(root, 'blue whale')).matches.map(({ path, snippet }) => [path, snippet]), [
+      ['heading.md', 'The Blue Whale'],
+      ['text.md', 'Then a blue whale came.'],
+      ['line.md', 'A whale is not always blue.'],
+      ['people/kim/heading.md', 'Blue whale'],
+    ]);
+    // Words on different lines are an answer only when no line has them all.
+    assert.deepEqual((await searchText(root, 'came then')).matches.map(({ path }) => path), ['text.md']);
   });
 });

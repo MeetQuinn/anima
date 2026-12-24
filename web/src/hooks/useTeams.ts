@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchTeams } from '@/api/teams';
 import { queryKeys } from '@/lib/query-keys';
@@ -85,6 +85,7 @@ export function useCurrentTeam(teams: TeamConfig[]): {
 } {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
   const paramTeam = searchParams.get(TEAM_PARAM);
 
   // Resolve precedence: valid URL param → valid stored team → first/default.
@@ -106,10 +107,11 @@ export function useCurrentTeam(teams: TeamConfig[]): {
       // by history.replaceState (scroll sync), which the router never sees.
       navigate(
         { search: next.toString(), hash: window.location.hash },
-        { replace: true },
+        // What the link brought with it (the words a search found) is still about this page.
+        { replace: true, state },
       );
     },
-    [navigate],
+    [navigate, state],
   );
 
   // Keep the URL canonical once teams have loaded, and keep localStorage tracking the

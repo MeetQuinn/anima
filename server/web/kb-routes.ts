@@ -45,6 +45,12 @@ export function registerKbRoutes(
       () => request.raw.aborted || request.raw.destroyed,
     ),
   );
+  fastify.get<{ Params: { id: string } }>('/api/kbs/:id/search/text', async (request) =>
+    kbRegistryService.serviceFor(request.params.id).searchText(
+      queryParam(request.url, 'q') ?? '',
+      () => request.raw.aborted || request.raw.destroyed,
+    ),
+  );
   fastify.get<{ Params: { id: string } }>('/api/kbs/:id/file', async (request) => {
     const filePath = queryParam(request.url, 'path');
     if (!filePath) throw new HttpError(400, 'path is required');

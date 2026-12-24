@@ -86,6 +86,11 @@ export async function searchKb(id: string, query: string, signal?: AbortSignal):
   return apiRequest(`/api/kbs/${encodeURIComponent(id)}/search?${params.toString()}`, { signal });
 }
 
+export async function searchKbText(id: string, query: string, signal?: AbortSignal): Promise<KbSearchResult> {
+  const params = new URLSearchParams({ q: query });
+  return apiRequest(`/api/kbs/${encodeURIComponent(id)}/search/text?${params.toString()}`, { signal });
+}
+
 export async function fetchKbFile(id: string, filePath: string, signal?: AbortSignal): Promise<KbFile> {
   return apiRequest(`/api/kbs/${encodeURIComponent(id)}/file?path=${encodeURIComponent(filePath)}`, { signal });
 }

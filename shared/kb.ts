@@ -76,7 +76,8 @@ export interface KbDirectoryPage extends DocumentFolderPage {
 
 export interface DocumentSearch {
   query: string;
-  matches: Array<KbTreeNode & Partial<KbDocument>>; // documents by title or name, then other files by name
+  // Documents by title or name, then other files by name. Searched in their text, each with the words around it.
+  matches: Array<KbTreeNode & Partial<KbDocument> & { snippet?: string }>;
   scanned: number;
   truncated: boolean;
 }

@@ -50,7 +50,8 @@ export function titleIn(markdown: string): string | undefined {
   return undefined;
 }
 
-function plainText(markdown: string): string {
+/** One line of Markdown without its marks. */
+export function plainText(markdown: string): string {
   return markdown
     .replace(/\s*\{#[\w.:-]+\}$/, '')
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')

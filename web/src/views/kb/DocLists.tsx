@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
-import type { KbDocument, KbTreeNode } from '@shared/kb';
+import type { DocumentSearch, KbDocument, KbTreeNode } from '@shared/kb';
 import { dateLabel, dateTimeFull } from '@/lib/format';
 import { refetchIntervals } from '@/lib/query-keys';
 import { Pressable } from '@/components/ui/button';
 import { Turn } from '@/components/ui/disclosure';
-import { Empty, InlineError } from '@/components/ui/notice';
+import { Empty, InlineError, Working } from '@/components/ui/notice';
 import { SideRow } from '@/components/ui/side';
 
 import { folderLabel, words } from './DocTree';
 import type { DocSource } from './doc-source';
+import { splitAtQuery, type FoundText } from './lib/found-text';
 import { errorText } from '@/lib/error-text';
 import { cn } from '@/lib/utils';
 
@@ -23,18 +24,31 @@ export function nameOf(node: Pick<KbTreeNode, 'name' | 'title'> & { type?: KbTre
 const trailText = (trail: KbTreeNode[] | undefined) => (trail ?? []).map(nameOf).join(' / ');
 
 function Marked({ text, query }: { text: string; query: string }) {
-  const at = text.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
-  if (at < 0) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, at)}
-      <mark className="bg-transparent font-semibold text-inherit">{text.slice(at, at + query.length)}</mark>
-      {text.slice(at + query.length)}
-    </>
-  );
+  return splitAtQuery(text, query).map((piece, index) =>
+    index % 2 === 1 ? (
+      <mark key={index} className="bg-transparent font-semibold text-text">{piece}</mark>
+    ) : (
+      piece
+    ));
 }
 
-/** What the list shows while there is something in the search row: titles, each with where it is. */
+function useSettled(value: string, ms: number): string {
+  const [settled, setSettled] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSettled(value), ms);
+    return () => window.clearTimeout(timer);
+  }, [value, ms]);
+  return settled;
+}
+
+const previous = <T,>(data: T | undefined) => data;
+// Enough titles to see the one that was meant, with the documents that say it still in sight.
+const FIRST_TITLES = 8;
+
+/**
+ * What the list shows while there is something in the search row: documents by
+ * title, each with where it is, then the ones that say it, with the words around it.
+ */
 export function DocSearchResults({
   source,
   query,
@@ -44,45 +58,81 @@ export function DocSearchResults({
   source: DocSource;
   query: string;
   selectedPath: string | null;
-  onOpen: (path: string) => void;
+  onOpen: (path: string, found?: FoundText) => void;
 }) {
-  const [settled, setSettled] = useState('');
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSettled(query), 140);
-    return () => window.clearTimeout(timer);
-  }, [query]);
-  const { data, error } = useQuery({
-    queryKey: source.keys.search(settled),
-    queryFn: ({ signal }) => source.search(settled, signal),
-    enabled: !!settled,
-    placeholderData: (previous) => previous,
+  const named = useSettled(query, 140);
+  // Every document is read for this one, so it waits for a pause in the typing.
+  const said = useSettled(query, 350);
+  const [allFor, setAllFor] = useState('');
+  const titles = useQuery({
+    queryKey: source.keys.search(named),
+    queryFn: ({ signal }) => source.search(named, signal),
+    enabled: !!named,
+    placeholderData: previous,
   });
-  if (error) return <InlineError className="p-2.5">{errorText(error)}</InlineError>;
-  if (!data) return <Empty className="p-2.5">Searching…</Empty>;
-  if (data.matches.length === 0) return <Empty className="p-2.5">Nothing is called “{data.query}”</Empty>;
+  const texts = useQuery({
+    queryKey: source.keys.searchText(said),
+    queryFn: ({ signal }) => source.searchText(said, signal),
+    enabled: !!said,
+    placeholderData: previous,
+  });
+  if (titles.error) return <InlineError className="p-2.5">{errorText(titles.error)}</InlineError>;
+  if (!titles.data) return <Empty className="p-2.5">Searching…</Empty>;
+  const byTitle = titles.data.matches;
+  const byText = texts.data?.matches ?? [];
+  const looking = said !== query || texts.isFetching;
+  const shown = byTitle.length > FIRST_TITLES + 1 && allFor !== query ? byTitle.slice(0, FIRST_TITLES) : byTitle;
+  const row = (match: DocumentSearch['matches'][number], marked: string, found?: FoundText) => {
+    const where = trailText(match.trail);
+    return (
+      <SideRow
+        key={match.path}
+        active={match.path === selectedPath}
+        data-tree-row
+        data-path={match.path}
+        data-type="file"
+        onClick={() => onOpen(match.path, found)}
+        title={match.path}
+        className="flex-col items-start gap-0 py-1.5"
+      >
+        <span className="w-full truncate type-body text-text">
+          <Marked text={nameOf(match)} query={marked} />
+        </span>
+        {match.snippet && (
+          <span className="line-clamp-2 w-full type-ui break-words text-text-muted">
+            <Marked text={match.snippet} query={marked} />
+          </span>
+        )}
+        {where && <span className="w-full truncate type-ui text-text-subtle">{where}</span>}
+      </SideRow>
+    );
+  };
   return (
     <>
-      {data.matches.map((match) => {
-        const where = trailText(match.trail);
-        return (
-          <SideRow
-            key={match.path}
-            active={match.path === selectedPath}
-            data-tree-row
-            data-path={match.path}
-            data-type="file"
-            onClick={() => onOpen(match.path)}
-            title={match.path}
-            className="flex-col items-start gap-0 py-1.5"
-          >
-            <span className="w-full truncate type-body text-text">
-              <Marked text={nameOf(match)} query={data.query} />
-            </span>
-            {where && <span className="w-full truncate type-ui text-text-subtle">{where}</span>}
-          </SideRow>
-        );
-      })}
-      {data.truncated && <Empty className="p-2.5">There may be more. A longer name finds them.</Empty>}
+      {shown.map((match) => row(match, titles.data.query))}
+      {shown.length < byTitle.length && (
+        <SideRow data-tree-row onClick={() => setAllFor(query)} className="type-ui text-text-muted">
+          Show {byTitle.length - shown.length} more titles
+        </SideRow>
+      )}
+      {byTitle.length > 0 && shown.length === byTitle.length && titles.data.truncated && (
+        <Empty className="p-2.5">There may be more. A longer name finds them.</Empty>
+      )}
+      {byText.length > 0 && (
+        <>
+          {byTitle.length > 0 && <h2 className="px-2.5 pb-1 pt-4 type-ui font-semibold text-text-muted">In the text</h2>}
+          {byText.map((match) => row(match, texts.data!.query, { query: texts.data!.query, snippet: match.snippet ?? '' }))}
+          {texts.data?.truncated && <Empty className="p-2.5">There may be more. Another word narrows it down.</Empty>}
+        </>
+      )}
+      {texts.error && <InlineError className="p-2.5">{errorText(texts.error)}</InlineError>}
+      {byText.length === 0 && !texts.error && (
+        looking ? (
+          <Working className="p-2.5">Looking inside documents…</Working>
+        ) : (
+          byTitle.length === 0 && <Empty className="p-2.5">Nothing found for “{query}”</Empty>
+        )
+      )}
     </>
   );
 }

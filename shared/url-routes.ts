@@ -67,6 +67,7 @@ export function buildPath(loc: { agentId: string | null; tab: AgentTab | null })
 //   GET /api/agents/<id>/home/files[?dir=]  → one folder, as documents (DocumentFolderPage)
 //   GET /api/agents/<id>/home/recent        → documents changed lately (RecentDocuments)
 //   GET /api/agents/<id>/home/search?q=     → documents and files by name (DocumentSearch)
+//   GET /api/agents/<id>/home/search/text?q= → documents that say it, each with the words around it
 //   GET /api/agents/<id>/home/files/<path>  → KbFile-shaped file payload
 //   GET /api/agents/<id>/home/raw/<path>    → raw bytes (img src / open-raw)
 

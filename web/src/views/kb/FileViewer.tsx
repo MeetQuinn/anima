@@ -35,6 +35,7 @@ import {
   stripExplicitHeadingIds,
 } from './lib/markdown-toc';
 import type { HeadingNode } from './lib/markdown-toc';
+import { markRanges, rangesOf, type FoundText } from './lib/found-text';
 import { resolveKbHref, resolveRawSrc, resolveSrcset, sourceMatchesLight } from './lib/kb-links';
 import type { HastElement } from './lib/kb-links';
 export { loadSessionViewMode, saveSessionViewMode } from './lib/view-prefs';
@@ -246,6 +247,7 @@ export function FileContent({
   error,
   links,
   mode,
+  found,
   scroll,
 }: {
   filePath: string;
@@ -254,6 +256,8 @@ export function FileContent({
   error: Error | null;
   links: FileLinks;
   mode: ViewMode;
+  // What a search found in here: marked, and where the reading starts.
+  found?: FoundText;
   // Where to start in a document the reader comes back to, and where they are now.
   scroll?: { start: number | undefined; onChange: (top: number) => void };
 }) {
@@ -348,7 +352,10 @@ export function FileContent({
       return;
     }
     const hash = window.location.hash.slice(1);
-    if (!hash) return;
+    if (!hash) {
+      landedRef.current = filePath;
+      return;
+    }
     const resolved = resolveHeadingId(hash, headingIdList) ?? hash;
     const el = document.getElementById(resolved);
     if (el) {
@@ -366,6 +373,21 @@ export function FileContent({
       return () => clearTimeout(t);
     }
   }, [file, filePath, mode, tocEntries, headingIdList, beginProgrammaticScroll, math.state]);
+
+  const shownFoundRef = useRef<FoundText | undefined>(undefined);
+  useEffect(() => {
+    const scroller = scrollRef.current;
+    const page = scroller?.querySelector('.md-prose');
+    if (!found || !page || mode !== 'preview' || math.state === 'loading') return;
+    const { all, first } = rangesOf(page, found);
+    if (first && shownFoundRef.current !== found) {
+      const folded = first.startContainer.parentElement?.closest('details');
+      if (folded) folded.open = true;
+      scroller!.scrollTop += first.getBoundingClientRect().top - scroller!.getBoundingClientRect().top - scroller!.clientHeight / 3;
+    }
+    shownFoundRef.current = found;
+    return markRanges(all);
+  }, [found, file, mode, math.state]);
 
   // Keep the hash aligned with the heading closest to the top of the markdown
   // scroller. This preserves shareable anchors while reading long KB docs.
