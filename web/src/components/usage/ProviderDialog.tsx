@@ -197,7 +197,7 @@ function Version({ management, locked, onUpdate }: { management: ProviderCliRow;
       {installedVersion ?? 'Version unknown'}
       {installing && <RowNote>Installing…</RowNote>}
       {offer && <RowNote>{latestVersion ? `${latestVersion} is available` : 'An update is available'}</RowNote>}
-      {operation?.status === 'failed' && <InlineError>{operation.error ?? 'Update failed'}</InlineError>}
+      {operation?.status === 'failed' && <InlineError>{operation.error ?? 'Couldn’t update it.'}</InlineError>}
       {offer && management.updateMode === 'manual' && manualCommand && (
         <ManualUpdate key={manualCommand} command={manualCommand} detail={management.sourceDetail} />
       )}
@@ -220,7 +220,7 @@ function ManualUpdate({ command, detail }: { command: string; detail?: string })
       </p>
       {detail && <p className="text-text-subtle">{detail}</p>}
       <CopyButton copy={copy}>Copy update command</CopyButton>
-      {copy.failed && <InlineError>Could not copy. Select the command and copy it manually.</InlineError>}
+      {copy.failed && <InlineError>Couldn’t copy. Select the command and copy it by hand.</InlineError>}
       {copy.copied && <p role="status" className="sr-only">Command copied.</p>}
     </div>
   );

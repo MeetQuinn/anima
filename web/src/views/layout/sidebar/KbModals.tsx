@@ -33,7 +33,7 @@ export function AddKbModal({
       onAdded(id);
       onClose();
     } catch (cause) {
-      setError(errorText(cause, 'Could not add knowledge base'));
+      setError(errorText(cause, 'Couldn’t add the knowledge base.'));
       setBusy(false);
     }
   }

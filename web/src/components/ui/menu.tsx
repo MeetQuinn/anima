@@ -9,7 +9,7 @@ export const popup = 'rounded-lg border border-border-soft bg-surface-raised p-1
 
 /** One line of such a list, 44px on a phone and 32px above. */
 export const popupItem =
-  'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 type-ui text-text select-none data-highlighted:bg-surface-hover data-disabled:cursor-default data-disabled:opacity-40 md:min-h-8 [&_svg]:size-3.5 [&_svg]:shrink-0';
+  'flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 type-ui text-text outline-none select-none data-highlighted:bg-surface-hover data-disabled:cursor-default data-disabled:opacity-40 md:min-h-8 [&_svg]:size-3.5 [&_svg]:shrink-0';
 
 /**
  * A menu of actions on the thing its trigger belongs to. The arrow keys, typing, Escape

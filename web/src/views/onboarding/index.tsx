@@ -175,7 +175,7 @@ function CreateForm({
       onBusyChange(false);
       onCreated({ id: agent.id, name: name.trim() });
     } catch (cause) {
-      setError(errorText(cause, 'Failed to create agent'));
+      setError(errorText(cause, 'Couldn’t create the agent.'));
       setCreating(false);
       onBusyChange(false);
     }

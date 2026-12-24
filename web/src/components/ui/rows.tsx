@@ -76,8 +76,9 @@ export function Row({
     <div
       className={cn(
         'grid items-start gap-x-3 py-3 md:gap-x-4',
-        'grid-cols-[6rem_minmax(0,1fr)] md:grid-cols-[8rem_minmax(0,1fr)_auto]',
-        'in-data-[labels=over]:grid-cols-[minmax(0,1fr)_auto] md:in-data-[labels=over]:grid-cols-[8rem_minmax(0,1fr)_auto]',
+        action ? 'grid-cols-[6rem_minmax(0,1fr)_auto]' : 'grid-cols-[6rem_minmax(0,1fr)]',
+        'md:grid-cols-[8.5rem_minmax(0,1fr)_auto]',
+        'in-data-[labels=over]:grid-cols-[minmax(0,1fr)_auto] md:in-data-[labels=over]:grid-cols-[8.5rem_minmax(0,1fr)_auto]',
       )}
     >
       <dt
@@ -88,7 +89,11 @@ export function Row({
       >
         {labelFor ? <label htmlFor={labelFor}>{label}</label> : label}
       </dt>
-      <dd className={cn('min-w-0 break-words type-name text-text', !action && 'md:col-span-2')}>{children}</dd>
+      <dd
+        className={cn('min-w-0 break-words type-name text-text', !action && 'in-data-[labels=over]:col-span-2 md:col-span-2')}
+      >
+        {children}
+      </dd>
       {action && (
         // Taller than the line it stands on, which keeps its height.
         <dd className="-my-1 flex items-center justify-end">{action}</dd>
@@ -163,7 +168,8 @@ export function Editable({
         event.preventDefault();
         onEdit();
       }}
-      className="group -mx-2 -my-1 flex w-fit min-w-0 max-w-[calc(100%+1rem)] cursor-text items-center gap-2 rounded-md px-2 py-1 transition-colors hover:bg-surface-hover focus-visible:bg-surface-hover"
+      // As tall as its line on a phone too, where a thumb needs more to hit.
+      className="group relative -mx-2 -my-1 flex w-fit min-w-0 max-w-[calc(100%+1rem)] cursor-text items-center gap-2 rounded-md px-2 py-1 transition-colors after:absolute after:inset-x-0 after:-inset-y-2 hover:bg-surface-hover focus-visible:bg-surface-hover md:after:hidden"
     >
       <span className="min-w-0">{children}</span>
       <Pencil

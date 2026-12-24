@@ -83,7 +83,7 @@ export function ProviderSignIn({
               <CopyButton copy={copy} title="Copy code" />
             </div>
           )}
-          {copy.failed && <InlineError>Could not copy. Select and copy the code manually.</InlineError>}
+          {copy.failed && <InlineError>Couldn’t copy. Select the code and copy it by hand.</InlineError>}
           {operation.mode === 'paste' && operation.url && !operation.codeSubmittedAt && (
             <form
               className="flex items-center gap-2"

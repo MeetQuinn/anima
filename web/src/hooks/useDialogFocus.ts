@@ -96,6 +96,16 @@ interface OpenDialog {
  */
 const openDialogs: OpenDialog[] = [];
 
+/**
+ * What focus goes back to. An item of a menu is gone by the time the dialog it opened
+ * closes, so it is the button of that menu, which the menu is labelled by.
+ */
+function openerOf(focused: Element | null): HTMLElement | null {
+  const menuButton = focused?.closest('[role="menu"]')?.getAttribute('aria-labelledby');
+  const opener = (menuButton && document.getElementById(menuButton)) || focused;
+  return opener instanceof HTMLElement ? opener : null;
+}
+
 function isTopmost(token: object): boolean {
   const top = openDialogs[openDialogs.length - 1];
   return top !== undefined && top.token === token;
@@ -186,7 +196,7 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
     // Captured for the cleanup: by the time it runs the dialog is usually
     // already unmounted, so reading the ref there would see null.
     const dialog = dialogRef.current;
-    const invoker = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const invoker = openerOf(document.activeElement);
 
     // The safe control is the call site's choice. When it is unavailable —
     // ConfirmModal disables both buttons while a commit is in flight — fall back

@@ -125,7 +125,7 @@ export default function FolderDialog({
       setCreated(path);
       stopNaming();
     } catch (cause) {
-      setNameError(errorText(cause, 'Could not create the folder'));
+      setNameError(errorText(cause, 'Couldn’t create the folder.'));
     } finally {
       setCreating(false);
     }

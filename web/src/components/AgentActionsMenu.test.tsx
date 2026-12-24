@@ -81,6 +81,20 @@ describe('AgentActionsMenu Disable wiring (connected)', () => {
     expect(api.refreshDashboardData.mock.calls.length).toBe(0);
   });
 
+  it('gives focus back to the menu button when a dialog opened from the menu closes', async () => {
+    render(<AgentActionsMenu />);
+    const button = screen.getByRole('button', { name: 'More actions' });
+    fireEvent.click(button);
+    const item = screen.getByRole('menuitem', { name: 'Rotate session' });
+    item.focus();
+    fireEvent.click(item);
+    const dialog = await screen.findByRole('dialog', { name: 'Rotate session?' });
+    await waitFor(() => expect(item.isConnected).toBe(false));
+
+    fireEvent.click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Cancel')!);
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
   it('disables immediately from the menu when the agent is idle', async () => {
     render(<AgentActionsMenu />);
 

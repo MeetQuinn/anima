@@ -200,7 +200,7 @@ describe('ProvidersPage version slot', () => {
 
     loginApi.start.mockRejectedValueOnce('network');
     fireEvent.click(deviceButton);
-    expect(await screen.findByText('Could not start sign-in')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t start the sign-in.')).toBeTruthy();
 
     loginApi.start.mockResolvedValueOnce({
       providers: [
@@ -230,7 +230,7 @@ describe('ProvidersPage version slot', () => {
     loginApi.cancel.mockRejectedValueOnce('network');
     fireEvent.click(screen.getByRole('button', { name: 'Cancel sign-in' }));
     await waitFor(() => expect(loginApi.cancel).toHaveBeenCalledWith('kimi-cli'));
-    expect(await screen.findByText('Could not cancel sign-in')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t cancel the sign-in.')).toBeTruthy();
   });
 
   it('signs Claude Code in with its link and the code pasted back from the sign-in page', async () => {
@@ -281,7 +281,7 @@ describe('ProvidersPage version slot', () => {
     fireEvent.change(input, { target: { value: '  page-code#state ' } });
     loginApi.code.mockRejectedValueOnce('network');
     fireEvent.click(submit);
-    expect(await block.findByText('Could not send the code')).toBeTruthy();
+    expect(await block.findByText('Couldn’t send the code.')).toBeTruthy();
     expect(input.value).toBe('  page-code#state ');
 
     loginApi.code.mockResolvedValueOnce(claude({ ...running, codeSubmittedAt: '2026-07-13T04:01:00.000Z' }));

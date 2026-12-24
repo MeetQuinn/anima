@@ -125,7 +125,7 @@ export default function ProvidersPage() {
       queryClient.setQueryData(queryKeys.providerContextLimits(), next);
     } catch (error) {
       setContextLimitFailure({
-        message: errorText(error, 'Could not save context limit'),
+        message: errorText(error, 'Couldn’t save the context limit.'),
         provider,
       });
     } finally {
@@ -146,7 +146,7 @@ export default function ProvidersPage() {
     } catch (error) {
       setRuntimeCommandFailure({
         message:
-          errorText(error, 'Could not save command'),
+          errorText(error, 'Couldn’t save the command.'),
         provider,
       });
     } finally {
@@ -174,10 +174,10 @@ export default function ProvidersPage() {
           errorText(
             error,
             action === 'cancel'
-              ? 'Could not cancel sign-in'
+              ? 'Couldn’t cancel the sign-in.'
               : typeof action === 'object'
-                ? 'Could not send the code'
-                : 'Could not start sign-in',
+                ? 'Couldn’t send the code.'
+                : 'Couldn’t start the sign-in.',
           ),
         provider,
       });

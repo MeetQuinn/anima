@@ -14,7 +14,7 @@ export const meetingStates: Record<ZoomMeetingState, string> = {
   connecting: 'Connecting voice…',
   speaking: 'Joined · Voice connected',
   leaving: 'Leaving Zoom…',
-  leave_failed: 'Could not confirm exit',
+  leave_failed: 'Couldn’t confirm exit',
 };
 
 export function transcriptLabel(meeting: ZoomConversation) {

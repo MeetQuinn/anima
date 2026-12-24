@@ -35,7 +35,7 @@ function meetingCopy(state: NonNullable<ZoomStatus['meeting']>['state']) {
     connecting: 'Connecting voice',
     speaking: 'In the meeting',
     leaving: 'Leaving the meeting',
-    leave_failed: 'Could not confirm exit',
+    leave_failed: 'Couldn’t confirm exit',
   }[state];
 }
 
@@ -143,7 +143,7 @@ function useZoomMeeting(agentId: string) {
       await leaveZoomMeeting(agentId);
       await refresh();
     } catch {
-      setError('Could not confirm that the agent left. Check the Zoom meeting, then try again.');
+      setError('Couldn’t confirm that the agent left. Check the Zoom meeting, then try again.');
     } finally {
       setBusy(false);
     }
@@ -219,7 +219,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
       });
       await onChanged();
     } catch (reason) {
-      setError(errorText(reason, 'Zoom could not be enabled. Check the public address and keys.'));
+      setError(errorText(reason, 'Couldn’t enable Zoom. Check the public address and keys.'));
     } finally {
       setBusy(false);
     }
@@ -255,7 +255,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       await saveZoomSettings(agentId, { enabled: true, ...changes });
       await onChanged();
     } catch {
-      setError('Zoom settings could not be updated. Try again.');
+      setError('Couldn’t save. Try again.');
     } finally {
       setPendingVoice(undefined);
       setBusy(false);
@@ -268,7 +268,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       await saveZoomSettings(agentId, { enabled: false });
       await onChanged();
     } catch {
-      setError('Zoom could not be disabled.');
+      setError('Couldn’t disable Zoom.');
     } finally {
       setBusy(false);
     }

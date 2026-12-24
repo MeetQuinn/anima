@@ -199,7 +199,7 @@ export default function Sidebar({
       queryClient.invalidateQueries({ queryKey: queryKeys.kbs() });
       setRenameTarget(null);
     } catch (err) {
-      setRenameError(errorText(err, 'Rename failed'));
+      setRenameError(errorText(err, 'Couldn’t rename it.'));
     } finally {
       setRenameBusy(false);
     }

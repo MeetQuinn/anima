@@ -17,7 +17,7 @@ export function StopButton({ agentId }: { agentId: string }) {
       await stopItem(agentId);
       refreshDashboardData();
     } catch (cause) {
-      setError(errorText(cause, 'Stop failed'));
+      setError(errorText(cause, 'Couldn’t stop it.'));
     } finally {
       setStopping(false);
     }

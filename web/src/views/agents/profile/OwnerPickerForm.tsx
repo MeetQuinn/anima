@@ -93,7 +93,7 @@ export function OwnerPickerForm({
       .then((users) => { if (!cancelled) { setCandidates(users); setLoading(false); } })
       .catch((err) => {
         if (!cancelled) {
-          setLoadError(errorText(err, 'Could not load Slack members'));
+          setLoadError(errorText(err, 'Couldn’t load Slack members.'));
           setLoading(false);
         }
       });
@@ -261,7 +261,7 @@ export function OwnerPickerForm({
       refreshDashboardData();
       onConfirm();
     } catch (err) {
-      setSaveError(errorText(err, 'Could not assign owner'));
+      setSaveError(errorText(err, 'Couldn’t change the owner.'));
     } finally {
       setSaving(false);
     }
@@ -290,7 +290,7 @@ export function OwnerPickerForm({
             setLoadError(undefined);
             fetchAgentSlackUsers(agentId)
               .then((users) => { setCandidates(users); setLoading(false); })
-              .catch((err) => { setLoadError(errorText(err, 'Could not load Slack members')); setLoading(false); });
+              .catch((err) => { setLoadError(errorText(err, 'Couldn’t load Slack members.')); setLoading(false); });
           }}
         >
           {loadError}

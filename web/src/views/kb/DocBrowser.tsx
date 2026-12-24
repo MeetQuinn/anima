@@ -394,7 +394,7 @@ export function DocBrowser({
             </span>
           </header>
         )}
-        <div className={`shrink-0 px-3 pb-2 ${title ? '' : 'pt-3'}`}>
+        <div className={`shrink-0 px-3 pb-2 ${title ? '' : 'pt-2'}`}>
           <SearchField label="Search documents" value={filterQuery} onChange={setFilterQuery} />
         </div>
         <div

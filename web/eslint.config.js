@@ -41,6 +41,10 @@ export default defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/**/*.test.*', 'src/handoff/**'],
     plugins: { design },
-    rules: { 'design/scale': 'error' },
+    rules: { 'design/scale': 'error', 'design/parts': 'error' },
+  },
+  {
+    files: ['src/components/ui/**'],
+    rules: { 'design/parts': 'off' },
   },
 ])

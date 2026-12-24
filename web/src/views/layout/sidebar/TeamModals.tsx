@@ -52,7 +52,7 @@ function TeamModal({
       onSaved(saved);
       onClose();
     } catch (cause) {
-      setError(errorText(cause, team ? 'Could not save team' : 'Could not create team'));
+      setError(errorText(cause, team ? 'Couldn’t save the team.' : 'Couldn’t create the team.'));
       setBusy(false);
     }
   }

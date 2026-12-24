@@ -111,7 +111,7 @@ export function Row({
   const clickable = expandable;
 
   const rowCls = [
-    'relative grid grid-cols-[2.5rem_0.75rem_minmax(0,1fr)] items-baseline gap-2 py-2 pr-2 md:grid-cols-[3.5rem_0.75rem_minmax(0,1fr)] md:gap-3 md:py-2.5 md:pr-3',
+    'relative grid grid-cols-[2.5rem_0.75rem_minmax(0,1fr)] items-start gap-2 py-2 pr-2 md:grid-cols-[3.5rem_0.75rem_minmax(0,1fr)] md:gap-3 md:py-2.5 md:pr-3',
     voice === 'outbound' ? 'voice-outbound' : '',
     failed ? 'row-failed' : '',
     // min-h-11 (44px): ensures the expand/collapse hit target meets 44px spec on mobile
@@ -173,20 +173,19 @@ export function Row({
   );
   return (
     <div className={rowCls} {...interactiveProps}>
-      <span className="text-right type-code text-text-subtle">
+      {/* The time, the dot and the first line of the content each stand in the middle of
+          the same 24px, whatever their own size. */}
+      <span className="flex h-6 items-center justify-end type-code text-text-subtle">
         {time}
       </span>
-      <span className="flex h-6 items-center self-start" aria-hidden>
-        {/* Center the dot in a line-height-tall box (h-6) rather
-            than a magic top offset, so it tracks the text center at any font
-            size; self-start keeps it on the first line for multi-line rows. */}
+      <span className="flex h-6 items-center" aria-hidden>
         <span className="inline-block h-2 w-2 rounded-full" style={{ background: dotColor }} />
       </span>
       <div className="min-w-0 overflow-hidden">
         {/* Secondary follows the title inline (small gap), no fixed title
             column. Typography differs by
             register via titleCls; the layout is shared. */}
-        <div className="flex min-h-6 items-baseline gap-x-2.5">
+        <div className={`flex min-h-6 gap-x-2.5 ${register === 'chrome' ? 'items-center' : 'items-baseline'}`}>
           {titleCluster}
           {secondaryNode}
           {chevronNode}

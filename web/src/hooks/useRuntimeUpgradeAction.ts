@@ -72,7 +72,7 @@ export function useRuntimeUpgradeAction() {
       } else if (err instanceof RuntimeUpgradeApplyError && err.status === 503) {
         setApplyError('Update is unavailable right now.');
       } else {
-        setApplyError(errorText(err, 'Update failed to start.'));
+        setApplyError(errorText(err, 'Couldn’t start the update.'));
       }
     }
   }

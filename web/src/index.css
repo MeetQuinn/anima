@@ -1,13 +1,9 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* Editorial type system — three OFL families, self-hosted via @fontsource.
-   Fraunces carries the editorial voice across display AND body via its opsz
-   axis (one typographic identity, not "serif heading + sans body" hedge).
-   Albert Sans handles small UI chrome (tags, buttons, mobile nav) where the
-   serif's stroke contrast would tire the eye. IBM Plex Mono replaces the
-   system-mono stack for IDs, timestamps, transcript envelopes — its slab
-   character pairs with Fraunces' warmth instead of fighting it. */
+/* Three families, self-hosted. Fraunces (serif) says what a thing is called and what a fact
+   says; Albert Sans is everything else that is read or pressed; IBM Plex Mono is for ids,
+   commands and code. */
 @import '@fontsource-variable/fraunces/index.css';
 @import '@fontsource-variable/albert-sans/wght.css';
 @import '@fontsource/ibm-plex-mono/400.css';
@@ -218,7 +214,8 @@
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
-/* 12/20 mono. What someone could copy: an id, a path, a command, a key. */
+/* 12/20 mono. What someone could copy: an id, a command, a key, a path inside other text.
+   A path that is the value of a fact is `type-name`, like any other value. */
 @utility type-code {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -373,16 +370,16 @@ body::before {
   color: var(--color-accent-hover);
 }
 /* One mark for the keyboard's place, on everything. A row inside a box that clips sets
-   `-outline-offset-2`; a field shows its own frame (`ui/field.tsx`). */
-:focus {
-  outline: none;
-}
-:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
-}
-[tabindex='-1']:focus-visible {
-  outline: none;
+   `-outline-offset-2`; a field shows its own frame (`ui/field.tsx`). In the base layer, so
+   those classes win. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+  [tabindex='-1']:focus-visible {
+    outline: none;
+  }
 }
 
 /* Lucide draws at 2; the app's text is lighter than that. */

@@ -15,6 +15,10 @@ A React/Vite web app for a single Anima home. Shows each agent's activity, chann
 | Date/time    | date-fns v4                             |
 | Tests        | Vitest + Testing Library (jsdom)        |
 
+## Design
+
+[DESIGN.md](./DESIGN.md) is the standard for the UI: which text, colour, button and part to use where. Values are in `src/index.css`, parts in `src/components/ui/`, and `/design` on the dev server shows them all. `pnpm lint` fails on anything outside them.
+
 ## Source layout
 
 ```
@@ -24,7 +28,7 @@ web/src/
 ├── api/                    — API calls, one module per area (client.ts has apiRequest / jsonInit)
 ├── hooks/                  — hooks shared across views
 ├── lib/                    — pure utilities (formatters, query keys, provider availability, mrkdwn, url helpers, agent health wording)
-├── components/             — genuinely shared UI (reused across multiple views); ui/ holds the shadcn primitives
+├── components/             — genuinely shared UI (reused across multiple views); ui/ holds the parts every page is made of
 ├── handoff/                — the standalone secret-handoff page (own build: pnpm build:handoff → dist/handoff/)
 ├── test/                   — Vitest setup
 └── views/                  — everything owned by a specific route
@@ -33,6 +37,7 @@ web/src/
     ├── kb/                 — Knowledge Base file browser
     ├── settings/           — settings pages
     ├── onboarding/         — first-run setup
+    ├── design/             — every part in every state, at /design (not in the production build)
     └── login.tsx           — sign-in page
 ```
 

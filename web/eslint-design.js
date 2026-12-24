@@ -1,5 +1,6 @@
-// Keeps the web app on the scale of `src/index.css` (see DESIGN.md). A class outside it
-// builds, but Tailwind's defaults are cleared, so it does nothing or is one more size.
+// Keeps the web app to DESIGN.md: `scale` holds classes to what `src/index.css` has, and
+// `parts` keeps controls in `src/components/ui`. A class outside the scale builds, but
+// Tailwind's defaults are cleared, so it does nothing or is one more size.
 
 const ROLES = 'type-page, type-title, type-name, type-body, type-ui, type-meta, type-label, type-section, type-code';
 
@@ -62,4 +63,39 @@ const scale = {
   },
 };
 
-export default { rules: { scale } };
+/** What a page may not write itself, and the part of `src/components/ui` it uses. */
+const PARTS = {
+  button: '`Button`, `IconButton`, or `Pressable` for a whole row (button.tsx)',
+  input: '`Input`, `SearchField` or `Checkbox` (field.tsx)',
+  textarea: '`Textarea` (field.tsx)',
+  select: '`Select` (select.tsx), or `NativeSelect` for a long list (field.tsx)',
+  details: '`Disclosure` (disclosure.tsx)',
+  dialog: '`Dialog` or `ConfirmDialog` (dialog.tsx)',
+};
+
+const parts = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Pages are put together from the parts in src/components/ui.' },
+    messages: {
+      raw: '`<{{name}}>` belongs in src/components/ui. Use {{use}}. See web/DESIGN.md.',
+      primitive: 'Base UI is used only in src/components/ui. Use the part built on it, or add one there. See web/DESIGN.md.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      JSXOpeningElement(node) {
+        const { name } = node.name;
+        if (typeof name === 'string' && Object.hasOwn(PARTS, name)) {
+          context.report({ node: node.name, messageId: 'raw', data: { name, use: PARTS[name] } });
+        }
+      },
+      ImportDeclaration(node) {
+        if (/^@base-ui\//.test(node.source.value)) context.report({ node, messageId: 'primitive' });
+      },
+    };
+  },
+};
+
+export default { rules: { scale, parts } };

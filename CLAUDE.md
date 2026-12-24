@@ -181,6 +181,7 @@ Before non-trivial changes, propose the plan in chat (what you'll touch, why, th
 - Tests live in `server/tests/*.test.ts` and run from `dist/server/tests/*.test.js` via the Node test runner (`node --test`). No Jest or Vitest in `server/`.
 - The default `pnpm test` is intentionally the fast gate (`unit + api`) and builds the server and web app; use `pnpm test:runtime` for CLI/provider/service subprocess coverage, and `pnpm test:all` for the full local/CI-style sweep.
 - The web package (`web/`) has its own `package.json` and Vite/React/ESLint config; do not mix it with the Node CLI.
+- Web UI follows `web/DESIGN.md`. Read it before you add or change a page: text, colours and spacing come from `web/src/index.css`, controls from `web/src/components/ui/`, and `pnpm lint` fails on anything else.
 - The `dist/` directory is committed-ignored output; `pnpm build` always rebuilds from scratch.
 
 ## Operating constraints (from project memory)

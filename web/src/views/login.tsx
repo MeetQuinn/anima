@@ -36,7 +36,7 @@ export function LoginPage() {
       await loginDashboard(password);
       navigate(nextPath, { replace: true });
     } catch (submitError) {
-      setError(errorText(submitError, 'Sign-in failed'));
+      setError(errorText(submitError, 'Couldn’t sign in.'));
       passwordRef.current?.select();
     } finally {
       setSubmitting(false);
