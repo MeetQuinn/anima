@@ -6,7 +6,7 @@ import { created, install, prompted, seedLinear, sessionId } from './helpers/lin
 import { activityServiceForAgent } from '../activities/activity.service.js';
 import { messageServiceForAgent } from '../messages/message.service.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
-import { composeChannelList } from '../web/agent-channels.js';
+import { composeChannelList, foldConversations } from '../web/agent-channels.js';
 import type { LinearReceipt } from '../storage/schema/linear.store.js';
 import type { AgentMessageRecord } from '../../shared/messages.js';
 import type { LinearInboxItem } from '../../shared/inbox.js';
@@ -69,7 +69,7 @@ test('a Stop notice and a run failure notice are recorded and drive the session 
   assert.deepEqual(runtimeRows(failed), ['error:The model run failed. Some actions may already have run; inspect progress before sending a new prompt.']);
 
   const now = Date.now() + 60 * 60_000;
-  const list = composeChannelList({ subscriptions: [], messages: [...failed].reverse(), now });
+  const list = composeChannelList({ subscriptions: [], conversations: foldConversations(failed), now });
   assert.equal(list.channels[0]?.platform === 'linear' && list.channels[0].state, 'error');
 }));
 

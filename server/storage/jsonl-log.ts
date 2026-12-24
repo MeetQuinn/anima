@@ -442,6 +442,38 @@ export class JsonlAppendLog<T> {
     return out;
   }
 
+  /**
+   * `fold` over each segment's records, oldest segment first. An archive never
+   * changes, so its result is kept and later calls read only the live file;
+   * `name` tells the folds of one log apart. Results are shared between calls:
+   * do not change them. The records themselves are not cached, or a long
+   * history would stay in memory whole.
+   */
+  async foldSegments<R>(name: string, fold: (records: T[]) => R): Promise<R[]> {
+    const { result } = await this.scanSegments(async (segments) => {
+      const out: R[] = [];
+      for (const path of segments) {
+        const fileStat = await statOrNull(path);
+        if (!fileStat) continue;
+        const cacheKey = `${path}#${name}`;
+        let folded = cacheHit<R>(cacheKey, fileStat);
+        if (folded === undefined) {
+          try {
+            folded = fold(parseRecords<T>(nonBlankLines(await readFile(path, 'utf8'))));
+          } catch (error) {
+            // Rotated away since the listing; the scan runs again.
+            if (isMissingFile(error)) continue;
+            throw error;
+          }
+          cacheSet(cacheKey, folded, fileStat);
+        }
+        out.push(folded);
+      }
+      return out;
+    });
+    return result;
+  }
+
   async readAll(): Promise<T[]> {
     if (this.rotationEnabled()) return this.readAllFromDisk();
     const fileStat = await statOrNull(this.path);

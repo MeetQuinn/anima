@@ -48,7 +48,7 @@ import type { SlackMessagePreview } from '@shared/inbox';
 // `@/components/TimelineRows`. This file is the message rendering only.
 // ---------------------------------------------------------------------------
 
-function MsgAvatar({ author }: { author: Author }) {
+export function MsgAvatar({ author }: { author: Author }) {
   if (author.avatarUrl) {
     return (
       <img

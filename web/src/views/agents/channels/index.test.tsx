@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { AgentChannelListResponse, AgentChannelSummary, AgentMessageRecord } from '@shared/messages';
@@ -24,6 +24,7 @@ function renderAt(entry: string) {
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={[entry]}>
+        <Link to="/agents/milo/channels">Milo</Link>
         <Routes>
           <Route path="/agents/:agentId/channels" element={<Channels />} />
         </Routes>
@@ -237,12 +238,13 @@ describe('detail pane never instructs an action with no object', () => {
   });
 });
 
-describe('Linear sessions', () => {
+describe('Linear issues', () => {
+  const ISSUE = 'issue-uuid';
   const SESSION = '26b223d3-0000-4000-8000-000000000002';
   const LINEAR_ROWS: AgentChannelSummary[] = [{
-    id: SESSION,
+    id: ISSUE,
     platform: 'linear',
-    kind: 'linear_session',
+    kind: 'linear_issue',
     issueKey: 'QUI-985',
     issueTitle: 'Blank the delegation instruction',
     url: 'https://linear.app/quinn/issue/QUI-985',
@@ -256,7 +258,7 @@ describe('Linear sessions', () => {
       direction: 'in',
       kind: 'message',
       platform: 'linear',
-      channelId: 'issue-uuid',
+      channelId: ISSUE,
       channelKind: 'linear_issue',
       threadTs: SESSION,
       issueKey: 'QUI-985',
@@ -267,17 +269,26 @@ describe('Linear sessions', () => {
     };
   }
 
-  it('lists a session alongside Slack rows with its issue and state', async () => {
+  it('lists an issue alongside Slack rows with its name and state', async () => {
     renderChannels({ channels: LINEAR_ROWS });
 
-    expect(await screen.findByText('QUI-985')).toBeTruthy();
-    expect(screen.getByText('Blank the delegation instruction', { exact: false })).toBeTruthy();
+    expect(await screen.findByText('QUI-985 Blank the delegation instruction')).toBeTruthy();
     expect(screen.getByText('Awaiting input')).toBeTruthy();
     expect(screen.getByText('prod')).toBeTruthy();
-    expect(screen.getByText('Conversations')).toBeTruthy();
   });
 
-  it('opens the session conversation scoped to its thread, with prompts and agent activities', async () => {
+  it('narrows the list by name as the reader types', async () => {
+    renderChannels({ channels: LINEAR_ROWS });
+    fireEvent.change(await screen.findByLabelText('Search conversations'), { target: { value: 'blank qui-985' } });
+    expect(screen.getByText('QUI-985 Blank the delegation instruction')).toBeTruthy();
+    expect(screen.queryByText('prod')).toBeNull();
+
+    // The search stays behind when the reader moves to another agent.
+    fireEvent.click(screen.getByText('Milo'));
+    expect(await screen.findByText('prod')).toBeTruthy();
+  });
+
+  it('opens an issue with what people and the agent wrote, and changes as lines', async () => {
     mockedFetchAgentChannels.mockResolvedValue({ channels: LINEAR_ROWS });
     mockedFetchAgentMessages.mockResolvedValue({
       entries: [
@@ -285,24 +296,20 @@ describe('Linear sessions', () => {
         linear({ messageId: 'in-2', linearKind: 'prompt', actor: 'Andrew Sprouse', text: 'give me the link', timestamp: '2026-12-09T17:46:25.000Z' }),
         linear({ messageId: 'out-1', direction: 'out', linearKind: 'thought', source: { id: 'out-1', kind: 'activity' }, text: 'Reading the manifest.', timestamp: '2026-12-09T17:45:00.000Z' }),
         linear({ messageId: 'ack-1', direction: 'out', linearKind: 'thought', postedBy: 'runtime', source: { id: 'ack-1', kind: 'activity' }, text: 'Received by Anima.', timestamp: '2026-12-09T17:44:02.000Z' }),
+        linear({ messageId: 'note-1', linearKind: 'notification', actor: 'Andrew Sprouse', threadTs: undefined, text: 'changed the status of QUI-985', timestamp: '2026-12-09T17:44:01.000Z' }),
         linear({ messageId: 'in-1', linearKind: 'delegation', actor: 'Andrew Sprouse', text: 'Please blank it.', timestamp: '2026-12-09T17:44:00.000Z' }),
       ],
       nextCursor: null,
     });
-    renderAt(`/agents/scout/channels?c=${SESSION}`);
+    renderAt(`/agents/scout/channels?c=${ISSUE}`);
 
     expect(await screen.findByText('Which line do you mean?')).toBeTruthy();
     expect(screen.getByText('give me the link')).toBeTruthy();
     expect(screen.getByText('Reading the manifest.')).toBeTruthy();
     expect(screen.getByText('Please blank it.')).toBeTruthy();
-    expect(screen.getByText('asked a question')).toBeTruthy();
-    expect(screen.getByText('shared a progress update')).toBeTruthy();
-    expect(screen.getByText('followed up')).toBeTruthy();
-    // The runtime's acknowledgement bylines as Anima, not as the agent.
-    const ack = screen.getByText('Received by Anima.').closest('section')!;
-    expect(within(ack).getByText('Anima', { exact: true })).toBeTruthy();
-    expect(within(ack).getByText('posted a status')).toBeTruthy();
-    expect(ack.textContent).not.toContain('scout');
+    expect(screen.getByText('Status changed by Andrew Sprouse')).toBeTruthy();
+    // The runtime's acknowledgement is not part of the conversation.
+    expect(screen.queryByText('Received by Anima.')).toBeNull();
 
     const link = screen.getByRole('link', { name: 'Open QUI-985 in Linear' });
     expect(link.getAttribute('href')).toBe('https://linear.app/quinn/issue/QUI-985');
@@ -310,6 +317,6 @@ describe('Linear sessions', () => {
 
     const reads = mockedFetchAgentMessages.mock.calls.map(([, input]) => input ?? {});
     expect(reads.length).toBeGreaterThan(0);
-    expect(reads.every((input) => input.thread === SESSION && input.channel === undefined)).toBe(true);
+    expect(reads.every((input) => input.channel === ISSUE)).toBe(true);
   });
 });

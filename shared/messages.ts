@@ -123,8 +123,8 @@ export function normalizeHistoryLimit(limit: number | undefined): number {
 }
 
 // Channels tab: Slack channels + DMs with recent local message history, plus
-// active Slack channel subscriptions, plus Linear agent sessions with recent
-// local message history. This is not a current Slack membership inventory;
+// active Slack channel subscriptions, plus the Linear issues in the local
+// message history. This is not a current Slack membership inventory;
 // quiet channels without local history appear only when subscribed.
 export type AgentChannelKind = 'channel' | 'dm';
 
@@ -147,23 +147,24 @@ export interface SlackChannelSummary {
 // as stale.
 export type LinearSessionState = 'active' | 'awaitingInput' | 'complete' | 'error' | 'stale' | 'stopped';
 
-// One Linear agent session. `id` is the session id; its messages carry it as
-// `threadTs`.
-export interface LinearSessionSummary {
+// One Linear issue people and the agent wrote on, in comments or in agent
+// sessions. `id` is the `channelId` its messages carry. A session opened
+// without an issue is a row of its own.
+export interface LinearIssueSummary {
   id: string;
   platform: 'linear';
-  kind: 'linear_session';
+  kind: 'linear_issue';
   issueKey?: string;
   issueTitle?: string;
   url?: string;
-  // How the session began, when its first message is in the local window.
+  // The issue's latest agent session, when it has one: how it began and where it stands.
   origin?: 'delegation' | 'mention' | 'agent';
-  state: LinearSessionState;
+  state?: LinearSessionState;
   lastActivityAt: string;
   lastPostedAt?: string;
 }
 
-export type AgentChannelSummary = SlackChannelSummary | LinearSessionSummary;
+export type AgentChannelSummary = SlackChannelSummary | LinearIssueSummary;
 
 export interface AgentChannelListResponse {
   channels: AgentChannelSummary[];

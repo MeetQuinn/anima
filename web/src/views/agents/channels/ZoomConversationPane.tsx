@@ -1,4 +1,5 @@
-import { ChevronLeft, FileText, Video } from 'lucide-react';
+import { ChevronLeft, FileText } from 'lucide-react';
+import zoomMark from '@/assets/connections/zoom.svg';
 import type { ZoomConversation } from '@shared/meeting';
 import { DayDivider } from '@/components/TimelineRows';
 import { clockHM, dateTimeFull } from '@/lib/format';
@@ -18,15 +19,15 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
           className="-ml-2 grid size-11 shrink-0 place-items-center text-text-muted hover:text-text md:hidden">
           <ChevronLeft className="size-5" aria-hidden />
         </button>
-        <Video className="size-4 shrink-0 text-blue-600 dark:text-blue-400" aria-hidden />
-        <h2 className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text">{meeting.title || 'Zoom meeting'}</h2>
+        <img src={zoomMark} alt="Zoom" className="size-5 shrink-0 rounded" />
+        <span role="heading" aria-level={2} className="min-w-0 flex-1 truncate font-sans text-[13px] font-medium text-text">{meeting.title || "Zoom meeting"}</span>
         <span className="shrink-0 font-sans text-[11px] text-text-muted">{transcriptLabel(meeting)}</span>
       </div>
       <div className="shrink-0 px-4 pb-5 md:px-6">
         <DayDivider iso={meeting.startedAt} />
         <div className="flex flex-wrap items-center justify-center gap-x-2 text-center font-sans text-[12px] text-text-muted">
           <span>{ended ? 'Zoom meeting' : meetingStates[meeting.state]}</span>
-          <span className="font-mono text-[11px] text-text-subtle" title={dateTimeFull(meeting.startedAt)}>
+          <span className="text-[11px] text-text-subtle" title={dateTimeFull(meeting.startedAt)}>
             {clockHM(meeting.startedAt)}{ended && <> – {clockHM(meeting.endedAt)}</>}
           </span>
         </div>

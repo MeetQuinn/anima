@@ -54,12 +54,13 @@ export function mergeMessagePages(
 // rows skip.
 export function buildMessageConversationItems(
   messagesData: Pick<AgentMessageHistoryPage, 'entries'> | undefined,
+  { insideIssue = false } = {},
 ): ActivityFeedItem[] {
   if (!messagesData) return [];
   return buildMessageFeed(messagesData)
     .filter((item) => (isMessageItem(item) && !isRoutineRuntimePost(item)) || item.kind === 'system-event')
     .map((item) =>
-      item.kind === 'message-in' && item.message.linearKind === 'notification' ? linearEvent(item) : item,
+      item.kind === 'message-in' && item.message.linearKind === 'notification' ? linearEvent(item, insideIssue) : item,
     );
 }
 
@@ -71,23 +72,25 @@ function isRoutineRuntimePost(item: ActivityFeedItem): boolean {
 
 // An issue changed and nobody said anything, so it reads as a line, not a message.
 // The server words these for the agent ("unassigned you from ANI-5"); a reader
-// gets the issue first, which is also the part a phone must not cut off.
-function linearEvent(item: Extract<ActivityFeedItem, { kind: 'message-in' }>): ActivityFeedItem {
+// gets the issue first, which is also the part a phone must not cut off. Inside
+// the issue's own conversation the header already names it.
+function linearEvent(item: Extract<ActivityFeedItem, { kind: 'message-in' }>, insideIssue: boolean): ActivityFeedItem {
   const { message, surface } = item;
   const text = inboundText(message);
   const name = message.actorDisplayName ?? message.actor;
   const actor = name === 'Linear' ? undefined : name;
   const [, change, key] = /^(changed the status of|unassigned you from) (.+)$/.exec(text) ?? [];
   const issue = key === 'the issue' ? 'Issue' : key;
+  const happened = change?.startsWith('changed') ? 'status changed' : 'unassigned';
   const body = change
-    ? [issue, change.startsWith('changed') ? 'status changed' : 'unassigned', actor && `by ${actor}`].filter(Boolean).join(' ')
+    ? [insideIssue ? happened[0]!.toUpperCase() + happened.slice(1) : `${issue} ${happened}`, actor && `by ${actor}`].filter(Boolean).join(' ')
     : [actor, text].filter(Boolean).join(' ');
   return {
     kind: 'system-event',
     eventKind: 'linear',
     label: 'Linear',
     body,
-    ...(surface.issueTitle ? { meta: surface.issueTitle } : {}),
+    ...(surface.issueTitle && !insideIssue ? { meta: surface.issueTitle } : {}),
     ...(surface.href ? { href: surface.href } : {}),
     timestamp: item.timestamp,
   };

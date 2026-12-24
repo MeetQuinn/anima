@@ -131,23 +131,9 @@ export class MessageStore {
     return encodeHistoryCursor({ k: 'messages', a: this.agentId, f: filters, p: row.position, id: row.record.messageId });
   }
 
-  async readLatest(input: {
-    before?: string;
-    channel?: string;
-    direction?: AgentMessageDirection;
-    limit: number;
-    matches?: (entry: AgentMessageRecord) => boolean;
-    since?: string;
-    threadTs?: string;
-  }): Promise<AgentMessageRecord[]> {
-    return this.log().readNewestMatching(input.limit, (entry) =>
-      (!input.direction || entry.direction === input.direction) &&
-      (!input.before || entry.timestamp < input.before) &&
-      (!input.since || entry.timestamp >= input.since) &&
-      (!input.channel || messageMatchesChannel(entry, input.channel)) &&
-      (!input.threadTs || (entry.threadTs ?? entry.messageTs) === input.threadTs) &&
-      (!input.matches || input.matches(entry))
-    );
+  /** See `JsonlAppendLog.foldSegments`: one result per log file, oldest first. */
+  async foldSegments<R>(name: string, fold: (records: AgentMessageRecord[]) => R): Promise<R[]> {
+    return this.log().foldSegments(name, fold);
   }
 
   private log(): JsonlAppendLog<AgentMessageRecord> {

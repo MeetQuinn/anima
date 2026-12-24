@@ -167,8 +167,8 @@ it('pins the active call, keeps Slack in time order and returns from an earlier 
   renderAt('/agents/nora/channels?team=default');
   await screen.findByText(active.title!);
   const buttons = screen.getAllByRole('button');
-  expect(buttons.slice(0, 4).map(b => b.textContent?.split(/On Zoom|Zoom ·/)[0])).toEqual([
-    active.title, expect.stringContaining('product'), saved.title, unsaved.title,
+  expect(buttons.slice(0, 4).map(b => b.textContent)).toEqual([
+    `${active.title}On Zoom`, ...['product', saved.title, unsaved.title].map(name => expect.stringContaining(name!) as string),
   ]);
   fireEvent.click(screen.getByText(unsaved.title));
   expect(await screen.findByText('Nora was on Zoom for 10 min')).toBeTruthy();

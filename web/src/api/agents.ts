@@ -308,14 +308,11 @@ export async function fetchAgentMessages(
     channel?: string;
     direction?: AgentMessageDirection;
     limit?: number;
-    // A Linear session id: its messages carry it as their thread.
-    thread?: string;
   } = {},
 ): Promise<AgentMessageHistoryPage> {
   const params = new URLSearchParams({ limit: String(input.limit ?? 100) });
   if (input.before) params.set('before', input.before);
   if (input.channel) params.set('channel', input.channel);
-  if (input.thread) params.set('thread', input.thread);
   if (input.direction) params.set('direction', input.direction);
   return apiRequest<AgentMessageHistoryPage>(
     `/api/agents/${encodeURIComponent(agentId)}/messages?${params.toString()}`,
@@ -323,7 +320,7 @@ export async function fetchAgentMessages(
 }
 
 // Channels tab: Slack channels + DMs from local history and subscriptions,
-// enriched with current membership data when available, plus Linear sessions.
+// enriched with current membership data when available, plus Linear issues.
 export async function fetchAgentChannels(agentId: string): Promise<AgentChannelListResponse> {
   return apiRequest<AgentChannelListResponse>(
     `/api/agents/${encodeURIComponent(agentId)}/channels`,
