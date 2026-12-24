@@ -112,6 +112,7 @@ test('a document is searched as its reader sees it', () => {
     { text: '# code', heading: false },
     { text: '中文一行接着写', heading: false },
   ]);
+  assert.deepEqual(textBlocks('Fish &amp; chips[^1], `&amp;`\n\n[^1]: Said twice').map(({ text }) => text), ['Fish & chips, &amp;', 'Said twice']);
   const long = `${'Something else was said first. '.repeat(3)}The answer is here, ${'and more '.repeat(30)}`;
   assert.match(snippetAt(long, long.indexOf('answer')), /^The answer is here, .*…$/);
 });
@@ -133,5 +134,16 @@ test('documents are found by what they say: together before apart, the team’s 
     ]);
     // Words on different lines are an answer only when no line has them all.
     assert.deepEqual((await searchText(root, 'came then')).matches.map(({ path }) => path), ['text.md']);
+  });
+});
+
+test('no document can break a search: letters that grow in lower case, and a line of a megabyte', async () => {
+  await withFolder([], async (root) => {
+    await writeFile(join(root, 'team.md'), 'İnsan Kaynakları, İSG ve İdari İşler İletişim: Ali\n');
+    assert.deepEqual((await searchText(root, 'ali')).matches.map(({ snippet }) => snippet), ['…İSG ve İdari İşler İletişim: Ali']);
+    // Each of these took from seconds to minutes when every place was compared with every other.
+    await writeFile(join(root, 'data.md'), '{"blue":1,"whale":2},'.repeat(45_000));
+    await writeFile(join(root, 'marks.md'), `${'<!-- [a](<b '.repeat(80_000)} blue whale`);
+    assert.deepEqual((await searchText(root, 'whale blue')).matches.map(({ path }) => path).sort(), ['data.md', 'marks.md']);
   });
 });

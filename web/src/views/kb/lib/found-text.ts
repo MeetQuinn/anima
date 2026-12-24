@@ -6,6 +6,8 @@ export interface FoundText {
 
 const NAME = 'found';
 const MANY = 500;
+// Enough letters to tell one passage from another.
+const PIECE = 16;
 
 const letters = (text: string) => text.toLowerCase().replace(/[\s·…|]/g, '');
 
@@ -19,6 +21,22 @@ export function splitAtQuery(text: string, query: string): string[] {
   const apart = parts.map((part) => (/^[a-z0-9]/i.test(part) ? `(?<![a-z0-9])${escaped(part)}` : escaped(part))).join('|');
   const pieces = text.split(new RegExp(`(${together})`, 'gi'));
   return pieces.length > 1 ? pieces : text.split(new RegExp(`(${apart})`, 'gi'));
+}
+
+/** Where the passage starts among the page's letters. A footnote number or an entity reads differently there, so then it is where a piece of it is. */
+function passageIn(text: string, passage: string): { start: number; end: number } {
+  const whole = text.indexOf(passage);
+  if (whole >= 0) return { start: whole, end: whole + passage.length };
+  const around = (start: number) => ({ start: Math.max(0, start), end: start + passage.length + PIECE });
+  let repeated: number | undefined;
+  for (let from = 0; from + PIECE <= passage.length; from += PIECE / 2) {
+    const piece = passage.slice(from, from + PIECE);
+    const at = text.indexOf(piece);
+    if (at < 0) continue;
+    if (text.indexOf(piece, at + 1) < 0) return around(at - from);
+    repeated ??= at - from;
+  }
+  return around(repeated ?? 0);
 }
 
 /** The words as they stand on the page. The passage says which of them the result was about; its spacing and marks are not the page's. */
@@ -55,13 +73,15 @@ export function rangesOf(root: Node, { query, snippet }: FoundText): { all: Rang
   };
 
   const passage = letters(snippet);
-  const start = Math.max(0, text.indexOf(passage));
-  let places = placesOf(letters(query));
+  const { start, end } = passageIn(text, passage);
+  const whole = letters(query);
+  // From the passage on first: there can be more of them than are marked.
+  let places = [...placesOf(whole, start), ...placesOf(whole, 0, start)];
   if (places.length === 0) {
-    places = query.split(/\s+/).flatMap((word) => placesOf(letters(word), start, start + passage.length)).sort((a, b) => a.at - b.at);
+    places = query.split(/\s+/).flatMap((word) => placesOf(letters(word), start, end)).sort((a, b) => a.at - b.at);
   }
   const all = places.map(({ at, length }) => rangeOf(at, length));
-  return { all, first: all[places.findIndex(({ at }) => at >= start)] ?? all[0] };
+  return { all, first: all[0] };
 }
 
 /** Colours text without touching the page React drew. A browser that cannot leaves it plain. */

@@ -16,6 +16,10 @@ const READ_BYTES = 1024 * 1024;
 // About two lines of the list. What was looked for has to be in the first of them.
 const SNIPPET_WIDTH = 150;
 const LEAD_WIDTH = 34;
+const NEAR = SNIPPET_WIDTH / 3;
+// A line or paragraph this long is data, not prose. It is shown as written: reading
+// its marks could take seconds, and nothing else is served meanwhile.
+const LONG = 5_000;
 
 interface Block {
   text: string;
@@ -33,7 +37,7 @@ export function textBlocks(markdown: string): Block[] {
     if (paragraph.length > 0) add(readable(joinLines(paragraph)));
     paragraph = [];
   };
-  const lines = markdown.replace(/^\ufeff/, '').replace(/<!--[\s\S]*?-->/g, '').split(/\r\n|\r|\n/);
+  const lines = withoutComments(markdown.replace(/^\ufeff/, '')).split(/\r\n|\r|\n/);
   let index = 0;
   if (lines[0]?.trim() === '---') {
     const end = lines.findIndex((line, i) => i > 0 && line.trim() === '---');
@@ -51,7 +55,13 @@ export function textBlocks(markdown: string): Block[] {
       add(line.trim());
       continue;
     }
-    const inner = line.replace(/^\s*(?:>\s?)+/, '');
+    if (line.length > LONG) {
+      flush();
+      add(oneSpaced(line));
+      continue;
+    }
+    // A run of spaces reads as one, and costs the patterns below its length squared.
+    const inner = line.replace(/^\s*(?:>\s?)+/, '').replace(/(\S)\s{2,}/g, '$1 ');
     const heading = /^\s{0,3}#{1,6}\s+(.+?)(?:\s+#+)?\s*$/.exec(inner)?.[1];
     if (heading) {
       flush();
@@ -77,15 +87,29 @@ const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
 
 /** Lines wrapped by hand are one line to the reader; Chinese has no space where they meet. */
 function joinLines(lines: string[]): string {
-  return lines.reduce((all, line) => (WIDE.test(all.at(-1) ?? '') && WIDE.test(line[0] ?? '') ? all + line : `${all} ${line}`));
+  const meets = (before: string | undefined, line: string) => WIDE.test(before?.at(-1) ?? '') && WIDE.test(line[0] ?? '');
+  return lines.map((line, index) => (index === 0 || meets(lines[index - 1], line) ? line : ` ${line}`)).join('');
 }
 
+/** A comment that never ends is text, so nothing is looked for past the last end. */
+function withoutComments(markdown: string): string {
+  const end = markdown.lastIndexOf('-->') + 3;
+  return end < 3 ? markdown : markdown.slice(0, end).replace(/<!--[\s\S]*?-->/g, '') + markdown.slice(end);
+}
+
+const oneSpaced = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+/** What is left of Markdown on the page: no tags, no footnote marks, and `&amp;` is "&", except in code. */
 function readable(markdown: string): string {
+  if (markdown.length > LONG) return oneSpaced(markdown);
   const shown = markdown.replace(
-    /(`+)(.*?)\1|<(https?:[^>\s]+)>|<\/?[a-z][^>]*>/gi,
-    (code: string, tick: string | undefined, _inner: unknown, url: string | undefined) => (tick ? code : (url ?? '')),
+    /(`+)(.*?)\1|<(https?:[^>\s]+)>|<\/?[a-z][^>]*>|\[\^[^\]\s]+\]:?|&(amp|lt|gt|quot|apos|nbsp);/gi,
+    (written: string, tick: string | undefined, _inner: unknown, url: string | undefined, entity: string | undefined) =>
+      tick ? written : (url ?? ENTITIES[entity?.toLowerCase() ?? ''] ?? ''),
   );
-  return plainText(shown).replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(/\s+/g, ' ');
+  return oneSpaced(plainText(shown).replace(/\\([!-/:-@[-`{-~])/g, '$1'));
 }
 
 interface Hit {
@@ -101,16 +125,17 @@ interface Query {
   words: RegExp[];
 }
 
+// Matched on the text as written, never on a lowercased copy: "İ" is two characters in lower case, and every place after it moves.
 function queryOf(typed: string): Query {
   const parts = typed.toLowerCase().split(/\s+/);
   const exact = (part: string) => part.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
   const phrase = parts.map(exact).join('\\s+');
   return {
-    phrase: new RegExp(phrase),
-    inHeading: new RegExp(`^\\s{0,3}#{1,6}\\s.*${phrase}`, 'm'),
+    phrase: new RegExp(phrase, 'i'),
+    inHeading: new RegExp(`^\\s{0,3}#{1,6}\\s.*${phrase}`, 'im'),
     words: [...new Set(parts)]
       .sort((a, b) => b.length - a.length)
-      .map((part) => new RegExp(/^[a-z0-9]/.test(part) ? `(?<![a-z0-9])${exact(part)}` : exact(part), 'g')),
+      .map((part) => new RegExp(/^[a-z0-9]/.test(part) ? `(?<![a-z0-9])${exact(part)}` : exact(part), 'gi')),
   };
 }
 
@@ -122,38 +147,44 @@ const APART = 3;
 function quickRank(raw: string, { phrase, inHeading, words }: Query): number | undefined {
   if (phrase.test(raw)) return inHeading.test(raw) ? 0 : 1;
   if (words.length === 1 || words.some((word) => placeOf(word, raw) < 0)) return undefined;
-  const [longest, ...others] = words;
-  for (const { index } of raw.matchAll(longest!)) {
-    const end = raw.indexOf('\n', index);
-    const line = raw.slice(raw.lastIndexOf('\n', index) + 1, end < 0 ? undefined : end);
-    if (others.every((word) => placeOf(word, line) >= 0)) return 2;
-  }
+  // The longest word first: most lines are done with after one look.
+  if (raw.split('\n').some((line) => words.every((word) => placeOf(word, line) >= 0))) return 2;
   return APART;
 }
 
 /** Where the most of the words are near each other. */
 function closest(words: RegExp[], text: string): number {
-  const places = words.flatMap((word) => [...text.matchAll(word)].map(({ index }) => ({ index, word }))).sort((a, b) => a.index - b.index);
-  const near = ({ index }: { index: number }) =>
-    new Set(places.filter((place) => place.index >= index && place.index < index + SNIPPET_WIDTH / 3).map(({ word }) => word)).size;
-  return places.reduce((best, place) => (near(place) > near(best) ? place : best)).index;
+  const places = words
+    .flatMap((word, which) => [...text.matchAll(word)].map(({ index }) => ({ index, which })))
+    .sort((a, b) => a.index - b.index);
+  const lastOf = words.map(() => -Infinity);
+  let best = 0;
+  let most = 0;
+  for (const { index, which } of places) {
+    lastOf[which] = index;
+    const near = lastOf.filter((last) => index - last < NEAR);
+    if (near.length <= most) continue;
+    most = near.length;
+    best = Math.min(...near);
+  }
+  return best;
 }
 
 /** Where a reader sees it: the words together, in a heading before the text, or the first block that has the most of them. */
 function findIn(markdown: string, { phrase, words }: Query): Hit | undefined {
-  const blocks = textBlocks(markdown).map((block) => ({ block, text: block.text.toLowerCase() }));
+  const blocks = textBlocks(markdown);
   const together = blocks.filter(({ text }) => phrase.test(text));
-  const first = together.find(({ block }) => block.heading) ?? together[0];
-  if (first) return { block: first.block, at: phrase.exec(first.text)!.index };
+  const first = together.find(({ heading }) => heading) ?? together[0];
+  if (first) return { block: first, at: first.text.search(phrase) };
   let best: Hit | undefined;
   let most = 0;
   const seen = new Set<RegExp>();
-  for (const { block, text } of blocks) {
-    const here = words.filter((word) => placeOf(word, text) >= 0);
+  for (const block of blocks) {
+    const here = words.filter((word) => placeOf(word, block.text) >= 0);
     for (const word of here) seen.add(word);
     if (here.length <= most) continue;
     most = here.length;
-    best = { block, at: closest(here, text) };
+    best = { block, at: closest(here, block.text) };
   }
   return seen.size === words.length ? best : undefined;
 }
@@ -163,7 +194,7 @@ const widthOf = (text: string) => [...text].reduce((width, char) => width + (WID
 /** The text around a place in it, from the start of a sentence if one is near. */
 export function snippetAt(text: string, at: number): string {
   let start = 0;
-  if (widthOf(text.slice(0, at)) > LEAD_WIDTH) {
+  if (widthOf(text.slice(Math.max(0, at - 2 * LEAD_WIDTH), at)) > LEAD_WIDTH) {
     let from = at;
     for (let width = 0; from > 0 && width < LEAD_WIDTH; from -= 1) width += widthOf(text[from - 1]!);
     const lead = text.slice(from, at);
@@ -173,7 +204,7 @@ export function snippetAt(text: string, at: number): string {
   }
   let end = start;
   for (let width = 0; end < text.length && width < SNIPPET_WIDTH; end += 1) width += widthOf(text[end]!);
-  const cut = start > 0 && !/[。！？；.!?;]\s*$/.test(text.slice(0, start));
+  const cut = start > 0 && !/[。！？；.!?;]\s*$/.test(text.slice(Math.max(0, start - 4), start));
   return `${cut ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
 }
 
@@ -195,7 +226,7 @@ export async function searchText(
     const batch = documents.slice(scanned, scanned + BATCH);
     await Promise.all(batch.map(async (doc) => {
       const absPath = join(root, doc.path);
-      const rank = quickRank((await readStart(absPath)).toLowerCase(), query);
+      const rank = quickRank(await readStart(absPath), query);
       if (rank !== undefined) ranked.push({ doc, rank, own: agents.some((folder) => absPath.startsWith(folder)) });
     }));
     scanned += batch.length;

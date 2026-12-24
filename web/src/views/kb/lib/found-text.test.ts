@@ -28,4 +28,16 @@ describe('what a search found', () => {
     expect(all.map(String)).toEqual(['score', 'roleplay']);
     expect(first).toBe(all[0]);
   });
+
+  it('is found from the passage on, however many come before it', () => {
+    const root = page(`<p>${'whale '.repeat(600)}</p><p>the last whale</p>`);
+    expect(rangesOf(root, { query: 'whale', snippet: 'the last whale' }).first?.startContainer.textContent).toBe('the last whale');
+  });
+
+  it('is found where the page has a footnote number the passage has not', () => {
+    const root = page('<p>score</p><p>roleplay</p><p>Everyone asked about it<sup>1</sup>, and the score of a roleplay came first</p>');
+    const { all } = rangesOf(root, { query: 'roleplay score', snippet: 'Everyone asked about it, and the score of a roleplay came first' });
+    expect(all.map(String)).toEqual(['score', 'roleplay']);
+    expect(all[0]?.startContainer.textContent).toContain('and the score');
+  });
 });

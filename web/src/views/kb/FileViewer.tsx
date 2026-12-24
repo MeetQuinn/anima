@@ -374,19 +374,38 @@ export function FileContent({
     }
   }, [file, filePath, mode, tocEntries, headingIdList, beginProgrammaticScroll, math.state]);
 
-  const shownFoundRef = useRef<FoundText | undefined>(undefined);
+  // The passage is held in place while the page is still growing above it (pictures
+  // get their height as they load), until the reader moves.
+  const leftFoundRef = useRef<FoundText | undefined>(undefined);
   useEffect(() => {
     const scroller = scrollRef.current;
     const page = scroller?.querySelector('.md-prose');
-    if (!found || !page || mode !== 'preview' || math.state === 'loading') return;
+    if (!found || !scroller || !page || mode !== 'preview' || math.state === 'loading') return;
     const { all, first } = rangesOf(page, found);
-    if (first && shownFoundRef.current !== found) {
-      const folded = first.startContainer.parentElement?.closest('details');
-      if (folded) folded.open = true;
-      scroller!.scrollTop += first.getBoundingClientRect().top - scroller!.getBoundingClientRect().top - scroller!.clientHeight / 3;
+    const unmark = markRanges(all);
+    if (!first || leftFoundRef.current === found) return unmark;
+    for (let fold = first.startContainer.parentElement?.closest('details'); fold; fold = fold.parentElement?.closest('details')) {
+      fold.open = true;
     }
-    shownFoundRef.current = found;
-    return markRanges(all);
+    const grows = new ResizeObserver(() => {
+      scroller.scrollTop += first.getBoundingClientRect().top - scroller.getBoundingClientRect().top - scroller.clientHeight / 3;
+    });
+    grows.observe(page);
+    const holding = new AbortController();
+    const letGo = () => {
+      leftFoundRef.current = found;
+      grows.disconnect();
+      holding.abort();
+    };
+    // Anywhere: the outline moves the reader too, and on a phone it is a sheet of its own.
+    for (const move of ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const) {
+      window.addEventListener(move, letGo, { capture: true, passive: true, signal: holding.signal });
+    }
+    return () => {
+      grows.disconnect();
+      holding.abort();
+      unmark();
+    };
   }, [found, file, mode, math.state]);
 
   // Keep the hash aligned with the heading closest to the top of the markdown
