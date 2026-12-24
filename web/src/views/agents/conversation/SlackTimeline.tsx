@@ -75,6 +75,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     return (
       <div className="whitespace-pre-wrap break-words type-body text-text">
         {renderMrkdwn(text)}
+        {item.isEdit && <span className="type-meta text-text-subtle"> (edited)</span>}
       </div>
     );
   }

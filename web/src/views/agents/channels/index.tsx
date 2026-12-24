@@ -10,7 +10,7 @@ import linearMark from '@/assets/connections/linear.svg';
 import zoomMark from '@/assets/connections/zoom.svg';
 import type { ZoomConversation } from '@shared/meeting';
 import { ZoomConversationPane } from './ZoomConversationPane';
-import { buildMessageFeed, type ActivityFeedItem } from '@/lib/activity-feed';
+import { applyEdits, buildMessageFeed, type ActivityFeedItem } from '@/lib/activity-feed';
 import { buildMessageConversationItems } from '@/lib/activity-timeline';
 import { mergeLatestMessagePage } from '@/lib/activity-live-merge';
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
@@ -306,7 +306,7 @@ function ConversationPane({
   for (const page of messageQuery.data?.pages ?? []) {
     for (const entry of page.entries ?? []) entryMap.set(entry.messageId, entry);
   }
-  const entries = Array.from(entryMap.values());
+  const entries = applyEdits(Array.from(entryMap.values()));
 
   // On Linear issues also change without anyone writing; Activity tells the two apart.
   const items = channel.platform === 'linear'
@@ -348,7 +348,7 @@ function ConversationPane({
     feedKey: `${agentId}:${channel.id}`,
     settling: loading,
     isFetchingOlder: messageQuery.isFetchingNextPage,
-    contentKey: `${messageQuery.data?.pages.length ?? 0}|${entries[0]?.messageId ?? ''}|${entries.length}`,
+    contentKey: `${messageQuery.data?.pages.length ?? 0}|${entries[0]?.messageId ?? ''}|${entryMap.size}`,
     onReachTop: noop,
   });
 

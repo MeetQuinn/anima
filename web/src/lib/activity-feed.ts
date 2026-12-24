@@ -427,9 +427,35 @@ function surfaceLabelForAttentionSuggestion(input: {
   return input.platform === 'feishu' ? 'Feishu chat' : 'Conversation';
 }
 
+// The ledger appends an edit as its own record that names the message it changed.
+// A reader sees one message where it was first sent, with its newest words. An
+// edit whose original is on an older page stays until that page is loaded.
+export function applyEdits(entries: AgentMessageRecord[]): AgentMessageRecord[] {
+  const keyOf = (entry: AgentMessageRecord) =>
+    entry.direction === 'out' && entry.kind === 'message' && entry.messageTs
+      ? `${entry.channelId ?? ''}|${entry.messageTs}`
+      : undefined;
+  const originals = new Set<string>();
+  const newestEdit = new Map<string, AgentMessageRecord>();
+  for (const entry of entries) {
+    const key = keyOf(entry);
+    if (!key) continue;
+    if (!entry.isEdit) originals.add(key);
+    else if (entry.timestamp > (newestEdit.get(key)?.timestamp ?? '')) newestEdit.set(key, entry);
+  }
+  if (newestEdit.size === 0) return entries;
+  return entries.flatMap((entry) => {
+    const key = keyOf(entry);
+    const edit = key && newestEdit.get(key);
+    if (!edit) return [entry];
+    if (!originals.has(key)) return entry === edit ? [entry] : [];
+    return entry.isEdit ? [] : [{ ...entry, text: edit.text, isEdit: true }];
+  });
+}
+
 export function buildMessageFeed(messagePage: AgentMessageHistoryPage): ActivityFeedItem[] {
   const items: ActivityFeedItem[] = [];
-  for (const message of messagePage.entries) {
+  for (const message of applyEdits(messagePage.entries)) {
     if (message.direction === 'in') {
       const systemEvent = systemEventForMessage(message);
       if (systemEvent) {

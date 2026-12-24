@@ -113,6 +113,12 @@ describe('renderMrkdwn GFM constructs', () => {
     expect(container.querySelector('a')).toBeNull();
   });
 
+  it('leaves an underscore inside a word alone', () => {
+    const { container } = renderNodes('set WAKE_UP_AT, not _later_; see src/my_file_name.ts');
+    expect(container.textContent).toBe('set WAKE_UP_AT, not later; see src/my_file_name.ts');
+    expect(container.querySelectorAll('em').length).toBe(1);
+  });
+
   it('renders block-free text exactly as before (lines and <br>)', () => {
     const { container } = renderNodes('one\n\ntwo *bold* three');
     expect(container.querySelectorAll('br').length).toBe(2);
