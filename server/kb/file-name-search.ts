@@ -13,16 +13,15 @@ export interface FileNameSearch {
   truncated: boolean;
 }
 
-// Finds files by name under a folder, for the Knowledge base and an agent's
+// Finds files by name, or by path, under a folder, for the Knowledge base and an agent's
 // Files page. It is bounded, and walks level by level, so when a limit cuts it
 // short the files near the top have been seen and only deep ones are missing.
 export async function searchFileNames(
   root: string,
-  query: string,
+  isMatch: (name: string, relPath: string) => boolean,
   isVisible: (relPath: string, isDirectory: boolean) => boolean,
   shouldStop: () => boolean = () => false,
 ): Promise<FileNameSearch> {
-  const lowered = query.toLocaleLowerCase();
   const deadline = Date.now() + TIME_LIMIT_MS;
   const dirs = [''];
   const matches: KbTreeNode[] = [];
@@ -49,7 +48,7 @@ export async function searchFileNames(
         dirs.push(relPath);
         continue;
       }
-      if (!entry.name.toLocaleLowerCase().includes(lowered)) continue;
+      if (!isMatch(entry.name, relPath)) continue;
       matches.push({ name: entry.name, path: relPath, type: 'file' });
       if (matches.length >= MATCH_LIMIT) {
         truncated = true;

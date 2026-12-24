@@ -17,6 +17,7 @@ import {
 } from './documents.js';
 import { searchFileNames } from './file-name-search.js';
 import { KbError } from './kb.helper.js';
+import { pathQuery } from './path-search.js';
 
 // One folder of documents, read the same way whether it is a Knowledge base or
 // an agent's home. The caller has already checked that the path is inside it.
@@ -120,7 +121,7 @@ async function withTitles(root: string, docs: WalkedDocument[]): Promise<KbDocum
   }));
 }
 
-/** Documents by title or name, nearest first, then other files by name. */
+/** Documents by title, name or path, nearest first, then other files by name or path. */
 export async function searchFolder(
   root: string,
   rawQuery: string,
@@ -130,8 +131,10 @@ export async function searchFolder(
   const query = rawQuery.trim();
   if (!query) return { query, matches: [], scanned: 0, truncated: false };
   const lowered = query.toLocaleLowerCase();
+  const meant = pathQuery(root, query);
   const { documents, truncated: walkTruncated } = await walkDocuments(root, { shouldStop });
   const agents = [...(await agentFolders(root))].map((folder) => folder + sep);
+  const byPath = meant?.(documents.map((doc) => doc.path));
   const ranked: Array<{ doc: WalkedDocument; rank: number; length: number }> = [];
   const titles: Array<string | undefined> = [];
   for (let at = 0; at < documents.length && !shouldStop(); at += TITLE_BATCH) {
@@ -142,7 +145,7 @@ export async function searchFolder(
     const absPath = join(root, doc.path);
     const title = (titles[index] ?? '').toLocaleLowerCase();
     const name = (isFolderPage(doc.name) ? (doc.path.split('/').at(-2) ?? '') : doc.name).toLocaleLowerCase();
-    const rank = matchRank(lowered, title, name);
+    const rank = byPath?.has(doc.path) ? (byPath.get(doc.path) ? 0 : 4) : matchRank(lowered, title, name);
     if (rank === undefined) continue;
     // An agent's notes to itself come after what was written for everyone.
     const byAgent = agents.some((folder) => absPath.startsWith(folder)) ? 10 : 0;
@@ -157,7 +160,7 @@ export async function searchFolder(
   const addFiles = async (alsoAside: boolean) => {
     const found = await searchFileNames(
       root,
-      query,
+      (name, path) => (meant ? meant([path]).size > 0 : name.toLocaleLowerCase().includes(lowered)),
       (path) => {
         const name = path.slice(path.lastIndexOf('/') + 1);
         return isVisible(path) && !UNSEARCHED_DIRS.has(name) && (alsoAside || !isAsideFolder(name));
@@ -166,7 +169,9 @@ export async function searchFolder(
     );
     scanned += found.scanned;
     truncated ||= found.truncated;
+    const nearest = meant?.(found.matches.map((match) => match.path));
     for (const file of found.matches) {
+      if (nearest && !nearest.has(file.path)) continue;
       if (matches.some((match) => match.path === file.path)) continue;
       if (matches.length >= SEARCH_LIMIT) {
         truncated = true;

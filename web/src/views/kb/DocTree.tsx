@@ -133,7 +133,8 @@ export function DocRow({
           data-path={node.path}
           data-type={node.type}
           data-target={target}
-          title={node.title ?? node.name}
+          // The name agents use for it, under the one it has here.
+          title={node.title ? `${node.title}\n${node.path}` : node.path}
           onPointerEnter={() => target && onPoint?.(target)}
           onClick={() => {
             if (!target) return onToggle(node.path);

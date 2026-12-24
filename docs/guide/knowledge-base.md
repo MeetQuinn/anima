@@ -61,7 +61,7 @@ Put the folder in Git if you want to see who changed what, review changes, or go
 
 ## Read it in the dashboard
 
-Select the folder in the sidebar. Each document is listed by its title. You can read, search titles, file names and what the documents say, see what changed in the last two weeks, link to a heading, and download files. Removing a folder from the sidebar doesn't delete anything.
+Select the folder in the sidebar. Each document is listed by its title. An agent may name one by its path instead: paste the path into the search to find it. You can read, search titles, file names and what the documents say, see what changed in the last two weeks, link to a heading, and download files. Removing a folder from the sidebar doesn't delete anything.
 
 ## Where should I put it?
 

@@ -83,7 +83,10 @@ export function DocSearchResults({
   const looking = said !== query || texts.isFetching;
   const shown = byTitle.length > FIRST_TITLES + 1 && allFor !== query ? byTitle.slice(0, FIRST_TITLES) : byTitle;
   const row = (match: DocumentSearch['matches'][number], marked: string, found?: FoundText) => {
-    const where = trailText(match.trail);
+    const name = nameOf(match);
+    // Found by what it is called on disk, it says so: the title alone would not tell why it is here.
+    const byPath = !found && splitAtQuery(name, marked).length === 1;
+    const where = byPath ? match.path : trailText(match.trail);
     return (
       <SideRow
         key={match.path}
@@ -96,14 +99,18 @@ export function DocSearchResults({
         className="flex-col items-start gap-0 py-1.5"
       >
         <span className="w-full truncate type-body text-text">
-          <Marked text={nameOf(match)} query={marked} />
+          <Marked text={name} query={marked} />
         </span>
         {match.snippet && (
           <span className="line-clamp-2 w-full type-ui break-words text-text-muted">
             <Marked text={match.snippet} query={marked} />
           </span>
         )}
-        {where && <span className="w-full truncate type-ui text-text-subtle">{where}</span>}
+        {where && (
+          <span className={`w-full type-ui text-text-subtle ${byPath ? 'line-clamp-2 break-all' : 'truncate'}`}>
+            {byPath ? <Marked text={where} query={marked} /> : where}
+          </span>
+        )}
       </SideRow>
     );
   };

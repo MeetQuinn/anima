@@ -4,6 +4,7 @@ import { join, sep } from 'node:path';
 import type { DocumentSearch } from '../../shared/kb.js';
 import { agentFolders } from './agent-folders.js';
 import { documentTitle, isFolderPage, plainText, trailOf, walkDocuments, type WalkedDocument } from './documents.js';
+import { pathQuery } from './path-search.js';
 
 // Search in what documents say, for the ones their titles do not give away. It
 // reads the files as they are now: a few thousand take well under a second, so
@@ -208,7 +209,7 @@ export function snippetAt(text: string, at: number): string {
   return `${cut ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
 }
 
-/** Documents that say it, with the words around it. The ones already found by title are left out. */
+/** Documents that say it, with the words around it. The ones already found by title or path are left out. */
 export async function searchText(
   root: string,
   rawQuery: string,
@@ -253,6 +254,7 @@ async function matchIn(root: string, doc: WalkedDocument, typed: string, query: 
   const title = await documentTitle(absPath, doc.mtimeMs);
   const name = isFolderPage(doc.name) ? (doc.path.split('/').at(-2) ?? '') : doc.name;
   if ([title, name].some((text) => text?.toLowerCase().includes(typed.toLowerCase()))) return undefined;
+  if (pathQuery(root, typed)?.([doc.path]).size) return undefined;
   const hit = findIn(await readStart(absPath), query);
   if (!hit) return undefined;
   return {

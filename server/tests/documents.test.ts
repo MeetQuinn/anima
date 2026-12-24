@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { listFolder, recentDocuments, searchFolder } from '../kb/document-folder.js';
@@ -73,6 +73,27 @@ test('the folders agents live in come last, wherever they are and whatever they 
       assert.equal(matches.at(-1)?.path, 'people/kim/roadmap.md');
       // Opened as its own root, the agent's folder is like any other.
       assert.equal((await recentDocuments(join(root, 'people/kim'))).length, 2);
+    },
+  );
+});
+
+test('a document is found by its path, in any form one is passed on', async () => {
+  await withFolder(
+    ['work/reviews/README.md', 'work/reviews/range/README.md', 'work/reviews/range/fig/chart.png', 'work/reviews/range/more.md', 'other/range/README.md'],
+    async (root) => {
+      const found = async (query: string) => (await searchFolder(root, query)).matches.map(({ path }) => path);
+      const range = 'work/reviews/range/README.md';
+      for (const path of [range, `\`${range}\``, `./${range}`, `${range}:12`, `${range}#a-heading`, `${root}/${range}`, `~/somewhere/${range}`]) {
+        assert.deepEqual(await found(path), [range], path);
+      }
+      // A folder is its own page first, then what is in it.
+      assert.deepEqual(await found('work/reviews/range/'), [range, 'work/reviews/range/more.md', 'work/reviews/range/fig/chart.png']);
+      assert.deepEqual(await found('reviews/range/readme.md'), [range]);
+      assert.deepEqual(await found('range/fig/chart.png'), ['work/reviews/range/fig/chart.png']);
+      assert.equal((await found(`~/${basename(root)}/other`))[0], 'other/range/README.md');
+      // One name is not enough to go by when the rest is not here.
+      assert.deepEqual(await found('nowhere/README.md'), []);
+      assert.deepEqual((await searchText(root, range)).matches, []);
     },
   );
 });
