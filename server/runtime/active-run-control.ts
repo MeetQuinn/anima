@@ -169,11 +169,13 @@ class ActiveRunController implements ActiveRunHandle {
 
 /**
  * A message is waiting on the active run when it was appended after the
- * provider's last activity, or is still queued behind the run.
+ * provider's last activity, was claimed for the run but not yet taken by it,
+ * or is still queued behind the run.
  */
 function isInputWaitingOn(item: InboxItem, activeItemId: string, silentSince: string): boolean {
   if (item.kind === 'memory_coherence') return false;
   if (item.handling.status === 'running') {
+    if (!item.handling.appendedToItemId) return item.handling.claimedForItemId === activeItemId;
     return item.handling.appendedToItemId === activeItemId
       && item.handling.appendedAt !== undefined
       && item.handling.appendedAt > silentSince;

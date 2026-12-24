@@ -286,6 +286,36 @@ for (const order of ['started', 'requested'] as const) {
   });
 }
 
+test('a message claimed for a silent run that has not taken it stops the run', async () => {
+  const running = { id: 'parent', kind: 'slack', handling: { status: 'running' } };
+  const claimedFor = (parent: string) => ({
+    id: 'child', kind: 'slack', handling: { claimedForItemId: parent, status: 'running' },
+  });
+  for (const [parent, aborted] of [['parent', true], ['another', false]] as const) {
+    let reads = 0;
+    const abortController = new AbortController();
+    const handle = startActiveRunControl({
+      abortController,
+      agentRuntime: {} as unknown as AgentRuntime,
+      idleTimeoutMs: 60_000,
+      itemId: 'parent',
+      logger: silentLogger,
+      queue: {
+        find: async () => running,
+        list: async () => { reads += 1; return [running, claimedFor(parent)]; },
+      } as unknown as WakeQueueService,
+      stallTimeoutMs: 100,
+    });
+    try {
+      await waitFor(() => reads > 1 || abortController.signal.aborted, { description: 'the stall check to decide' });
+      assert.equal(abortController.signal.aborted, aborted);
+      if (aborted) assert.equal(abortController.signal.reason, 'stalled');
+    } finally {
+      handle.release();
+    }
+  }
+});
+
 test('requeueAppendedSince requeues only appends after the cut and marks the earliest one', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-wake-queue-appended-since-'));
   try {
