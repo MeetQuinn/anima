@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 /**
  * Focus lifecycle for modal dialogs.
@@ -176,6 +176,9 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
   // renders so the same instance keeps its place in the stack.
   const token = useRef<object>({});
   const baseId = useId();
+  // A field with `autoFocus` has focus before any effect runs, so what had it until then
+  // is read as the dialog first renders.
+  const [focusedBefore] = useState(() => document.activeElement);
 
   // Empty dependency list on purpose: the answer lives in the module-level
   // stack and is read at call time, so nothing here goes stale, and the stable
@@ -196,7 +199,9 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
     // Captured for the cleanup: by the time it runs the dialog is usually
     // already unmounted, so reading the ref there would see null.
     const dialog = dialogRef.current;
-    const invoker = openerOf(document.activeElement);
+    const focused = document.activeElement;
+    const autoFocused = dialog?.contains(focused) ?? false;
+    const invoker = openerOf(autoFocused ? focusedBefore : focused);
 
     // The safe control is the call site's choice. When it is unavailable —
     // ConfirmModal disables both buttons while a commit is in flight — fall back
@@ -207,8 +212,8 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
     // at all.
     const initial = callerFocusRef ? callerFocusRef.current : initialFocusRef.current;
     const unavailable = initial !== null && 'disabled' in initial && Boolean(initial.disabled);
-    const target = initial && !unavailable ? initial : dialog;
-    target?.focus();
+    if (initial && !unavailable) initial.focus();
+    else if (!autoFocused) dialog?.focus();
 
     return () => {
       const at = openDialogs.findIndex((entry) => entry.token === self);
@@ -250,7 +255,7 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
       // skipped rather than focused into nothing.
       chain.find((claim) => claim.invoker?.isConnected)?.invoker?.focus();
     };
-  }, [open, callerFocusRef]);
+  }, [open, callerFocusRef, focusedBefore]);
 
   // Contain Tab / Shift+Tab. Listener sits on the window in capture phase so it
   // still fires if focus has escaped the dialog subtree.

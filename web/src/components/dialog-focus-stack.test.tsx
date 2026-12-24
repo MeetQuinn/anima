@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { recordFocusMoves } from '@/test/focus-moves';
 import { BusyConfirmModal } from './restart-shared';
+import { Dialog } from './ui/dialog';
 
 // Topmost-dialog stack + call-site-typed initial focus for `useDialogFocus`.
 //
@@ -666,5 +667,35 @@ describe('useDialogFocus — isTopmostDialog', () => {
     // Three renders reported, one identity. The Set is typed `() => boolean`, so
     // widening the predicate to take an argument fails the typecheck here too.
     expect(seen.size).toBe(1);
+  });
+});
+
+/** A dialog whose field takes focus by itself, as the public address step does. */
+function OpensOnAField() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}>
+        Connect
+      </button>
+      {open && (
+        <Dialog title="Address" onClose={() => setOpen(false)}>
+          <input aria-label="Address" autoFocus />
+        </Dialog>
+      )}
+    </>
+  );
+}
+
+describe('useDialogFocus — a field with autoFocus', () => {
+  it('keeps focus while the dialog is open and gives it back to what opened it', () => {
+    render(<OpensOnAField />);
+    const opener = screen.getByRole('button', { name: 'Connect' });
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Address' }));
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(document.activeElement).toBe(opener);
   });
 });
