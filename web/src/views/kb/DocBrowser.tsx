@@ -369,7 +369,7 @@ export function DocBrowser({
   const selectedPath = filePath ?? (showingReadme && !isMobile ? readmePath : rowToRestore);
   const HomeIcon = home === 'memory' ? Brain : House;
   // In line with the folders under them, which are set the same way.
-  const quickRow = 'gap-2 px-2 type-body font-medium [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-muted aria-current:[&_svg]:text-accent';
+  const quickRow = 'gap-2 px-2 type-body font-medium [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-text-muted aria-[current=page]:[&_svg]:text-accent';
 
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">

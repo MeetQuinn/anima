@@ -96,7 +96,7 @@ export function Row({
       </dd>
       {action && (
         // Taller than the line it stands on, which keeps its height.
-        <dd className="-my-1 flex items-center justify-end">{action}</dd>
+        <dd className="-my-2.5 flex items-center justify-end md:-my-1">{action}</dd>
       )}
     </div>
   );

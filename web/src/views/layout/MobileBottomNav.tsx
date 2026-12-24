@@ -44,7 +44,7 @@ export default function MobileBottomNav() {
             aria-current={active ? 'page' : undefined}
             onClick={() => setTab(entry.id)}
             className={cn(
-              'relative flex flex-1 flex-col items-center gap-0.5 px-2 py-2.5 type-label transition-colors',
+              'relative flex flex-1 flex-col items-center gap-0.5 px-1 py-2.5 type-label transition-colors',
               active ? 'text-text' : 'text-text-muted',
             )}
           >
