@@ -32,7 +32,7 @@ Looks good on desktop and mobile. **@Sam**, it's ready for you.
 
 ## Add a second teammate
 
-1. In the dashboard sidebar, select **+** next to **Agents**. The steps are the same as [the first time](./quickstart.md#_2-create-kai).
+1. In the dashboard sidebar, point at **Agents** and select **+**. The steps are the same as [the first time](./quickstart.md#_2-create-kai).
 2. Give it a different job, in a sentence. "Reviews Kai's changes before a person sees them" is clear. "A helpful engineer" isn't.
 3. Invite both to the channel where the work happens.
 

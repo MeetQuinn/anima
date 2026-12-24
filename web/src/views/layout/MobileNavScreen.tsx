@@ -241,19 +241,14 @@ export default function MobileNavScreen({
         <div className="mb-4">
           <div className="mb-2 flex items-center justify-between pl-3">
             <span className="caps text-text-on-spine-subtle">Knowledge bases</span>
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] tabular-nums text-text-on-spine-muted">
-                {orderedKbs.length}
-              </span>
-              <button
-                onClick={() => setShowAddKbModal(true)}
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
-                aria-label="Add knowledge base"
-                title="Add knowledge base"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <button
+              onClick={() => setShowAddKbModal(true)}
+              className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
+              aria-label="Add knowledge base"
+              title="Add knowledge base"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorderKbs}>
             <SortableContext items={orderedKbs.map((kb) => kb.id)} strategy={verticalListSortingStrategy}>
@@ -286,19 +281,14 @@ export default function MobileNavScreen({
         <div>
           <div className="mb-2 flex items-center justify-between pl-3">
             <span className="caps text-text-on-spine-subtle">Agents</span>
-            <div className="flex items-center gap-1.5">
-              <span className="font-mono text-[10px] tabular-nums text-text-on-spine-muted">
-                {orderedAgents.length}
-              </span>
-              <button
-                onClick={() => setShowAddAgentModal(true)}
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
-                aria-label="Add agent"
-                title="Add agent"
-              >
-                <Plus className="h-3.5 w-3.5" />
-              </button>
-            </div>
+            <button
+              onClick={() => setShowAddAgentModal(true)}
+              className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine"
+              aria-label="Add agent"
+              title="Add agent"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
           </div>
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={reorderAgents}>
             <SortableContext items={orderedAgents.map((a) => a.id)} strategy={verticalListSortingStrategy}>

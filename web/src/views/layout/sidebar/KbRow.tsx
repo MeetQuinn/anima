@@ -9,7 +9,7 @@ export function isKbActive(pathname: string, id: string): boolean {
 }
 
 // ---------------------------------------------------------------------------
-// KB row — icon tile + label, shared by the desktop sidebar and the mobile nav
+// KB row — icon + label, shared by the desktop sidebar and the mobile nav
 // screen so the two lists stay one family. Colors are spine-side on both
 // surfaces; `touch` switches to taller rows with grip clearance (mobile).
 // The kebab (rename/delete) renders only when `onMenu` is provided.
@@ -44,12 +44,11 @@ export function KbRow({
         onClick={onClick}
         className={[
           'flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-inset',
-          touch ? 'min-h-[44px] py-3 pl-6 pr-3' : 'px-3 py-2.5',
+          touch ? 'min-h-[44px] py-3 pl-6 pr-3' : 'min-h-[40px] px-3 py-2',
         ].join(' ')}
       >
-        {/* Icon tile matches the agent-row avatar footprint (h-8 w-8)
-            so KB and agent rows read as one family and align in height. */}
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.05] ring-1 ring-white/[0.06]">
+        {/* As wide as an agent's avatar, so both lists' names start on one line. */}
+        <span className="flex w-8 shrink-0 justify-center">
           <FolderTree className="h-4 w-4 text-text-on-spine-muted" />
         </span>
         <span
@@ -65,7 +64,7 @@ export function KbRow({
       {onMenu && (
         <button
           onClick={onMenu}
-          className="mr-1 flex min-h-[44px] w-8 shrink-0 items-center justify-center rounded-sm text-text-on-spine-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent"
+          className="mr-1 flex min-h-[40px] w-8 shrink-0 items-center justify-center rounded-sm text-text-on-spine-subtle opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100 hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent"
           title="Knowledge base options"
           aria-label="Knowledge base options"
         >

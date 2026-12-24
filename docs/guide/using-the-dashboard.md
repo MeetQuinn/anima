@@ -20,6 +20,8 @@ The dot next to each name tells you how it's going:
 - **Gray:** waiting its turn, starting, or trying again.
 - **Red:** needs you. [Fix a problem](./troubleshooting.md).
 
+If something is wrong, the reason is under its name.
+
 Select a teammate, then **Activity**, to see each request and what it did about it. Open a step to see the details. **Channels** shows its conversations.
 
 ## Change a teammate

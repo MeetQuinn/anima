@@ -82,7 +82,6 @@ export function useSidebarOrder(currentTeamId: string) {
   // Stable color index maps — color derives from original (unordered) position
   // so agent avatar color doesn't change when the user reorders.
   const agentIndexMap = new Map(agents.map((a, i) => [a.id, i]));
-  const kbIndexMap = new Map(kbs.map((kb, i) => [kb.id, i]));
 
   // PointerSensor distance:4 lets regular taps/clicks pass through on both
   // mouse and touch surfaces.
@@ -116,7 +115,6 @@ export function useSidebarOrder(currentTeamId: string) {
     orderedAgents,
     orderedKbs,
     agentIndexMap,
-    kbIndexMap,
     sensors,
     reorderAgents,
     reorderKbs,

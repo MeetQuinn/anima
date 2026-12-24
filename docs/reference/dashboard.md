@@ -9,21 +9,26 @@ The exact meaning of what you see in the [dashboard](../guide/using-the-dashboar
 
 ## State in the sidebar
 
-| What you see                                                                                    | Meaning                                                                          |
-| ----------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Green dot                                                                                       | Healthy and idle                                                                 |
-| Amber dot, pulsing                                                                              | Working                                                                          |
-| Amber ring                                                                                      | Its main work ended, and something it started is still running in the background |
-| Red dot                                                                                         | Needs attention, even if it's also working                                       |
-| Gray dot                                                                                        | Queued, starting, trying again, or unknown. Point at it to see why.              |
-| **Off**                                                                                         | Disabled                                                                         |
-| **Not connected**                                                                               | Enabled, but not connected to Slack, Feishu, Linear, or Zoom                     |
-| **Slack reconnecting**                                                                          | Slack is disconnected, and Anima is trying again                                 |
-| **Slack disconnected**                                                                          | It's been five minutes, or Anima stopped trying                                  |
-| **Slack status unavailable**                                                                    | The status is more than 30 seconds old, or the agent couldn't start              |
-| **Linear access revoked**, **Linear credentials not accepted**, **Linear not receiving events** | [Fix a Linear connection](../guide/connect-linear.md#if-something-s-not-right)   |
+A healthy agent shows only a dot. When something is off, the reason is under its name: red if it needs you, gray if it sorts itself out or isn't set up yet. Point at it for more.
 
-An agent can keep working while Slack is disconnected. Messages missed in that time aren't recovered. If Slack and Linear both need attention, the more serious one comes first.
+| What you see                                                                               | Meaning                                                                          |
+| ------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
+| Green dot                                                                                  | Healthy and idle                                                                 |
+| Amber dot, pulsing                                                                         | Working                                                                          |
+| Amber ring                                                                                 | Its main work ended, and something it started is still running in the background |
+| Red dot                                                                                    | Needs attention, even if it's also working                                       |
+| Gray dot                                                                                   | Queued, starting, trying again, or unknown                                       |
+| **Off**                                                                                    | Disabled                                                                         |
+| **Not connected**                                                                          | Enabled, but not connected to Slack, Feishu, Linear, or Zoom                     |
+| **Limit reached, back 14:30**                                                              | It hit its provider's usage limit, and carries on by itself at that time         |
+| **Needs to sign in again**                                                                 | Its provider doesn't accept the sign-in or credentials on this computer          |
+| **Stopped, needs a restart**                                                               | Its provider stopped, or its work stalled                                        |
+| **Slack reconnecting**                                                                     | Slack is disconnected, and Anima is trying again                                 |
+| **Slack disconnected**                                                                     | It's been five minutes, or Anima stopped trying                                  |
+| **Slack status unavailable**                                                               | The status is more than 30 seconds old                                           |
+| **Linear access revoked**, **Linear credentials invalid**, **Linear not receiving events** | [Fix a Linear connection](../guide/connect-linear.md#if-something-s-not-right)   |
+
+An agent can keep working while Slack is disconnected. Messages missed in that time aren't recovered. If more than one thing is wrong, the most serious one shows.
 
 ## Activity
 

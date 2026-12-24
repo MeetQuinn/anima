@@ -27,14 +27,8 @@ import { buildSettingsPath, rememberReturnTo } from '@/views/settings/pages';
 import { agentColor, initialOf } from '@/lib/avatars';
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
 import { agentHasConnectedTransport } from '@shared/agent-transports';
-import {
-  AgentRow,
-  sidebarDotColor,
-  sidebarDotTitle,
-  sidebarUsesBackgroundRing,
-} from './sidebar/AgentRow';
-import { agentWorkState } from '@/lib/agent-work-state';
-import { agentConnectionDisplay } from '@/lib/platform-connection';
+import { AgentRow, StatusDot } from './sidebar/AgentRow';
+import { sidebarAgentStatus } from './sidebar/agent-row-status';
 import { KbRow, isKbActive } from './sidebar/KbRow';
 import { agentOptionId, useSidebarAgentKeyboardNav } from './sidebar/useSidebarAgentKeyboardNav';
 import { AgentCreateModal } from './AgentCreateModalLazy';
@@ -123,7 +117,6 @@ export default function Sidebar({
     orderedAgents,
     orderedKbs,
     agentIndexMap,
-    kbIndexMap,
     sensors,
     reorderAgents,
     reorderKbs,
@@ -222,13 +215,11 @@ export default function Sidebar({
     const displayName = agentDisplayName(agent);
     const avatarUrl = agentAvatarUrl(agent);
     const initial = initialOf(displayName);
-    const collapsedStatus = statusByAgentId.get(agent.id);
-    const work = agentWorkState(collapsedStatus);
-    const dotTitle = sidebarDotTitle(collapsedStatus?.health, work.state, work.backgroundTaskCount);
-    const backgroundRing = sidebarUsesBackgroundRing(collapsedStatus?.health, work.state);
-    const showCollapsedDot = enabled && !notConnected;
-    const connection = enabled ? agentConnectionDisplay(collapsedStatus, now.getTime(), connectionRevalidatingAt) : undefined;
-    const connectionWarning = connection && connection.severity !== 'normal' ? connection : undefined;
+    const state =
+      enabled && !notConnected
+        ? sidebarAgentStatus(statusByAgentId.get(agent.id), now.getTime(), connectionRevalidatingAt)
+        : undefined;
+    const note = state?.note;
     return (
       <div key={agent.id} className="relative w-full flex justify-center">
         {active && (
@@ -236,10 +227,10 @@ export default function Sidebar({
         )}
         <button
           onClick={() => setAgentId(agent.id)}
-          title={connectionWarning ? `${displayName}: ${connectionWarning.detail}` : displayName}
-          {...(showCollapsedDot ? { 'aria-label': `${displayName}, ${dotTitle}${connectionWarning ? `, ${connectionWarning.label}` : ''}` } : {})}
+          title={note ? `${displayName}: ${note.detail}` : displayName}
+          {...(state ? { 'aria-label': [displayName, state.label, note?.text].filter(Boolean).join(', ') } : {})}
           className={[
-            'flex h-11 w-11 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
+            'relative flex h-11 w-11 items-center justify-center rounded-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
             active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/30',
           ].join(' ')}
         >
@@ -263,29 +254,23 @@ export default function Sidebar({
               {initial}
             </span>
           )}
-          {connectionWarning && (
-            <span aria-hidden title={connectionWarning.detail}
-              className="absolute right-0.5 top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-page font-sans text-[10px] font-bold text-page"
-              style={{ background: connectionWarning.severity === 'error' ? 'var(--color-health-error-on-spine)' : 'var(--color-health-warn-on-spine)' }}
-            >!</span>
-          )}
-          {/* Status dot — color encodes all health states, same mapping as the
-              expanded AgentRow dot. Always shown for enabled + connected agents so
-              a red unhealthy/provider-failure agent is never invisible. */}
-          {showCollapsedDot && (
+          {/* No room for words here: what the expanded row says under the name becomes a
+              "!" with a tooltip, and it stands in for the dot unless the agent is at work. */}
+          {note && (
             <span
               aria-hidden
               className={[
-                'absolute right-0.5 bottom-0.5 shrink-0 rounded-full',
-                backgroundRing
-                  ? 'h-2.5 w-2.5 border-2 bg-transparent'
-                  : 'h-2 w-2 border border-page',
+                'absolute -right-0.5 -top-0.5 flex h-3.5 w-3.5 items-center justify-center rounded-full border border-page font-sans text-[10px] font-bold text-page',
+                note.needsYou ? 'bg-health-error-on-spine' : 'bg-text-on-spine-muted',
               ].join(' ')}
-              title={dotTitle}
-              style={backgroundRing
-                ? { borderColor: sidebarDotColor(collapsedStatus?.health, work.state) }
-                : { background: sidebarDotColor(collapsedStatus?.health, work.state) }}
-            />
+            >
+              !
+            </span>
+          )}
+          {state && (!note || state.dot === 'working' || state.dot === 'background') && (
+            <span className="absolute bottom-0 right-0 flex h-3 w-3 items-center justify-center rounded-full bg-page">
+              <StatusDot dot={state.dot} title={state.label} />
+            </span>
           )}
         </button>
       </div>
@@ -343,10 +328,9 @@ export default function Sidebar({
 
           {/* Scrollable nav items */}
           <div className="flex flex-1 flex-col items-center overflow-y-auto py-2 gap-2">
-            {/* KB — colored initial blocks (ordered) */}
+            {/* KB — initials on a plain tile, so the faces below stand out (ordered) */}
             {orderedKbs.map((kb) => {
               const active = isKbActive(pathname, kb.id);
-              const color = agentColor((kbIndexMap.get(kb.id) ?? 0) + 6);
               const initial = initialOf(kb.label);
               return (
                 <div key={kb.id} className="relative w-full flex justify-center">
@@ -361,10 +345,7 @@ export default function Sidebar({
                       active ? 'bg-spine-elevated' : 'hover:bg-spine-elevated/30',
                     ].join(' ')}
                   >
-                    <span
-                      className="font-sans flex h-9 w-9 items-center justify-center rounded-lg text-[13px] font-bold text-white ring-1 ring-avatar-ring-spine"
-                      style={{ background: color }}
-                    >
+                    <span className="flex h-9 w-9 items-center justify-center rounded-lg font-serif text-[15px] font-medium text-text-on-spine-muted ring-1 ring-avatar-ring-spine">
                       {initial}
                     </span>
                   </button>
@@ -438,19 +419,14 @@ export default function Sidebar({
             <div className="mb-4">
               <div className="mb-2 flex items-center justify-between pl-3">
                 <span className="caps text-text-on-spine-subtle">Knowledge bases</span>
-                <div className="flex items-center gap-1.5">
-                  <span className="font-mono text-[10px] tabular-nums text-text-on-spine-muted">
-                    {orderedKbs.length}
-                  </span>
-                  <button
-                    onClick={() => setShowAddModal(true)}
-                    className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                    title="Add knowledge base"
-                    aria-label="Add knowledge base"
-                  >
-                    <Plus className="h-3 w-3" />
-                  </button>
-                </div>
+                <button
+                  onClick={() => setShowAddModal(true)}
+                  className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                  title="Add knowledge base"
+                  aria-label="Add knowledge base"
+                >
+                  <Plus className="h-3 w-3" />
+                </button>
               </div>
 
               <div className="space-y-0.5">
@@ -489,21 +465,16 @@ export default function Sidebar({
             </div>
 
             {/* Agents section */}
-            <div className="mb-3 flex items-center justify-between pl-3">
+            <div className="mb-2 flex items-center justify-between pl-3">
               <span className="caps text-text-on-spine-subtle">Agents</span>
-              <div className="flex items-center gap-1.5">
-                <span className="font-mono text-[10px] tabular-nums text-text-on-spine-muted">
-                  {orderedAgents.length}
-                </span>
-                <button
-                  onClick={() => setShowAddAgentModal(true)}
-                  className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
-                  title="Add agent"
-                  aria-label="Add agent"
-                >
-                  <Plus className="h-3 w-3" />
-                </button>
-              </div>
+              <button
+                onClick={() => setShowAddAgentModal(true)}
+                className="flex h-7 w-7 items-center justify-center rounded-sm text-text-on-spine-muted opacity-0 transition-opacity hover:bg-spine-elevated hover:text-text-on-spine group-hover/aside:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent"
+                title="Add agent"
+                aria-label="Add agent"
+              >
+                <Plus className="h-3 w-3" />
+              </button>
             </div>
             <div
               className="rounded-sm focus-visible:outline-none"

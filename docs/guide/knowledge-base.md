@@ -32,7 +32,7 @@ You can read those notes. Open your teammate in the dashboard, select **Files**,
 
 Some things belong to the whole team: product guides, decisions, who owns what. Keep them in one folder that every teammate reads. Anima calls this a knowledge base.
 
-1. In the dashboard sidebar, select **+** next to **Knowledge bases**.
+1. In the dashboard sidebar, point at **Knowledge bases** and select **+**.
 2. Choose a folder you already have, or create one.
 3. Tell your teammates where it is and what it's for. Adding the folder shows it in the dashboard. It doesn't tell your teammates about it.
 

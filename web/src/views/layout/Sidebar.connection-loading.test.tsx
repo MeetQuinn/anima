@@ -28,7 +28,6 @@ vi.mock('@/hooks/useSidebarOrder', () => ({
     ],
     orderedKbs: [],
     agentIndexMap: new Map([['scout', 0]]),
-    kbIndexMap: new Map(),
     sensors: [],
     reorderAgents: vi.fn(),
     reorderKbs: vi.fn(),
