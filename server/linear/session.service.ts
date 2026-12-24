@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { LinearActivityKind } from '../../shared/linear.js';
-import { isHeldInboxItem, type LinearInboxItem, type InboxItem } from '../../shared/inbox.js';
+import { isHeldInboxItem, isPrimaryRunningInboxItem, type LinearInboxItem, type InboxItem } from '../../shared/inbox.js';
 import { nowIso } from '../ids.js';
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { linearCommentItemId, withLinearCommentLock } from '../inbox/linear-comment-delivery.js';
@@ -354,9 +354,14 @@ export class LinearSessionService {
         : receipt.commentItemId && isStopped(receipt) && receipt.state !== 'confirmed' ? receipt.commentItemId : undefined;
       if (!itemId) continue;
       const item = await queue.find(itemId);
-      const runItemId = receipt.runItemId ?? item?.handling.appendedToItemId ?? item?.id;
+      const runItemId = receipt.runItemId ?? item?.handling.appendedToItemId
+        ?? item?.handling.claimedForItemId ?? item?.id;
       const run = runItemId ? await queue.find(runItemId) : undefined;
-      if (run?.handling.status === 'running') { await queue.requestStop(run.id); activeRun = true; }
+      if (run?.handling.status === 'running') {
+        await queue.requestStop(run.id);
+        // The end of the run closes only the requests recorded as its own. Any other one is closed below, now.
+        if (receipt.runItemId === run.id || this.pendingOwners.get(itemId)?.runItemId === run.id) activeRun = true;
+      }
       else if (item?.handling.status === 'queued') await queue.fail(item.id);
       // A request whose run already ended may have left provider background work.
       else if (receipt.state === 'stopping' && receipt.runItemId) ranBefore = true;
@@ -547,7 +552,8 @@ export class LinearSessionService {
     // The worker persists accepted append ownership before its notification hook.
     // Slow notification storage cannot make that accepted input belong to a new run.
     const item = await wakeQueueServiceForAgent(this.agentId).find(receipt.itemId);
-    return item?.handling.appendedToItemId ?? (item?.handling.status === 'running' ? item.id : undefined);
+    // A message still waiting for the busy run has no owner: that run has not seen it.
+    return item?.handling.appendedToItemId ?? (item && isPrimaryRunningInboxItem(item) ? item.id : undefined);
   }
 
   private async acknowledge(key: string, installId: string, receipt: LinearReceipt): Promise<void> {

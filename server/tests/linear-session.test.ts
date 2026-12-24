@@ -278,6 +278,32 @@ test('accepted append ownership and heartbeat survive a slow notification store'
   assert.equal((await store.read()).receipts[child.id]!.state, 'answered');
 }));
 
+test('Stop reaches the run a waiting follow-up was claimed for', async () => withTempAnimaHome(async (home) => {
+  const { service, fake, store } = await seedLinear(home);
+  await service.receive(created(), install);
+  const root = await firstItem(); const queue = new WakeQueueService('scout');
+  await queue.takeNextRunnable({ workerId: 'worker', isWorkerAlive: () => true });
+  await service.markStarted(root, root.id);
+  const other = randomUUID(); await service.receive(created(other), install);
+  const waiting = (await queue.list())[1]!;
+  await queue.takeFollowupBatch({ activeItemId: root.id, limit: 1, workerId: 'worker' });
+  const state = async () => (await store.read()).receipts[waiting.id]!.state;
+  await assert.rejects(service.respond(other, 'response', 'About the first request', root.id));
+  assert.equal(await state(), 'received', 'a run cannot answer a message it has not taken');
+
+  await service.receive(prompted(other, true), install);
+  assert.ok((await queue.find(root.id))!.handling.stopRequestedAt, 'the run is asked to stop');
+  assert.equal((await queue.find(waiting.id))!.handling.stopRequestedAt, undefined, 'the waiting follow-up is not a run');
+  // The run never took it, so its end does not close this session: Stop does.
+  const closed = () => fake.posts.filter((p) => p.agentSessionId === other && p.content.type === 'error').length;
+  assert.equal(closed(), 1);
+  assert.equal(await state(), 'stopped');
+  await queue.requeueBatch([waiting.id]);
+  await service.finishRun(root.id, 'This run was interrupted.');
+  assert.equal(closed(), 1, 'the end of the run adds no second notice');
+  await assert.rejects(service.assertRunnable(waiting as never));
+}));
+
 test('failed final notice cannot republish settled run inputs; a newer prompt stays independent', async () => withTempAnimaHome(async (home) => {
   const { service, fake, store } = await seedLinear(home); await service.receive(created(), install);
   const root = await firstItem(); await service.markStarted(root, root.id);
