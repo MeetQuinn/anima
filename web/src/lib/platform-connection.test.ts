@@ -51,7 +51,7 @@ describe('Linear connection display', () => {
       detail: 'Anima can’t receive Linear events because the local listener failed. Check Linear in Profile.',
       severity: 'error',
     });
-    expect(linearConnectionDisplay(linear({ clientRejected: true, listener: 'failed' }), now)).toMatchObject({ label: 'Linear credentials not accepted', severity: 'error' });
+    expect(linearConnectionDisplay(linear({ clientRejected: true, listener: 'failed' }), now)).toMatchObject({ label: 'Linear credentials invalid', severity: 'error' });
     expect(linearConnectionDisplay(linear({ state: 'revoked', clientRejected: true }), now)).toMatchObject({
       label: 'Linear access revoked',
       detail: 'Linear access was revoked. Authorize again under Linear in Profile.',

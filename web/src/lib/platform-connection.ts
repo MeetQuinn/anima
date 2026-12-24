@@ -25,7 +25,7 @@ export function linearConnectionDisplay(
   }
   if (linear.clientRejected) {
     return {
-      label: 'Linear credentials not accepted',
+      label: 'Linear credentials invalid',
       detail: 'Linear didn’t accept this app’s credentials when renewing access. Check them under Linear in Profile.',
       severity: 'error',
     };
