@@ -4,7 +4,7 @@ import { ExternalLink } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
-import remarkBreaks from 'remark-breaks';
+import { remarkWrittenLines } from './lib/remark-written-lines';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { Highlight, themes } from 'prism-react-renderer';
@@ -762,7 +762,7 @@ export function FileContent({
                   {math.state !== 'loading' && (
                     <ReactMarkdown
                       // Single-dollar math is off: "$5 today and $10" is prose.
-                      remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkBreaks]}
+                      remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }], remarkWrittenLines]}
                       rehypePlugins={[
                         rehypeRaw,
                         rehypeGithubAlerts,
