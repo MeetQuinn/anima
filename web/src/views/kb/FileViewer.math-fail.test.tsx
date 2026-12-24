@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
+import { kbSource } from './doc-source';
 import { FileContent, type RenderableFile } from './FileViewer';
 
 // The KaTeX chunk cannot load (e.g. a deploy replaced it).
@@ -13,7 +14,7 @@ vi.mock('rehype-katex', () => {
 function renderViewer(content: string) {
   const file: RenderableFile = { name: 'notes.md', kind: 'markdown', size: content.length, language: undefined, content, truncated: false };
   return render(
-    createElement(FileContent, { id: 'kb', filePath: 'notes.md', file, loading: false, error: null, mode: 'preview', onModeChange: () => {} }),
+    createElement(FileContent, { links: kbSource('kb').links, filePath: 'notes.md', file, loading: false, error: null, mode: 'preview' }),
     { wrapper: ({ children }: { children: ReactNode }) => createElement(BrowserRouter, null, children) },
   );
 }

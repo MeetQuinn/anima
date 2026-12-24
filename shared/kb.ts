@@ -40,25 +40,50 @@ export interface KbTreeNode {
   type: 'dir' | 'file';
   // Last modification, ISO 8601 UTC. Paged directory entries omit directory mtimes.
   mtime?: string;
+  title?: string; // written in the document, or in the folder's own page
+  page?: string; // path of a folder's README, the page the folder opens
+  date?: string; // the date in its name, YYYY-MM-DD or YYYY-MM
+  agents?: true; // an agent's own folder, or the folder that holds them
+  other?: true; // neither a document nor a folder holding one
   children?: KbTreeNode[];
 }
 
-export interface KbDirectoryPage {
+// A document with the folders above it, outermost first.
+export interface KbDocument extends KbTreeNode {
+  trail: KbTreeNode[];
+}
+
+export interface RecentDocuments {
+  documents: KbDocument[]; // newest first
+}
+
+export interface KbRecent extends RecentDocuments {
   kb: KbView;
-  path: string; // repo-relative POSIX; empty string is the KB root
+}
+
+// One folder of documents: in a Knowledge base, or in an agent's home.
+export interface DocumentFolderPage {
+  path: string; // root-relative POSIX; empty string is the root
+  page?: string; // the folder's own page, left out of `entries`
+  byDate?: true; // mostly dated documents, newest first
   entries: KbTreeNode[]; // immediate children only
   nextCursor?: string;
 }
 
-export interface KbSearchResult {
+export interface KbDirectoryPage extends DocumentFolderPage {
   kb: KbView;
+}
+
+export interface DocumentSearch {
   query: string;
-  matches: KbTreeNode[]; // flat file matches
+  matches: Array<KbTreeNode & Partial<KbDocument>>; // documents by title or name, then other files by name
   scanned: number;
   truncated: boolean;
 }
 
-export type AgentHomeSearchResult = Omit<KbSearchResult, 'kb'>;
+export interface KbSearchResult extends DocumentSearch {
+  kb: KbView;
+}
 
 export interface KbFile {
   kbId: string;
@@ -66,7 +91,13 @@ export interface KbFile {
   name: string;
   kind: KbFileKind;
   size: number;
+  mtime?: string; // last modification, ISO 8601 UTC
+  title?: string;
+  trail?: KbTreeNode[]; // the folders above it, outermost first
   language?: string; // syntax-highlight hint for `code`
   content?: string; // utf8 text for text-ish kinds within the inline cap
   truncated?: boolean; // text exceeded the inline cap — use the raw route instead
 }
+
+// The same payload for a file in an agent's home; the route says whose it is.
+export type AgentHomeFile = Omit<KbFile, 'kbId'>;

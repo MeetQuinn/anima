@@ -9,15 +9,16 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import { Highlight, themes } from 'prism-react-renderer';
 import { useNavigate } from 'react-router-dom';
-import { buildKbPath, buildKbRawPath } from '@/lib/url-state';
 import { formatBytes } from '@/lib/format';
 import { parseFrontmatter } from '@shared/frontmatter';
+import type { FrontmatterEntry } from '@shared/frontmatter';
 import { kbFileKind } from '@shared/kb-file-types';
 import type { KbFile } from '@shared/kb';
 import { CodeView } from './CodeView';
-import { CopyButton, HeadingAnchor, ViewModeToggle } from './FileChrome';
-export { FileBreadcrumb, FileOverflowMenu, TocButton, ViewModeToggle } from './FileChrome';
-import { FrontmatterTable } from './FrontmatterTable';
+import { CopyButton, HeadingAnchor } from './FileChrome';
+export { FileOverflowMenu, TocButton } from './FileChrome';
+import { DocOutline, OutlineLinks } from './DocOutline';
+import { DocProperties } from './DocProperties';
 import { ImageLightbox } from './ImageLightbox';
 import { MermaidBlock } from './MermaidBlock';
 import { ALERT_META, alertTypeFromClassName, rehypeGithubAlerts } from './lib/github-alerts';
@@ -25,7 +26,6 @@ import { useMathRendering } from './lib/math-rendering';
 export { extractToc, lineFromHash } from './lib/markdown-toc';
 import {
   extractToc,
-  lineFromHash,
   replaceLocationHash,
   resolveHeadingId,
   slugify,
@@ -35,7 +35,6 @@ import type { HeadingNode } from './lib/markdown-toc';
 import { resolveKbHref, resolveRawSrc, resolveSrcset, sourceMatchesLight } from './lib/kb-links';
 import type { HastElement } from './lib/kb-links';
 export { loadSessionViewMode, saveSessionViewMode } from './lib/view-prefs';
-import { loadSessionViewMode, saveSessionViewMode } from './lib/view-prefs';
 import type { ViewMode } from './lib/view-prefs';
 export type { ViewMode } from './lib/view-prefs';
 
@@ -90,6 +89,23 @@ function makeHeadingComponents(idsByLine: Map<number, string>) {
   };
 }
 
+/** The document's title, with what the document says about itself under it. */
+function withProperties(
+  Heading: ReturnType<typeof makeHeading>,
+  titleLine: number | undefined,
+  entries: FrontmatterEntry[] | null,
+) {
+  return function Title(props: React.ComponentProps<typeof Heading>) {
+    if (props.node?.position?.start?.line !== titleLine) return <Heading {...props} />;
+    return (
+      <>
+        <Heading {...props} className="doc-title" />
+        {entries && <DocProperties entries={entries} />}
+      </>
+    );
+  };
+}
+
 /** Stable ref API so in-doc `#` links can scroll without remounting ReactMarkdown. */
 type AnchorScrollApi = {
   scrollToHash: (hash: string) => boolean;
@@ -134,21 +150,17 @@ const sanitizeSchema = {
   },
 };
 
-// URL builders the renderer needs, injected so the same component serves both
-// the KB surface (default) and the agent-home Files tab. `rawPath` maps a
-// surface-relative file path to its raw-bytes endpoint (img / iframe / open-raw);
-// `browsePath` maps it to the in-app SPA route for relative-link navigation.
+// Where a file's bytes are, and its page here. A Knowledge base and an agent's
+// home each have their own.
 export interface FileLinks {
   rawPath: (filePath: string) => string;
   browsePath: (filePath: string) => string;
 }
 
-// The subset of KbFile the renderer actually reads. Both a real KbFile and the
-// agent-home file payload (KbFile minus kbId) satisfy this structurally, so the
-// renderer stays surface-agnostic.
+// What the viewer reads of a file.
 export type RenderableFile = Pick<
   KbFile,
-  'name' | 'kind' | 'size' | 'language' | 'content' | 'truncated'
+  'name' | 'kind' | 'size' | 'language' | 'content' | 'truncated' | 'title'
 >;
 
 function makeLinkComponent(
@@ -213,39 +225,23 @@ function makeLinkComponent(
 }
 
 export function FileContent({
-  id,
   filePath,
   file,
   loading,
   error,
-  links: linksProp,
-  mode: modeProp,
-  onModeChange,
+  links,
+  mode,
+  scroll,
 }: {
-  id: string;
   filePath: string;
   file: RenderableFile | undefined;
   loading: boolean;
   error: Error | null;
-  // URL builders for the surface. Omitted → KB defaults derived from `id`
-  // (kbId). The agent Files tab passes home-file builders instead, so the same
-  // renderer serves both surfaces with no behavioral drift.
-  links?: FileLinks;
-  // When the parent owns the Preview/Code toggle (so it can live in the page
-  // header alongside the other file controls), it passes a controlled mode +
-  // handler and FileContent suppresses its own inline toggle bar. Left
-  // undefined (e.g. the README default view) FileContent manages mode itself.
-  mode?: ViewMode;
-  onModeChange?: (mode: ViewMode) => void;
+  links: FileLinks;
+  mode: ViewMode;
+  // Where to start in a document the reader comes back to, and where they are now.
+  scroll?: { start: number | undefined; onChange: (top: number) => void };
 }) {
-  const links = useMemo<FileLinks>(
-    () =>
-      linksProp ?? {
-        rawPath: (p: string) => buildKbRawPath(id, p),
-        browsePath: (p: string) => buildKbPath({ id, filePath: p }),
-      },
-    [linksProp, id],
-  );
   const rawUrl = links.rawPath(filePath);
   const scrollRef = useRef<HTMLDivElement>(null);
   const anchorScrollRef = useRef<AnchorScrollApi | null>(null);
@@ -273,33 +269,15 @@ export function FileContent({
     [tocEntries],
   );
   const headingIdList = useMemo(() => tocEntries.map((entry) => entry.id), [tocEntries]);
+  // A document is named by its first top heading; one without any, by its file.
+  const titleLine = tocEntries.find((entry) => entry.depth === 1)?.line;
+  const outline = useMemo(() => tocEntries.filter((entry) => entry.line !== titleLine), [tocEntries, titleLine]);
   // Which heading the reader is at, for the rail's active highlight. Driven by
   // the same scroll handler that keeps the URL hash aligned.
   const [activeHeadingId, setActiveHeadingId] = useState<string | null>(null);
   // The rail earns its space only on docs long enough to need scanning.
-  const showTocRail = tocEntries.length >= 3;
-  const minTocDepth = tocEntries.length
-    ? Math.min(...tocEntries.map((entry) => entry.depth))
-    : 1;
+  const showTocRail = outline.length >= 3;
 
-  // Preview / Code toggle for Markdown. Land in Code mode when deep-linked to a
-  // `#L<n>` source line; otherwise honour the session's last choice.
-  const [internalMode, setInternalMode] = useState<ViewMode>(() =>
-    lineFromHash(window.location.hash) ? 'code' : loadSessionViewMode(),
-  );
-  const controlledMode = modeProp !== undefined && onModeChange !== undefined;
-  const mode = controlledMode ? modeProp : internalMode;
-  const changeMode = useCallback(
-    (next: ViewMode) => {
-      if (controlledMode && onModeChange) {
-        onModeChange(next);
-      } else {
-        setInternalMode(next);
-        saveSessionViewMode(next);
-      }
-    },
-    [controlledMode, onModeChange],
-  );
   const showAsCode = file?.kind === 'markdown' && mode === 'code';
 
   // A programmatic smooth scroll in flight (deep-link landing or TOC click).
@@ -335,8 +313,25 @@ export function FileContent({
   // scroll-driven sync below must never geometry-seed over it - a fresh load
   // sits at scrollTop 0, so a geometry seed would rewrite a valid deep link
   // to the first heading before this scroll fires (#493 gate, Milo).
+  // Once per document: the hash follows the reader, so landing again when the
+  // document changes would pull them back to the top of the section they are in.
+  const startRef = useRef(scroll?.start);
+  const landedRef = useRef<string | null>(null);
   useEffect(() => {
     if (file?.kind !== 'markdown' || mode !== 'preview') return;
+    if (landedRef.current === filePath || math.state === 'loading') return;
+    const scroller = scrollRef.current;
+    const start = startRef.current;
+    if (start !== undefined && scroller) {
+      startRef.current = undefined;
+      landedRef.current = filePath;
+      scroller.scrollTop = start;
+      // Going back, the browser itself then jumps to the heading in the address.
+      window.requestAnimationFrame(() => {
+        scroller.scrollTop = start;
+      });
+      return;
+    }
     const hash = window.location.hash.slice(1);
     if (!hash) return;
     const resolved = resolveHeadingId(hash, headingIdList) ?? hash;
@@ -349,12 +344,13 @@ export function FileContent({
       const t = setTimeout(() => {
         if (tocEntries.some((entry) => entry.id === el.id)) setActiveHeadingId(el.id);
         el.scrollIntoView({ behavior: 'smooth' });
+        landedRef.current = filePath;
         // Canonicalize short author hashes (`#000439`) to the real heading id.
         replaceLocationHash(el.id);
       }, 100);
       return () => clearTimeout(t);
     }
-  }, [file, mode, tocEntries, headingIdList, beginProgrammaticScroll, math.state]);
+  }, [file, filePath, mode, tocEntries, headingIdList, beginProgrammaticScroll, math.state]);
 
   // Keep the hash aligned with the heading closest to the top of the markdown
   // scroller. This preserves shareable anchors while reading long KB docs.
@@ -429,6 +425,7 @@ export function FileContent({
     () => ({
       a: makeLinkComponent(links, filePath, anchorScrollRef),
       ...makeHeadingComponents(headingIdsByLine),
+      h1: withProperties(makeHeading('h1', headingIdsByLine), titleLine, frontmatter),
       img: ({ src, alt }: React.ComponentPropsWithoutRef<'img'>) => {
         let resolvedSrc = src ?? '';
         if (resolvedSrc && !/^[a-z][a-z\d+\-.]*:/i.test(resolvedSrc) && !resolvedSrc.startsWith('#')) {
@@ -573,7 +570,7 @@ export function FileContent({
         );
       },
     }),
-    [headingIdsByLine, links, filePath],
+    [headingIdsByLine, links, filePath, titleLine, frontmatter],
   );
 
   if (error) {
@@ -719,23 +716,16 @@ export function FileContent({
   if (file.kind === 'markdown') {
     return (
       <div className="flex h-full min-h-0 flex-col">
-        {/* GitHub-style Preview / Code switch. Markdown is the one kind that has
-            both a rendered form and inline source, so it's the only place the
-            toggle appears. When the parent owns the toggle (controlled mode, the
-            primary file view) it lives in the page header instead, so the inline
-            bar is suppressed to avoid a redundant second row. */}
-        {!controlledMode && (
-          <div className="flex h-9 shrink-0 items-center justify-end border-b border-border-soft px-3">
-            <ViewModeToggle mode={mode} onChange={changeMode} />
-          </div>
-        )}
         {showAsCode ? (
           // Raw source includes frontmatter, matching what GitHub shows.
           <CodeView body={file.content} language="markdown" />
         ) : (
+          <div className="@container relative flex min-h-0 flex-1 flex-col">
+          {showTocRail && <DocOutline entries={outline} activeId={activeHeadingId} onOpen={scrollToHash} />}
           <div
             ref={scrollRef}
-            className="@container min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-10 md:py-10"
+            onScroll={(event) => scroll?.onChange(event.currentTarget.scrollTop)}
+            className="min-h-0 flex-1 overflow-y-auto px-5 pb-24 pt-4 md:px-14 md:pt-8"
           >
             {/* Reading measure: rendered Markdown is a document, so the column
                 caps at 1024px and centers in the panel instead of stretching to
@@ -755,9 +745,12 @@ export function FileContent({
               ].join(' ')}
             >
               <div className="w-full min-w-0 max-w-[1024px] flex-1">
-                {/* Rendered outside .md-prose so the metadata table keeps its own
-                    styling instead of inheriting the Markdown code-block / table look. */}
-                {frontmatter && <FrontmatterTable entries={frontmatter} />}
+                {titleLine === undefined && (
+                  <>
+                    <h1 className="doc-title">{file.title ?? file.name.replace(/\.(md|markdown)$/i, '')}</h1>
+                    {frontmatter && <DocProperties entries={frontmatter} />}
+                  </>
+                )}
                 <div className="md-prose">
                   {math.state !== 'loading' && (
                     <ReactMarkdown
@@ -781,41 +774,13 @@ export function FileContent({
               {showTocRail && (
                 <nav
                   aria-label="On this page"
-                  className="sticky top-2 hidden w-[220px] shrink-0 self-start @min-[1372px]:block"
+                  className="sticky top-0 hidden max-h-[calc(100vh-120px)] w-[220px] shrink-0 self-start overflow-y-auto pt-2 @min-[1372px]:block"
                 >
-                  <div className="chrome mb-3 text-[11px] uppercase tracking-[0.14em] text-text-muted">
-                    On this page
-                  </div>
-                  <ul className="space-y-2 border-l border-border-soft pl-3">
-                    {tocEntries.map((entry) => (
-                      <li key={`${entry.id}-${entry.line}`}>
-                        <a
-                          href={`#${entry.id}`}
-                          onClick={(e) => {
-                            e.preventDefault();
-                            beginProgrammaticScroll(entry.id);
-                            document
-                              .getElementById(entry.id)
-                              ?.scrollIntoView({ behavior: 'smooth' });
-                            replaceLocationHash(entry.id);
-                            setActiveHeadingId(entry.id);
-                          }}
-                          className={[
-                            'block truncate font-sans text-[14px] leading-snug transition-colors',
-                            activeHeadingId === entry.id
-                              ? 'text-accent'
-                              : 'text-text-muted hover:text-text',
-                          ].join(' ')}
-                          style={{ paddingLeft: `${(entry.depth - minTocDepth) * 12}px` }}
-                        >
-                          {entry.text}
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
+                  <OutlineLinks entries={outline} activeId={activeHeadingId} onOpen={scrollToHash} />
                 </nav>
               )}
             </div>
+          </div>
           </div>
         )}
       </div>

@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { fireEvent, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { kbSource } from './doc-source';
 import { FileContent, type RenderableFile } from './FileViewer';
 
 // Fresh-load deep-link regression (#493 gate, Milo). A URL that arrives with a
@@ -77,13 +78,12 @@ function wrapper({ children }: { children: ReactNode }) {
 function renderViewer(file: RenderableFile = FILE, filePath = 'roadmap.md') {
   return render(
     createElement(FileContent, {
-      id: 'kb',
+      links: kbSource('kb').links,
       filePath,
       file,
       loading: false,
       error: null,
       mode: 'preview',
-      onModeChange: () => {},
     }),
     { wrapper },
   );

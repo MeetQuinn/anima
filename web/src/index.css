@@ -434,32 +434,50 @@ body::before {
 .md-prose > :first-child {
   margin-top: 0;
 }
+.doc-title,
 .md-prose h1,
 .md-prose h2,
 .md-prose h3,
 .md-prose h4 {
-  font-family: var(--font-display);
-  font-variation-settings:
-    'opsz' 60,
-    'SOFT' 25,
-    'WONK' 1;
-  letter-spacing: -0.01em;
-  line-height: 1.25;
+  font-family: var(--font-sans);
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 1.35;
+  color: var(--color-text);
+  text-wrap: pretty;
   margin: 1.6em 0 0.5em;
 }
+.doc-title,
+.md-prose h1.doc-title {
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 0 0 0.5em;
+}
+@media (max-width: 767px) {
+  .doc-title,
+  .md-prose h1.doc-title {
+    font-size: 28px;
+  }
+  .md-prose :is(th, td) {
+    min-width: 9em;
+  }
+}
 .md-prose h1 {
-  font-size: 1.9em;
+  font-size: 1.65em;
 }
 .md-prose h2 {
-  font-size: 1.5em;
-  border-bottom: 1px solid var(--color-border-soft);
-  padding-bottom: 0.2em;
+  font-size: 1.41em;
 }
 .md-prose h3 {
-  font-size: 1.2em;
+  font-size: 1.18em;
 }
 .md-prose h4 {
-  font-size: 1.05em;
+  font-size: 1em;
+}
+.md-prose :is(h1, h2, h3, h4) + :is(h2, h3, h4) {
+  margin-top: 0.8em;
 }
 .md-prose p {
   margin: 0.85em 0;
@@ -545,9 +563,9 @@ body::before {
 .md-prose code {
   font-family: var(--font-mono);
   font-size: 0.86em;
-  background: var(--color-surface-elevated);
-  padding: 0.1em 0.35em;
-  border-radius: 3px;
+  background: color-mix(in srgb, var(--color-surface-elevated) 75%, transparent);
+  padding: 0.12em 0.35em;
+  border-radius: 4px;
 }
 .md-prose pre {
   background: var(--color-surface-elevated);
@@ -587,36 +605,29 @@ body::before {
   max-width: 100%;
   border-radius: 4px;
 }
+.md-prose blockquote > :first-child {
+  margin-top: 0;
+}
+.md-prose blockquote > :last-child {
+  margin-bottom: 0;
+}
 .md-prose table {
   border-collapse: collapse;
-  margin: 1em 0;
+  margin: 0.5em 0;
   width: 100%;
   font-size: 0.92em;
 }
 .md-prose th,
 .md-prose td {
-  border: 1px solid var(--color-border-soft);
-  padding: 0.4em 0.7em;
+  border-bottom: 1px solid var(--color-border-soft);
+  padding: 0.6em 1em 0.6em 0;
   text-align: left;
+  vertical-align: top;
 }
 .md-prose th {
-  background: var(--color-surface-elevated);
+  border-bottom-color: var(--color-border-strong);
+  color: var(--color-text-muted);
   font-weight: 600;
-}
-.md-prose tr:nth-child(even) td {
-  background: color-mix(in srgb, var(--color-surface-elevated) 50%, transparent);
-}
-
-/* Knowledge Base file-tree indent — depth controlled by CSS custom property set inline.
-   12px per level on desktop. Mobile leads with 16px (aligned with the filter row's
-   px-4) and 10px per level, keeping names readable at 375px. */
-.tree-row {
-  padding-left: calc(var(--tree-depth, 0) * 12px + 12px);
-}
-@media (max-width: 767px) {
-  .tree-row {
-    padding-left: calc(var(--tree-depth, 0) * 10px + 16px);
-  }
 }
 
 /* shadcn/ui semantic tokens — re-mapped to the editorial palette. */

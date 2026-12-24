@@ -3,18 +3,19 @@ import { BrowserRouter } from 'react-router-dom';
 import { act, render, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
+import { kbSource } from './doc-source';
 import type { RenderableFile } from './FileViewer';
 
 // A math document's body waits for KaTeX, so its headings appear after the
 // scroll effects first ran. Each test loads the viewer fresh, so KaTeX is not
 // loaded yet (it is cached per module).
-const DOC = ['# Notes', '', '## Method', '', '$$', '\\int_0^1 x\\,dx', '$$', '', '## Results', '', 'done'].join('\n');
+const DOC = ['# Notes', '', '## Method', '', '$$', '\\int_0^1 x\\,dx', '$$', '', '## Results', '', 'done', '', '## Next', '', 'more'].join('\n');
 
 async function renderFresh(content: string) {
   const { FileContent } = await import('./FileViewer');
   const file: RenderableFile = { name: 'notes.md', kind: 'markdown', size: content.length, language: undefined, content, truncated: false };
   return render(
-    createElement(FileContent, { id: 'kb', filePath: 'notes.md', file, loading: false, error: null, mode: 'preview', onModeChange: () => {} }),
+    createElement(FileContent, { links: kbSource('kb').links, filePath: 'notes.md', file, loading: false, error: null, mode: 'preview' }),
     { wrapper: ({ children }: { children: ReactNode }) => createElement(BrowserRouter, null, children) },
   );
 }
@@ -54,13 +55,13 @@ it('seeds the contents rail highlight once a math body appears', async () => {
   act(() => {
     vi.advanceTimersToNextFrame();
   });
-  expect(container.querySelector('nav a.text-accent')).toBeNull();
+  expect(container.querySelector('nav a[aria-current]')).toBeNull();
 
   await waitFor(() => expect(container.querySelector('.katex')).not.toBeNull());
   // KaTeX's commit can show up before React runs the effect that schedules the
   // seed frame (CI under load), so keep advancing frames until the seed lands.
   await waitFor(() => {
     vi.advanceTimersToNextFrame();
-    expect(container.querySelector('nav a.text-accent')).not.toBeNull();
+    expect(container.querySelector('nav a[aria-current]')).not.toBeNull();
   });
 });

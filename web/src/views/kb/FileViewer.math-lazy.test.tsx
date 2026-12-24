@@ -3,6 +3,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { render, waitFor } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
+import { kbSource } from './doc-source';
 import { FileContent, type RenderableFile } from './FileViewer';
 
 // Counts how often the KaTeX plugin module is loaded.
@@ -15,7 +16,7 @@ vi.mock('rehype-katex', async (importOriginal) => {
 function renderViewer(content: string, container?: HTMLElement) {
   const file: RenderableFile = { name: 'notes.md', kind: 'markdown', size: content.length, language: undefined, content, truncated: false };
   return render(
-    createElement(FileContent, { id: 'kb', filePath: 'notes.md', file, loading: false, error: null, mode: 'preview', onModeChange: () => {} }),
+    createElement(FileContent, { links: kbSource('kb').links, filePath: 'notes.md', file, loading: false, error: null, mode: 'preview' }),
     { container, wrapper: ({ children }: { children: ReactNode }) => createElement(BrowserRouter, null, children) },
   );
 }

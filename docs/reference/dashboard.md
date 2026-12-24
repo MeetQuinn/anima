@@ -79,9 +79,19 @@ A run without a report shows as unknown, not zero. Days before Anima began count
 
 ## Files and knowledge bases
 
-You read the same files your agents read. **Preview** shows Markdown as a page. **Code** shows the source, with links to lines such as `#L24`. The dashboard doesn't edit or keep versions.
+You read the same files your agents read. A Markdown file is a document, listed by its title. **View source** in its menu shows the file as written, with links to lines such as `#L24`. The dashboard doesn't edit or keep versions.
 
-In a knowledge base, `README.md` at the top opens first, and returning to it in the same tab opens the last file you read. A folder shows the newest change inside it. The menu can copy a path, open the original file, or download it. Removing a knowledge base only takes it off the list.
+A folder's `README.md` is the page the folder opens. In an agent's **Files**, `MEMORY.md` comes first. When you return in the same tab, the last document you read opens.
+
+What is in a folder decides its order, and there is nothing to set:
+
+- When most of its documents have a date in their name, they are listed by date, newest first. Otherwise they are listed by title.
+- Agents' own folders come after the other documents.
+- Files that aren't documents, hidden folders, and scratch folders such as `tmp` are at the end, under **other files**.
+
+**Recently updated** lists the documents changed in the last two weeks. In a knowledge base it leaves out what agents keep in their own folders. Search finds a document by its title or its file name, and any other file by its name.
+
+The menu can copy a path or open the original file. In a knowledge base it can also download the file. Removing a knowledge base only takes it off the list.
 
 ## Reminders
 

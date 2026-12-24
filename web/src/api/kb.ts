@@ -3,6 +3,7 @@ import type {
   KbCreateRequest,
   KbDirectoryPage,
   KbFile,
+  KbRecent,
   KbRenameRequest,
   KbSearchResult,
   KbView,
@@ -74,6 +75,10 @@ export async function fetchKbDirectory(
   if (cursor) params.set('cursor', cursor);
   const suffix = params.size ? `?${params.toString()}` : '';
   return apiRequest(`/api/kbs/${encodeURIComponent(id)}/entries${suffix}`, { signal });
+}
+
+export async function fetchKbRecent(id: string, signal?: AbortSignal): Promise<KbRecent> {
+  return apiRequest(`/api/kbs/${encodeURIComponent(id)}/recent`, { signal });
 }
 
 export async function searchKb(id: string, query: string, signal?: AbortSignal): Promise<KbSearchResult> {

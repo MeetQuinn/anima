@@ -51,6 +51,7 @@ const groups = {
     'do-not-contact-linear.test.js',
     'default-skills.test.js',
     'docs-retired-terms.test.js',
+    'documents.test.js',
     'envelope.test.js',
     'failure-notice.test.js',
     'feishu-processing-reaction.test.js',

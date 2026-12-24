@@ -155,8 +155,8 @@ test('kb roots can be added and removed without restarting the web app', async (
       // immediately without a serve bounce.
       const entries = await fetch(`${base}/api/kbs/second/entries`);
       assert.equal(entries.status, 200);
-      const entriesBody = (await entries.json()) as { entries: Array<{ name: string }> };
-      assert.deepEqual(entriesBody.entries.map((entry) => entry.name), ['SECOND.md']);
+      const entriesBody = (await entries.json()) as { page?: string };
+      assert.equal(entriesBody.page, 'SECOND.md', 'the only document is what the folder opens');
 
       const duplicate = await fetch(`${base}/api/kbs`, {
         body: JSON.stringify({ id: 'second', label: 'Duplicate', path: secondRepo, teamId: 'content' }),
@@ -422,12 +422,13 @@ test('kb directory entries expose every file, gitignored or not', async () => {
       assert.equal(res.status, 200);
       const body = (await res.json()) as {
         kb: { id: string; label: string };
+        page?: string;
         entries: Array<{ name: string; path: string; type: string }>;
       };
       assert.equal(body.kb.id, 'test');
       const topNames = body.entries.map((n) => n.name);
       assert.ok(topNames.includes('docs'), 'docs dir present');
-      assert.ok(topNames.includes('README.md'), 'README present');
+      assert.equal(body.page, 'README.md', 'the README is the folder’s own page, not one of its entries');
       assert.ok(topNames.includes('.gitignore'), '.gitignore is itself content');
       assert.ok(topNames.includes('untracked.txt'), 'untracked/uncommitted file present');
       assert.ok(topNames.includes('keep.env'));
@@ -439,9 +440,9 @@ test('kb directory entries expose every file, gitignored or not', async () => {
       assert.equal(body.entries.find((n) => n.name === 'docs')?.type, 'dir');
       const docs = await fetch(`${base}/api/kbs/test/entries?path=docs`);
       assert.equal(docs.status, 200);
-      const docsBody = (await docs.json()) as { entries: Array<{ name: string }> };
-      const docChildren = docsBody.entries.map((entry) => entry.name);
-      assert.deepEqual([...docChildren].sort(), ['app.ts', 'data.json', 'report.html', 'untracked-target.md']);
+      const docsBody = (await docs.json()) as { page?: string; entries: Array<{ name: string }> };
+      assert.equal(docsBody.page, 'docs/untracked-target.md');
+      assert.deepEqual(docsBody.entries.map((entry) => entry.name), ['app.ts', 'data.json', 'report.html']);
     });
   } finally {
     await rm(homeDir, { force: true, recursive: true });
@@ -514,7 +515,7 @@ test('kb directory pages and file reads stay bounded when an unrelated subtree i
       const search = await fetch(`${base}/api/kbs/test/search?q=entry`);
       assert.equal(search.status, 200);
       const searchBody = (await search.json()) as { matches: unknown[]; truncated: boolean };
-      assert.equal(searchBody.matches.length, 200, 'search returns a bounded result set');
+      assert.equal(searchBody.matches.length, 60, 'search returns a bounded result set');
       assert.equal(searchBody.truncated, true, 'search reports that more matches exist');
 
     });
@@ -575,11 +576,7 @@ test('kb paged browser accepts a configured root symlink without traversing nest
     await withServer(homeDir, async (base) => {
       const root = await fetch(`${base}/api/kbs/test/entries`);
       assert.equal(root.status, 200);
-      assert.ok(
-        ((await root.json()) as { entries: Array<{ name: string }> }).entries.some(
-          (entry) => entry.name === 'README.md',
-        ),
-      );
+      assert.equal(((await root.json()) as { page?: string }).page, 'README.md');
 
       const file = await fetch(`${base}/api/kbs/test/file?path=README.md`);
       assert.equal(file.status, 200);
@@ -616,9 +613,9 @@ test('kb directory entries stamp file mtimes', async () => {
       assert.equal(res.status, 200);
       const body = (await res.json()) as { entries: Array<{ name: string; type: string; mtime?: string }> };
       assert.equal(body.entries.find((n) => n.name === 'docs')?.mtime, undefined, 'directory entries carry no mtime');
-      const readme = body.entries.find((n) => n.name === 'README.md');
-      assert.ok(readme?.mtime, 'file node carries an mtime');
-      assert.ok(!Number.isNaN(Date.parse(readme!.mtime!)), 'mtime is parseable ISO 8601');
+      const secret = body.entries.find((n) => n.name === 'secret.txt');
+      assert.ok(secret?.mtime, 'file node carries an mtime');
+      assert.ok(!Number.isNaN(Date.parse(secret!.mtime!)), 'mtime is parseable ISO 8601');
     });
   } finally {
     await rm(homeDir, { force: true, recursive: true });
@@ -646,9 +643,9 @@ test('kb without root gitignore exposes all files except git metadata (unchanged
     await withServer(homeDir, async (base) => {
       const res = await fetch(`${base}/api/kbs/plain/entries`);
       assert.equal(res.status, 200);
-      const body = (await res.json()) as { entries: Array<{ name: string }> };
+      const body = (await res.json()) as { page?: string; entries: Array<{ name: string }> };
       const topNames = body.entries.map((entry) => entry.name);
-      assert.ok(topNames.includes('notes.md'));
+      assert.equal(body.page, 'notes.md');
       assert.ok(topNames.includes('.env'), 'without .gitignore, dot/env files are content');
       assert.ok(topNames.includes('nested'));
       assert.ok(!topNames.includes('.git'), '.git metadata is never content');

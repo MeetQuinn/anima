@@ -36,6 +36,9 @@ export function registerKbRoutes(
       queryParam(request.url, 'cursor'),
     ),
   );
+  fastify.get<{ Params: { id: string } }>('/api/kbs/:id/recent', async (request) =>
+    kbRegistryService.serviceFor(request.params.id).recentDocuments(),
+  );
   fastify.get<{ Params: { id: string } }>('/api/kbs/:id/search', async (request) =>
     kbRegistryService.serviceFor(request.params.id).searchFiles(
       queryParam(request.url, 'q') ?? '',

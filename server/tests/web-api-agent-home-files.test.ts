@@ -10,32 +10,16 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { INLINE_TEXT_CAP } from '../kb/kb.helper.js';
+import type { DocumentFolderPage, DocumentSearch } from '../../shared/kb.js';
 import { cachedSlackFilePath } from '../slack/slack-file.service.js';
 import { getSlackFileCacheMetaStore, slackFileCacheDir } from '../storage/schema/cache.js';
-import { AGENT_HOME_MANIFEST_ENTRY_CAP } from '../web/agent-home-file-routes.js';
 import { createWebServer } from '../web/app.js';
 import { withAnimaHome } from './anima-home.js';
 import { defaultAgentConfig, writeAgentConfigs } from './helpers/harness.js';
-
-type ManifestEntry = {
-  path: string;
-  name: string;
-  kind: 'file' | 'dir';
-  ext?: string;
-  size?: number;
-  mtime?: string;
-};
-
-type ManifestBody = {
-  root: string;
-  dir: string;
-  entries: ManifestEntry[];
-  truncated: boolean;
-};
 
 async function withHomeServer<T>(
   homeDir: string,
@@ -97,49 +81,36 @@ test('agent home files listing is shallow: root and ?dir= children only', async 
     await writeHomeFile(homeDir, 'scratch/tmp.txt', 'tmp\n');
     await mkdir(join(homeDir, 'empty'), { recursive: true });
     const pinnedMtime = new Date('2026-01-02T03:04:05.000Z');
-    await utimes(join(homeDir, 'notes/topic.md'), pinnedMtime, pinnedMtime);
+    await utimes(join(homeDir, 'scratch/tmp.txt'), pinnedMtime, pinnedMtime);
 
     await withHomeServer(homeDir, async (base) => {
-      const root = await getJson<ManifestBody>(
+      const root = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files`,
       );
       assert.equal(root.status, 200);
-      assert.equal(root.body.root, resolve(homeDir));
-      assert.equal(root.body.dir, '');
-      assert.equal(root.body.truncated, false);
-      // Shallow: nested files are NOT included until their parent is listed.
-      assert.deepEqual(
-        root.body.entries.map((entry) => entry.path),
-        ['.hidden', 'MEMORY.md', 'empty', 'notes', 'scratch'],
-      );
-      assert.deepEqual(
-        root.body.entries.find((entry) => entry.path === 'empty'),
-        {
-          path: 'empty',
-          name: 'empty',
-          kind: 'dir',
-        },
-      );
+      assert.equal(root.body.path, '');
+      assert.equal(root.body.page, 'MEMORY.md', 'an agent’s memory is what its home opens');
+      // One level, documents first; what holds no document comes after them.
+      assert.deepEqual(root.body.entries, [
+        { name: 'notes', path: 'notes', type: 'dir', page: 'notes/topic.md' },
+        { name: 'empty', path: 'empty', type: 'dir', other: true },
+        { name: 'scratch', path: 'scratch', type: 'dir', other: true },
+        { ...root.body.entries[3], name: '.hidden', path: '.hidden', type: 'file', other: true },
+      ]);
 
-      const notes = await getJson<ManifestBody>(
+      const notes = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files?dir=notes`,
       );
       assert.equal(notes.status, 200);
-      assert.equal(notes.body.dir, 'notes');
-      assert.deepEqual(
-        notes.body.entries.map((entry) => entry.path),
-        ['notes/topic.md'],
-      );
-      assert.equal(notes.body.entries[0]?.ext, 'md');
-      assert.equal(notes.body.entries[0]?.size, 6);
-      assert.equal(notes.body.entries[0]?.mtime, pinnedMtime.toISOString());
+      assert.equal(notes.body.path, 'notes');
+      assert.equal(notes.body.page, 'notes/topic.md');
 
-      const scratch = await getJson<ManifestBody>(
+      const scratch = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files?dir=scratch`,
       );
       assert.equal(scratch.status, 200);
       assert.equal(scratch.body.entries[0]?.path, 'scratch/tmp.txt');
-      assert.equal(scratch.body.entries[0]?.size, 4);
+      assert.equal(scratch.body.entries[0]?.mtime, pinnedMtime.toISOString());
     });
   } finally {
     await rm(homeDir, { force: true, recursive: true });
@@ -153,9 +124,11 @@ test('agent home search finds files by name in every folder except installed pac
     await writeHomeFile(homeDir, 'topic.txt', 'topic\n');
     await writeHomeFile(homeDir, 'notes/other.md', 'topic\n');
     await writeHomeFile(homeDir, 'tools/node_modules/pkg/topic.js', 'topic\n');
+    await writeHomeFile(homeDir, '_scratch/topic.log', 'topic\n');
+    await writeHomeFile(homeDir, '_scratch/only-here.log', 'topic\n');
 
     await withHomeServer(homeDir, async (base) => {
-      const found = await getJson<{ matches: { path: string }[]; truncated: boolean }>(
+      const found = await getJson<DocumentSearch>(
         `${base}/api/agents/anima/home/search?q=topic`,
       );
       assert.equal(found.status, 200);
@@ -164,6 +137,10 @@ test('agent home search finds files by name in every folder except installed pac
         found.body.matches.map((match) => match.path),
         ['notes/2026/Topic-plan.md', 'topic.txt'],
       );
+
+      // A hidden or scratch folder answers only when nothing else does.
+      const aside = await getJson<DocumentSearch>(`${base}/api/agents/anima/home/search?q=only-here`);
+      assert.deepEqual(aside.body.matches.map((match) => match.path), ['_scratch/only-here.log']);
     });
   } finally {
     await rm(homeDir, { force: true, recursive: true });
@@ -200,6 +177,9 @@ test('agent home file read returns markdown content and metadata', async () => {
         name: 'MEMORY.md',
         kind: 'markdown',
         size: Buffer.byteLength(content),
+        mtime: response.body.mtime,
+        title: 'Memory',
+        trail: [],
         content,
       });
     });
@@ -505,17 +485,17 @@ test('agent home file routes reject symlink escapes and manifest does not traver
       assert.equal(raw.status, 404);
       assert.deepEqual(raw.body, { error: 'file_not_found' });
 
-      const manifest = await getJson<ManifestBody>(
+      const manifest = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files`,
       );
       assert.equal(manifest.status, 200);
       assert.ok(
         manifest.body.entries.some(
-          (entry) => entry.path === 'outside-dir-link' && entry.kind === 'dir',
+          (entry) => entry.path === 'outside-dir-link' && entry.type === 'dir',
         ),
       );
       // Expanding a symlink dir that points outside home yields no children.
-      const linked = await getJson<ManifestBody>(
+      const linked = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files?dir=outside-dir-link`,
       );
       assert.equal(linked.status, 200);
@@ -563,56 +543,16 @@ test('agent home files listing is empty when configured home directory is missin
   try {
     await withHomeServer(homeDir, async (base) => {
       await rm(homeDir, { force: true, recursive: true });
-      const response = await getJson<ManifestBody>(
+      const response = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files`,
       );
       assert.equal(response.status, 200);
       assert.deepEqual(response.body, {
-        root: resolve(homeDir),
-        dir: '',
+        path: '',
         entries: [],
-        truncated: false,
       });
     });
   } finally {
     await rm(parentDir, { force: true, recursive: true });
-  }
-});
-
-test('agent home files caps entries per directory and reports truncation', async () => {
-  const homeDir = await mkdtemp(join(tmpdir(), 'anima-home-files-home-'));
-  try {
-    await mkdir(join(homeDir, 'many'));
-    await Promise.all(
-      Array.from(
-        { length: AGENT_HOME_MANIFEST_ENTRY_CAP + 1 },
-        (_value, index) =>
-          writeFile(
-            join(homeDir, 'many', `file-${String(index).padStart(4, '0')}.txt`),
-            'x',
-          ),
-      ),
-    );
-    await withHomeServer(homeDir, async (base) => {
-      // Root stays small — the huge folder is only one entry.
-      const root = await getJson<ManifestBody>(
-        `${base}/api/agents/anima/home/files`,
-      );
-      assert.equal(root.status, 200);
-      assert.equal(root.body.truncated, false);
-      assert.deepEqual(
-        root.body.entries.map((e) => e.path),
-        ['many'],
-      );
-
-      const many = await getJson<ManifestBody>(
-        `${base}/api/agents/anima/home/files?dir=many`,
-      );
-      assert.equal(many.status, 200);
-      assert.equal(many.body.entries.length, AGENT_HOME_MANIFEST_ENTRY_CAP);
-      assert.equal(many.body.truncated, true);
-    });
-  } finally {
-    await rm(homeDir, { force: true, recursive: true });
   }
 });
