@@ -13,7 +13,7 @@ import {
 } from '@/api/linear';
 import { refreshAgentData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { PublicAddressForm, PublicAddressGuide, PublicAddressTrouble } from '@/components/PublicUrlSettings';
+import { PublicAddressStep, PublicAddressTrouble } from '@/components/PublicUrlSettings';
 import { useNow } from '@/hooks/useNow';
 import { formatRelativeShort, shortIso } from '@/lib/format';
 import linearLogo from '@/assets/connections/linear.svg';
@@ -321,7 +321,7 @@ function LinearDialogBody({
     );
   if (!setup.data) return <ReadError alone what="server settings" onRetry={() => void setup.refetch()} />;
   if (!setup.data.publicUrl || !setup.data.callbackUrl)
-    return <PublicAddressStep onSaved={() => void setup.refetch()} />;
+    return <PublicAddressStep platform="Linear" logo={linearLogo} onSaved={() => void setup.refetch()} />;
   // A background refresh failed: keep what the user typed, but pause
   // authorizing until the state it would act on can be read again.
   const stale = status.isError ? 'Linear status' : setup.isError ? 'server settings' : '';
@@ -367,17 +367,6 @@ function LinearDialogBody({
           </Button>
         </ConnectionFooter>
       )}
-    </div>
-  );
-}
-
-function PublicAddressStep({ onSaved }: { onSaved: () => void }) {
-  return (
-    <div className="space-y-5">
-      <ConnectionHeader logo={linearLogo} title="Give Anima a public address">
-        Linear needs an HTTPS address that reaches this machine. Every agent uses the same one. <PublicAddressGuide />
-      </ConnectionHeader>
-      <PublicAddressForm autoFocus onSaved={onSaved} />
     </div>
   );
 }

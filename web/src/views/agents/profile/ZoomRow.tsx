@@ -1,8 +1,10 @@
-import { useCallback, useId, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, MonitorUp, Square, Video, Volume2 } from 'lucide-react';
 import { zoomVoices } from '@shared/zoom-voices';
 import type { ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
+import { MissingKeysForm, type KeyService } from '@/components/ApiKeySettings';
+import { PublicAddressStep } from '@/components/PublicUrlSettings';
 import { Button } from '@/components/ui/button';
 import { useNow } from '@/hooks/useNow';
 import { refreshAgentData } from '@/api/agents';
@@ -13,22 +15,12 @@ import {
   ConnectionFooter,
   ConnectionHeader,
   ConnectionRow,
-  fieldClass,
   InlineError,
+  NativeSelect,
   Notice,
   StepActions,
-  textAction,
   type ConnectionNote,
 } from './Connection';
-
-const regionNames = {
-  'ap-northeast-1': 'Tokyo',
-  'us-east-1': 'US East',
-  'us-west-2': 'US West',
-  'eu-central-1': 'Frankfurt',
-} as const;
-
-type Region = keyof typeof regionNames;
 
 const voicesByLanguage = [...new Set(zoomVoices.map((voice) => voice.language))].map((language) => ({
   language,
@@ -56,6 +48,10 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
   const [open, setOpen] = useState(false);
   const data = status.data;
   const active = Boolean(data?.meeting);
+  // What the server needs before any agent can take a call. Asked here, saved for all of them.
+  const missing: KeyService[] = [];
+  if (data && !data.hasRecallKey) missing.push('recall');
+  if (data && !data.hasOpenAIKey) missing.push('openAI');
   const notes: ConnectionNote[] = [];
   if (data?.lastError) notes.push({ tone: 'error', text: data.lastError });
   if (data?.meeting?.state === 'leave_failed') notes.push({ tone: 'error', text: 'Needs a manual exit check' });
@@ -103,6 +99,19 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
               setBusy={setBusy}
               setError={setError}
             />
+          ) : !data.publicUrl ? (
+            <PublicAddressStep platform="Zoom" logo={zoomLogo} logoFills onSaved={() => void refresh()} />
+          ) : missing.length ? (
+            <div className="space-y-5">
+              <ConnectionHeader
+                logo={zoomLogo}
+                logoFills
+                title={missing.length > 1 ? 'Give Anima two keys for Zoom' : 'Give Anima one more key for Zoom'}
+              >
+                You do this once. Every agent uses the same {missing.length > 1 ? 'ones' : 'one'}.
+              </ConnectionHeader>
+              <MissingKeysForm ask={missing} onSaved={refresh} />
+            </div>
           ) : (
             <ZoomEnable
               agentId={agentId}
@@ -206,31 +215,18 @@ function ZoomMeetingPresence({ agentId, agentName, data, busy, error, setError, 
 
 function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy, setError }: ZoomPanelProps) {
   const [voice, setVoice] = useState<ZoomVoice>(data.voice);
-  const [region, setRegion] = useState<Region>((data.region in regionNames ? data.region : 'ap-northeast-1') as Region);
-  const [recallKey, setRecallKey] = useState('');
-  const [openAIKey, setOpenAIKey] = useState('');
-  // Another agent's setup already saved both: the fields only on request.
-  const [showKeys, setShowKeys] = useState(!(data.hasRecallKey && data.hasOpenAIKey));
-  const id = useId();
-  const canEnable = Boolean(data.publicUrl && (data.hasRecallKey || recallKey.trim()) && (data.hasOpenAIKey || openAIKey.trim()));
 
   async function enable(event: FormEvent) {
     event.preventDefault();
-    if (!canEnable) return;
     setBusy(true);
     setError('');
     try {
       await saveZoomSettings(agentId, {
         enabled: true,
         voice,
-        region,
         receiveScreen: true,
         receiveCamera: true,
-        ...(recallKey.trim() ? { recallKey: recallKey.trim() } : {}),
-        ...(openAIKey.trim() ? { openAIKey: openAIKey.trim() } : {}),
       });
-      setRecallKey('');
-      setOpenAIKey('');
       await onChanged();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Zoom could not be enabled. Check the public address and keys.');
@@ -242,33 +238,8 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
   return (
     <form className="space-y-5" onSubmit={(event) => void enable(event)}>
       <ConnectionHeader logo={zoomLogo} logoFills title={`Enable Zoom for ${agentName}`} />
-      {!data.publicUrl && <PublicAddressNeeded />}
       <Settings disabled={busy}>
-        <VoiceSetting agentId={agentId} voice={voice} openAIKey={openAIKey} onVoice={setVoice} />
-        {showKeys ? (
-          <>
-            <Setting label="Recall API key" htmlFor={`${id}-recall`}>
-              <input id={`${id}-recall`} value={recallKey} onChange={(event) => setRecallKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasRecallKey ? 'Keep the saved key' : 'Paste the key'} className={fieldClass} />
-            </Setting>
-            <Setting label="OpenAI API key" htmlFor={`${id}-openai`}>
-              <input id={`${id}-openai`} value={openAIKey} onChange={(event) => setOpenAIKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasOpenAIKey ? 'Keep the saved key' : 'Paste the key'} className={fieldClass} />
-            </Setting>
-            <Setting label="Recall region" htmlFor={`${id}-region`} hint="Every agent uses these.">
-              <NativeSelect id={`${id}-region`} value={region} onChange={(event) => setRegion(event.target.value as Region)}>
-                {Object.entries(regionNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </NativeSelect>
-            </Setting>
-          </>
-        ) : (
-          <Setting label="API keys">
-            <div className="flex items-center font-serif text-[15px] leading-6 text-text md:py-1">
-              Saved
-              <button type="button" aria-label="Change API keys" onClick={() => setShowKeys(true)} className={textAction}>
-                Change
-              </button>
-            </div>
-          </Setting>
-        )}
+        <VoiceSetting agentId={agentId} voice={voice} onVoice={setVoice} />
       </Settings>
       {/* The one thing the people in the meeting need to hear from whoever enables this. */}
       <p className="font-sans text-[13px] leading-5 text-text-muted">
@@ -276,7 +247,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
       </p>
       {error && <Notice>{error}</Notice>}
       <StepActions>
-        <Button type="submit" disabled={!canEnable || busy}>{busy ? 'Enabling…' : 'Enable Zoom'}</Button>
+        <Button type="submit" disabled={busy}>{busy ? 'Enabling…' : 'Enable Zoom'}</Button>
       </StepActions>
     </form>
   );
@@ -382,33 +353,23 @@ function Setting({ label, htmlFor, hint, children }: { label: string; htmlFor?: 
   );
 }
 
-/** The system's own list (48 voices, a phone's wheel) behind a field that looks like the others. */
-function NativeSelect({ className = '', ...props }: ComponentProps<'select'>) {
-  return (
-    <span className={`relative flex min-w-0 ${className}`}>
-      <select className={`${fieldClass} cursor-pointer appearance-none truncate pr-9`} {...props} />
-      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" aria-hidden="true" />
-    </span>
-  );
-}
-
-function VoiceSetting({ agentId, voice, openAIKey, onVoice }: { agentId: string; voice: ZoomVoice; openAIKey?: string; onVoice: (voice: ZoomVoice) => void }) {
+function VoiceSetting({ agentId, voice, onVoice }: { agentId: string; voice: ZoomVoice; onVoice: (voice: ZoomVoice) => void }) {
   const [previewing, setPreviewing] = useState(false);
-  const [previewError, setPreviewError] = useState('');
+  const [previewFailed, setPreviewFailed] = useState(false);
   const id = useId();
   async function preview() {
     setPreviewing(true);
-    setPreviewError('');
+    setPreviewFailed(false);
     let url: string | undefined;
     try {
-      const blob = await previewZoomVoice(agentId, voice, openAIKey);
+      const blob = await previewZoomVoice(agentId, voice);
       url = URL.createObjectURL(blob);
       const player = new Audio(url);
       player.onended = player.onerror = () => { if (url) URL.revokeObjectURL(url); };
       await player.play();
     } catch {
       if (url) URL.revokeObjectURL(url);
-      setPreviewError('Voice preview could not play. Check the OpenAI API key.');
+      setPreviewFailed(true);
     } finally {
       setPreviewing(false);
     }
@@ -427,7 +388,15 @@ function VoiceSetting({ agentId, voice, openAIKey, onVoice }: { agentId: string;
           <Volume2 className="size-3.5" aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}
         </Button>
       </div>
-      {previewError && <InlineError>{previewError}</InlineError>}
+      {previewFailed && (
+        <InlineError>
+          Voice preview could not play. Check the OpenAI key in{' '}
+          <a href="/settings/server#api-keys" className="underline underline-offset-2">
+            Settings → Server
+          </a>
+          .
+        </InlineError>
+      )}
     </Setting>
   );
 }
@@ -495,14 +464,6 @@ function PresentationControl({ agentId, meetingId, presentation }: {
       </div>}
       {(presentation.error || stop.isError) && <Notice>{presentation.error || 'Check Zoom and try stopping again.'}</Notice>}
     </div>
-  );
-}
-
-function PublicAddressNeeded() {
-  return (
-    <Notice tone="warn">
-      Set Anima’s public HTTPS address in <a href="/settings/server#public-url" className="text-text underline underline-offset-2">Settings → Server</a> before enabling Zoom.
-    </Notice>
   );
 }
 

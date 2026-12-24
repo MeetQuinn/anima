@@ -5,7 +5,7 @@ import { PublicUrl, type PublicUrlCheck } from '@shared/public-url';
 import { checkPublicUrl, fetchPublicUrl, publicUrlCheckKey, publicUrlKey, savePublicUrl } from '@/api/public-url';
 import { linearSetupKey } from '@/api/linear';
 import { Button } from '@/components/ui/button';
-import { Notice, OwnPage, fieldClass, inlineAction } from '@/views/agents/profile/Connection';
+import { ConnectionHeader, Notice, OwnPage, fieldClass, inlineAction } from '@/views/agents/profile/Connection';
 import { EditAffordance, Section } from '@/views/agents/profile/Primitives';
 
 /**
@@ -135,6 +135,27 @@ function GuideLink({ href, children }: { href: string; children: ReactNode }) {
 /** How to point an address here is a page of its own. */
 export function PublicAddressGuide() {
   return <GuideLink href={GUIDE}>How to set one up</GuideLink>;
+}
+
+/** The first step of a platform that calls this computer, while there is no address to call. */
+export function PublicAddressStep({
+  platform,
+  onSaved,
+  ...logo
+}: {
+  platform: string;
+  logo: string;
+  logoFills?: boolean;
+  onSaved: () => void;
+}) {
+  return (
+    <div className="space-y-5">
+      <ConnectionHeader {...logo} title="Give Anima a public address">
+        {platform} needs an HTTPS address that reaches this machine. Every agent uses the same one. <PublicAddressGuide />
+      </ConnectionHeader>
+      <PublicAddressForm autoFocus onSaved={onSaved} />
+    </div>
+  );
 }
 
 function failureText(check: PublicUrlCheck): string {

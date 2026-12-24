@@ -25,7 +25,7 @@ import { withAnimaHome } from './anima-home.js';
 
 const link = 'https://work.zoom.us/j/12345678901?pwd=private';
 const enabled = { enabled: true, voice: 'bailin' } as const;
-const setup = { ...enabled, recallKey: 'recall-private', openAIKey: 'openai-private' };
+const keys = { recall: { key: 'recall-private', region: 'us-east-1' }, openAI: { key: 'openai-private' } } as const;
 
 class Media extends ZoomMedia {
   published: Parameters<ZoomMedia['publish']>[0][] = [];
@@ -35,7 +35,7 @@ class Media extends ZoomMedia {
   }
 }
 
-async function fixture(body: (env: ReturnType<typeof mocks> & { home: string }) => Promise<void>) {
+async function fixture(body: (env: ReturnType<typeof mocks> & { home: string }) => Promise<void>, { withKeys = true } = {}) {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-'));
   try {
     await withAnimaHome(home, async () => {
@@ -44,6 +44,7 @@ async function fixture(body: (env: ReturnType<typeof mocks> & { home: string }) 
       }
       await defaultServerSettingsService.setPublicUrl({ publicUrl: 'https://meet.example.com' });
       const env = mocks();
+      if (withKeys) await env.zoom.saveApiKeys(keys);
       try {
         await body({ ...env, home });
       } finally {
@@ -120,7 +121,7 @@ test('Zoom publishes the same connected avatar as the web app for each agent', (
         slack: { ...agent.slack, botToken: 'xoxb-test', appToken: 'xapp-test', avatarUrl: 'https://example.test/slack.png' },
         feishu: { ...agent.feishu, appId: 'app', appSecret: id === 'nora' ? 'secret' : '', avatarUrl: 'https://example.test/feishu.png' },
       }));
-      await zoom.configure(id, id === 'nora' ? setup : enabled);
+      await zoom.configure(id, enabled);
       await zoom.join(id, link);
     }
     assert.deepEqual(media.published.map(page => page.avatarUrl), ['https://example.test/feishu.png', 'https://example.test/slack.png']);
@@ -138,7 +139,7 @@ test('Every built-in Zoom voice can be configured and previewed by its API name'
 
 test('Selecting a voice only edits this enabled agent and leaves shared credentials and permissions alone', () =>
   fixture(async ({ zoom, calls, home }) => {
-    await zoom.configure('nora', { ...setup, receiveScreen: true, receiveCamera: true, localPresentation: 'windows' });
+    await zoom.configure('nora', { ...enabled, receiveScreen: true, receiveCamera: true, localPresentation: 'windows' });
     const config = new AgentStore('nora');
     const before = await config.read();
     const secrets = await readFile(join(home, 'zoom.json'), 'utf8');
@@ -163,7 +164,16 @@ test('Zoom dashboard setup is per agent, home secrets are shared and private, pr
       assert.equal((await app.inject({ method: 'GET', url })).json().enabled, false);
       assert.equal((await app.inject({ method: 'GET', url: '/api/agents/missing/zoom' })).statusCode, 404);
       assert.equal((await app.inject({ method: 'PUT', url, payload: enabled })).statusCode, 400);
-      const saved = await app.inject({ method: 'PUT', url, payload: setup });
+      const keysUrl = '/api/settings/api-keys';
+      assert.deepEqual((await app.inject({ method: 'GET', url: keysUrl })).json(), { recall: null, openAI: false });
+      assert.equal((await app.inject({ method: 'PUT', url: keysUrl, payload: {} })).statusCode, 400);
+      assert.equal((await app.inject({ method: 'PUT', url: keysUrl, payload: { recall: { key: 'recall-private' } } })).statusCode, 400);
+      const openAI = await app.inject({ method: 'PUT', url: keysUrl, payload: { openAI: keys.openAI } });
+      assert.deepEqual(openAI.json(), { recall: null, openAI: true });
+      assert.equal((await app.inject({ method: 'PUT', url, payload: enabled })).statusCode, 400);
+      const recall = await app.inject({ method: 'PUT', url: keysUrl, payload: { recall: keys.recall } });
+      assert.deepEqual(recall.json(), { recall: { region: 'us-east-1' }, openAI: true });
+      const saved = await app.inject({ method: 'PUT', url, payload: enabled });
       assert.equal(saved.statusCode, 200, saved.body);
       assert.doesNotMatch(saved.body, /private/);
       assert.equal(saved.json().enabled, true);
@@ -191,7 +201,7 @@ test('Zoom dashboard setup is per agent, home secrets are shared and private, pr
     } finally {
       await app.close();
     }
-  }));
+  }, { withKeys: false }));
 
 test('Homes with no Zoom setup create no local bridge or worker events. First enable starts it without restarting the dashboard', () =>
   fixture(async () => {
@@ -213,16 +223,16 @@ test('Homes with no Zoom setup create no local bridge or worker events. First en
     assert.deepEqual(events, ['open']);
     await zoom.shutdown();
     assert.deepEqual(events, ['open', 'closed']);
-  }));
+  }, { withKeys: false }));
 
 test('One meeting per agent even on simultaneous requests, agents can join independently', () =>
   fixture(async ({ zoom, calls }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     await zoom.configure('ash', enabled);
     const result = await Promise.allSettled([zoom.join('nora', link), zoom.join('nora', link)]);
     assert.equal(result.filter((item) => item.status === 'fulfilled').length, 1);
     assert.equal(calls.joins, 1);
-    await assert.rejects(zoom.configure('ash', setup), /all meetings/);
+    await assert.rejects(zoom.saveApiKeys(keys), /all meetings/);
     await zoom.join('ash', link, { title: 'Standup' });
     assert.equal(zoom.activity('ash')?.title, 'Standup');
     await assert.rejects(zoom.configure('nora', { ...enabled, enabled: false }), /Leave/);
@@ -235,7 +245,7 @@ test('One meeting per agent even on simultaneous requests, agents can join indep
 
 test('Permission gates the live connection, reasoning keeps the agent identity, revocation tears down media', () =>
   fixture(async ({ zoom, media, calls, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     await zoom.join('nora', link);
     const stream = media.published[0]!;
     assert.equal(stream.canSend(), false);
@@ -262,7 +272,7 @@ test('Permission gates the live connection, reasoning keeps the agent identity, 
 
 test('Cancel during Recall creation leaves the late bot exactly once and revokes its links immediately', () =>
   fixture(async ({ zoom, media, calls, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     let resume!: () => void;
     control.paused = new Promise<void>((resolve) => { resume = resolve; });
     const joinResult = assert.rejects(zoom.join('nora', link), /cancelled/);
@@ -278,7 +288,7 @@ test('Cancel during Recall creation leaves the late bot exactly once and revokes
 test('Broken media forwarding never creates a bot, terminal states release the slot and failed departures keep it', () =>
   fixture(async ({ zoom, calls, control }) => {
     const queue = new WakeQueueService('nora');
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.brokenRoute = true;
     await assert.rejects(zoom.join('nora', link), /unreachable/);
     assert.equal(calls.joins, 0);
@@ -303,7 +313,7 @@ test('Broken media forwarding never creates a bot, terminal states release the s
 
 test('A definitive failure after accepting a Zoom join wakes the agent once', () =>
   fixture(async ({ zoom, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     await zoom.join('nora', link, { title: 'Design review', context: 'Brief for the room only' });
     const queue = new WakeQueueService('nora');
     await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
@@ -335,7 +345,7 @@ for (const [code, subCode, expected] of [
 ] as const) {
   test(`Zoom explains a failed join for ${code} / ${subCode ?? 'no sub-code'}`, () =>
     fixture(async ({ zoom, control, calls }) => {
-      await zoom.configure('nora', setup);
+      await zoom.configure('nora', enabled);
       await zoom.join('nora', link);
       await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
       control.subCode = subCode;
@@ -356,7 +366,7 @@ for (const [code, subCode, expected] of [
 
 test('A voice connection failure after admission reports joining failure instead of a meeting end', () =>
   fixture(async ({ zoom, media, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link, { title: 'Architecture review' });
     const stream = media.published[0]!;
@@ -375,7 +385,7 @@ test('A voice connection failure after admission reports joining failure instead
 
 test('A terminal Zoom exit after voice connection remains a normal meeting end', () =>
   fixture(async ({ zoom, media, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     const stream = media.published[0]!;
@@ -393,7 +403,7 @@ test('A terminal Zoom exit after voice connection remains a normal meeting end',
 
 test('Leaving before admission does not wake the agent about a failed join', () =>
   fixture(async ({ zoom, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     await zoom.join('nora', link);
     await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
     control.failLeave = true;
@@ -411,7 +421,7 @@ test('Leaving before admission does not wake the agent about a failed join', () 
 
 test('A dashboard shutdown interrupts a pending invitation without creating attendance', () =>
   fixture(async ({ zoom, calls }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     const { meeting } = await zoom.join('nora', link, { title: 'Design review' });
     await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
     await zoom.shutdown();
@@ -427,7 +437,7 @@ test('A dashboard shutdown interrupts a pending invitation without creating atte
 
 test('Recovery of a waiting room invitation notifies once even if cleanup is replayed', () =>
   fixture(async ({ zoom, control, calls }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     const { meeting } = await zoom.join('nora', link, { title: 'Standup', context: 'Private briefing' });
     await until(async () => (await zoom.status('nora')).meeting?.state === 'waiting_room');
     const { bots } = await zoomHomeStore.read();
@@ -456,7 +466,7 @@ test('Recovery of a waiting room invitation notifies once even if cleanup is rep
 
 test('After a restart, the dashboard retires only the saved bot and never silently rejoins', () =>
   fixture(async ({ zoom, calls }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     await zoomHomeStore.update((home) => ({
       ...home, bots: [{ agentId: 'nora', startedAt: new Date().toISOString(), id: 'orphan' }],
     }));
@@ -481,7 +491,7 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
     // The Slack fixture has no observed-conversation journal.
     await writeFile(join(home, 'config.json'), JSON.stringify({ cursorDelivery: { enabled: false } }));
     await defaultServerSettingsService.setPublicUrl({ publicUrl: 'https://meet.example.com' });
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     assert.ok(isAgentRunnable(await new AgentStore('nora').read()));
     const queue = new WakeQueueService('nora');
     await queue.enqueue(makeSlackEvent({
@@ -561,7 +571,7 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
 
 test('Only settled unanswered questions get one room-safe fallback, including failed turns', () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     const stream = media.published[0]!;
@@ -600,7 +610,7 @@ test('Only settled unanswered questions get one room-safe fallback, including fa
 
 test('A meeting turn accepts chat follow-ups and survives leaving the call', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     const stream = media.published[0]!;
@@ -632,7 +642,7 @@ test('A meeting turn accepts chat follow-ups and survives leaving the call', () 
 
 test('Independent requests carry bounded deltas and reject duplicates, stale replies and cross-agent access', () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
@@ -678,7 +688,7 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
 
 test('Live conversation and saved history show the same chronological room and agent turns', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
@@ -708,7 +718,7 @@ test('Live conversation and saved history show the same chronological room and a
 
 test('Zoom labels one-on-one speech without speaker events and keeps delayed group speech anonymous', () =>
   fixture(async ({ zoom, media, sessions, control, audiences }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     const stream = media.published[0]!;
@@ -739,7 +749,7 @@ test('Zoom labels one-on-one speech without speaker events and keeps delayed gro
 
 test('The full transcript stays searchable beyond the delegation time and size limits', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
@@ -761,7 +771,7 @@ test('The full transcript stays searchable beyond the delegation time and size l
 
 test('An admitted meeting without speech reports an unavailable transcript', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
@@ -777,7 +787,7 @@ test('An admitted meeting without speech reports an unavailable transcript', () 
 
 test('Zoom activity retains short request details for answered and unanswered questions', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
     await zoom.join('nora', link);
     await until(() => media.published[0]!.canSend());
@@ -834,7 +844,7 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
     });
     try {
       assert.match(await cli(['status']), /disabled/);
-      await zoom.configure('nora', setup);
+      await zoom.configure('nora', enabled);
       const invite = { meetingUrl: link, title: '产品周会', context: '讨论 Zoom 的首版目标' };
       assert.doesNotMatch(await cli(['join', '--help']), /--save-transcript/);
       await assert.rejects(cli(['join', '--stdin'], JSON.stringify({ ...invite, saveTranscript: false })), /Expected meetingUrl and optional title and context/);
@@ -897,7 +907,7 @@ test('Only admitted calls create records and rejoining the same Zoom link saves 
   fixture(async ({ zoom, media, sessions, control, home }) => {
     const queue = new WakeQueueService('nora');
     const history = new MeetingHistory('nora');
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     await zoom.join('nora', link, { title: 'Lobby' });
     await zoom.leave('nora');
     assert.deepEqual((await history.list({ limit: 10 }))?.meetings, []);
@@ -961,7 +971,7 @@ test('Only admitted calls create records and rejoining the same Zoom link saves 
 
 test('Restart publishes only recovered speech as partial, with one notification if recovery repeats', () =>
   fixture(async ({ zoom, calls }) => {
-    await zoom.configure('nora', setup);
+    await zoom.configure('nora', enabled);
     const { start } = MeetingCapture.admitted('nora', 'Interrupted');
     const store = new MeetingStore('nora');
     const now = new Date().toISOString();
@@ -1028,7 +1038,7 @@ test('Zoom screen access is off until configured and presentation controls never
     const app = buildWebApp(undefined, zoom);
     const page = { kind: 'url', url: 'https://example.org/demo' } as const;
     try {
-      const status = await zoom.configure('nora', setup);
+      const status = await zoom.configure('nora', enabled);
       assert.equal(status.receiveScreen, false);
       assert.equal(status.receiveCamera, false);
       assert.equal(status.localPresentation, 'off');

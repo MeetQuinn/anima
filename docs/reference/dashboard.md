@@ -121,7 +121,7 @@ The team at the top of the sidebar decides which agents and knowledge bases you 
 
 | Page                | What's there                                                                                                             |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| **Server**          | Health, uptime, version, updates, restart, the Anima home folder, and the public address                                 |
+| **Server**          | Health, uptime, version, updates, restart, the Anima home folder, the public address, and the API keys                   |
 | **Providers**       | Each provider's plan and limits. Select one for its version, sign-in, and the agents that use it. [More](./providers.md) |
 | **Token usage**     | The same 52 weeks, for all agents together, and each agent's share                                                       |
 | **Outreach limits** | [The do-not-contact list](./contact-limits.md), for all workspaces                                                       |

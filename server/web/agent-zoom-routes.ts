@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
+import { ApiKeysRequest } from '../../shared/api-keys.js';
 import { MeetingId, MeetingSummary, type ZoomConversation } from '../../shared/meeting.js';
 import { ZoomJoinRequest, ZoomPreviewRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
 import { MeetingHistory } from '../meetings/meeting.service.js';
@@ -15,6 +16,15 @@ const Since = z.iso.datetime();
 const Offset = z.coerce.number().int().nonnegative();
 
 export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService) {
+  // Shared by every agent, so they are saved for the server and not for one of them.
+  app.get('/api/settings/api-keys', async (_request, reply) => {
+    reply.header('cache-control', 'no-store');
+    return zoom.apiKeys();
+  });
+  app.put('/api/settings/api-keys', async ({ body }, reply) => {
+    reply.header('cache-control', 'no-store');
+    return zoom.saveApiKeys(ApiKeysRequest.parse(body));
+  });
   const path = '/api/agents/:agentId/zoom';
   app.get<AgentRoute>(path, async ({ params }) => zoom.status(params.agentId));
   app.get<AgentRoute>(path + '/activity', async ({ params, url }, reply) => {
@@ -69,8 +79,8 @@ export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService)
     zoom.shareScreen(params.agentId, { kind: 'stop' }, MeetingId.parse(params.meetingId)));
   app.post<AgentRoute>(path + '/leave', async ({ params }) => zoom.leave(params.agentId));
   app.post<AgentRoute>(path + '/preview', async ({ params, body }, reply) => {
-    const { voice, openAIKey } = ZoomPreviewRequest.parse(body);
-    const audio = await zoom.preview(params.agentId, voice, openAIKey);
+    const { voice } = ZoomPreviewRequest.parse(body);
+    const audio = await zoom.preview(params.agentId, voice);
     return reply.type('audio/wav').header('cache-control', 'no-store').send(audio);
   });
 }
