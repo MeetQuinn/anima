@@ -38,6 +38,6 @@ describe('FeishuConnectStepper', () => {
       appId: 'cli_synthetic',
       appSecret: 'secret_synthetic',
     }));
-    expect(await screen.findByText('Feishu app saved.')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: /^Step 1, done:\s*Use your Feishu app$/ })).toBeTruthy();
   });
 });

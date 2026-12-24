@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, Loader2 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 
@@ -6,25 +6,30 @@ import { fetchAgentFeishuScopeStatus } from '@/api/agents';
 import { Button } from '@/components/ui/button';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import {
-  FeishuRecommendedPermissionsChecklist,
+  FEISHU_PERMISSION_STEPS,
+  FeishuPermissionSteps,
   recommendedScopesForDisplay,
 } from './FeishuRecommendedPermissionsChecklist';
-import { dialogButton } from './Connection';
+import { dialogButton, StepActions } from './Connection';
+import { Step } from './Steps';
 import { queryKeys } from '@/lib/query-keys';
 import { FEISHU_RECOMMENDED_SCOPES, type AgentFeishuScopeStatus } from '@shared/agent-config';
 
 /**
- * After the app is connected: the permissions Feishu only gives by hand. Moves on by
- * itself once they are there, so nobody has to confirm that nothing is left to do.
+ * The rest of connecting Feishu, once there is an app (`children`, the step that made it):
+ * the permissions Feishu only gives by hand. Moves on by itself once they are there, so
+ * nobody has to confirm that nothing is left to do.
  */
 export function RecommendedPermissionsState({
   agentId,
   onContinue,
   preview,
+  children,
 }: {
   agentId: string;
   onContinue: () => void;
   preview?: boolean;
+  children?: ReactNode;
 }) {
   const [recheckResult, setRecheckResult] = useState<'granted' | 'missing' | null>(null);
   const [showPerms, setShowPerms] = useState(false);
@@ -56,10 +61,18 @@ export function RecommendedPermissionsState({
 
   if (granted || (!data && !isError)) {
     return (
-      <div className="py-6">
-        <Loader2 className="size-5 animate-spin text-text-subtle" aria-hidden />
-        <span className="sr-only">Checking permissions…</span>
-      </div>
+      <ol>
+        {children}
+        <Step n={2} state={granted ? 'done' : 'active'} title={FEISHU_PERMISSION_STEPS[0]}>
+          {!granted && (
+            <p className="flex items-center gap-2 font-sans text-[13px] leading-5 text-text-muted">
+              <Loader2 className="size-3.5 animate-spin" aria-hidden />
+              Checking permissions…
+            </p>
+          )}
+        </Step>
+        <Step n={3} state={granted ? 'done' : 'upcoming'} title={FEISHU_PERMISSION_STEPS[1]} last />
+      </ol>
     );
   }
 
@@ -69,31 +82,36 @@ export function RecommendedPermissionsState({
   const confirmedMissing = recheckResult === 'missing';
   return (
     <>
-      <FeishuRecommendedPermissionsChecklist
-        scopes={scopes}
-        authUrl={authUrl}
-        authUrls={authUrls}
-        confirmedMissing={confirmedMissing}
-        showPerms={showPerms}
-        onTogglePerms={() => setShowPerms((v) => !v)}
-        onRecheck={() => void handleRecheck()}
-        isRechecking={isFetching}
-        statusLine={
-          <>
-            {data?.recommended.message && recheckResult !== 'missing' && (
-              <div className="break-words font-sans text-[12px] leading-[18px] text-text-subtle">
-                Last check: {data.recommended.message}
-              </div>
-            )}
-            {isError && !data?.recommended.message && (
-              <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
-                Couldn’t check Feishu permissions.
-              </div>
-            )}
-          </>
-        }
-        onSkip={() => setSkipModal(true)}
-      />
+      <ol>
+        {children}
+        <FeishuPermissionSteps
+          from={2}
+          primary
+          scopes={scopes}
+          authUrl={authUrl}
+          authUrls={authUrls}
+          confirmedMissing={confirmedMissing}
+          showPerms={showPerms}
+          onTogglePerms={() => setShowPerms((v) => !v)}
+          onRecheck={() => void handleRecheck()}
+          isRechecking={isFetching}
+          statusLine={
+            <>
+              {data?.recommended.message && recheckResult !== 'missing' && (
+                <div className="break-words font-sans text-[12px] leading-[18px] text-text-subtle">
+                  Last check: {data.recommended.message}
+                </div>
+              )}
+              {isError && !data?.recommended.message && (
+                <div className="font-sans text-[12px] leading-[18px] text-text-subtle">
+                  Couldn’t check Feishu permissions.
+                </div>
+              )}
+            </>
+          }
+        />
+      </ol>
+      <StepActions skip={{ label: 'Skip for now', onClick: () => setSkipModal(true) }} />
 
       {skipModal && (
         <SkipWarningDialog

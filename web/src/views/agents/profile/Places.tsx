@@ -10,7 +10,6 @@ import { queryKeys } from '@/lib/query-keys';
 import type { WorkspacePlatform } from '@shared/server-settings';
 import { ConnectionHeader, ConnectionRow, StepActions, type StepAction } from './Connection';
 import { FeishuConnectStepper } from './FeishuConnectStepper';
-import { RecommendedPermissionsState } from './FeishuPermissionsStep';
 import { LinearConnect } from './LinearRow';
 import { OwnerPickerForm } from './OwnerPickerForm';
 import { SlackConnectStepper } from './SlackConnectStepper';
@@ -118,20 +117,15 @@ export function PlaceConnect({
   if (place === 'feishu')
     return (
       <div className="space-y-5">
-        <ConnectionHeader logo={logo} title={connected ? `Give ${agentName} its permissions` : `Connect ${agentName} to ${label}`} />
-        {connected ? (
-          <RecommendedPermissionsState
-            agentId={agentId}
-            onContinue={() => onDone({ place, greets: connected === 'registerApp' })}
-          />
-        ) : (
-          <FeishuConnectStepper
-            agentId={agentId}
-            agentName={agentName}
-            back={back}
-            onConnect={(source) => void handleConnected(source, 'feishu')}
-          />
-        )}
+        <ConnectionHeader logo={logo} title={`Connect ${agentName} to ${label}`} />
+        <FeishuConnectStepper
+          agentId={agentId}
+          agentName={agentName}
+          back={back}
+          connected={connected !== null}
+          onConnect={(source) => void handleConnected(source, 'feishu')}
+          onDone={() => onDone({ place, greets: connected === 'registerApp' })}
+        />
       </div>
     );
 

@@ -93,7 +93,7 @@ export function AgentCreateFlow({
         key="places"
         mark={agent.name}
         title={`Where will you talk to ${agent.name}?`}
-        lead="Start with one. You can add the others later."
+        lead="Start with one. You can add more later."
         onClose={() => void leave()}
       >
         <div className="pt-2">

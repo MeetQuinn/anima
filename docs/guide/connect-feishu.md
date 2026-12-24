@@ -11,12 +11,11 @@ You'll need a Feishu account that can create or approve apps in your organizatio
 
 ## Connect
 
-Choose **Feishu** when Anima asks where your team works, then create your teammate. For one you already have, open it in the dashboard, select **Profile**, and find the Feishu section.
+When you create a teammate, select **Connect** next to Feishu, then **Create Feishu app**. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** on the Feishu row. A teammate has one team chat, so the row is there while it isn't in Slack.
 
-1. **Confirm the app.** Scan the QR code with Feishu, or open the link below it. This can take a few seconds. If it takes longer, wait. Don't create a second app.
-2. **Approve the permissions.** Anima shows them in groups. Open each group and approve it in Feishu.
-3. **Publish a new version of the app** in the Feishu developer console. The permissions don't work until you do.
-4. **Check.** Back in Anima, select **Check permissions**. When everything is on, select **Open Activity**.
+1. **Create its app.** Scan the QR code with Feishu, or select **Open in your browser** next to it, and confirm. This can take a few seconds. If it takes longer, wait. Don't create a second app.
+2. **Add the permissions.** Anima shows them in groups. Open each group and approve it in Feishu.
+3. **Publish a new app version** in the Feishu developer console. The permissions don't work until you do. Then select **Check permissions** in Anima. When everything is on, Anima opens **Activity**.
 
 Whoever confirms the app becomes the owner, and your teammate sends them the first message.
 
@@ -24,7 +23,7 @@ You can skip some permissions. Basic messages may still work, but looking people
 
 ## If Anima can't create the app
 
-Select **Connect an existing Feishu app**.
+Select **Use an existing app**.
 
 1. Create a bot app in the Feishu developer console that receives events over a **long connection**.
 2. Copy its App ID, which starts with `cli_`, and its App Secret from **Credentials & Basic Info**.

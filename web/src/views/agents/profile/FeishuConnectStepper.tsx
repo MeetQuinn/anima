@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   connectAgentFeishu,
@@ -7,7 +6,10 @@ import {
   startAgentFeishuAppRegistration,
 } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { dialogButton, InlineError, Notice, StepActions, type StepAction } from './Connection';
+import { buttonRow, dialogButton, InlineError, Notice, StepActions, type StepAction } from './Connection';
+import { RecommendedPermissionsState } from './FeishuPermissionsStep';
+import { FEISHU_PERMISSION_STEPS } from './FeishuRecommendedPermissionsChecklist';
+import { Step } from './Steps';
 import {
   isFeishuRegistrationActive,
   useFeishuRegistrationPoll,
@@ -26,8 +28,11 @@ interface Props {
   agentName?: string;
   /** To the choice of places. */
   back?: StepAction;
+  /** The agent is in Feishu and the dashboard knows it: on to the permissions. */
+  connected?: boolean;
   /** How it connected: only an app Anima made knows its owner and greets them. */
   onConnect?: (source: 'registerApp' | 'manual') => void;
+  onDone?: () => void;
 }
 
 type SetupMode = 'create' | 'existing';
@@ -35,7 +40,7 @@ type ExistingModeReason = 'manual' | 'failed';
 
 const CREATE_APP_FALLBACK_ERROR = 'Couldn’t create your Feishu app.';
 
-export function FeishuConnectStepper({ agentId, agentName, back, onConnect }: Props) {
+export function FeishuConnectStepper({ agentId, agentName, back, connected = false, onConnect, onDone }: Props) {
   const defaultBotName = agentName?.trim() || 'Anima {user}';
   const [setupMode, setSetupMode] = useState<SetupMode>('create');
   const [existingReason, setExistingReason] = useState<ExistingModeReason>('manual');
@@ -194,69 +199,77 @@ export function FeishuConnectStepper({ agentId, agentName, back, onConnect }: Pr
     void handleRegisterApp();
   }
 
-  const useExisting = { label: 'Use an existing app', onClick: () => showExistingCredentials('manual') };
   const creating = registering || registrationActive;
-  // Above the buttons: they end the step.
-  const outcome = (
-    <>
-      {error && !(setupMode === 'existing' && existingReason === 'failed' && error === CREATE_APP_FALLBACK_ERROR) && (
+  const useExisting = (
+    <Button type="button" variant="outline" className={dialogButton} onClick={() => showExistingCredentials('manual')}>
+      Use an existing app
+    </Button>
+  );
+  // The app is made: from here on the rest is about its permissions.
+  const made = saved || connected;
+
+  function appStep() {
+    if (setupMode === 'existing')
+      return (
+        <ExistingCredentialsForm
+          appId={appId}
+          appSecret={appSecret}
+          disabled={disabled}
+          reason={existingReason}
+          saving={saving}
+          onAppId={setAppId}
+          onAppSecret={setAppSecret}
+          onCreate={showCreate}
+          onRetry={retryCreateApp}
+          onSubmit={() => void handleConnect()}
+        />
+      );
+    if (showingQr && verificationUrl)
+      return <FeishuConnectAffordances verificationUrl={verificationUrl}>{useExisting}</FeishuConnectAffordances>;
+    return (
+      <>
+        <p className="font-sans text-[13px] leading-5 text-text-muted">
+          Anima creates it. You confirm it by scanning a code with Feishu.
+        </p>
+        <div className={`${buttonRow} pt-1`}>
+          <Button className={dialogButton} onClick={() => void handleRegisterApp()} disabled={creating}>
+            {creating ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
+          </Button>
+          {useExisting}
+        </div>
+        {creating && registeringSlow && <FeishuSlowLine />}
+      </>
+    );
+  }
+
+  const first = (
+    <Step
+      n={1}
+      state={made ? 'done' : 'active'}
+      title={setupMode === 'existing' ? 'Use your Feishu app' : 'Create its app in Feishu'}
+    >
+      {!made && appStep()}
+      {!made && error && !(setupMode === 'existing' && existingReason === 'failed' && error === CREATE_APP_FALLBACK_ERROR) && (
         <InlineError>{error}</InlineError>
       )}
-      {saved && (
-        <div className="flex items-center gap-2 rounded-sm border border-health-ok/30 bg-health-ok-soft px-4 py-3">
-          <Check className="h-4 w-4 text-health-ok" />
-          <span className="font-serif text-[13px] text-text">Feishu app saved.</span>
-        </div>
-      )}
-    </>
+    </Step>
   );
 
-  if (setupMode === 'existing')
+  if (connected)
     return (
-      <ExistingCredentialsForm
-        appId={appId}
-        appSecret={appSecret}
-        back={back}
-        disabled={disabled}
-        outcome={outcome}
-        reason={existingReason}
-        saving={saving}
-        onAppId={setAppId}
-        onAppSecret={setAppSecret}
-        onCreate={showCreate}
-        onRetry={retryCreateApp}
-        onSubmit={() => void handleConnect()}
-      />
-    );
-
-  if (showingQr && verificationUrl)
-    return (
-      <FeishuConnectAffordances
-        verificationUrl={verificationUrl}
-        actions={(open) => (
-          <StepActions back={back} other={useExisting}>
-            {open}
-          </StepActions>
-        )}
-      >
-        {outcome}
-      </FeishuConnectAffordances>
+      <RecommendedPermissionsState agentId={agentId} onContinue={() => onDone?.()}>
+        {first}
+      </RecommendedPermissionsState>
     );
 
   return (
     <div>
-      <div className="space-y-3">
-        <p className="font-sans text-[13px] leading-5 text-text-muted">
-          Anima creates the app. You confirm it by scanning a code with Feishu.
-        </p>
-        {creating && registeringSlow && <FeishuSlowLine />}
-        {outcome}
-      </div>
-      <StepActions back={back} other={useExisting}>
-        <Button onClick={() => void handleRegisterApp()} disabled={creating}>
-          {creating ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
-        </Button>
-      </StepActions>
+      <ol>
+        {first}
+        <Step n={2} state="upcoming" title={FEISHU_PERMISSION_STEPS[0]} />
+        <Step n={3} state="upcoming" title={FEISHU_PERMISSION_STEPS[1]} last />
+      </ol>
+      {back && !made && <StepActions back={back} />}
     </div>
   );
 }
@@ -264,9 +277,7 @@ export function FeishuConnectStepper({ agentId, agentName, back, onConnect }: Pr
 function ExistingCredentialsForm({
   appId,
   appSecret,
-  back,
   disabled,
-  outcome,
   onAppId,
   onAppSecret,
   onCreate,
@@ -277,9 +288,7 @@ function ExistingCredentialsForm({
 }: {
   appId: string;
   appSecret: string;
-  back?: StepAction;
   disabled: boolean;
-  outcome: ReactNode;
   onAppId: (value: string) => void;
   onAppSecret: (value: string) => void;
   onCreate: () => void;
@@ -306,10 +315,12 @@ function ExistingCredentialsForm({
         onAppId={onAppId}
         onAppSecret={onAppSecret}
         onSubmit={onSubmit}
-        back={back}
-        other={reason === 'manual' ? { label: 'Create a new app', onClick: onCreate } : undefined}
       >
-        {outcome}
+        {reason === 'manual' && (
+          <Button type="button" variant="outline" className={dialogButton} onClick={onCreate}>
+            Create a new app
+          </Button>
+        )}
       </FeishuExistingCredentialsCard>
     </div>
   );

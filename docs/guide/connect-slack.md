@@ -11,12 +11,12 @@ You'll need permission to add an app to your Slack workspace. If an admin approv
 
 ## Connect
 
-You see these steps when you create a teammate. For one you already have, open it in the dashboard, select **Profile**, and find the Slack section.
+You see these steps when you create a teammate. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** on the Slack row.
 
 1. **Create the app.** Select **Create app in Slack**, pick your workspace, and select **Create**. Come back to Anima.
 2. **Copy the App-Level Token.** In Slack, open **Basic Information**. Under **App-Level Tokens**, generate a token with the `connections:write` scope. It starts with `xapp-`. Paste it into Anima.
 3. **Copy the Bot User OAuth Token.** Open **OAuth & Permissions**, select **Install to Workspace**, and approve. The token starts with `xoxb-`. Paste it into Anima.
-4. **Pick the owner.** That's the person responsible for this teammate. It sends them a message, and they can answer to get started.
+4. **Pick who it works for.** That's its owner, the person responsible for this teammate. It sends them a message, and they can answer to get started.
 
 Anima checks each token as you paste it, and connects once both are right. Paste them only into the dashboard, never into a Slack message or a file you share.
 

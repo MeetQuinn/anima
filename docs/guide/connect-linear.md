@@ -5,7 +5,7 @@ description: Let your team assign Linear issues to an AI teammate, mention it in
 
 # Connect Linear
 
-Once Linear is connected, you can assign an issue to your AI teammate or mention it in a comment. It works on the issue and reports back there. It's the same teammate, with the same memory, as in Slack or Feishu.
+Once Linear is connected, you can assign an issue to your AI teammate or mention it in a comment. It works on the issue and reports back there. It's the same teammate, with the same memory, as in Slack or Feishu. It can also work in Linear only.
 
 ## Before you start
 
@@ -14,7 +14,7 @@ Once Linear is connected, you can assign an issue to your AI teammate or mention
 
 ## Connect
 
-1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Connect** on the Linear row.
+1. When you create a teammate, select **Connect** next to Linear. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** on the Linear row.
 2. If Anima asks for your public address, enter it and select **Save**. Anima checks that Linear can reach it.
 3. Select **Create app in Linear**. Linear opens with everything filled in. Look it over and create the app.
 4. Copy the **Client ID**, **Client secret**, and **Webhook signing secret** into Anima. Don't send them in a chat.
