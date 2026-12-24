@@ -4,7 +4,7 @@ import { Check, Copy, ExternalLink } from 'lucide-react';
 import type { ProviderLoginMode, ProviderLoginRow } from '@shared/provider-login';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { Button } from '@/components/ui/button';
-import { InlineError, dialogButton, fieldClass } from '@/views/agents/profile/Connection';
+import { InlineError, fieldClass } from '@/views/agents/profile/Connection';
 
 // Sign-in block for one provider. Anima only relays what the provider CLI
 // prints: a link (browser flow, completes on this machine) or a link plus a
@@ -95,7 +95,7 @@ export function ProviderSignIn({
               >
                 {operation.code}
               </code>
-              <Button variant="outline" className={dialogButton} onClick={() => void copyCode()} title="Copy code">
+              <Button variant="outline" onClick={() => void copyCode()} title="Copy code">
                 {copyStatus === 'copied' ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
                 {copyStatus === 'copied' ? 'Copied' : 'Copy'}
               </Button>
@@ -122,7 +122,7 @@ export function ProviderSignIn({
                 spellCheck={false}
                 value={pasted}
               />
-              <Button type="submit" className={dialogButton} disabled={busy || !pasted.trim()}>
+              <Button type="submit" disabled={busy || !pasted.trim()}>
                 Submit code
               </Button>
             </form>
@@ -131,14 +131,14 @@ export function ProviderSignIn({
             <p className="text-text-muted">{`Code sent. Waiting for ${label} to finish…`}</p>
           )}
           <div className="flex flex-wrap items-center gap-3">
-            <Button variant="outline" className={dialogButton} disabled={busy} onClick={onCancel}>
-              Cancel sign-in
-            </Button>
             {expires && (
               <span className="text-text-subtle">
                 {`Expires at ${expires.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
               </span>
             )}
+            <Button variant="quiet" className="-mr-3 ml-auto px-3" disabled={busy} onClick={onCancel}>
+              Cancel sign-in
+            </Button>
           </div>
         </div>
       ) : (
@@ -146,7 +146,6 @@ export function ProviderSignIn({
           <div className="flex flex-wrap items-center gap-2">
             {browserCommand && (
               <Button
-                className={dialogButton}
                 disabled={busy}
                 onClick={() => onStart('browser')}
                 title={`Runs ${browserCommand} and opens the sign-in page in a browser on this machine`}
@@ -157,7 +156,6 @@ export function ProviderSignIn({
             {deviceCommand && (
               <Button
                 variant={browserCommand ? 'outline' : 'default'}
-                className={dialogButton}
                 disabled={busy}
                 onClick={() => onStart('device')}
                 title={`Runs ${deviceCommand} to sign in on any device with a one-time code`}
@@ -168,7 +166,6 @@ export function ProviderSignIn({
             {pasteCommand && (
               <Button
                 variant={browserCommand || deviceCommand ? 'outline' : 'default'}
-                className={dialogButton}
                 disabled={busy}
                 onClick={() => {
                   setPasted('');

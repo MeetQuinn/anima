@@ -22,13 +22,12 @@ import {
   ConnectionFooter,
   ConnectionHeader,
   ConnectionRow,
-  dialogButton,
   Fact,
   factRow,
   Facts,
   InlineError,
   Notice,
-  quietLink,
+  textAction,
   type ConnectionNote,
 } from './Connection';
 import { LinearClientSecretRequest, LinearReauthorizeRequest, type LinearClientSecretResult, type LinearInstallRequest, type LinearStatus } from '@shared/linear';
@@ -355,14 +354,14 @@ function LinearDialogBody({
         <p className="flex flex-wrap items-baseline gap-x-2 font-sans text-[13px] leading-5 text-text-muted">
           <span>Public address</span>
           <span className="break-all font-mono text-[12px] text-text">{setup.data.publicUrl}</span>
-          <a href="/settings/server#public-url" aria-label="Change public address" className={quietLink}>
+          <a href="/settings/server#public-url" aria-label="Change public address" className={textAction}>
             Change
           </a>
         </p>
       </PublicAddressTrouble>
       {data.state !== 'not_configured' && (
         <ConnectionFooter>
-          <Button variant="outline" disabled={busy} onClick={() => void onRemove()} className={dialogButton}>
+          <Button variant="outline" disabled={busy} onClick={() => void onRemove()}>
             Disconnect from Linear
           </Button>
         </ConnectionFooter>
@@ -476,15 +475,15 @@ function ConnectedView({
             <p className="w-full pb-1 font-sans text-[13px] leading-5 text-text-muted">
               Disconnect? The app stays in Linear.
             </p>
-            <Button variant="destructive" disabled={busy} onClick={() => void onRemove()} className={dialogButton}>
+            <Button variant="destructive" disabled={busy} onClick={() => void onRemove()}>
               {busy ? 'Disconnecting…' : 'Disconnect'}
             </Button>
-            <Button variant="outline" disabled={busy} onClick={() => setConfirming(false)} className={dialogButton}>
+            <Button variant="quiet" disabled={busy} onClick={() => setConfirming(false)}>
               Cancel
             </Button>
           </>
         ) : (
-          <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)} className={dialogButton}>
+          <Button variant="outline" disabled={busy} onClick={() => setConfirming(true)}>
             Disconnect
           </Button>
         )}
@@ -535,7 +534,7 @@ function ReauthorizeForm({
         <dt className="font-sans text-[13px] leading-6 text-text-muted">Permissions</dt>
         <dd className="flex min-w-0 items-center justify-between gap-3">
           <span className="font-serif text-[15px] leading-6 text-text">Up to date</span>
-          <button type="submit" disabled={busy || !data.installationId} className={quietLink}>
+          <button type="submit" disabled={busy || !data.installationId} className={textAction}>
             {starting ? 'Opening Linear…' : 'Authorize again'}
           </button>
         </dd>
@@ -590,21 +589,19 @@ function ReauthorizeForm({
           type="submit"
           variant="outline"
           disabled={busy || !data.installationId}
-          className={dialogButton}
         >
           {starting ? 'Opening Linear…' : askingSecret ? 'Authorize in Linear' : 'Authorize again'}
         </Button>
         {askingSecret && (
           <Button
             type="button"
-            variant="ghost"
+            variant="quiet"
             disabled={busy}
             onClick={() => {
               setAskingSecret(false);
               setSecret('');
               setError('');
             }}
-            className={dialogButton}
           >
             Cancel
           </Button>
@@ -690,7 +687,7 @@ function ClientSecretFact({
                 setMessage(null);
                 setEditing(true);
               }}
-              className={quietLink}
+              className={textAction}
             >
               {action}
             </button>
@@ -716,19 +713,18 @@ function ClientSecretFact({
               Copy it from the app’s page in Linear.
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" disabled={saving || disabled || !value.trim()} className={dialogButton}>
+              <Button type="submit" disabled={saving || disabled || !value.trim()}>
                 {saving ? 'Checking…' : 'Save'}
               </Button>
               <Button
                 type="button"
-                variant="ghost"
+                variant="quiet"
                 disabled={saving}
                 onClick={() => {
                   setEditing(false);
                   setValue('');
                   setMessage(null);
                 }}
-                className={dialogButton}
               >
                 Cancel
               </Button>
@@ -769,12 +765,14 @@ function ReadError({
   onRetry: () => void;
 }) {
   const line = (
-    <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
-      Couldn’t {refresh ? 'refresh' : 'load'} {what}.{' '}
-      <button type="button" onClick={onRetry} className="inline-flex min-h-[44px] items-center px-1 underline underline-offset-2 md:min-h-0">
+    <div className="flex items-center gap-3">
+      <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+        Couldn’t {refresh ? 'refresh' : 'load'} {what}.
+      </p>
+      <Button type="button" variant="outline" size="row" onClick={onRetry}>
         Retry
-      </button>
-    </p>
+      </Button>
+    </div>
   );
   if (!alone) return line;
   return (

@@ -7,7 +7,7 @@ import {
 } from '@/api/agents';
 import type { SlackTokenValidation, SlackValidateResponse } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { buttonRow, dialogButton, fieldClass, InlineError, textAction } from './Connection';
+import { buttonRow, fieldClass, InlineError, textAction } from './Connection';
 import { Step } from './Steps';
 
 // ---------------------------------------------------------------------------
@@ -331,7 +331,7 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
           <div className="space-y-3">
             <p className={copied}>Pick your workspace, then click Create. The settings are already filled in.</p>
             <div className={buttonRow}>
-              <Button onClick={openInstall} className={`${dialogButton} gap-2`}>
+              <Button onClick={openInstall}>
                 Create app in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
               </Button>
               <Button
@@ -341,7 +341,6 @@ export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props)
                   setReusedApp(true);
                   setStep1Done(true);
                 }}
-                className={dialogButton}
               >
                 Use an existing app
               </Button>

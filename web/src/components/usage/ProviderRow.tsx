@@ -86,7 +86,8 @@ export function ProviderRow({
             variant="outline"
             aria-label={`${action.label} ${label}`}
             onClick={action.run}
-            className="relative z-[1] h-11 rounded-md px-3 md:h-8"
+            size="row"
+            className="relative z-[1]"
           >
             {action.label}
           </Button>

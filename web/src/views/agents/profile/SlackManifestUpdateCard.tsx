@@ -8,11 +8,10 @@ import {
   upgradeAgentSlackManifest,
 } from '@/api/agents';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { queryClient } from '@/query-client';
 import { queryKeys } from '@/lib/query-keys';
 import { copyTextToClipboard } from '@/lib/clipboard';
-import { dialogButton, fieldClass, InlineError } from './Connection';
+import { fieldClass, InlineError } from './Connection';
 import { extractError } from './Primitives';
 import { Step } from './Steps';
 
@@ -73,7 +72,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
         <Step n={1} state="open" title="Replace the app manifest in Slack">
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <Button variant="outline" onClick={() => void copyManifestUpdate()} className={dialogButton}>
+              <Button variant="outline" onClick={() => void copyManifestUpdate()}>
                 {copied ? <Check className="size-3.5" /> : <Clipboard className="size-3.5" />}
                 {copied ? 'Copied' : 'Copy manifest'}
               </Button>
@@ -82,7 +81,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
                   href={data.appManifestUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
+                  className={buttonVariants({ variant: 'outline' })}
                 >
                   Open in Slack <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
@@ -105,7 +104,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
                 href={data.reinstallUrl}
                 target="_blank"
                 rel="noreferrer"
-                className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
+                className={buttonVariants({ variant: 'outline' })}
               >
                 Reinstall <ExternalLink className="size-3.5" aria-hidden="true" />
               </a>
@@ -122,7 +121,7 @@ export function SlackManifestUpdateCard({ agentId, onSavingChange }: Props) {
                 placeholder="Bot User OAuth Token (xoxb-…)"
                 className={`${fieldClass} flex-1 font-mono`}
               />
-              <Button onClick={() => void saveUpgrade()} disabled={saving || !botToken.trim()} className={dialogButton}>
+              <Button onClick={() => void saveUpgrade()} disabled={saving || !botToken.trim()}>
                 {saving ? (
                   <>
                     <Loader2 className="size-3.5 animate-spin" />

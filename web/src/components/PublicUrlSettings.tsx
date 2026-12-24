@@ -5,7 +5,7 @@ import { PublicUrl, type PublicUrlCheck } from '@shared/public-url';
 import { checkPublicUrl, fetchPublicUrl, publicUrlCheckKey, publicUrlKey, savePublicUrl } from '@/api/public-url';
 import { linearSetupKey } from '@/api/linear';
 import { Button } from '@/components/ui/button';
-import { Notice, OwnPage, fieldClass } from '@/views/agents/profile/Connection';
+import { Notice, OwnPage, fieldClass, inlineAction } from '@/views/agents/profile/Connection';
 import { EditAffordance, Section } from '@/views/agents/profile/Primitives';
 
 /**
@@ -93,11 +93,11 @@ export function PublicAddressForm({
           className={`${fieldClass} ${ownPage ? '!h-11 shrink-0 !text-[14px]' : 'md:flex-1'}`}
         />
         <div className="flex shrink-0 items-center gap-2">
-          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`h-[44px] flex-1 px-4 ${ownPage ? 'text-[14px]' : 'md:h-9 md:flex-none'}`}>
+          <Button type="submit" disabled={busy || unchanged || !value.trim()} className={`flex-1 ${ownPage ? 'text-[14px] md:h-11' : 'md:flex-none'}`}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
           {onCancel && (
-            <Button type="button" variant="outline" disabled={busy} onClick={onCancel} className="h-[44px] flex-1 px-4 md:h-9 md:flex-none">
+            <Button type="button" variant="quiet" disabled={busy} onClick={onCancel} className="flex-1 md:flex-none">
               Cancel
             </Button>
           )}
@@ -215,7 +215,7 @@ export function PublicAddressCheck({ publicUrl }: { publicUrl: string }) {
       type="button"
       disabled={check.isFetching}
       onClick={() => void check.refetch()}
-      className={`${textLink} -my-3 inline-flex min-h-11 items-center disabled:opacity-50 md:my-0 md:min-h-0`}
+      className={`${inlineAction} -my-3 md:-my-1`}
     >
       Check again
     </button>
@@ -291,12 +291,14 @@ export default function PublicUrlSettings() {
           </p>
         )}
         {query.isError && (
-          <p role="alert" className="py-3 font-sans text-[13px] leading-5 text-health-error">
-            Couldn’t load the public address.{' '}
-            <button type="button" className={textLink} onClick={() => void query.refetch()}>
+          <div className="flex items-center gap-3 py-2">
+            <p role="alert" className="font-sans text-[13px] leading-5 text-health-error">
+              Couldn’t load the public address.
+            </p>
+            <Button variant="outline" size="row" onClick={() => void query.refetch()}>
               Retry
-            </button>
-          </p>
+            </Button>
+          </div>
         )}
         {query.data && (
           <div className="space-y-2 py-3">

@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
 import zoomMark from '@/assets/connections/zoom.svg';
 import type { MeetingSummary, TranscriptFragment } from '@shared/meeting';
+import { Button } from '@/components/ui/button';
 import { fetchLiveZoomConversation, fetchZoomTranscript } from '@/api/zoom';
 import { initialOf } from '@/lib/avatars';
 import { MsgAvatar } from './SlackTimeline';
@@ -102,18 +103,18 @@ export function ZoomTranscript({ agentId, meeting, ...speaker }: Reader & { meet
       {query.isPending && <p className="flex items-center gap-1.5 text-[12px] text-text-subtle"><Loader2 className="size-3.5 animate-spin" aria-hidden /> Loading transcript…</p>}
       {segments.length > 0 && <Speech {...speaker} segments={segments} />}
       {query.isError && (
-        <div className="flex items-center gap-2 text-[12px] text-health-error" role="alert">
-          <span>Couldn’t load this transcript.</span>
-          <button type="button" onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}
-            className="underline underline-offset-2 hover:text-accent">Try again</button>
+        <div className="flex items-center gap-3">
+          <p className="text-[12px] text-health-error" role="alert">Couldn’t load this transcript.</p>
+          <Button variant="outline" size="row" onClick={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>
+            Try again
+          </Button>
         </div>
       )}
       {query.data && segments.length === 0 && <p className="text-[12px] text-text-subtle">No saved speech was available for this meeting.</p>}
       {query.hasNextPage && !query.isFetchNextPageError && (
-        <button type="button" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}
-          className="mt-3 min-h-9 text-[12px] font-medium text-text-muted underline underline-offset-2 hover:text-accent disabled:opacity-50">
+        <Button variant="outline" size="row" className="mt-3" disabled={query.isFetchingNextPage} onClick={() => void query.fetchNextPage()}>
           {query.isFetchingNextPage ? 'Loading…' : 'Load more'}
-        </button>
+        </Button>
       )}
     </section>
   );

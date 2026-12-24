@@ -184,26 +184,26 @@ export default function FolderDialog({
           ) : (
             !naming && (
               <Button
-                variant="ghost"
+                variant="quiet"
                 autoFocus={backToButton}
                 disabled={busy || !root}
                 onClick={startNaming}
-                className="-ml-2.5 mr-auto px-2.5 text-text-muted md:h-9"
+                className="-ml-2.5 mr-auto px-2.5"
               >
                 <FolderPlus strokeWidth={1.6} aria-hidden />
                 New folder
               </Button>
             )
           )}
-          <Button variant="outline" disabled={busy || creating} onClick={naming ? () => stopNaming(true) : onClose} className="px-4 md:h-9">
+          <Button variant="quiet" disabled={busy || creating} onClick={naming ? () => stopNaming(true) : onClose}>
             Cancel
           </Button>
           {naming ? (
-            <Button type="submit" form="new-folder" disabled={creating || !name.trim()} className="px-4 md:h-9">
+            <Button type="submit" form="new-folder" disabled={creating || !name.trim()}>
               {creating ? 'Creating…' : 'Create folder'}
             </Button>
           ) : (
-            <Button disabled={busy || !selected} onClick={() => selected && onChoose(picked ?? startPath ?? selected)} className="px-4 md:h-9">
+            <Button disabled={busy || !selected} onClick={() => selected && onChoose(picked ?? startPath ?? selected)}>
               {confirmLabel}
             </Button>
           )}

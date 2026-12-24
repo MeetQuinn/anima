@@ -8,7 +8,7 @@ import {
   type AgentFeishuScopeAuthUrl,
   type AgentFeishuScopeStatus,
 } from '@shared/agent-config';
-import { buttonRow, dialogButton, Notice, quietLink } from './Connection';
+import { buttonRow, Notice, quietLink } from './Connection';
 import { feishuOfficialScopeName } from './feishu-scope-names';
 import { Step } from './Steps';
 
@@ -162,7 +162,7 @@ export function FeishuPermissionSteps({
               if (!isRechecking) onRecheck();
             }}
             aria-disabled={isRechecking}
-            className={`${dialogButton} aria-disabled:cursor-not-allowed aria-disabled:opacity-50`}
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
           >
             <RotateCw className={`size-3.5 ${isRechecking ? 'animate-spin' : ''}`} aria-hidden="true" />
             {isRechecking ? 'Checking…' : confirmedMissing ? 'Recheck permissions' : 'Check permissions'}

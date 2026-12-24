@@ -3,7 +3,6 @@ import { useQuery } from '@tanstack/react-query';
 import { ExternalLink, RotateCcw } from 'lucide-react';
 import { fetchAgentSlackManifestUpdate, refreshAgentData, syncAgentAvatar } from '@/api/agents';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
 import { queryKeys } from '@/lib/query-keys';
 import slackLogo from '@/assets/connections/slack.svg';
 import {
@@ -11,7 +10,6 @@ import {
   ConnectionFooter,
   ConnectionHeader,
   ConnectionRow,
-  dialogButton,
   InlineError,
 } from './Connection';
 import { SlackManifestUpdateCard } from './SlackManifestUpdateCard';
@@ -80,13 +78,13 @@ export function SlackRow({
                   href={`https://api.slack.com/apps/${appId}/general`}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
+                  className={buttonVariants({ variant: 'outline' })}
                 >
                   Slack app settings
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               )}
-              <Button variant="outline" disabled={syncing} onClick={() => void syncAvatar()} className={dialogButton}>
+              <Button variant="outline" disabled={syncing} onClick={() => void syncAvatar()}>
                 <RotateCcw className={`size-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
                 {syncing ? 'Syncing avatar…' : 'Sync avatar'}
               </Button>

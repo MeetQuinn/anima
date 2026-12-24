@@ -87,7 +87,7 @@ export default function RestartButton() {
           variant="outline"
           onClick={requestRestart}
           disabled={phase === 'restarting'}
-          className="h-11 rounded-md px-3 md:h-8"
+          size="row"
         >
           <RefreshCw className={`size-3.5 ${phase === 'restarting' ? 'animate-spin' : ''}`} aria-hidden="true" />
           {phase === 'restarting' ? 'Restarting…' : 'Restart'}

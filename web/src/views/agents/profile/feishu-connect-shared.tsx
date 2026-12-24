@@ -4,7 +4,7 @@ import { QRCode } from 'react-qr-code';
 
 import { Button } from '@/components/ui/button';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { buttonRow, dialogButton, fieldClass, quietLink } from './Connection';
+import { buttonRow, fieldClass, quietLink } from './Connection';
 
 export const FEISHU_CONNECT_SLOW_SOFTEN_MS = 15_000;
 
@@ -45,7 +45,7 @@ export function FeishuConnectAffordances({ verificationUrl, children }: { verifi
       <>
         <p className={sentence}>Confirm the new app in Feishu to finish this step.</p>
         <div className={`${buttonRow} pt-1`}>
-          <Button className={dialogButton} render={<a href={verificationUrl} rel="noreferrer" target="_blank" />}>
+          <Button render={<a href={verificationUrl} rel="noreferrer" target="_blank" />}>
             Open Feishu
             <ExternalLink className="size-3.5" aria-hidden />
           </Button>
@@ -107,7 +107,7 @@ export function FeishuExistingCredentialsCard({
         receive events over a long-lived connection.
       </p>
       <div className={buttonRow}>
-        <Button type="submit" className={dialogButton} disabled={disabled}>
+        <Button type="submit" disabled={disabled}>
           {saving ? <FeishuConnectingAppLabel /> : 'Connect Feishu app'}
         </Button>
         {children}

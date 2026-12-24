@@ -281,8 +281,8 @@ export function OwnerPickerForm({
         {showRationale && <Rationale />}
         <div className="font-sans text-[12px] text-health-error">{loadError}</div>
         <Button
-          variant="ghost"
-          size="sm"
+          variant="outline"
+          size="row"
           onClick={() => {
             setLoading(true);
             setLoadError(undefined);

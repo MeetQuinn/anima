@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
+import { Button } from '@/components/ui/button';
 import { fetchAgentReminders } from '@/api/agents';
 import { agentDisplayName } from '@/lib/agent-avatar';
 import { queryKeys } from '@/lib/query-keys';
@@ -315,14 +316,15 @@ export default function Reminders() {
               ))}
             </Rows>
             {past.length > PAST_PREVIEW && (
-              <button
-                type="button"
+              <Button
+                variant="outline"
+                size="row"
                 onClick={() => setShowAllFor(showAllPast ? null : agentId)}
                 aria-expanded={showAllPast}
-                className={`mt-3 font-sans text-[13px] leading-5 ${DETAIL_LINK}`}
+                className="mt-4"
               >
                 {showAllPast ? 'Show fewer' : `Show all ${past.length}`}
-              </button>
+              </Button>
             )}
           </Section>
         )}

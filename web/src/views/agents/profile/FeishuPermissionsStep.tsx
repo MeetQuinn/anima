@@ -10,7 +10,7 @@ import {
   FeishuPermissionSteps,
   recommendedScopesForDisplay,
 } from './FeishuRecommendedPermissionsChecklist';
-import { dialogButton, StepActions } from './Connection';
+import { StepActions } from './Connection';
 import { Step } from './Steps';
 import { queryKeys } from '@/lib/query-keys';
 import { FEISHU_RECOMMENDED_SCOPES, type AgentFeishuScopeStatus } from '@shared/agent-config';
@@ -182,10 +182,10 @@ function SkipWarningDialog({
           </div>
         </div>
         <div className="flex items-center justify-end gap-2 pt-0.5">
-          <Button variant="ghost" className={`${dialogButton} text-text-muted`} onClick={onSkipAnyway}>
+          <Button variant="quiet" onClick={onSkipAnyway}>
             Skip anyway
           </Button>
-          <Button ref={initialFocusRef} className={dialogButton} onClick={onKeepSettingUp}>
+          <Button ref={initialFocusRef} onClick={onKeepSettingUp}>
             Continue setup
           </Button>
         </div>
