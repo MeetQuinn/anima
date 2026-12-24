@@ -6,7 +6,7 @@ import {
   startAgentFeishuAppRegistration,
 } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { buttonRow, dialogButton, InlineError, Notice, StepActions, type StepAction } from './Connection';
+import { buttonRow, InlineError, Notice, StepActions, type StepAction } from './Connection';
 import { RecommendedPermissionsState } from './FeishuPermissionsStep';
 import { FEISHU_PERMISSION_STEPS } from './FeishuRecommendedPermissionsChecklist';
 import { Step } from './Steps';
@@ -208,7 +208,7 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
 
   const creating = registering || registrationActive;
   const useExisting = (
-    <Button type="button" variant="outline" className={dialogButton} onClick={() => showExistingCredentials('manual')}>
+    <Button type="button" variant="outline" onClick={() => showExistingCredentials('manual')}>
       Use an existing app
     </Button>
   );
@@ -239,7 +239,7 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
           Anima creates it. You confirm it by scanning a code with Feishu.
         </p>
         <div className={`${buttonRow} pt-1`}>
-          <Button className={dialogButton} onClick={() => void handleRegisterApp()} disabled={creating}>
+          <Button onClick={() => void handleRegisterApp()} disabled={creating}>
             {creating ? <FeishuCreatingAppLabel /> : 'Create Feishu app'}
           </Button>
           {useExisting}
@@ -309,7 +309,7 @@ function ExistingCredentialsForm({
       {reason === 'failed' && (
         <Notice title="Anima couldn’t create the app">
           <p>Try again, or connect an app you already have.</p>
-          <Button type="button" variant="outline" className={`${dialogButton} mt-2.5`} onClick={onRetry} disabled={saving}>
+          <Button type="button" variant="outline" className="mt-2.5" onClick={onRetry} disabled={saving}>
             Try again
           </Button>
         </Notice>
@@ -324,7 +324,7 @@ function ExistingCredentialsForm({
         onSubmit={onSubmit}
       >
         {reason === 'manual' && (
-          <Button type="button" variant="outline" className={dialogButton} onClick={onCreate}>
+          <Button type="button" variant="outline" onClick={onCreate}>
             Create a new app
           </Button>
         )}

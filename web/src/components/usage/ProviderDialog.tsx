@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select';
 import { copyTextToClipboard } from '@/lib/clipboard';
 import { renderInlineCode } from '@/lib/inline-code';
-import { Facts, InlineError, dialogButton, factRow, fieldClass } from '@/views/agents/profile/Connection';
+import { Facts, InlineError, factRow, fieldClass } from '@/views/agents/profile/Connection';
 import { BrandIcon } from './BrandIcon';
 import { usableLogin } from './ProviderRow';
 import { ProviderSignIn } from './ProviderSignIn';
@@ -205,7 +205,7 @@ function Version({ management, locked, onUpdate }: { management: ProviderCliRow;
           {offer && <Aside>{latestVersion ? `${latestVersion} is available` : 'An update is available'}</Aside>}
         </div>
         {offer && management.updateMode === 'managed' && (
-          <Button className="h-11 rounded-md px-3 md:h-8" disabled={locked} onClick={onUpdate}>
+          <Button size="row" disabled={locked} onClick={onUpdate}>
             Update
           </Button>
         )}
@@ -234,7 +234,6 @@ function ManualUpdate({ command, detail }: { command: string; detail?: string })
       {detail && <p className="text-text-subtle">{detail}</p>}
       <Button
         variant="outline"
-        className={dialogButton}
         onClick={() => {
           setCopy(undefined);
           copyTextToClipboard(command).then(
@@ -336,7 +335,7 @@ function LaunchCommand({
             <p className="font-sans text-[13px] leading-5 text-text-subtle">
               For agents that don’t set their own command.
             </p>
-            <Button type="submit" className={dialogButton} disabled={!changed || saving}>
+            <Button type="submit" disabled={!changed || saving}>
               {saving ? 'Saving…' : 'Save'}
             </Button>
           </div>

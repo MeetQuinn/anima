@@ -9,8 +9,7 @@ import {
   type LinearSetup,
 } from '@shared/linear-setup';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { buttonRow, dialogButton, fieldClass, InlineError, textAction } from './Connection';
+import { buttonRow, fieldClass, InlineError, textAction } from './Connection';
 import { Step, type StepState } from './Steps';
 
 /**
@@ -128,14 +127,14 @@ export function LinearConnectSteps({
                   target="_blank"
                   rel="noreferrer"
                   onClick={() => setAppReady(true)}
-                  className={cn(buttonVariants({ className: `${dialogButton} gap-2` }))}
+                  className={buttonVariants()}
                 >
                   Create app in Linear <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               ) : (
                 <span
                   aria-disabled="true"
-                  className={cn(buttonVariants({ className: `${dialogButton} opacity-50` }))}
+                  className={buttonVariants({ className: 'opacity-50' })}
                 >
                   Create app in Linear
                 </span>
@@ -148,7 +147,6 @@ export function LinearConnectSteps({
                   setReusedApp(true);
                   setAppReady(true);
                 }}
-                className={dialogButton}
               >
                 Use an existing app
               </Button>
@@ -262,7 +260,6 @@ export function LinearConnectSteps({
               <Button
                 type="submit"
                 disabled={busy || disabled || !credentialsReady}
-                className={`${dialogButton} gap-2`}
               >
                 {busy ? (
                   <>

@@ -13,11 +13,11 @@ import {
   ConnectionFooter,
   ConnectionHeader,
   ConnectionRow,
-  dialogButton,
   fieldClass,
   InlineError,
   Notice,
-  quietLink,
+  StepActions,
+  textAction,
   type ConnectionNote,
 } from './Connection';
 
@@ -84,10 +84,12 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
         <ConnectionDialog platform="Zoom" busy={busy} onClose={close}>
           {!data ? (
             <ConnectionHeader logo={zoomLogo} logoFills title="Zoom">
-              Couldn’t read Zoom settings.{' '}
-              <button type="button" onClick={() => void status.refetch()} className={quietLink}>
-                Try again
-              </button>
+              <span className="flex items-center gap-3">
+                Couldn’t read Zoom settings.
+                <Button variant="outline" size="row" onClick={() => void status.refetch()}>
+                  Try again
+                </Button>
+              </span>
             </ConnectionHeader>
           ) : data.enabled ? (
             <ZoomManage
@@ -243,7 +245,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
       {!data.publicUrl && <PublicAddressNeeded />}
       <Settings disabled={busy}>
         <VoiceSetting agentId={agentId} voice={voice} openAIKey={openAIKey} onVoice={setVoice} />
-        {showKeys && (
+        {showKeys ? (
           <>
             <Setting label="Recall API key" htmlFor={`${id}-recall`}>
               <input id={`${id}-recall`} value={recallKey} onChange={(event) => setRecallKey(event.target.value)} type="password" autoComplete="off" placeholder={data.hasRecallKey ? 'Keep the saved key' : 'Paste the key'} className={fieldClass} />
@@ -257,6 +259,15 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
               </NativeSelect>
             </Setting>
           </>
+        ) : (
+          <Setting label="API keys">
+            <div className="flex items-center font-serif text-[15px] leading-6 text-text md:py-1">
+              Saved
+              <button type="button" aria-label="Change API keys" onClick={() => setShowKeys(true)} className={textAction}>
+                Change
+              </button>
+            </div>
+          </Setting>
         )}
       </Settings>
       {/* The one thing the people in the meeting need to hear from whoever enables this. */}
@@ -264,14 +275,9 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
         Before it joins a call, get everyone’s OK: Anima saves a transcript, and sound and video go to Recall and OpenAI.
       </p>
       {error && <Notice>{error}</Notice>}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <Button type="submit" disabled={!canEnable || busy} className={dialogButton}>{busy ? 'Enabling…' : 'Enable Zoom'}</Button>
-        {!showKeys && (
-          <button type="button" disabled={busy} onClick={() => setShowKeys(true)} className={quietLink}>
-            Change API keys
-          </button>
-        )}
-      </div>
+      <StepActions>
+        <Button type="submit" disabled={!canEnable || busy}>{busy ? 'Enabling…' : 'Enable Zoom'}</Button>
+      </StepActions>
     </form>
   );
 }
@@ -344,7 +350,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       </Settings>
       {error && <Notice>{error}</Notice>}
       <ConnectionFooter>
-        <Button variant="outline" disabled={busy} onClick={() => void disable()} className={dialogButton}>
+        <Button variant="outline" disabled={busy} onClick={() => void disable()}>
           Disable Zoom
         </Button>
       </ConnectionFooter>
@@ -417,7 +423,7 @@ function VoiceSetting({ agentId, voice, openAIKey, onVoice }: { agentId: string;
             </optgroup>
           ))}
         </NativeSelect>
-        <Button variant="outline" title="Costs a little OpenAI usage" onClick={() => void preview()} disabled={previewing} className={dialogButton}>
+        <Button variant="outline" title="Costs a little OpenAI usage" onClick={() => void preview()} disabled={previewing}>
           <Volume2 className="size-3.5" aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}
         </Button>
       </div>
@@ -454,7 +460,7 @@ function MeetingCard({ agentId, data, busy, error, onLeave }: { agentId: string;
         <PresentationControl agentId={agentId} meetingId={meeting.id} presentation={meeting.presentation} />}
       <div className="flex items-center justify-between border-t border-border-soft/60 pt-4">
         <span className="font-sans text-[13px] tabular-nums text-text-muted">{elapsed} of 60 min</span>
-        <Button variant="destructive" disabled={busy || meeting.state === 'leaving'} onClick={onLeave} className={dialogButton}>
+        <Button variant="destructive" disabled={busy || meeting.state === 'leaving'} onClick={onLeave}>
           <Square className="size-3" aria-hidden="true" /> {meeting.state === 'leave_failed' ? 'Retry leave' : 'Leave'}
         </Button>
       </div>
@@ -483,7 +489,7 @@ function PresentationControl({ agentId, meetingId, presentation }: {
         <span className="flex items-center gap-2" role="status">
           <MonitorUp className="size-4" aria-hidden="true" /> {label} · {target}
         </span>
-        <Button variant="outline" disabled={stopping} onClick={() => stop.mutate()} className={dialogButton}>
+        <Button variant="outline" disabled={stopping} onClick={() => stop.mutate()}>
           Stop sharing
         </Button>
       </div>}

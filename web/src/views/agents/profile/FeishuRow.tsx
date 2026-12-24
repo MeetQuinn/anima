@@ -4,14 +4,12 @@ import { ExternalLink, RotateCcw } from 'lucide-react';
 import { fetchAgentFeishuScopeStatus, refreshAgentData, syncAgentFeishuAvatar } from '@/api/agents';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { queryKeys } from '@/lib/query-keys';
-import { cn } from '@/lib/utils';
 import feishuLogo from '@/assets/connections/feishu.svg';
 import {
   ConnectionDialog,
   ConnectionFooter,
   ConnectionHeader,
   ConnectionRow,
-  dialogButton,
   InlineError,
 } from './Connection';
 import { FeishuScopeStatusCard, feishuScopeNote } from './FeishuScopeStatusCard';
@@ -76,13 +74,13 @@ export function FeishuRow({
                   href={consoleUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className={cn(buttonVariants({ variant: 'outline', className: dialogButton }))}
+                  className={buttonVariants({ variant: 'outline' })}
                 >
                   Feishu app settings
                   <ExternalLink className="size-3.5" aria-hidden="true" />
                 </a>
               )}
-              <Button variant="outline" disabled={syncing} onClick={() => void syncAvatar()} className={dialogButton}>
+              <Button variant="outline" disabled={syncing} onClick={() => void syncAvatar()}>
                 <RotateCcw className={`size-3.5 ${syncing ? 'animate-spin' : ''}`} aria-hidden="true" />
                 {syncing ? 'Syncing avatar…' : 'Sync avatar'}
               </Button>

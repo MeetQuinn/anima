@@ -92,7 +92,7 @@ export default function VersionRow({ version }: { version?: string }) {
       </>
     );
     action = (
-      <Button onClick={requestUpgrade} className="h-11 rounded-md px-3 md:h-8">
+      <Button onClick={requestUpgrade} size="row">
         Update &amp; restart
       </Button>
     );

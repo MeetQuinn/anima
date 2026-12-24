@@ -77,10 +77,10 @@ export function RenameKbModal({
       onClose={onCancel}
       footer={
         <>
-          <Button variant="outline" disabled={busy} onClick={onCancel} className="px-4 md:h-9">
+          <Button variant="quiet" disabled={busy} onClick={onCancel}>
             Cancel
           </Button>
-          <Button type="submit" form={form} disabled={busy || !next || next === kb.label} className="px-4 md:h-9">
+          <Button type="submit" form={form} disabled={busy || !next || next === kb.label}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </>

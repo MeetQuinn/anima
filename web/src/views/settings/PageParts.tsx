@@ -11,8 +11,8 @@ export function PageAction({ children }: { children: ReactNode }) {
 }
 
 /** The button at the end of a row. */
-export function RowButton({ className = '', ...props }: React.ComponentProps<typeof Button>) {
-  return <Button variant="outline" className={`h-11 rounded-md px-3 md:h-8 ${className}`} {...props} />;
+export function RowButton(props: React.ComponentProps<typeof Button>) {
+  return <Button variant="outline" size="row" {...props} />;
 }
 
 /** One fact: what it is, what it says, and what can be done about it. */

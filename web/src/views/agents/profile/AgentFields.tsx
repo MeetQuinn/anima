@@ -55,16 +55,10 @@ export function HomeRow({ value, onCommit }: { value: string; onCommit: (next: s
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button size="sm" disabled={busy} onClick={() => void confirm()} className="min-h-[44px]">
+              <Button disabled={busy} onClick={() => void confirm()}>
                 {busy ? 'Saving…' : 'Save'}
               </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => setPendingPath(null)}
-                className="min-h-[44px]"
-              >
+              <Button variant="quiet" disabled={busy} onClick={() => setPendingPath(null)}>
                 Cancel
               </Button>
               {error && <ErrorHint message={error} />}

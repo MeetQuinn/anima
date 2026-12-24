@@ -67,10 +67,10 @@ function TeamModal({
         onClose={onClose}
         footer={
           <>
-            <Button variant="outline" disabled={busy} onClick={onClose} className="px-4 md:h-9">
+            <Button variant="quiet" disabled={busy} onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit" form={`${id}form`} disabled={!canSubmit} className="px-4 md:h-9">
+            <Button type="submit" form={`${id}form`} disabled={!canSubmit}>
               {team ? (busy ? 'Saving…' : 'Save') : busy ? 'Creating…' : 'Create team'}
             </Button>
           </>

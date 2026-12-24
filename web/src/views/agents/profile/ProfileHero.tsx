@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { Check, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { agentAvatarUrl, agentDisplayName } from '@/lib/agent-avatar';
@@ -88,18 +87,10 @@ function HeroEditable({
           }}
           className={inputClassName}
         />
-        <Button size="sm" className="min-h-[44px] md:min-h-0" disabled={busy} onClick={() => void commit()}>
-          <Check />
+        <Button disabled={busy} onClick={() => void commit()}>
           {busy ? 'Saving…' : 'Save'}
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          className="min-h-[44px] md:min-h-0"
-          disabled={busy}
-          onClick={() => setEditing(false)}
-        >
-          <X />
+        <Button variant="quiet" disabled={busy} onClick={() => setEditing(false)}>
           Cancel
         </Button>
         {error && <ErrorHint message={error} />}

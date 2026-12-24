@@ -100,8 +100,7 @@ export default function ConfirmModal({
               ref={initialFocusRef}
               disabled={busy}
               onClick={onCancel}
-              variant="outline"
-              className="px-4 md:h-9"
+              variant="quiet"
             >
               Cancel
             </Button>
@@ -111,7 +110,6 @@ export default function ConfirmModal({
             disabled={busy}
             onClick={onConfirm}
             variant={confirmVariant}
-            className="px-4 md:h-9"
           >
             {busy ? busyLabel : confirmLabel}
           </Button>

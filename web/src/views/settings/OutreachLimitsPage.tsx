@@ -11,7 +11,7 @@ import ConfirmModal from '@/components/ConfirmModal';
 import { DialogShell } from '@/components/DialogShell';
 import { Button } from '@/components/ui/button';
 import { initialOf } from '@/lib/avatars';
-import { InlineError, Notice, fieldClass, quietLink } from '@/views/agents/profile/Connection';
+import { InlineError, Notice, fieldClass } from '@/views/agents/profile/Connection';
 import { PageAction, RowButton } from './PageParts';
 
 const workspacesKey = ['do-not-contact'] as const;
@@ -54,7 +54,7 @@ export default function OutreachLimitsPage() {
     return (
       <Notice title="Couldn’t load the list">
         <p>Everyone on it stays restricted.</p>
-        <button type="button" className={quietLink} onClick={() => void query.refetch()}>Retry</button>
+        <Button variant="outline" size="row" className="mt-2.5" onClick={() => void query.refetch()}>Retry</Button>
       </Notice>
     );
   }
@@ -207,7 +207,7 @@ function DirectoryNotice({ directory: { workspace, retry } }: { directory: Direc
   return (
     <Notice title={`Couldn’t load the people in ${placeName(workspace)}`}>
       <p>Everyone listed stays restricted.</p>
-      <button type="button" className={quietLink} onClick={retry}>Retry</button>
+      <Button variant="outline" size="row" className="mt-2.5" onClick={retry}>Retry</Button>
     </Notice>
   );
 }

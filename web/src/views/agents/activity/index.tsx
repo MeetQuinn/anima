@@ -420,7 +420,7 @@ export function ActivityStatusSummary({
                 type="button"
                 aria-label={label}
                 title={label}
-                className="py-3 -my-3 font-sans text-[11px] font-medium text-text-muted underline-offset-2 hover:text-text hover:underline disabled:opacity-50 md:my-0 md:py-0"
+                className="py-3 -my-3 font-sans text-[11px] font-medium text-text-muted hover:text-text disabled:opacity-50 md:my-0 md:py-0"
                 disabled={busy}
                 onClick={() => onRetryDeferred(wake.id)}
               >

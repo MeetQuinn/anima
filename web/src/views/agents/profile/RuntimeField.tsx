@@ -407,10 +407,10 @@ function RuntimeModal({
               <ErrorHint message={error} />
             </span>
           )}
-          <Button variant="outline" disabled={busy} onClick={onClose} className="px-4 md:h-9">
+          <Button variant="quiet" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={busy || saveBlocked} onClick={handleSave} className="px-4 md:h-9">
+          <Button disabled={busy || saveBlocked} onClick={handleSave}>
             {busy ? 'Saving…' : 'Save'}
           </Button>
         </>

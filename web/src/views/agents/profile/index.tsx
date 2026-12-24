@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Button } from '@/components/ui/button';
 import { DialogShell } from '@/components/DialogShell';
 import {
   fetchAgent,
@@ -313,13 +314,9 @@ export default function Profile() {
                   );
                 })()
               ) : slackConnected ? (
-                <button
-                  type="button"
-                  onClick={() => setOwnerPickerOpen(true)}
-                  className="font-sans text-[13px] leading-6 text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent transition-colors"
-                >
+                <Button variant="outline" size="row" onClick={() => setOwnerPickerOpen(true)}>
                   Assign owner
-                </button>
+                </Button>
               ) : (
                 <ReadonlyValue />
               )}
