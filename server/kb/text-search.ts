@@ -254,7 +254,8 @@ async function matchIn(root: string, doc: WalkedDocument, typed: string, query: 
   const title = await documentTitle(absPath, doc.mtimeMs);
   const name = isFolderPage(doc.name) ? (doc.path.split('/').at(-2) ?? '') : doc.name;
   if ([title, name].some((text) => text?.toLowerCase().includes(typed.toLowerCase()))) return undefined;
-  if (pathQuery(root, typed)?.([doc.path]).size) return undefined;
+  const typedPath = pathQuery(root, typed);
+  if (typedPath?.dropped(doc.path) === 0 && typedPath.isItself(doc.path)) return undefined;
   const hit = findIn(await readStart(absPath), query);
   if (!hit) return undefined;
   return {

@@ -8,7 +8,8 @@ const SCAN_LIMIT = 50_000;
 const TIME_LIMIT_MS = 1_500;
 
 export interface FileNameSearch {
-  matches: KbTreeNode[]; // flat file matches, sorted by path
+  matches: KbTreeNode[]; // the nearest matches only, flat, sorted by path
+  distance: number; // how far they are from what was looked for; Infinity when there are none
   scanned: number;
   truncated: boolean;
 }
@@ -18,13 +19,14 @@ export interface FileNameSearch {
 // short the files near the top have been seen and only deep ones are missing.
 export async function searchFileNames(
   root: string,
-  isMatch: (name: string, relPath: string) => boolean,
+  distanceOf: (name: string, relPath: string) => number | undefined,
   isVisible: (relPath: string, isDirectory: boolean) => boolean,
   shouldStop: () => boolean = () => false,
 ): Promise<FileNameSearch> {
   const deadline = Date.now() + TIME_LIMIT_MS;
   const dirs = [''];
   const matches: KbTreeNode[] = [];
+  let distance = Infinity;
   let scanned = 0;
   let truncated = false;
 
@@ -48,14 +50,20 @@ export async function searchFileNames(
         dirs.push(relPath);
         continue;
       }
-      if (!isMatch(entry.name, relPath)) continue;
+      const away = distanceOf(entry.name, relPath);
+      if (away === undefined || away > distance) continue;
+      if (away < distance) {
+        distance = away;
+        matches.length = 0;
+      }
       matches.push({ name: entry.name, path: relPath, type: 'file' });
-      if (matches.length >= MATCH_LIMIT) {
+      // Far ones never fill it up: a nearer one may come.
+      if (matches.length >= MATCH_LIMIT && distance === 0) {
         truncated = true;
         break search;
       }
     }
   }
   matches.sort((a, b) => a.path.toLocaleLowerCase().localeCompare(b.path.toLocaleLowerCase()));
-  return { matches, scanned, truncated };
+  return { matches, distance, scanned, truncated };
 }

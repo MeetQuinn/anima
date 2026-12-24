@@ -131,10 +131,47 @@ export async function searchFolder(
   const query = rawQuery.trim();
   if (!query) return { query, matches: [], scanned: 0, truncated: false };
   const lowered = query.toLocaleLowerCase();
-  const meant = pathQuery(root, query);
+  const typedPath = pathQuery(root, query);
   const { documents, truncated: walkTruncated } = await walkDocuments(root, { shouldStop });
+  let scanned = documents.length;
+  let truncated = walkTruncated;
+
+  const findFiles = async (alsoAside: boolean) => {
+    const found = await searchFileNames(
+      root,
+      (name, path) => (typedPath ? typedPath.dropped(path) : name.toLocaleLowerCase().includes(lowered) ? 0 : undefined),
+      (path) => {
+        const name = path.slice(path.lastIndexOf('/') + 1);
+        return isVisible(path) && !UNSEARCHED_DIRS.has(name) && (alsoAside || !isAsideFolder(name));
+      },
+      shouldStop,
+    );
+    scanned += found.scanned;
+    truncated ||= found.truncated;
+    return found;
+  };
+
+  // A path means the files that match the most of it, of all there are, so that
+  // is known before any is listed: a scratch copy typed in full comes before a
+  // document whose path only ends the same way.
+  let files: KbTreeNode[] = [];
+  let distance = Infinity;
+  if (typedPath) {
+    const visible = await findFiles(false);
+    distance = documents.reduce((least, doc) => Math.min(least, typedPath.dropped(doc.path) ?? Infinity), visible.distance);
+    if (visible.distance === distance) files = visible.matches;
+    const there = await typedPath.lookUp(distance);
+    if (there && isVisible(there.path)) {
+      distance = there.dropped;
+      files = [{ name: there.path.slice(there.path.lastIndexOf('/') + 1), path: there.path, type: 'file' }];
+    }
+    if (distance > 0) {
+      const aside = await findFiles(true);
+      if (aside.distance < distance) ({ distance, matches: files } = aside);
+    }
+  }
+
   const agents = [...(await agentFolders(root))].map((folder) => folder + sep);
-  const byPath = meant?.(documents.map((doc) => doc.path));
   const ranked: Array<{ doc: WalkedDocument; rank: number; length: number }> = [];
   const titles: Array<string | undefined> = [];
   for (let at = 0; at < documents.length && !shouldStop(); at += TITLE_BATCH) {
@@ -145,7 +182,8 @@ export async function searchFolder(
     const absPath = join(root, doc.path);
     const title = (titles[index] ?? '').toLocaleLowerCase();
     const name = (isFolderPage(doc.name) ? (doc.path.split('/').at(-2) ?? '') : doc.name).toLocaleLowerCase();
-    const rank = byPath?.has(doc.path) ? (byPath.get(doc.path) ? 0 : 4) : matchRank(lowered, title, name);
+    const byPath = typedPath?.dropped(doc.path) === distance;
+    const rank = byPath ? (typedPath?.isItself(doc.path) ? 0 : 4) : matchRank(lowered, title, name);
     if (rank === undefined) continue;
     // An agent's notes to itself come after what was written for everyone.
     const byAgent = agents.some((folder) => absPath.startsWith(folder)) ? 10 : 0;
@@ -154,24 +192,10 @@ export async function searchFolder(
   }
   ranked.sort((a, b) => a.rank - b.rank || a.length - b.length || b.doc.mtimeMs - a.doc.mtimeMs);
   const matches: DocumentSearch['matches'] = await withTitles(root, ranked.slice(0, SEARCH_LIMIT).map((item) => item.doc));
-  let scanned = documents.length;
-  let truncated = walkTruncated || ranked.length > SEARCH_LIMIT;
+  truncated ||= ranked.length > SEARCH_LIMIT;
 
-  const addFiles = async (alsoAside: boolean) => {
-    const found = await searchFileNames(
-      root,
-      (name, path) => (meant ? meant([path]).size > 0 : name.toLocaleLowerCase().includes(lowered)),
-      (path) => {
-        const name = path.slice(path.lastIndexOf('/') + 1);
-        return isVisible(path) && !UNSEARCHED_DIRS.has(name) && (alsoAside || !isAsideFolder(name));
-      },
-      shouldStop,
-    );
-    scanned += found.scanned;
-    truncated ||= found.truncated;
-    const nearest = meant?.(found.matches.map((match) => match.path));
-    for (const file of found.matches) {
-      if (nearest && !nearest.has(file.path)) continue;
+  const addFiles = async (found: KbTreeNode[]) => {
+    for (const file of found) {
       if (matches.some((match) => match.path === file.path)) continue;
       if (matches.length >= SEARCH_LIMIT) {
         truncated = true;
@@ -180,9 +204,12 @@ export async function searchFolder(
       matches.push({ ...file, ...(isDocument(file.name) ? {} : { other: true }), trail: await trailOf(root, file.path) });
     }
   };
-  if (matches.length < SEARCH_LIMIT) await addFiles(false);
-  // Hidden and scratch folders are looked through only when nothing else answers.
-  if (matches.length === 0) await addFiles(true);
+  if (typedPath) await addFiles(files);
+  else {
+    if (matches.length < SEARCH_LIMIT) await addFiles((await findFiles(false)).matches);
+    // Hidden and scratch folders are looked through only when nothing else answers.
+    if (matches.length === 0) await addFiles((await findFiles(true)).matches);
+  }
   return { query, matches, scanned, truncated };
 }
 

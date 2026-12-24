@@ -83,7 +83,7 @@ test('a document is found by its path, in any form one is passed on', async () =
     async (root) => {
       const found = async (query: string) => (await searchFolder(root, query)).matches.map(({ path }) => path);
       const range = 'work/reviews/range/README.md';
-      for (const path of [range, `\`${range}\``, `./${range}`, `${range}:12`, `${range}#a-heading`, `${root}/${range}`, `~/somewhere/${range}`]) {
+      for (const path of [range, `\`${range}\``, `./${range}`, `${range}:12`, `${range}#a-heading`, `${root}/${range}`, `~/somewhere/${range}`, `${range}.`, `(${range}),`]) {
         assert.deepEqual(await found(path), [range], path);
       }
       // A folder is its own page first, then what is in it.
@@ -96,6 +96,20 @@ test('a document is found by its path, in any form one is passed on', async () =
       assert.deepEqual((await searchText(root, range)).matches, []);
     },
   );
+});
+
+test('the file whose whole path was typed comes before any that only ends like it', async () => {
+  await withFolder(['b/_scratch/notes/plan.md', 'b/notes/index.md', 'a/notes/plan.md', 'a/notes/index.md'], async (root) => {
+    const found = async (query: string) => (await searchFolder(root, query)).matches.map(({ path }) => path);
+    assert.deepEqual(await found('b/_scratch/notes/plan.md'), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found(`${root}/b/_scratch/notes/plan.md`), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found('b/_scratch/notes/'), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found('c/notes/plan.md'), ['a/notes/plan.md']);
+    // One that ends like it and says it is still found in the text.
+    await writeFile(join(root, 'a/notes/index.md'), '# Index\n\nSee b/notes/index.md\n');
+    assert.deepEqual(await found('b/notes/index.md'), ['b/notes/index.md']);
+    assert.deepEqual((await searchText(root, 'b/notes/index.md')).matches.map(({ path }) => path), ['a/notes/index.md']);
+  });
 });
 
 test('a link is listed without reading what it leads to', async () => {
