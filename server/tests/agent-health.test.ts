@@ -678,6 +678,56 @@ for (const transition of ['complete', 'next-item', 'none', 'worker-mismatch'] as
   });
 }
 
+test('a follow-up waiting for the provider is not the running item, and Stop reaches the run', async (t) => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-health-waiting-followup-'));
+  t.after(() => rm(stateDir, { force: true, recursive: true }));
+  await writeAgentConfigs(stateDir, [defaultAgentConfig('milo')]);
+  await withAnimaHome(stateDir, async () => {
+    const queue = new WakeQueueService('milo');
+    const health = new AgentHealthService(new AgentHealthStore({ animaHome: stateDir }));
+    const receive = async (text: string, ts: string) => (await ingestEvent(
+      makeSlackEvent({ channelId: 'C-demo', teamId: 'T-demo', text, ts, userId: 'U1' }),
+      { agentId: 'milo', stateDir },
+    )).item;
+    const run = await receive('Synthetic run', '1770000000.000014');
+    await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-live' });
+    await setActiveRuntimeItem({
+      agentId: 'milo', itemId: run.id, workerId: 'worker-live',
+      startedAt: '2026-01-01T00:00:00.000Z',
+    });
+    await health.writeHealth({
+      agentId: 'milo', state: 'healthy', updatedAt: new Date().toISOString(),
+      runtime: { activeItemId: run.id, processId: process.pid, providerChildExpected: false, workerId: 'worker-live' },
+    });
+
+    // Claimed a minute ago; the provider is compacting and has not taken it yet.
+    const waiting = await receive('Synthetic follow-up', '1770000000.000015');
+    const [claimed] = await queue.takeFollowupBatch({ activeItemId: run.id, limit: 1, workerId: 'worker-live' });
+    assert.equal(claimed?.id, waiting.id);
+    await queue.replaceItem({
+      ...claimed!,
+      handling: { ...claimed!.handling, startedAt: new Date(Date.now() - 60_000).toISOString() },
+    });
+
+    const runtime = new RuntimeService(health);
+    const status = await runtime.getStatus('milo');
+    assert.equal(status.currentItemId, run.id);
+    assert.equal(status.currentItemStartedAt, '2026-01-01T00:00:00.000Z');
+    assert.equal(status.health?.state, 'healthy');
+
+    await runtime.stopCurrentItem('milo');
+    assert.ok((await queue.find(run.id))?.handling.stopRequestedAt);
+    assert.equal((await queue.find(waiting.id))?.handling.stopRequestedAt, undefined);
+
+    // Back in the queue it can start a run of its own.
+    await queue.requeueBatch([waiting.id]);
+    await queue.complete(run.id);
+    const next = await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-live' });
+    assert.equal(next?.id, waiting.id);
+    assert.equal((await runtime.getStatus('milo')).currentItemId, waiting.id);
+  });
+});
+
 test('confirmed stale evidence survives recovery, omits payloads, and is included in Copy diagnostics', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'anima-health-evidence-'));
   t.after(() => rm(home, { recursive: true, force: true }));
