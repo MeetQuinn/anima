@@ -52,7 +52,7 @@ A provider change starts a fresh session after the current work ends. `MEMORY.md
 
 ## Sign in
 
-**Settings > Providers** has a **Sign-in** block for Codex and Claude Code. It runs the program's own sign-in and passes along the link and the code. The program stores the sign-in. Anima never sees it.
+You can sign in to Codex and Claude Code from the dashboard: open **Settings > Providers** and select the provider. Anima runs the program's own sign-in and passes along the link and the code. The program stores the sign-in. Anima never sees it.
 
 | Button                             | What it runs                | Where you finish                                                                            |
 | ---------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
@@ -66,9 +66,9 @@ Claude Code has one sign-in for each user account. Anima doesn't add, switch, or
 
 ### What the connection status means
 
-For Claude Code and Codex, the dashboard shows **Subscription**, **API key**, or **Cloud provider**.
+For Claude Code and Codex, the dashboard shows the account and plan of a subscription, or **API key** or **Cloud provider**.
 
-- **Configured** means that a credential is set up. It doesn't prove that a request works.
+- It means that a credential is set up. It doesn't prove that a request works. **No credential detected** means that Anima found none.
 - Only a subscription shows how much is left. With an API key, check usage with the provider.
 - It describes the computer's default. A project's settings, a teammate's launch environment, extra arguments, or a wrapper can override it.
 - `CLAUDE_CONFIG_DIR` and `CODEX_HOME` choose which folder is inspected. For Claude Code, a configured key or helper wins over a saved subscription.
@@ -78,7 +78,7 @@ Only the kind of credential and the address of the service reach the dashboard. 
 
 ## Change the launch command {#customize-the-runtime-launch}
 
-**Settings > Providers** has a **Command** and **Arguments** for each provider. They apply to every teammate that uses it.
+Open **Settings > Providers**, select the provider, and open **Advanced**. **Command** and **Arguments** apply to every teammate that uses it, unless the teammate has its own.
 
 - **Command** is one program name or full path, for example a wrapper such as `mcodex`. It isn't a shell command. Leave it empty for the default.
 - **Arguments** go one per line, for example `--chrome` for Claude Code with a paired Chrome extension. Spaces within a line are kept. Quotes, pipes, and variables aren't interpreted.
@@ -97,7 +97,7 @@ Finding, installing, and updating a provider still use the official program. A w
 
 ## Versions and updates
 
-**Settings > Providers** shows the program's path, its version, how it was installed, and the latest version.
+In **Settings > Providers**, select a provider to see its version, and the latest one if that's newer.
 
 Anima offers **Update** only when it's sure that it can update in place, without changing your `PATH` or asking for admin rights. Otherwise it shows a command to copy and run yourself, and says why.
 
@@ -113,7 +113,7 @@ To choose the limit yourself, set `AGY_CLI_AUTO_COMPACT_OVERRIDE` for the teamma
 
 ## Context limits for Kimi and Grok
 
-**Context limit** makes long sessions compact earlier, which lowers the cost. It applies to every teammate that uses the provider.
+**Context limit**, in the provider's details under **Settings > Providers**, makes long sessions compact earlier, which lowers the cost. It applies to every teammate that uses the provider.
 
 | Provider   | Suggested | What Anima writes in the provider's own settings                                       |
 | ---------- | --------- | -------------------------------------------------------------------------------------- |

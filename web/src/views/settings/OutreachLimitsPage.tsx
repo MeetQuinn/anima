@@ -1,86 +1,266 @@
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Search, X } from 'lucide-react';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Check, Plus, Search } from 'lucide-react';
 import type { ContactPlatform, ContactWorkspace } from '@shared/do-not-contact';
 import {
   changeContactMember, changeLinearContactMember, fetchContactDirectory, fetchContactWorkspaces, fetchLinearContactDirectory,
 } from '@/api/do-not-contact';
+import linearLogo from '@/assets/connections/linear.svg';
+import slackLogo from '@/assets/connections/slack.svg';
 import ConfirmModal from '@/components/ConfirmModal';
+import { DialogShell } from '@/components/DialogShell';
+import { Button } from '@/components/ui/button';
+import { initialOf } from '@/lib/avatars';
+import { InlineError, Notice, fieldClass, quietLink } from '@/views/agents/profile/Connection';
+import { PageAction, RowButton } from './PageParts';
 
 const workspacesKey = ['do-not-contact'] as const;
+const GUIDE = 'https://anima.meetquinn.ai/reference/contact-limits';
+const RESULT_LIMIT = 50;
 
-// Policies › Outreach limits. One sentence says what the list does, one small
-// line says where it applies; then one group per platform (Slack, Linear) whose
-// first line says exactly what it blocks there, and under it every workspace as
-// a flat block (name · N people), never a switcher. Add is a
-// `+` at the block header's end, Remove an `×` at the row's end: on desktop
-// both wait for hover (or keyboard focus), on touch they are always there at
-// 44px. Touch floor is the pair `min-h-[44px] md:min-h-[<natural>px]`.
-//
-// Wording red line: nothing here may imply agents have separate credentials
-// or separate lists — the list is instance-wide, per workspace.
-const focusClass = 'focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent';
-const actionClass = `inline-flex min-h-[44px] items-center gap-1.5 rounded-sm border border-border-soft bg-surface px-3 text-[12px] text-text hover:bg-surface-elevated disabled:cursor-not-allowed disabled:opacity-50 md:min-h-[32px] ${focusClass}`;
-// Hover-revealed icon control: invisible until its named group is hovered or
-// holds focus, always visible where there is no hover (same `[@media(hover:none)]`
-// convention as the KB copy buttons). 44px on narrow screens, 28px from md up.
-// Literal strings on purpose: Tailwind only sees classes it can read verbatim.
-const revealBase = `flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center rounded-[3px] text-text-subtle opacity-0 transition-opacity hover:bg-surface-raised hover:text-text focus-visible:opacity-100 disabled:cursor-not-allowed md:min-h-7 md:min-w-7 [@media(hover:none)]:opacity-100 ${focusClass}`;
-const revealInWorkspace = `${revealBase} group-hover/ws:opacity-100 group-focus-within/ws:opacity-100 disabled:group-hover/ws:opacity-40 disabled:[@media(hover:none)]:opacity-40`;
-const revealInRow = `${revealBase} group-hover/row:opacity-100 group-focus-within/row:opacity-100`;
+const PLATFORM: Record<ContactPlatform, { label: string; logo: string }> = {
+  slack: { label: 'Slack', logo: slackLogo },
+  linear: { label: 'Linear', logo: linearLogo },
+};
 
 /** A person as the page shows them, from either directory. `handle` is the @name. */
 interface Person { id: string; name: string; handle?: string; avatarUrl?: string }
 
-const PLATFORMS: Array<{ platform: ContactPlatform; label: string; blocks: string }> = [
-  { platform: 'slack', label: 'Slack', blocks: 'No DMs or @mentions. Regular channel posts are unaffected.' },
-  {
-    platform: 'linear', label: 'Linear',
-    blocks: 'No @mentions, assignments, delegations, or subscriptions. Comments and replies without a mention are unaffected, including in sessions they started.',
-  },
-];
+/** Someone in one workspace. `missing` = the directory did not return this saved ID, or could not be asked. */
+interface Entry { workspace: ContactWorkspace; person: Person; missing?: string }
 
+interface Directory { workspace: ContactWorkspace; people?: Person[]; failed: boolean; loading: boolean; retry: () => void }
+
+const placeName = ({ platform, name }: ContactWorkspace) => `${name} ${PLATFORM[platform].label}`;
+const entryKey = ({ workspace, person }: Entry) => `${workspace.platform}:${workspace.id}:${person.id}`;
+
+/**
+ * The people no agent on this computer reaches out to, in one list whatever
+ * workspace they are in. The rule is per workspace, so someone listed in Slack
+ * and in Linear is two rows.
+ *
+ * Wording red line: nothing here may imply agents have separate lists.
+ */
 export default function OutreachLimitsPage() {
   const query = useQuery({ queryKey: workspacesKey, queryFn: fetchContactWorkspaces, retry: false });
   const workspaces = query.data ?? [];
+  const directories = useDirectories(workspaces);
+  const [adding, setAdding] = useState(false);
+  const [removing, setRemoving] = useState<Entry>();
+  const remove = useContactChange('remove', () => setRemoving(undefined));
+
+  if (query.isPending) return <div role="status" aria-label="Loading list…" className="h-40 animate-pulse rounded-md bg-surface-elevated" />;
+  if (query.isError) {
+    return (
+      <Notice title="Couldn’t load the list">
+        <p>Everyone on it stays restricted.</p>
+        <button type="button" className={quietLink} onClick={() => void query.refetch()}>Retry</button>
+      </Notice>
+    );
+  }
+  if (workspaces.length === 0) {
+    return <p className="font-sans text-[14px] leading-6 text-text-muted">Connect an agent to Slack or Linear to manage outreach limits.</p>;
+  }
+
+  const listed = directories.flatMap(({ workspace, people, loading }) => workspace.memberIds.map((id): Entry & { loading: boolean } => {
+    // "Found" means the directory returned this ID, never guessed from the shape of the name.
+    const person = people?.find((candidate) => candidate.id === id);
+    return {
+      workspace,
+      person: person ?? { id, name: id },
+      loading,
+      // Only claim "not found" once the directory actually answered; before that the ID is simply saved.
+      missing: person ? undefined : people ? `Not found in ${placeName(workspace)}, still restricted` : `${placeName(workspace)}, still restricted`,
+    };
+  }));
 
   return (
-    <div>
-      <p className="text-[13px] leading-relaxed text-text">
-        Agents will not reach out to the people listed here. Incoming messages are unaffected.
-        <span className="mt-1.5 block text-[11px] leading-relaxed text-text-subtle">
-          Applies to all agents on this machine, per workspace. Changes take effect immediately.
-        </span>
+    <div className="space-y-6">
+      <PageAction>
+        <Button
+          aria-label="Add person"
+          className="size-11 rounded-md max-md:bg-transparent max-md:text-text md:h-9 md:w-auto md:px-3.5"
+          disabled={!workspaces.some((workspace) => workspace.canLookup)}
+          onClick={() => setAdding(true)}
+        >
+          <Plus aria-hidden className="size-5 md:hidden" />
+          <span className="hidden md:inline">Add person</span>
+        </Button>
+      </PageAction>
+      <p className="max-w-[60ch] font-sans text-[14px] leading-6 text-text-muted">
+        Agents won’t DM, @mention or assign work to the people listed here. What these people write still reaches agents.{' '}
+        <a className="whitespace-nowrap underline decoration-text-subtle/40 underline-offset-2 hover:text-text" href={GUIDE} target="_blank" rel="noreferrer">
+          What exactly is blocked
+        </a>
       </p>
 
-      {query.isPending && <p role="status" className="mt-6 border-t border-border-strong pt-4 text-[12px] text-text-muted">Loading list…</p>}
-      {query.isError && (
-        <div role="alert" className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2 border-l-2 border-health-error pl-3 text-[12px] leading-relaxed text-health-error">
-          <span className="min-w-0 flex-1">Couldn’t load the do-not-contact list. Existing restrictions haven’t changed.</span>
-          <button type="button" className={actionClass} onClick={() => void query.refetch()}>Retry</button>
-        </div>
-      )}
-      {!query.isPending && !query.isError && workspaces.length === 0 && (
-        <p className="mt-6 border-t border-border-strong pt-4 text-[12px] text-text-muted">Connect an agent to Slack or Linear to manage outreach limits.</p>
+      {directories.map((directory) => directory.workspace.memberIds.length > 0 && (
+        !directory.workspace.canLookup ? (
+          <Notice key={`${directory.workspace.platform}:${directory.workspace.id}`} tone="warn" title={`No agent is connected to ${placeName(directory.workspace)}`}>
+            The people saved for it stay restricted.
+          </Notice>
+        ) : directory.failed && <DirectoryNotice key={`${directory.workspace.platform}:${directory.workspace.id}`} directory={directory} />
+      ))}
+
+      {listed.length > 0 ? (
+        <ul aria-label="Do-not-contact list" className="divide-y divide-border-soft/60 border-y border-border-soft/60">
+          {listed.map((entry) => (
+            <li key={entryKey(entry)} className="group/row flex min-h-[64px] items-center gap-4 py-3">
+              <Identity entry={entry} loading={entry.loading} />
+              <RowButton
+                aria-label={`Remove ${entry.person.name}`}
+                className="ml-auto shrink-0 transition-opacity md:opacity-0 md:focus-visible:opacity-100 md:group-hover/row:opacity-100 [@media(hover:none)]:opacity-100"
+                onClick={() => { remove.reset(); setRemoving(entry); }}
+              >
+                Remove
+              </RowButton>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="border-t border-border-soft/60 pt-6 font-sans text-[14px] leading-6 text-text-subtle">No one is listed. Agents can reach out to everyone.</p>
       )}
 
-      {!query.isError && PLATFORMS.map(({ platform, label, blocks }) => {
-        const listed = workspaces.filter((workspace) => workspace.platform === platform);
-        if (listed.length === 0) return null;
-        return (
-          <section key={platform} aria-labelledby={`outreach-${platform}`} className="mt-7 first-of-type:mt-6">
-            <h2 id={`outreach-${platform}`} className="font-sans text-[10px] font-medium uppercase tracking-[0.14em] text-text-muted">{label}</h2>
-            <p className="mt-1 text-[11px] leading-relaxed text-text-subtle">{blocks}</p>
-            <div className="mt-3 border-t border-border-strong">
-              {listed.map((workspace) => (
-                <WorkspaceBlock key={workspace.id} workspace={workspace} platformLabel={label} />
-              ))}
-            </div>
-          </section>
-        );
-      })}
+      {adding && <AddPerson directories={directories.filter(({ workspace }) => workspace.canLookup)} onClose={() => setAdding(false)} />}
+      <ConfirmModal
+        open={removing !== undefined}
+        title={removing?.missing ? 'Remove this person?' : `Remove ${removing?.person.name}?`}
+        description={removing && `Agents will be able to reach out to ${removing.missing ? removing.person.id : 'them'} in ${placeName(removing.workspace)} again.`}
+        confirmLabel="Remove"
+        busyLabel="Removing…"
+        busy={remove.isPending}
+        error={remove.error?.message}
+        onCancel={() => { if (!remove.isPending) setRemoving(undefined); }}
+        onConfirm={() => { if (removing && !remove.isPending) remove.mutate(removing); }}
+      />
     </div>
   );
+}
+
+/** Everyone in every connected workspace, one search. Adding takes effect at once and is undone from the list. */
+function AddPerson({ directories, onClose }: { directories: Directory[]; onClose: () => void }) {
+  const [search, setSearch] = useState('');
+  const [added, setAdded] = useState<string[]>([]);
+  const add = useContactChange('add', (entry) => setAdded((keys) => [...keys, entryKey(entry)]));
+  const term = search.trim().toLocaleLowerCase().replace(/^@/, '');
+  const matches = directories
+    .flatMap(({ workspace, people = [] }) => people.map((person): Entry => ({ workspace, person })))
+    // Someone just added stays in place with the result; people already listed don't show.
+    .filter((entry) => added.includes(entryKey(entry)) || !entry.workspace.memberIds.includes(entry.person.id))
+    .filter(({ person }) => `${person.name} ${person.handle ?? ''} ${person.id}`.toLocaleLowerCase().includes(term))
+    .sort((a, b) => a.person.name.localeCompare(b.person.name));
+  const loading = directories.some((directory) => directory.loading);
+  const pending = add.isPending && add.variables ? entryKey(add.variables) : undefined;
+  return (
+    <DialogShell title="Add person" closeLabel="Close Add person" busy={add.isPending} onClose={onClose}>
+      <div className="space-y-3 pt-4">
+        <label className="relative block max-md:sticky max-md:top-0 max-md:z-10 max-md:bg-surface">
+          <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-subtle" />
+          <input
+            aria-label="Search people"
+            autoComplete="off"
+            autoFocus
+            className={`${fieldClass} pl-9`}
+            placeholder="Name or @username"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+        </label>
+        {directories.map((directory) => directory.failed && (
+          <DirectoryNotice key={`${directory.workspace.platform}:${directory.workspace.id}`} directory={directory} />
+        ))}
+        {add.error && <InlineError>{`Couldn’t add ${add.variables?.person.name}: ${add.error.message}`}</InlineError>}
+        <ul aria-label="Search results" className="-mx-2 md:h-[420px] md:max-h-[60vh] md:overflow-y-auto">
+          {matches.slice(0, RESULT_LIMIT).map((entry) => {
+            const key = entryKey(entry);
+            return (
+              <li key={key} title={entry.person.id} className="flex min-h-[60px] items-center gap-4 rounded-md px-2 py-2 hover:bg-surface-elevated">
+                <Identity entry={entry} />
+                {added.includes(key) ? (
+                  <span role="status" className="ml-auto inline-flex shrink-0 items-center gap-1.5 px-3 font-sans text-[13px] text-text-muted">
+                    <Check aria-hidden className="size-4 text-health-ok" />Added
+                  </span>
+                ) : (
+                  <RowButton
+                    aria-label={`Add ${entry.person.name}, ${placeName(entry.workspace)}`}
+                    className="ml-auto shrink-0"
+                    disabled={add.isPending}
+                    onClick={() => add.mutate(entry)}
+                  >
+                    {pending === key ? 'Adding…' : 'Add'}
+                  </RowButton>
+                )}
+              </li>
+            );
+          })}
+          {loading && <li role="status" className="px-2 py-3 font-sans text-[13px] text-text-subtle">Loading people…</li>}
+          {!loading && matches.length === 0 && <li className="px-2 py-3 font-sans text-[13px] text-text-subtle">No one matches.</li>}
+          {matches.length > RESULT_LIMIT && <li className="px-2 py-3 font-sans text-[13px] text-text-subtle">Keep typing to narrow the results.</li>}
+        </ul>
+      </div>
+    </DialogShell>
+  );
+}
+
+function DirectoryNotice({ directory: { workspace, retry } }: { directory: Directory }) {
+  return (
+    <Notice title={`Couldn’t load the people in ${placeName(workspace)}`}>
+      <p>Everyone listed stays restricted.</p>
+      <button type="button" className={quietLink} onClick={retry}>Retry</button>
+    </Notice>
+  );
+}
+
+/** Face, name, and where: the logo says the platform, the line under the name the workspace. */
+function Identity({ entry: { workspace, person, missing }, loading = false }: { entry: Entry; loading?: boolean }) {
+  const { label, logo } = PLATFORM[workspace.platform];
+  return (
+    <>
+      <span className="relative shrink-0">
+        {person.avatarUrl ? (
+          <img src={person.avatarUrl} alt="" className="size-9 rounded-[10px] object-cover ring-1 ring-border-soft" />
+        ) : (
+          <span aria-hidden className="flex size-9 items-center justify-center rounded-[10px] bg-surface-raised font-sans text-[14px] font-semibold text-text-muted ring-1 ring-border-soft">
+            {missing ? '?' : initialOf(person.name)}
+          </span>
+        )}
+        <span className="absolute -bottom-1 -right-1 flex size-[18px] items-center justify-center rounded-full bg-white shadow-[0_0_0_1px_var(--color-border-soft)]">
+          <img src={logo} alt="" className="size-3" />
+        </span>
+      </span>
+      {loading ? (
+        <span aria-hidden className="space-y-1.5">
+          <span className="block h-4 w-28 animate-pulse rounded-sm bg-surface-hover" />
+          <span className="block h-3 w-40 animate-pulse rounded-sm bg-surface-hover" />
+        </span>
+      ) : (
+        <span className="min-w-0">
+          <span className={`block truncate text-text ${missing ? 'font-mono text-[13px] leading-6' : 'font-serif text-[16px] leading-6'}`}>{person.name}</span>
+          <span className="block truncate font-sans text-[13px] leading-5 text-text-muted">
+            {missing ?? [person.handle && `@${person.handle}`, `${workspace.name} ${label}`].filter(Boolean).join(' · ')}
+          </span>
+        </span>
+      )}
+    </>
+  );
+}
+
+function useDirectories(workspaces: ContactWorkspace[]): Directory[] {
+  return useQueries({
+    queries: workspaces.map((workspace) => ({
+      queryKey: ['contact-directory', workspace.platform, workspace.id],
+      queryFn: () => loadDirectory(workspace),
+      enabled: workspace.canLookup,
+      retry: false,
+      staleTime: 60_000,
+    })),
+  }).map((result, index) => ({
+    workspace: workspaces[index]!,
+    people: result.isError ? undefined : result.data,
+    failed: result.isError,
+    loading: result.isLoading,
+    retry: () => void result.refetch(),
+  }));
 }
 
 async function loadDirectory(workspace: ContactWorkspace): Promise<Person[]> {
@@ -92,186 +272,15 @@ async function loadDirectory(workspace: ContactWorkspace): Promise<Person[]> {
   return users.map((user) => ({ id: user.slackUserId, name: user.displayName, handle: user.handle, avatarUrl: user.avatarUrl }));
 }
 
-function WorkspaceBlock({ workspace, platformLabel }: { workspace: ContactWorkspace; platformLabel: string }) {
+function useContactChange(action: 'add' | 'remove', onDone: (entry: Entry) => void) {
   const client = useQueryClient();
-  const directory = useQuery({
-    queryKey: ['contact-directory', workspace.platform, workspace.id], queryFn: () => loadDirectory(workspace),
-    enabled: workspace.canLookup, retry: false, staleTime: 60_000,
-  });
-  const [searching, setSearching] = useState(false);
-  const [search, setSearch] = useState('');
-  const [notice, setNotice] = useState('');
-  const [confirm, setConfirm] = useState<{ action: 'add' | 'remove'; user: Person } | null>(null);
-  const mutation = useMutation({
-    mutationFn: ({ action, user }: NonNullable<typeof confirm>) => workspace.platform === 'linear'
-      ? changeLinearContactMember(workspace.id, user.id, action)
-      : changeContactMember(workspace.id, user.id, action),
-    onSuccess: async (_result, change) => {
-      setNotice(change.action === 'add' ? 'Added to the do-not-contact list.' : 'Removed from the do-not-contact list.');
-      setConfirm(null);
-      setSearch('');
+  return useMutation({
+    mutationFn: ({ workspace, person }: Entry) => workspace.platform === 'linear'
+      ? changeLinearContactMember(workspace.id, person.id, action)
+      : changeContactMember(workspace.id, person.id, action),
+    onSuccess: async (_result, entry) => {
+      onDone(entry);
       await client.invalidateQueries({ queryKey: workspacesKey });
     },
   });
-  const users = directory.data ?? [];
-  // Unresolved IDs stay on the list, never dropped. "Resolved" means the directory returned this
-  // ID, decided from the lookup itself, not from the shape of the name (a directory may legitimately
-  // fall back to name === ID for a matched user).
-  const members = workspace.memberIds.map((id) => {
-    const found = users.find((user) => user.id === id);
-    return found ? { user: found, resolved: true } : { user: { id, name: id }, resolved: false };
-  });
-  const available = users.filter((user) => !workspace.memberIds.includes(user.id));
-  const term = search.trim().toLocaleLowerCase().replace(/^@/, '');
-  const matches = available.filter((user) => `${user.name} ${user.handle ?? ''} ${user.id}`.toLocaleLowerCase().includes(term));
-  const canAdd = workspace.canLookup && directory.isSuccess && !directory.isError;
-  const count = members.length;
-  // Only claim "not found" once the directory actually answered; before that the ID is simply saved.
-  const unresolvedNote = directory.isSuccess ? `Not found in the ${platformLabel} directory · still restricted` : 'Saved ID · still restricted';
-  function ask(action: 'add' | 'remove', user: Person) {
-    mutation.reset();
-    setNotice('');
-    setConfirm({ action, user });
-  }
-
-  return (
-    <section aria-labelledby={`ws-${workspace.id}`} className="group/ws border-b border-border-soft py-4 last:border-b-0">
-      <div className="flex min-h-7 items-center gap-2">
-        <h3 id={`ws-${workspace.id}`} className="min-w-0 truncate text-[13px] font-semibold text-text">{workspace.name}</h3>
-        <span className="ml-auto shrink-0 text-[11px] text-text-subtle">
-          {count} {count === 1 ? 'person' : 'people'}
-        </span>
-        <button
-          type="button"
-          className={`${revealInWorkspace} -mr-2 md:-mr-1.5 ${searching ? 'opacity-100' : ''}`}
-          disabled={!workspace.canLookup}
-          aria-expanded={searching}
-          aria-label={searching ? `Close search in ${workspace.name}` : `Add a person to ${workspace.name}`}
-          title={searching ? 'Close search' : 'Add a person'}
-          onClick={() => { setSearching(!searching); setSearch(''); }}
-        >
-          {searching ? <X aria-hidden className="h-3.5 w-3.5" /> : <Plus aria-hidden className="h-3.5 w-3.5" />}
-        </button>
-      </div>
-
-      {!workspace.canLookup && (
-        <p role="status" className="mt-2 border-l-2 border-border-strong pl-3 text-[12px] leading-relaxed text-text-muted">
-          No {platformLabel} connection for this workspace. Saved IDs stay restricted.
-        </p>
-      )}
-      {directory.isError && (
-        <div role="alert" className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 border-l-2 border-health-error pl-3 text-[12px] leading-relaxed text-health-error">
-          <span className="min-w-0 flex-1">{platformLabel} directory unavailable. Saved IDs remain restricted.</span>
-          <button type="button" className={actionClass} onClick={() => void directory.refetch()}>Retry lookup</button>
-        </div>
-      )}
-
-      {searching && (
-        <div className="mt-2 rounded-sm border border-border-soft bg-surface-elevated">
-          <label className="relative block">
-            <Search aria-hidden className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-text-subtle" />
-            <input
-              aria-label={`Search ${platformLabel} members in ${workspace.name}`}
-              className={`min-h-[44px] w-full min-w-0 border-b border-border-soft bg-transparent pl-9 pr-3 text-[13px] text-text placeholder:text-text-subtle md:min-h-[36px] ${focusClass}`}
-              placeholder="Name or @username"
-              autoFocus
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </label>
-          {directory.isPending && workspace.canLookup && <p role="status" className="px-3 py-3 text-[12px] text-text-muted">Loading {platformLabel} members…</p>}
-          {canAdd && (
-            <ul aria-label={`${platformLabel} search results · ${workspace.name}`} className="max-h-60 divide-y divide-border-soft overflow-y-auto">
-              {matches.slice(0, 50).map((user) => (
-                <li key={user.id}>
-                  <button type="button" className={`group flex min-h-[44px] w-full items-center gap-3 px-3 py-1.5 text-left hover:bg-surface md:min-h-[40px] ${focusClass}`} onClick={() => ask('add', user)}>
-                    <MemberIdentity user={user} />
-                    <span className="ml-auto inline-flex shrink-0 items-center gap-1 text-[11px] text-text-subtle group-hover:text-accent">
-                      <Plus aria-hidden className="h-3 w-3" /> Add
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {matches.length === 0 && <li className="px-3 py-3 text-[12px] text-text-muted">No matching members.</li>}
-              {matches.length > 50 && <li className="px-3 py-2 text-[11px] text-text-subtle">Keep typing to narrow the results.</li>}
-            </ul>
-          )}
-        </div>
-      )}
-
-      {members.length > 0 ? (
-        <ul aria-label={`Do-not-contact list · ${workspace.name}`} className="mt-1.5">
-          {members.map(({ user, resolved }) => (
-            <li key={user.id} className="group/row flex items-center gap-2.5 border-t border-border-soft py-1.5">
-              <MemberIdentity user={user} unresolvedNote={resolved ? undefined : unresolvedNote} />
-              <button
-                type="button"
-                aria-label={`Remove ${user.name}`}
-                title="Remove"
-                className={`${revealInRow} -mr-2 ml-auto md:-mr-1.5`}
-                onClick={() => ask('remove', user)}
-              >
-                <X aria-hidden className="h-3 w-3" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-1.5 border-t border-border-soft pb-1 pt-2.5 text-[12px] text-text-subtle">
-          No one listed.
-        </p>
-      )}
-      {notice && (
-        <p role="status" className="mt-2 flex items-center gap-2 text-[12px] text-text-muted">
-          <span aria-hidden className="inline-block h-1.5 w-1.5 rounded-full bg-health-ok" />{notice}
-        </p>
-      )}
-
-      <ConfirmModal
-        open={confirm !== null}
-        title={confirm?.action === 'add' ? 'Add to the do-not-contact list?' : 'Remove from the do-not-contact list?'}
-        description={confirm && <>
-          <span className="mb-2 block font-medium">{confirm.user.name} <span className="break-all font-mono text-[11px]">({confirm.user.id})</span></span>
-          {confirm.action === 'add'
-            ? `Agents on this machine won’t reach out to this person in ${workspace.name} through Anima.`
-            : `Agents on this machine can reach out to this person in ${workspace.name} through Anima again.`}
-        </>}
-        confirmVariant={confirm?.action === 'remove' ? 'destructive' : 'default'}
-        confirmLabel={confirm?.action === 'add' ? 'Add' : 'Remove'}
-        busy={mutation.isPending}
-        error={mutation.error?.message}
-        onCancel={() => { if (!mutation.isPending) setConfirm(null); }}
-        onConfirm={() => { if (confirm && !mutation.isPending) mutation.mutate(confirm); }}
-      />
-    </section>
-  );
-}
-
-/** `unresolvedNote` set = the directory did not return this ID; the caller decides that, never this component. */
-function MemberIdentity({ user, unresolvedNote }: { user: Person; unresolvedNote?: string }) {
-  const unresolved = unresolvedNote !== undefined;
-  return <>
-    {user.avatarUrl ? (
-      <img src={user.avatarUrl} alt="" className="h-7 w-7 shrink-0 rounded-[3px] object-cover ring-1 ring-border-soft" />
-    ) : (
-      <span aria-hidden className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[3px] ring-1 ring-border-soft ${unresolved ? 'bg-surface font-mono text-[10px] text-text-subtle' : 'bg-surface-elevated text-[12px] font-semibold text-text-muted'}`}>
-        {unresolved ? '?' : user.name.trim().slice(0, 1).toLocaleUpperCase()}
-      </span>
-    )}
-    <span className="min-w-0 leading-tight">
-      {unresolved ? (
-        <>
-          <span className="block truncate font-mono text-[12px] text-text">{user.id}</span>
-          <span className="block truncate text-[11px] text-text-subtle">{unresolvedNote}</span>
-        </>
-      ) : (
-        <>
-          <span className="block truncate text-[13px] text-text">{user.name}</span>
-          <span className="block truncate text-[11px] text-text-subtle">
-            {user.handle && <span className="text-text-muted">@{user.handle}</span>}{user.handle && ' · '}<span className="font-mono text-[10px]">{user.id}</span>
-          </span>
-        </>
-      )}
-    </span>
-  </>;
 }

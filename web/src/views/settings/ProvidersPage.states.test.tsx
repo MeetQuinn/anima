@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { ProviderLoginRow } from '@shared/provider-login';
 
@@ -157,45 +157,34 @@ function renderPanel() {
 }
 
 describe('ProvidersPage version slot', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-  });
-
   it('says "Version unknown" for an unverified binary and hides not-installed providers entirely', async () => {
     renderPanel();
 
-    // Collapsed rows surface version honesty without expanding.
-    expect(await screen.findByText('Version unknown')).toBeTruthy();
-    // A provider whose binary isn't on this machine renders nothing at all
-    // (totoday 08-02) — no row, no `Not installed` claim.
+    // A provider whose binary isn't on this machine renders nothing at all: no
+    // row, no `Not installed` claim.
+    expect(await screen.findByText('Claude Code')).toBeTruthy();
     expect(screen.queryByText('Grok CLI')).toBeNull();
-    expect(screen.queryByText('Not installed')).toBeNull();
-    // An available update alone must not auto-expand a provider (totoday 08-02).
-    const kimiToggle = screen.getByRole('button', { name: /Kimi Code/i });
-    expect(kimiToggle.getAttribute('aria-expanded')).toBe('false');
+    // The row already says whose account it is and what is left.
+    expect(await screen.findByText('op@example.com · cached')).toBeTruthy();
+    expect(screen.getByText('80% left')).toBeTruthy();
 
-    // Expand Claude to confirm meters still sit next to the unverified binary.
-    fireEvent.click(screen.getByRole('button', { name: /Claude Code/i }));
-    expect(await screen.findByText('op@example.com')).toBeTruthy();
-    expect(screen.getByText('80%')).toBeTruthy();
-    expect(screen.getByText('· cached')).toBeTruthy();
-    // Version/binary rows stay gone. Runtime command makes Settings available.
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Claude Code' }));
+    expect(await screen.findByText('Version unknown')).toBeTruthy();
     expect(screen.queryByText('Binary')).toBeNull();
-    expect(screen.queryByRole('button', { name: /Add account/i })).toBeNull();
-    fireEvent.click(screen.getByText(/Settings/i));
+    fireEvent.click(screen.getByRole('button', { name: 'Advanced' }));
     const command = screen.getByRole('textbox', { name: 'Claude Code command' });
     expect((command as HTMLInputElement).value).toBe('');
     expect(command.getAttribute('placeholder')).toBe('claude');
+    fireEvent.click(screen.getByRole('button', { name: 'Close Claude Code' }));
 
-    // Manually expanding a collapsed provider must still surface its update
-    // offer (#615 gate blocker: the offer block was guarded by needsAttention).
-    fireEvent.click(kimiToggle);
-    expect(await screen.findByText(/Update available/)).toBeTruthy();
+    // Update on a provider that has to be updated by hand opens its dialog, where the way to do it is.
+    fireEvent.click(screen.getByRole('button', { name: 'Manage Kimi Code' }));
+    expect(await screen.findByText('1.1.0 is available')).toBeTruthy();
   });
 
   it('offers the provider sign-in for a supported provider and starts the device flow', async () => {
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: /Kimi Code/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
     expect(await screen.findByText('Not signed in')).toBeTruthy();
     // Plain-text button tooltips must not contain literal Markdown backticks.
     const browserButton = screen.getByRole('button', { name: 'Sign in on this machine' });
@@ -208,9 +197,6 @@ describe('ProvidersPage version slot', () => {
     );
     expect(browserButton.getAttribute('title')).not.toContain('`');
     expect(deviceButton.getAttribute('title')).not.toContain('`');
-    // Unsupported providers never render the block.
-    fireEvent.click(await screen.findByRole('button', { name: /Claude Code/i }));
-    expect(screen.queryByTestId('provider-sign-in-claude-code')).toBeNull();
 
     loginApi.start.mockRejectedValueOnce('network');
     fireEvent.click(deviceButton);
@@ -272,7 +258,7 @@ describe('ProvidersPage version slot', () => {
       claude({ status: 'idle' }) as unknown as Awaited<ReturnType<typeof loginApi.fetch>>,
     );
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: /Claude Code/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Claude Code' }));
     const block = within(await screen.findByTestId('provider-sign-in-claude-code'));
     // One sign-in, named after what it runs; the Codex-shaped pair is not offered.
     const signIn = block.getByRole('button', { name: 'Sign in' });
@@ -334,7 +320,7 @@ describe('ProvidersPage version slot', () => {
       kimi({ completedAt: '2026-07-13T03:00:00.000Z', mode: 'device', startedAt: '2026-07-13T02:59:00.000Z', status: 'succeeded' }, 'signed_out') as unknown as Rows,
     );
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: /Kimi Code/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
     const signIn = await screen.findByRole('button', { name: 'Sign in with a code' });
     expect(refresh).not.toHaveBeenCalled();
 
@@ -346,7 +332,7 @@ describe('ProvidersPage version slot', () => {
     fireEvent.click(signIn);
     expect(await screen.findByLabelText('Kimi Code one-time code')).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
-    expect(await screen.findByText('Signed in', undefined, { timeout: 5_000 })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByTestId('provider-sign-in-kimi-cli')).toBeNull(), { timeout: 5_000 });
     await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
   });
 
@@ -365,14 +351,9 @@ describe('ProvidersPage version slot', () => {
       ],
     });
     renderPanel();
-    fireEvent.click(await screen.findByRole('button', { name: /Kimi Code/i }));
-    expect(await screen.findByText('Signed in')).toBeTruthy();
-    // No sign-in buttons and no command footer while signed in (totoday
-    // 08-29): the status line is the whole block. When the credential
-    // expires the CLI reports signed_out and the controls come back.
-    expect(screen.queryByRole('button', { name: 'Sign in with a code' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Sign in on this machine' })).toBeNull();
-    expect(screen.queryByText(/stores your credentials/)).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    // When the credential expires the CLI reports signed_out and the controls come back.
+    await waitFor(() => expect(screen.queryByTestId('provider-sign-in-kimi-cli')).toBeNull());
   });
 
   it('shows the global Kimi context limit and saves the recommended cap', async () => {
@@ -393,10 +374,8 @@ describe('ProvidersPage version slot', () => {
     });
     renderPanel();
 
-    // Runtime command is global for all providers; context limit remains beside
-    // it only for providers that support the managed cap.
-    fireEvent.click(await screen.findByRole('button', { name: /Kimi Code/i }));
-    fireEvent.click(screen.getByText(/Settings/i));
+    fireEvent.click(await screen.findByRole('button', { name: 'Manage Kimi Code' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Advanced' }));
 
     const command = screen.getByRole('textbox', { name: 'Kimi Code command' });
     expect(command.getAttribute('placeholder')).toBe('kimi');
@@ -413,12 +392,12 @@ describe('ProvidersPage version slot', () => {
     );
 
     const select = await screen.findByRole('combobox', { name: 'Kimi Code context limit' });
-    expect((select as HTMLSelectElement).value).toBe('no-anima-limit');
-    expect(screen.getByRole('option', { name: 'No Anima limit' })).toBeTruthy();
-    expect(
-      screen.getByText('Applies to all agents using this provider on their next session.'),
-    ).toBeTruthy();
-    fireEvent.change(select, { target: { value: '262144' } });
+    expect(select.textContent).toContain('No Anima limit');
+    fireEvent.keyDown(select, { key: 'ArrowDown', code: 'ArrowDown' });
+    const option = await screen.findByRole('option', { name: '256k · recommended' });
+    fireEvent.pointerDown(option, { pointerType: 'mouse', button: 0 });
+    fireEvent.pointerUp(option, { pointerType: 'mouse', button: 0 });
+    fireEvent.click(option, { detail: 1 });
     await waitFor(() => expect(contextApi.save).toHaveBeenCalledWith('kimi-cli', 262144));
   });
 });

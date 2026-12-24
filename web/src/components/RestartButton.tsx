@@ -4,13 +4,14 @@ import { pingHealth, restartServices } from '@/api/system';
 import { useAgents, useAgentStatuses } from '@/hooks/useAgentDirectory';
 import { agentDisplayName } from '@/lib/agent-avatar';
 import { BusyConfirmModal, ProgressOverlay } from './restart-shared';
+import { Button } from './ui/button';
 
 type Phase = 'idle' | 'restarting' | 'recovered' | 'failed';
 
 const HEALTH_TIMEOUT_MS = 30_000;
 const HEALTH_POLL_INTERVAL_MS = 1_000;
 
-export default function RestartButton({ compact = false }: { compact?: boolean }) {
+export default function RestartButton() {
   const [phase, setPhase] = useState<Phase>('idle');
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +26,7 @@ export default function RestartButton({ compact = false }: { compact?: boolean }
   const runningNames = computeRunningAgentNames(agents, agentStatuses);
 
   function requestRestart() {
-    if (phase !== 'idle') return;
+    if (phase === 'restarting') return;
     // All idle → nothing to interrupt, just go (no modal). Agents working →
     // confirm with continuity copy naming them.
     if (runningNames.length > 0) {
@@ -81,55 +82,20 @@ export default function RestartButton({ compact = false }: { compact?: boolean }
 
   return (
     <>
-      {compact ? (
-        /* Compact variant — icon + label, right-aligned in a row.
-           Used by the Server settings page hero row. All modal/overlay/polling
-           logic unchanged.
-           The pill keeps its compact visual; the button itself extends to the
-           44px touch target on mobile, where this is the only restart path. */
-        <button
+      <div className="flex flex-col items-end gap-1">
+        <Button
+          variant="outline"
           onClick={requestRestart}
           disabled={phase === 'restarting'}
-          className={[
-            'group flex min-h-[44px] items-center focus-visible:outline-none md:min-h-0',
-            phase === 'restarting' ? 'cursor-wait' : 'cursor-pointer',
-          ].join(' ')}
-          title={phase === 'failed' && error ? error : 'Restart Anima'}
+          className="h-11 rounded-md px-3 md:h-8"
         >
-          <span
-            className={[
-              'flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] transition-colors',
-              phase === 'restarting'
-                ? 'text-text-subtle'
-                : 'border border-border-soft/60 text-text-muted group-hover:border-border-soft group-hover:text-text group-focus-visible:ring-1 group-focus-visible:ring-accent',
-            ].join(' ')}
-          >
-            <RefreshCw className={`h-2.5 w-2.5 ${phase === 'restarting' ? 'animate-spin' : ''}`} />
-            <span>{phase === 'restarting' ? 'Restarting…' : 'Restart'}</span>
-          </span>
-        </button>
-      ) : (
-        /* Default variant — full-width chrome bar (sidebar footer). */
-        <>
-          <button
-            onClick={requestRestart}
-            disabled={phase === 'restarting'}
-            className={[
-              'chrome flex w-full items-center gap-2 rounded-sm px-2.5 py-1.5 text-left text-[11px] uppercase tracking-[0.1em] transition-colors',
-              phase === 'restarting'
-                ? 'cursor-wait text-text-on-spine-subtle'
-                : 'cursor-pointer text-text-on-spine-muted hover:bg-spine-elevated hover:text-text-on-spine focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent',
-            ].join(' ')}
-            title="Restart Anima"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${phase === 'restarting' ? 'animate-spin' : ''}`} />
-            <span>{phase === 'restarting' ? 'Restarting…' : 'Restart Anima'}</span>
-          </button>
-          {phase === 'failed' && error && (
-            <div className="mt-1 px-2 text-[11px] text-health-error">{error}</div>
-          )}
-        </>
-      )}
+          <RefreshCw className={`size-3.5 ${phase === 'restarting' ? 'animate-spin' : ''}`} aria-hidden="true" />
+          {phase === 'restarting' ? 'Restarting…' : 'Restart'}
+        </Button>
+        {phase === 'failed' && error && (
+          <p role="alert" className="max-w-64 text-right font-sans text-[13px] leading-5 text-health-error">{error}</p>
+        )}
+      </div>
       {confirmOpen && (
         <BusyConfirmModal
           kind="restart"

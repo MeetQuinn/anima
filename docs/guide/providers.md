@@ -46,7 +46,7 @@ When you reach a limit, your teammate waits and continues when the limit resets.
 
 ## Keep it up to date
 
-**Settings > Providers** shows the installed version and whether there's a newer one. Select **Update** if it's there, or copy the command and run it in a terminal. Work in progress isn't interrupted. Each teammate uses the new version the next time its session starts.
+In **Settings > Providers**, a provider with a newer version has an **Update** button. If Anima can't install that version itself, the button shows a command to copy and run in a terminal. Work in progress isn't interrupted. Each teammate uses the new version the next time its session starts.
 
 ## If something's not right
 

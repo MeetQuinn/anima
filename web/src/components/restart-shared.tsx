@@ -1,16 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { Check, Download, RefreshCw, X } from 'lucide-react';
+import { Check, RefreshCw, X } from 'lucide-react';
 import { fetchServerInfo } from '@/api/system';
-import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { queryKeys } from '@/lib/query-keys';
+import ConfirmModal from './ConfirmModal';
 
 // ---------------------------------------------------------------------------
 // Shared pieces for the v2 active-restart-drain + resume UI.
 //
 // Both the plain restart (RestartButton) and the managed upgrade
-// (RuntimeUpgradeRow) now use ONE drain-to-quiescent + resume model:
+// (VersionRow) now use ONE drain-to-quiescent + resume model:
 //   - All idle      → execute immediately, no modal (nothing to interrupt).
 //   - Agents working → a light, continuity-first confirm naming the running
 //                      agents. Running only — queued items are NOT blockers in
@@ -34,7 +34,7 @@ export function runningSubject(names: string[]): string {
 
 /**
  * Full-screen wait overlay shown while services restart (RestartButton) or an
- * update installs (RuntimeUpgrade). Portal to body — same containment reason
+ * update installs (VersionRow). Portal to body — same containment reason
  * as BusyConfirmModal: the triggers live inside scrolling settings columns
  * (and used to live inside the Server drawer), whose positioned/scroll
  * container would otherwise confine `fixed inset-0` to that column. The
@@ -56,10 +56,10 @@ export function ProgressOverlay({
         above ? 'z-[60]' : 'z-50',
       ].join(' ')}
     >
-      <div className="flex max-w-sm flex-col items-center gap-3 rounded-sm border border-border-soft bg-surface px-10 py-7 text-center shadow-deep">
+      <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl bg-surface px-10 py-7 text-center dialog-panel">
         <RefreshCw className="h-6 w-6 animate-spin text-accent" />
-        <div className="font-serif text-[16px] font-medium text-text">{title}</div>
-        <div className="font-sans text-[12px] leading-relaxed text-text-muted">{body}</div>
+        <div className="break-words font-serif text-[18px] font-semibold text-text">{title}</div>
+        <div className="font-sans text-[14px] leading-relaxed text-text-muted">{body}</div>
       </div>
     </div>,
     document.body,
@@ -91,83 +91,28 @@ export function BusyConfirmModal({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  // Esc to cancel; click on backdrop also cancels. Confirm requires an explicit
-  // button press.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onCancel();
-    }
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onCancel]);
-
-  // This modal only exists while it is open, so the focus lifecycle is always on.
-  const { dialogRef, initialFocusRef, titleId, descriptionId } = useDialogFocus(true);
-
   const count = runningNames.length;
-  const subject = runningSubject(runningNames);
-  const verb = count === 1 ? 'is' : 'are';
-  const action = kind === 'upgrade' ? 'update' : 'restart';
-  const title = kind === 'upgrade' ? 'Update & restart now?' : 'Restart now?';
-  const confirmLabel = kind === 'upgrade' ? 'Update & restart' : 'Restart now';
-  const ConfirmIcon = kind === 'upgrade' ? Download : RefreshCw;
-
-  // Portal to body: the trigger lives inside a scrolling settings column (and
-  // used to live inside the Server drawer), an overflow container that traps a
-  // plain `fixed inset-0` child to itself instead of the viewport. Rendering
-  // into <body> guarantees the backdrop covers the whole app and the dialog
-  // centers on the real viewport. (Caught in busy-path canary pass-2.)
-  return createPortal(
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center scrim p-4"
-      onClick={onCancel}
-      role="presentation"
-    >
-      <div
-        ref={dialogRef}
-        tabIndex={-1}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={descriptionId}
-        className="relative w-full max-w-xl rounded-sm border border-accent/40 bg-surface p-7 pl-8 shadow-deep"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <span aria-hidden className="absolute left-0 top-4 bottom-4 w-px bg-accent" />
-        <div id={titleId} className="font-serif text-[17px] font-semibold text-text">
-          {title}
-        </div>
-        <div id={descriptionId} className="font-serif mt-2 text-[15px] leading-relaxed text-text-muted">
-          {/* Continuity-first and honest: drain-and-resume path plus timeout caveat. */}
-          {subject} {verb} working. Anima asks them to pause at a safe point, then picks their work
-          back up after the {action}. Work that can’t pause in time is interrupted.
-        </div>
-        {kind === 'upgrade' && target && (
-          <div className="mt-2.5 font-sans text-[12px] text-text-muted">
-            Installs <span className="font-mono text-[12px] text-text">{target}</span> and restarts.
-          </div>
-        )}
-        <div className="mt-5 flex justify-end gap-2">
-          <button
-            ref={initialFocusRef}
-            type="button"
-            onClick={onCancel}
-            className="min-h-[44px] rounded-sm border border-border-soft px-3.5 py-2 text-[13px] text-text-muted transition-colors hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent md:min-h-0"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className="flex min-h-[44px] items-center gap-1.5 rounded-sm bg-accent px-3.5 py-2 text-[13px] font-medium text-white transition-colors hover:bg-accent/90 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface md:min-h-0"
-          >
-            <ConfirmIcon aria-hidden className="h-3.5 w-3.5" />
-            {confirmLabel}
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+  const upgrade = kind === 'upgrade';
+  return (
+    <ConfirmModal
+      open
+      title={upgrade ? 'Update & restart now?' : 'Restart now?'}
+      confirmLabel={upgrade ? 'Update & restart' : 'Restart now'}
+      description={
+        <>
+          {runningSubject(runningNames)} {count === 1 ? 'is' : 'are'} working. Anima asks them to pause at a safe
+          point, then picks their work back up after the {upgrade ? 'update' : 'restart'}. Work that can’t pause in
+          time is interrupted.
+          {upgrade && target && (
+            <span className="mt-2 block">
+              Installs <span className="text-text">{target}</span> and restarts.
+            </span>
+          )}
+        </>
+      }
+      onCancel={onCancel}
+      onConfirm={onConfirm}
+    />
   );
 }
 

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { RefreshCw } from 'lucide-react';
 import {
@@ -16,31 +16,24 @@ import {
 } from '@/api/system';
 import { queryKeys } from '@/lib/query-keys';
 import { cancelThenSetQueryData } from '@/lib/query-write';
-import { copyTextToClipboard } from '@/lib/clipboard';
 import { useNow } from '@/hooks/useNow';
 import { useConfirm } from '@/hooks/useConfirm';
 import { useProviderCliStatus } from '@/hooks/useProviderCliStatus';
 import { useProviderLogin } from '@/hooks/useProviderLogin';
 import type { ProviderLoginMode } from '@shared/provider-login';
 import type { ProviderCliRow } from '@shared/provider-cli';
-import type { ProviderUsageKind, ProviderUsageRow } from '@shared/provider-usage';
-import type { ProviderContextLimitRow } from '@shared/provider-context-limits';
-import { providerCatalogEntry } from '@shared/provider-catalog';
-import { ProviderUnit } from '@/components/usage/ProviderUnit';
-import { UsageSkeleton } from '@/components/usage/UsageSkeleton';
-import { loadExpandedProviders, persistExpandedProviders } from '@/components/usage/expanded-providers';
+import type { ProviderContextLimitProvider } from '@shared/provider-context-limits';
+import type { ProviderUsageKind } from '@shared/provider-usage';
+import { ProviderDialog } from '@/components/usage/ProviderDialog';
+import { ProviderRow } from '@/components/usage/ProviderRow';
 import { formatAgo } from '@/components/usage/format';
+import { PageAction } from './PageParts';
 
-// ---------------------------------------------------------------------------
-// ProvidersPage — the Providers settings page. Formerly the `UsagePanel`
-// portal dialog; the settings shell now owns the chrome (title, back, URL) and
-// this component is only the content. Provider logic is unchanged.
-// ---------------------------------------------------------------------------
-
+/** Every provider on this computer, one row each. Whatever is behind a row opens in its dialog. */
 export default function ProvidersPage() {
   const queryClient = useQueryClient();
   const { confirm, modal } = useConfirm();
-  const [expandedProviders, setExpandedProviders] = useState<Record<string, true>>(loadExpandedProviders);
+  const [openProvider, setOpenProvider] = useState<ProviderUsageKind>();
   const [savingContextProvider, setSavingContextProvider] = useState<ProviderUsageKind>();
   const [contextLimitFailure, setContextLimitFailure] = useState<{
     message: string;
@@ -68,6 +61,7 @@ export default function ProvidersPage() {
   });
   const {
     data: runtimeCommands,
+    isError: runtimeCommandsFailed,
     isFetching: runtimeCommandsFetching,
     refetch: refetchRuntimeCommands,
   } = useQuery({
@@ -108,11 +102,6 @@ export default function ProvidersPage() {
   // Ticks every minute — keeps reset countdowns and "updated X ago" current.
   const now = useNow();
 
-  const usageCheckedAt = usageData?.providers.reduce<string | undefined>((latest, row) => {
-    if (!latest) return row.checkedAt;
-    return row.checkedAt > latest ? row.checkedAt : latest;
-  }, undefined);
-
   async function refreshAll(): Promise<void> {
     const [usage, , , status] = await Promise.all([
       refreshProviderUsage(),
@@ -125,29 +114,16 @@ export default function ProvidersPage() {
     await cancelThenSetQueryData(queryClient, queryKeys.providerCliStatus(), status);
   }
 
-  function toggleProviderExpanded(provider: ProviderUsageKind): void {
-    setExpandedProviders((prev) => {
-      const next = { ...prev };
-      if (next[provider]) delete next[provider];
-      else next[provider] = true;
-      persistExpandedProviders(next);
-      return next;
-    });
-  }
-
-  async function changeContextLimit(
-    row: ProviderContextLimitRow,
-    maxTokens: number | null,
-  ): Promise<void> {
-    setSavingContextProvider(row.provider);
+  async function changeContextLimit(provider: ProviderContextLimitProvider, maxTokens: number | null): Promise<void> {
+    setSavingContextProvider(provider);
     setContextLimitFailure(undefined);
     try {
-      const next = await saveProviderContextLimit(row.provider, maxTokens);
+      const next = await saveProviderContextLimit(provider, maxTokens);
       queryClient.setQueryData(queryKeys.providerContextLimits(), next);
     } catch (error) {
       setContextLimitFailure({
         message: error instanceof Error ? error.message : 'Could not save context limit',
-        provider: row.provider,
+        provider,
       });
     } finally {
       setSavingContextProvider(undefined);
@@ -208,6 +184,12 @@ export default function ProvidersPage() {
     }
   }
 
+  // An update that has to be run by hand, or can't start now, is explained in the dialog.
+  function requestUpdate(row: ProviderCliRow): void {
+    if (row.updateMode === 'managed' && !cliData?.upgradeLocked) requestApply(row);
+    else setOpenProvider(row.provider);
+  }
+
   function requestApply(row: ProviderCliRow): void {
     const enabledAgents = row.agents.filter((agent) => agent.enabled);
     confirm({
@@ -235,135 +217,107 @@ export default function ProvidersPage() {
     });
   }
 
-  const usageByProvider = new Map<ProviderUsageKind, ProviderUsageRow[]>();
-  for (const row of usageData?.providers ?? []) {
-    const rows = usageByProvider.get(row.provider) ?? [];
-    rows.push(row);
-    usageByProvider.set(row.provider, rows);
-  }
+  const usageOf = (provider: ProviderUsageKind) => usageData?.providers.find((row) => row.provider === provider);
+  const loginOf = (provider: ProviderUsageKind) => loginData?.providers.find((row) => row.provider === provider);
   // A provider whose binary genuinely isn't on this machine has nothing to show
-  // or act on — hide it. State 'unknown' (binary present, version unverified)
-  // still renders, with the honest 'version unknown' label (#520).
+  // or act on, so it isn't listed. 'unknown' (there, but its version couldn't be
+  // read) is: its dialog says "Version unknown".
   const visible = (cliData?.providers ?? []).filter((row) => row.state !== 'not_installed');
-  const checkedAt = [usageCheckedAt, ...visible.map((row) => row.checkedAt)]
+  const opened = visible.find((row) => row.provider === openProvider);
+  const openedLimit = contextLimits?.providers.find((row) => row.provider === openProvider);
+  const openedCommand = runtimeCommands?.providers.find((row) => row.provider === openProvider);
+  const commandUnknown = runtimeCommandsFailed && !openedCommand ? 'Couldn’t load the launch command. Refresh to try again.' : undefined;
+  const checkedAt = [...(usageData?.providers ?? []), ...visible]
+    .map((row) => row.checkedAt)
     .filter((value): value is string => Boolean(value))
     .sort()
     .at(-1);
   const fetching =
-    usageFetching ||
-    cliFetching ||
-    contextLimitsFetching ||
-    runtimeCommandsFetching ||
-    loginFetching;
+    usageFetching || cliFetching || contextLimitsFetching || runtimeCommandsFetching || loginFetching;
 
   return (
-    <Fragment>
-      {/* Toolbar — the dialog header's right-hand controls, now a row above the
-          list: "checked N ago" + Refresh. Close is gone; the shell has Back. */}
-      <div className="flex min-h-[44px] items-center justify-end gap-2 border-b border-border-soft">
-        {checkedAt && (
-          <span className="font-sans text-[10px] text-text-subtle">checked {formatAgo(checkedAt, now)}</span>
-        )}
-        <button
-          onClick={() => void refreshAll()}
-          disabled={fetching}
-          className="flex h-[44px] w-[44px] items-center justify-center rounded-sm text-text-muted hover:bg-surface-elevated hover:text-text focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent disabled:opacity-40 md:h-7 md:w-7"
-          aria-label="Refresh providers"
-          title="Refresh"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${fetching ? 'animate-spin' : ''}`} />
-        </button>
-      </div>
+    <>
+      <PageAction>
+        <div className="flex items-center gap-2">
+          {checkedAt && !fetching && (
+            <span className="hidden font-sans text-[13px] text-text-subtle md:inline">
+              Checked {formatAgo(checkedAt, now)}
+            </span>
+          )}
+          {fetching && <span className="hidden font-sans text-[13px] text-text-subtle md:inline">Checking…</span>}
+          <button
+            type="button"
+            onClick={() => void refreshAll()}
+            disabled={fetching}
+            className="flex size-11 items-center justify-center rounded-md text-text-muted outline-none transition-colors hover:bg-surface-elevated hover:text-text focus-visible:outline focus-visible:outline-accent md:-mr-2 md:size-8"
+            aria-label="Refresh providers"
+            title="Refresh"
+          >
+            <RefreshCw className={`size-4 ${fetching ? 'animate-spin' : ''}`} aria-hidden="true" />
+          </button>
+        </div>
+      </PageAction>
 
-      {/* ── Body ── */}
-      <div className="py-5">
-        {usageData?.providers.some((row) => row.connection) && (
-          <p className="mb-5 font-sans text-[11px] leading-relaxed text-text-subtle">
-            Shows machine defaults; individual agents or custom commands may differ. “Configured” means a credential or helper is set up; it isn’t tested.
-          </p>
-        )}
-              {usageLoading || cliLoading ? (
-                <div className="space-y-6">
-                  <UsageSkeleton />
-                  <UsageSkeleton />
-                </div>
-              ) : visible.length > 0 ? (
-                <div className="divide-y divide-border-soft">
-                  {visible.map((row, i) => (
-                    <div key={row.provider} className={i === 0 ? 'pb-4' : 'py-4 last:pb-1'}>
-                      <ProviderUnit
-                        contextLimit={contextLimits?.providers.find(
-                          (limit) => limit.provider === row.provider,
-                        )}
-                        contextLimitError={
-                          contextLimitFailure?.provider === row.provider
-                            ? contextLimitFailure.message
-                            : undefined
-                        }
-                        contextLimitSaving={savingContextProvider === row.provider}
-                        expanded={Boolean(expandedProviders[row.provider])}
-                        globallyLocked={cliData?.upgradeLocked}
-                        management={row}
-                        now={now}
-                        onApply={() => requestApply(row)}
-                        onCopyCommand={() => {
-                          if (row.manualCommand) return copyTextToClipboard(row.manualCommand);
-                        }}
-                        onToggleExpanded={() => toggleProviderExpanded(row.provider)}
-                        usages={usageByProvider.get(row.provider) ?? []}
-                        onContextLimitChange={(maxTokens) => {
-                          const limit = contextLimits?.providers.find(
-                            (candidate) => candidate.provider === row.provider,
-                          );
-                          if (limit) void changeContextLimit(limit, maxTokens);
-                        }}
-                        runtimeCommand={
-                          runtimeCommands?.providers.find(
-                            (candidate) => candidate.provider === row.provider,
-                          ) ?? {
-                            args: [],
-                            command: null,
-                            defaultCommand:
-                              providerCatalogEntry(row.provider)?.command ?? row.provider,
-                            provider: row.provider,
-                          }
-                        }
-                        runtimeCommandError={
-                          runtimeCommandFailure?.provider === row.provider
-                            ? runtimeCommandFailure.message
-                            : undefined
-                        }
-                        runtimeCommandSaving={
-                          savingRuntimeCommandProvider === row.provider
-                        }
-                        onRuntimeCommandSave={(command, args) => {
-                          void changeRuntimeCommand(row.provider, command, args);
-                        }}
-                        login={loginData?.providers.find(
-                          (candidate) => candidate.provider === row.provider,
-                        )}
-                        loginBusy={loginBusyProvider === row.provider}
-                        loginError={
-                          loginFailure?.provider === row.provider ? loginFailure.message : undefined
-                        }
-                        onLoginStart={(mode) => {
-                          void runProviderLogin(row.provider, mode);
-                        }}
-                        onLoginCancel={() => {
-                          void runProviderLogin(row.provider, 'cancel');
-                        }}
-                        onLoginCode={(code) => {
-                          void runProviderLogin(row.provider, { code });
-                        }}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="font-serif italic text-[13px] text-text-subtle">No installed providers found.</p>
-              )}
-      </div>
+      {cliLoading ? (
+        <ul aria-hidden className="-mt-2 divide-y divide-border-soft/60">
+          {[0, 1, 2, 3].map((row) => (
+            <li key={row} className="flex animate-pulse items-center gap-4 py-4">
+              <span className="size-11 rounded-[11px] bg-surface-hover" />
+              <span className="space-y-2">
+                <span className="block h-4 w-28 rounded-sm bg-surface-hover" />
+                <span className="block h-3 w-44 rounded-sm bg-surface-hover" />
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : visible.length > 0 ? (
+        <ul className="-mt-2 divide-y divide-border-soft/60">
+          {visible.map((row) => (
+            <ProviderRow
+              key={row.provider}
+              management={row}
+              usage={usageOf(row.provider)}
+              usageLoading={usageLoading}
+              login={loginOf(row.provider)}
+              now={now}
+              onOpen={() => setOpenProvider(row.provider)}
+              onUpdate={() => requestUpdate(row)}
+            />
+          ))}
+        </ul>
+      ) : (
+        <p className="font-sans text-[14px] leading-6 text-text-muted">No installed providers found.</p>
+      )}
+
+      {opened && (
+        <ProviderDialog
+          key={opened.provider}
+          management={opened}
+          usage={usageOf(opened.provider)}
+          login={loginOf(opened.provider)}
+          loginBusy={loginBusyProvider === opened.provider}
+          loginError={loginFailure?.provider === opened.provider ? loginFailure.message : undefined}
+          onLoginStart={(mode) => void runProviderLogin(opened.provider, mode)}
+          onLoginCancel={() => void runProviderLogin(opened.provider, 'cancel')}
+          onLoginCode={(code) => void runProviderLogin(opened.provider, { code })}
+          updateLocked={Boolean(cliData?.upgradeLocked)}
+          onUpdate={() => requestApply(opened)}
+          contextLimit={openedLimit}
+          contextLimitError={
+            contextLimitFailure?.provider === opened.provider ? contextLimitFailure.message : undefined
+          }
+          contextLimitSaving={savingContextProvider === opened.provider}
+          onContextLimitChange={(maxTokens) => openedLimit && void changeContextLimit(openedLimit.provider, maxTokens)}
+          runtimeCommand={openedCommand}
+          runtimeCommandError={
+            runtimeCommandFailure?.provider === opened.provider ? runtimeCommandFailure.message : commandUnknown
+          }
+          runtimeCommandSaving={savingRuntimeCommandProvider === opened.provider}
+          onRuntimeCommandSave={(command, args) => void changeRuntimeCommand(opened.provider, command, args)}
+          onClose={() => setOpenProvider(undefined)}
+        />
+      )}
       {modal}
-    </Fragment>
+    </>
   );
 }

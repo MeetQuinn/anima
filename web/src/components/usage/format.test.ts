@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ProviderUsageRow } from '@shared/provider-usage';
-import { extraValue, providerUsageErrorMessage } from './format';
+import { extraValue, providerLine, providerUsageErrorMessage } from './format';
 
 it.each([
   ['62500.0000000000', '62,500'],
@@ -35,4 +35,31 @@ it('shows a not_configured error, such as agy update, and hides an unknown one',
   const update = 'Antigravity CLI 1.1.10 cannot report quota; 1.1.11 or later can (`agy update`).';
   expect(providerUsageErrorMessage(row({ message: update, type: 'not_configured' }))).toBe(update);
   expect(providerUsageErrorMessage(row({ message: 'agy exited with code 1', type: 'unknown' }))).toBeNull();
+});
+
+it('says in one line whose account it is and what is left, or what is wrong', () => {
+  const row = (extra: Partial<ProviderUsageRow>): ProviderUsageRow => ({
+    checkedAt: '2026-11-27T08:00:00.000Z',
+    extras: [],
+    label: 'Codex',
+    provider: 'codex-cli',
+    source: 'native',
+    status: 'available',
+    windows: [],
+    ...extra,
+  });
+  const connection = { credential: 'helper', method: 'api-key', scope: 'machine-default', status: 'configured' } as const;
+  expect(providerLine(row({
+    account: 'op@example.com',
+    extras: [{ balance: 'pro', label: 'Plan' }, { balance: '62487.4210000000', label: 'Credits' }],
+  }))).toEqual({ text: 'op@example.com · Pro · 62,487 credits' });
+  // An API key has no sign-in to be wrong and no quota to be missing.
+  expect(providerLine(row({ connection: { ...connection, endpoint: 'http://127.0.0.1:18318' }, status: 'unavailable' })))
+    .toEqual({ text: 'API key · 127.0.0.1:18318', trouble: false });
+  expect(providerLine(row({ error: { message: 'expired', type: 'unauthorized' }, status: 'unavailable' })))
+    .toEqual({ text: 'Sign-in expired', trouble: true });
+  // Credentials that couldn't be told are neither signed out nor connected.
+  expect(providerLine(row({ connection: { ...connection, credential: 'none', method: 'unknown', status: 'unknown' }, status: 'unavailable' })).text)
+    .toBe('Credentials · Not checked');
+  expect(providerLine(undefined)).toEqual({ text: 'Not configured' });
 });

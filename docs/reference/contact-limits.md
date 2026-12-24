@@ -5,21 +5,23 @@ description: Which actions the do-not-contact list blocks in Slack and Linear, h
 
 # Do-not-contact list
 
-Agents on this host connected to this workspace will not DM or @mention these people. Channel messages are unaffected.
+Agents won't DM, @mention or assign work to the people listed here. What these people write still reaches agents.
 
-That's the rule as the dashboard shows it for Slack. Below is how to edit the list, and exactly what it blocks in Slack and Linear.
+That's the rule as the dashboard shows it. Below is how to edit the list, and exactly what it blocks in Slack and Linear.
 
 ## Edit the list
 
-Open **Settings > Outreach limits**. Every Slack and Linear workspace that a teammate on this computer is connected to has its own list.
+Open **Settings > Outreach limits**. It's one list for every Slack and Linear workspace that a teammate on this computer is connected to.
 
-1. Select **+** on the workspace's list.
-2. Search by name or `@username`. If two people share a name, check the member ID.
+1. Select **Add person**.
+2. Search by name or `@username`. The line under each name says which workspace they're in. If two people share a name, check the `@username`.
 3. Select **Add**.
 
-Changes apply to the next message, without a restart, for every teammate connected to that workspace. To remove someone, select the button next to their name and confirm.
+Someone is listed for one workspace at a time. To cover a person in both Slack and Linear, add both.
 
-If Anima can't load the workspace's directory, saved entries still apply. Repair the connection and select **Retry lookup**. The list for a workspace you've disconnected stays, so you can still remove entries.
+Changes apply to the next message, without a restart, for every teammate connected to that workspace. To remove someone, point at their row, select **Remove**, and confirm.
+
+If Anima can't load the people in a workspace, the ones already listed still apply. Repair the connection and select **Retry**. People listed for a workspace you've disconnected stay listed too, and you can still remove them.
 
 The list belongs to one Anima installation. If you run Anima on several computers, set it on each. Feishu isn't covered.
 

@@ -15,32 +15,12 @@ export interface SettingsPageMeta {
   label: string;
 }
 
-export interface SettingsGroup {
-  label: string;
-  pages: SettingsPageMeta[];
-}
-
-/**
- * Two groups. Runtime is what the instance IS (status, providers, spend);
- * Policies is what its agents may DO. Rules an operator edits deserve their own
- * heading rather than hiding under a status panel.
- */
-export const SETTINGS_GROUPS: readonly SettingsGroup[] = [
-  {
-    label: 'System',
-    pages: [
-      { id: 'server', label: 'Server' },
-      { id: 'providers', label: 'Providers' },
-      { id: 'token-usage', label: 'Token usage' },
-    ],
-  },
-  {
-    label: 'Policies',
-    pages: [{ id: 'outreach-limits', label: 'Outreach limits' }],
-  },
+export const SETTINGS_PAGES: readonly SettingsPageMeta[] = [
+  { id: 'server', label: 'Server' },
+  { id: 'providers', label: 'Providers' },
+  { id: 'token-usage', label: 'Token usage' },
+  { id: 'outreach-limits', label: 'Outreach limits' },
 ];
-
-export const SETTINGS_PAGES: readonly SettingsPageMeta[] = SETTINGS_GROUPS.flatMap((g) => g.pages);
 
 export function isSettingsPageId(value: string | undefined): value is SettingsPageId {
   return value !== undefined && (SETTINGS_PAGE_IDS as readonly string[]).includes(value);

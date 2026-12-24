@@ -57,21 +57,17 @@ it('validates a global origin, saves it normalized, refreshes the Linear setup a
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['server', 'public-url-check'] });
   expect(screen.queryByRole('textbox', { name: 'Public address' })).toBeNull();
   expect(screen.getByText('https://anima.example.com')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Edit public address' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /^Edit public address/ })).toBeTruthy();
 });
 
-it('a saved address is checked: one forwarding target, and what to update after changing it', async () => {
+it('a saved address is checked, and what to update after changing it waits for the change', async () => {
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
   mount();
-  await screen.findByText(/Address reaches this dashboard\./);
+  await screen.findByText(/Reaches this dashboard\./);
   expect(api.check).toHaveBeenCalledTimes(1);
-  expect(screen.getByText('Dashboard password enabled.')).toBeTruthy();
-  expect(screen.getByText(/Point this address at this dashboard/)).toBeTruthy();
-  expect(screen.getByText('/webhooks/linear')).toBeTruthy();
-  expect(screen.queryByText('/api/linear/oauth/callback')).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('A password protects it.');
   expect(screen.queryByText(/update existing Linear apps’ webhook and callback URLs/)).toBeNull();
   expect(screen.queryByRole('textbox')).toBeNull();
-  expect(screen.getByText('Setup and access protection').closest('details')?.open).toBe(false);
 });
 
 it('without a dashboard password or a dashboard answer, protection remains unconfirmed', async () => {
@@ -79,8 +75,7 @@ it('without a dashboard password or a dashboard answer, protection remains uncon
   api.check.mockResolvedValue(checked({ reachable: true, status: 200, passwordSet: false }));
   mount();
   await screen.findByText(/No dashboard password\. Access protection is unconfirmed/);
-  const command = within(screen.getByRole('status')).getByText('npx -y @meetquinn/animactl@latest dashboard-auth set --password-stdin');
-  expect(command.closest('details')).toBeNull();
+  expect(within(screen.getByRole('status')).getByRole('link', { name: 'Set a password' }).getAttribute('href')).toMatch(/remote-access#set-a-password$/);
 });
 
 const WARNING = 'Anyone can open the dashboard at this address';
@@ -91,12 +86,12 @@ it('warns prominently when Anima opened the dashboard through the address withou
   mount();
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain(WARNING);
-  expect(alert.textContent).toContain('No sign-in was required. Anyone with this address can access your agents and settings.');
-  expect(alert.textContent).toContain('let /webhooks/ through');
-  expect(within(alert).getByText('npx -y @meetquinn/animactl@latest dashboard-auth set --password-stdin')).toBeTruthy();
+  expect(alert.textContent).toContain('No sign-in was required, so anyone with this address can reach your agents and settings.');
+  expect(alert.textContent).toContain('a sign-in gateway in front of it that lets /webhooks/ through');
+  expect(within(alert).getByRole('link', { name: 'Set a password' })).toBeTruthy();
   // Still reachable, and no line beside it says what protects the dashboard.
   const status = screen.getByRole('status');
-  expect(status.textContent).toContain('Address reaches this dashboard.');
+  expect(status.textContent).toContain('Reaches this dashboard.');
   expect(status.textContent).not.toMatch(/password|gateway|couldn’t open/);
   expect(screen.getAllByRole('alert')).toHaveLength(1);
 });
@@ -104,15 +99,15 @@ it('warns prominently when Anima opened the dashboard through the address withou
 const UNCONFIRMED = /protection is unconfirmed/i;
 
 it.each([
-  [{ passwordSet: true, dashboard: { open: false, status: 401 } }, 'Dashboard password enabled.'],
-  [{ passwordSet: true, dashboard: { open: false, status: 502 } }, 'Dashboard password enabled.'],
+  [{ passwordSet: true, dashboard: { open: false, status: 401 } }, 'A password protects it.'],
+  [{ passwordSet: true, dashboard: { open: false, status: 502 } }, 'A password protects it.'],
   [{ passwordSet: false, dashboard: { open: false, status: 401 } }, 'The address asked for sign-in or refused access (HTTP 401).'],
   [{ passwordSet: false, dashboard: { open: false, status: 403 } }, 'The address asked for sign-in or refused access (HTTP 403).'],
 ])('no warning, and what asked first, when the dashboard did not open at the address: %o', async (result, message) => {
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
   api.check.mockResolvedValue(checked({ reachable: true, status: 200, ...result }));
   mount();
-  await screen.findByText(/Address reaches this dashboard\./);
+  await screen.findByText(/Reaches this dashboard\./);
   const status = screen.getByRole('status');
   expect(status.textContent).toContain(message);
   expect(status.textContent).not.toMatch(UNCONFIRMED);
@@ -134,14 +129,11 @@ it.each([
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
   api.check.mockResolvedValue(checked({ reachable: true, status: 200, passwordSet: false, dashboard: { open: false, status: code } }));
   mount();
-  await screen.findByText(/Address reaches this dashboard\./);
+  await screen.findByText(/Reaches this dashboard\./);
   const status = screen.getByRole('status');
   expect(status.textContent).toContain(`The dashboard check ${seen}; access protection is unconfirmed.`);
   expect(status.textContent).toMatch(UNCONFIRMED);
-  expect(status.textContent).toContain('Use a sign-in gateway or set a dashboard password on this machine:');
-  const command = within(status).getByText('npx -y @meetquinn/animactl@latest dashboard-auth set --password-stdin');
-  expect(command.closest('details')).toBeNull();
-  expect(screen.getByText('Setup and access protection').closest('details')?.open).toBe(false);
+  expect(within(status).getByRole('link', { name: 'Set a password' })).toBeTruthy();
   expect(status.textContent).not.toMatch(/asked for sign-in|Keep/);
   expect(screen.queryByRole('alert')).toBeNull();
 });
@@ -169,7 +161,7 @@ it.each([
   expect(alert.textContent).toContain('Not reachable');
   expect(alert.textContent).toContain(message);
   fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
-  await screen.findByText(/Address reaches this dashboard\./);
+  await screen.findByText(/Reaches this dashboard\./);
 });
 
 it('a failed read offers a retry instead of an empty form', async () => {
@@ -186,7 +178,7 @@ it.each(['Cancel', 'Escape'])('edits a saved address on demand, cancels with %s,
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
   api.save.mockResolvedValue({ publicUrl: 'https://new.example.com' });
   mount();
-  const edit = await screen.findByRole('button', { name: 'Edit public address' });
+  const edit = await screen.findByRole('button', { name: /^Edit public address/ });
   expect(screen.queryByRole('textbox')).toBeNull();
   fireEvent.click(edit);
   let input = screen.getByRole('textbox', { name: 'Public address' }) as HTMLInputElement;
@@ -199,9 +191,9 @@ it.each(['Cancel', 'Escape'])('edits a saved address on demand, cancels with %s,
   else fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(api.save).not.toHaveBeenCalled();
   expect(screen.queryByRole('textbox')).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit public address' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Edit public address/ }));
 
-  fireEvent.click(screen.getByRole('button', { name: 'Edit public address' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Edit public address/ }));
   input = screen.getByRole('textbox', { name: 'Public address' }) as HTMLInputElement;
   expect(input.value).toBe('https://anima.example.com');
   fireEvent.change(input, { target: { value: 'https://new.example.com/' } });
@@ -210,5 +202,5 @@ it.each(['Cancel', 'Escape'])('edits a saved address on demand, cancels with %s,
   expect(api.save).toHaveBeenCalledWith('https://new.example.com');
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.getByText('https://new.example.com')).toBeTruthy();
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Edit public address' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Edit public address/ }));
 });

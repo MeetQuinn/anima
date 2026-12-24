@@ -149,7 +149,7 @@ it('shows whether Linear can reach the public address while connecting', async (
   expect(alert.textContent).toContain('A sign-in page or access rule answered (HTTP 302). Bypass /webhooks/ in your gateway');
   api.check.mockResolvedValueOnce({ publicUrl: setup.publicUrl, reachable: true, status: 200, passwordSet: true, checkedAt: '2026-11-03T00:00:01Z' });
   fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
-  await within(dialog).findByText(/Address reaches this dashboard\./);
+  await within(dialog).findByText(/Reaches this dashboard\./);
   expect(api.check).toHaveBeenCalledTimes(2);
 });
 
@@ -346,8 +346,8 @@ it('asks for the public address in place when it is missing, then continues to t
   expect(await within(dialog).findByRole('heading', { name: 'Give Anima a public address' })).toBeTruthy();
   const input = screen.getByLabelText('Public address');
   expect(document.activeElement).toBe(input);
-  // One forwarding target; no per-integration routes to copy.
-  expect(within(dialog).getByText(/Point this address at this dashboard/)).toBeTruthy();
+  // How to set one up is a page of its own; no per-integration routes to copy.
+  expect(within(dialog).getByRole('link', { name: 'How to set one up' })).toBeTruthy();
   expect(within(dialog).queryByText('/api/linear/oauth/callback')).toBeNull();
   expect(screen.queryByRole('link', { name: 'Create app in Linear' })).toBeNull();
   api.saveAddress.mockResolvedValue({ publicUrl: 'https://agents.example.com' });

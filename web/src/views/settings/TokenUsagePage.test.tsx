@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -114,116 +114,35 @@ describe('TokenUsagePage', () => {
   it('keeps a small share readable instead of rounding it to zero', () => {
     expect(formatShare(0.04)).toBe('0.0');
     expect(formatShare(0.9)).toBe('0.9');
+    expect(formatShare(0.97)).toBe('1');
     expect(formatShare(54.4)).toBe('54');
   });
 
-  it('shows the windowed total, the busiest day, and a ranked agent list', async () => {
+  it('shows the total and since when, the busiest day, and every agent that used any', async () => {
     api.fetchAgentTokenUsage.mockResolvedValue(
       report([
         agent('bram', 'Bram', 0),
-        agent('mira', 'Mira', 350, {
-          avatarUrl: 'https://avatars.example/mira.png',
-          coverageStartedAt: '2026-08-01T00:00:00.000Z',
-        }),
+        ...Array.from({ length: 12 }, (_, index) => agent(`a${index}`, `Agent ${index}`, 100 + index)),
+        agent('mira', 'Mira', 350, { avatarUrl: 'https://avatars.example/mira.png' }),
       ]),
     );
     renderPanel();
 
-    expect(await screen.findByText('Mira')).toBeTruthy();
-    expect(screen.getByText('Past 52 weeks')).toBeTruthy();
-    expect(screen.getByText(/Busiest day/)).toBeTruthy();
-    expect(screen.getByText('Top agents')).toBeTruthy();
-
-    // The number under this label is a windowed total at every layer:
-    // currentTokenUsageRange asks for 52 weeks, the report resolves it through
-    // store.listBetween, and the route rejects a span over 371 days. There is
-    // no lifetime figure to render, so nothing may claim to be one.
+    const list = within(await screen.findByRole('list', { name: 'Agents' }));
+    // The report covers at most 52 weeks, so nothing may claim to be a lifetime total.
+    expect(screen.getByText(/^tokens since /)).toBeTruthy();
+    expect(screen.getByText(/on the busiest day/)).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/lifetime|all.time|total ever/i);
 
-    // Sorted, not registry order: Mira has usage, Bram has none, and the mock
-    // returns Bram first.
-    const rows = screen.getAllByRole('button').filter((node) => /Mira|Bram/.test(node.textContent ?? ''));
-    expect(rows.map((row) => row.querySelector('.font-serif')?.textContent)).toEqual(['Mira', 'Bram']);
-    expect(rows[0]?.textContent).toContain('100% · peak 350');
-    // A share that rounds to zero keeps a decimal rather than reading as
-    // "used nothing".
-    expect(rows[1]?.textContent).toContain('0.0%');
-    expect(screen.getByText('Mira').closest('button')?.querySelector('img')?.getAttribute('src'))
-      .toBe('https://avatars.example/mira.png');
-    expect(screen.getByText('Bram').closest('button')?.querySelector('[aria-hidden="true"]')?.textContent)
-      .toBe('B');
+    // Most first, nobody cut off, and no row for an agent that used nothing.
+    const rows = list.getAllByRole('link');
+    expect(rows).toHaveLength(13);
+    expect(rows[0]?.textContent).toContain('Mira');
+    expect(rows[0]?.getAttribute('href')).toBe('/agents/mira/profile');
+    expect(rows[0]?.querySelector('img')?.getAttribute('src')).toBe('https://avatars.example/mira.png');
+    expect(list.queryByText('Bram')).toBeNull();
 
-    // Measured usage still reads as measured even while aggregate coverage is
-    // incomplete (Bram has never started tracking).
-    expect(screen.getByLabelText(/350 tokens · partial tracking/)).toBeTruthy();
-
-    // The prose and the per-kind cache breakdown are gone, and the per-agent
-    // heatmap with them. Pinned as absences BECAUSE the positives above are
-    // pinned in the same render: over-removal cannot pass both halves.
-    expect(screen.queryByText(/Tokens processed · all agents/)).toBeNull();
-    expect(screen.queryByText(/All-agent totals become exact/)).toBeNull();
-    expect(screen.queryByText('By agent')).toBeNull();
-    expect(screen.queryByText(/shared intensity scale/)).toBeNull();
-    expect(document.body.textContent).not.toMatch(/cache/i);
-    expect(document.body.textContent).not.toMatch(/\bruns?\b|\bunknown\b/i);
-    expect(document.body.textContent).not.toMatch(/quota|cost/i);
-  });
-
-  // Three cases in one render because the floor is the whole point: remove it
-  // and Tiny goes to 0.5%, apply it unconditionally and Zero goes to 1% while
-  // its own row says 0.0%. Only the pair of bounds pins the intended rule.
-  it('floors a tiny share to a visible bar but leaves a zero share empty', async () => {
-    api.fetchAgentTokenUsage.mockResolvedValue(
-      report([agent('big', 'Big', 99_500), agent('tiny', 'Tiny', 500), agent('zero', 'Zero', 0)]),
-    );
-    renderPanel();
-
-    expect(await screen.findByText('Big')).toBeTruthy();
-    const widthOf = (name: string) =>
-      (screen.getByText(name).closest('button')?.querySelector('div[aria-hidden="true"] > div') as HTMLElement)
-        ?.style.width;
-
-    expect(widthOf('Big')).toBe('99.5%');
-    expect(widthOf('Tiny')).toBe('1%');
-    expect(widthOf('Zero')).toBe('0%');
-    // The bar and the number beside it must not disagree.
-    expect(screen.getByText('Zero').closest('button')?.textContent).toContain('0.0%');
-  });
-
-  it('never draws share ink when nothing was used at all', async () => {
-    api.fetchAgentTokenUsage.mockResolvedValue(report([agent('a', 'Ada', 0), agent('b', 'Bo', 0)]));
-    renderPanel();
-
-    expect(await screen.findByText('Ada')).toBeTruthy();
-    // Scoped to the rows on purpose: a document-wide `div[aria-hidden] > div`
-    // also matches the heatmap's month-label strip, which would have made this
-    // count wrong in a way that still looked like a number.
-    const bars = ['Ada', 'Bo'].map(
-      (name) =>
-        screen.getByText(name).closest('button')?.querySelector('div[aria-hidden="true"] > div') as HTMLElement,
-    );
-    expect(bars.length).toBe(2);
-    expect(bars.every(Boolean)).toBe(true);
-    expect(bars.every((bar) => bar.style.width === '0%')).toBe(true);
-  });
-
-  it('draws the top ten and leaves the rest to the sidebar', async () => {
-    api.fetchAgentTokenUsage.mockResolvedValue(
-      report(Array.from({ length: 13 }, (_, index) => agent(`a${index}`, `Agent ${index}`, (13 - index) * 1000))),
-    );
-    renderPanel();
-
-    expect(await screen.findByText('Agent 0')).toBeTruthy();
-    expect(screen.getByText('Agent 9')).toBeTruthy();
-    // The cut is real: the three smallest agents draw no row, and nothing
-    // stands in for them.
-    expect(screen.queryByText('Agent 10')).toBeNull();
-    expect(screen.queryByText('Agent 12')).toBeNull();
-    expect(screen.queryByText(/more agents/)).toBeNull();
+    // Measured usage still reads as measured while exact tracking is incomplete.
+    expect(screen.getByLabelText(/tokens · partial tracking/)).toBeTruthy();
   });
 });
-
-// The former dialog-focus contract (Close focus, Tab wrap, return focus) went
-// with the portal: this is now a routed page inside the settings shell, and
-// the shell's own tests pin page-switch focus. Nothing here may claim modal
-// behaviour anymore.

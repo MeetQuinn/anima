@@ -13,7 +13,7 @@ import {
 } from '@/api/linear';
 import { refreshAgentData } from '@/api/agents';
 import { Button } from '@/components/ui/button';
-import { PublicAddressForm, PublicAddressGuidance, PublicAddressTrouble } from '@/components/PublicUrlSettings';
+import { PublicAddressForm, PublicAddressGuide, PublicAddressTrouble } from '@/components/PublicUrlSettings';
 import { useNow } from '@/hooks/useNow';
 import { formatRelativeShort, shortIso } from '@/lib/format';
 import linearLogo from '@/assets/connections/linear.svg';
@@ -350,15 +350,9 @@ function PublicAddressStep({ onSaved }: { onSaved: () => void }) {
         Linear needs an HTTPS address that reaches this machine. Every agent uses the same one.
       </ConnectionHeader>
       <PublicAddressForm autoFocus onSaved={onSaved} />
-      <details className="group/guidance">
-        <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 font-sans text-[13px] text-text-muted hover:text-text md:min-h-0 [&::-webkit-details-marker]:hidden">
-          <ChevronRight className="size-3.5 shrink-0 transition-transform group-open/guidance:rotate-90" aria-hidden="true" />
-          How to set one up
-        </summary>
-        <div className="mt-2">
-          <PublicAddressGuidance />
-        </div>
-      </details>
+      <p className="font-sans text-[13px] leading-5 text-text-muted">
+        <PublicAddressGuide />
+      </p>
     </div>
   );
 }
