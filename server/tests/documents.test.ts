@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { listFolder, recentDocuments, searchFolder } from '../kb/document-folder.js';
-import { dateIn, titleIn } from '../kb/documents.js';
+import { dateIn, titleIn, walkDocuments } from '../kb/documents.js';
 import { defaultAgentConfig, withTempAnimaHome, writeAgentConfigs } from './helpers/harness.js';
 
 // A folder of files read as documents. The order comes from what is in a
@@ -84,5 +84,16 @@ test('a link is listed without reading what it leads to', async () => {
     assert.equal(page.page, undefined);
     assert.equal(page.entries.find((entry) => entry.name === 'README.md')?.title, undefined);
     assert.deepEqual(page.entries.find((entry) => entry.name === 'folder'), { name: 'folder', path: 'folder', type: 'dir', other: true });
+  });
+});
+
+test('a walk that is told to stop says that there may be more', async () => {
+  await withFolder(['a.md', 'b/c.md'], async (root) => {
+    assert.deepEqual((await walkDocuments(root)).documents.map((doc) => doc.path), ['a.md', 'b/c.md']);
+    let asked = 0;
+    const cut = await walkDocuments(root, { shouldStop: () => (asked += 1) > 2 });
+    assert.deepEqual(cut.documents.map((doc) => doc.path), ['a.md']);
+    assert.equal(cut.truncated, true);
+    assert.equal((await searchFolder(root, 'c', {}, () => true)).truncated, true);
   });
 });

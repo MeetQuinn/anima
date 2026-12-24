@@ -174,7 +174,8 @@ export function arrange(nodes: KbTreeNode[]): { entries: KbTreeNode[]; byDate: b
   return { entries, byDate };
 }
 
-const WALK_LIMIT = 20_000;
+const WALK_SCAN_LIMIT = 50_000;
+const WALK_TIME_LIMIT_MS = 1_500;
 
 export interface WalkedDocument {
   path: string;
@@ -182,30 +183,47 @@ export interface WalkedDocument {
   mtimeMs: number;
 }
 
-/** Every document under a folder, except in the folders to skip. */
+export interface DocumentWalk {
+  documents: WalkedDocument[];
+  truncated: boolean;
+}
+
+/**
+ * Every document under a folder, except in the folders to skip. Like the search
+ * by name it is bounded and goes level by level, so what a limit leaves out is deep.
+ */
 export async function walkDocuments(
   root: string,
-  skip: ReadonlySet<string> = new Set(),
-): Promise<WalkedDocument[]> {
-  const found: WalkedDocument[] = [];
+  { skip, shouldStop = () => false }: { skip?: ReadonlySet<string>; shouldStop?: () => boolean } = {},
+): Promise<DocumentWalk> {
+  const deadline = Date.now() + WALK_TIME_LIMIT_MS;
+  const documents: WalkedDocument[] = [];
   const dirs = [''];
+  let scanned = 0;
   for (const dir of dirs) {
-    const entries = await readdir(join(root, dir), { withFileTypes: true }).catch(() => []);
+    const entries = await opendir(join(root, dir)).catch(() => undefined);
+    if (!entries) continue;
     const files: string[] = [];
-    for (const entry of entries) {
+    let truncated = false;
+    for await (const entry of entries) {
+      scanned += 1;
+      if (scanned > WALK_SCAN_LIMIT || Date.now() > deadline || shouldStop()) {
+        truncated = true;
+        break;
+      }
       const path = dir ? `${dir}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
-        if (!isAsideFolder(entry.name) && !skip.has(join(root, path))) dirs.push(path);
+        if (!isAsideFolder(entry.name) && !skip?.has(join(root, path))) dirs.push(path);
       } else if (entry.isFile() && isDocument(entry.name)) files.push(path);
     }
-    found.push(...(await Promise.all(files.map(async (path) => ({
+    documents.push(...(await Promise.all(files.map(async (path) => ({
       path,
       name: path.split('/').at(-1)!,
       mtimeMs: (await stat(join(root, path)).catch(() => undefined))?.mtimeMs ?? 0,
     })))));
-    if (found.length >= WALK_LIMIT) break;
+    if (truncated) return { documents, truncated };
   }
-  return found;
+  return { documents, truncated: false };
 }
 
 /** The folders above a document, each with its page and title, outermost first. */

@@ -230,9 +230,9 @@ export function DocBrowser({
     if (filterQuery.trim() || rootQuery.isPending || !rowToRestore || !restorePendingRef.current) return;
     const t = setTimeout(() => {
       const rows = Array.from(
-        treeRef.current?.querySelectorAll<HTMLElement>('[data-tree-row][data-type="file"]') ?? [],
+        treeRef.current?.querySelectorAll<HTMLElement>('[data-tree-row][data-target]') ?? [],
       );
-      const row = rows.find((candidate) => candidate.dataset.path === rowToRestore);
+      const row = rows.find((candidate) => candidate.dataset.target === rowToRestore);
       if (!row) return;
       restorePendingRef.current = false;
       row.scrollIntoView({ block: 'center' });
@@ -353,15 +353,10 @@ export function DocBrowser({
         e.preventDefault();
         const p = focused.dataset.path;
         if (p && focused.dataset.type === 'dir' && expanded.has(p)) toggleDir(p);
-      } else if (e.key === 'Enter' && focused) {
-        e.preventDefault();
-        const p = focused.dataset.path;
-        if (!p) return;
-        if (focused.dataset.type === 'file') selectFile(p);
-        else if (focused.dataset.type === 'dir' && !filterQuery) toggleDir(p);
       }
+      // Enter is the button's own click, so it does what a click does.
     },
-    [expanded, filterQuery, toggleDir, selectFile],
+    [expanded, filterQuery, toggleDir],
   );
 
   // On a phone the list and the document are two screens.
