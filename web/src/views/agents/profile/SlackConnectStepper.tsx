@@ -133,10 +133,12 @@ function TokenField({
 
 interface Props {
   agentId: string;
+  /** Checking the tokens or connecting: no leaving until it is known how that ended. */
+  onBusyChange?: (busy: boolean) => void;
   onConnect?: () => void;
 }
 
-export function SlackConnectStepper({ agentId, onConnect }: Props) {
+export function SlackConnectStepper({ agentId, onBusyChange, onConnect }: Props) {
   const [step1Done, setStep1Done] = useState(false);
   const [reusedApp, setReusedApp] = useState(false);
   const [appToken, setAppToken] = useState('');
@@ -149,6 +151,11 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
   const [connected, setConnected] = useState(false);
 
   const validateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onBusyChange?.(connecting);
+    return () => onBusyChange?.(false);
+  }, [connecting, onBusyChange]);
 
   const appVerified = appState.status === 'verified';
   const botVerified = botState.status === 'verified';
@@ -188,9 +195,6 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
   );
 
   async function handleConnect() {
-    if (connecting || connected) return;
-    setConnecting(true);
-    setConnectError(undefined);
     try {
       await connectAgentSlack(agentId, { appToken: appToken.trim(), botToken: botToken.trim() });
       setConnected(true);
@@ -199,12 +203,12 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
     } catch (err) {
       setConnectError(err instanceof Error ? err.message : 'Couldn’t connect to Slack. Try again.');
       setConnectionResult(null);
-    } finally {
-      setConnecting(false);
     }
   }
 
   async function checkConnection() {
+    setConnecting(true);
+    setConnectError(undefined);
     try {
       const res = await validateAgentSlackTokens(agentId, {
         appToken: appToken.trim(),
@@ -212,7 +216,7 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
       });
       if (res.connection.valid) {
         setConnectionResult(res.connection);
-        void handleConnect();
+        await handleConnect();
       } else if (res.connection.reason === 'app_mismatch') {
         setConnectError(MISMATCH_COPY);
         setAppState({ status: 'idle' });
@@ -225,14 +229,16 @@ export function SlackConnectStepper({ agentId, onConnect }: Props) {
       }
     } catch {
       setConnectError('Couldn’t reach Slack to verify your tokens. Try again in a moment.');
+    } finally {
+      setConnecting(false);
     }
   }
 
   // Once both tokens are individually verified, validate the pair.
   useEffect(() => {
-    if (appVerified && botVerified && !connecting && !connected) {
-      setTimeout(() => void checkConnection(), 0);
-    }
+    if (!appVerified || !botVerified || connecting || connected) return;
+    const timer = setTimeout(() => void checkConnection(), 0);
+    return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [appVerified, botVerified]);
 

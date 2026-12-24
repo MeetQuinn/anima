@@ -30,6 +30,8 @@ interface Props {
   back?: StepAction;
   /** The agent is in Feishu and the dashboard knows it: on to the permissions. */
   connected?: boolean;
+  /** Saving an existing app: no leaving until it is known how that ended. */
+  onBusyChange?: (busy: boolean) => void;
   /** How it connected: only an app Anima made knows its owner and greets them. */
   onConnect?: (source: 'registerApp' | 'manual') => void;
   onDone?: () => void;
@@ -40,7 +42,7 @@ type ExistingModeReason = 'manual' | 'failed';
 
 const CREATE_APP_FALLBACK_ERROR = 'Couldn’t create your Feishu app.';
 
-export function FeishuConnectStepper({ agentId, agentName, back, connected = false, onConnect, onDone }: Props) {
+export function FeishuConnectStepper({ agentId, agentName, back, connected = false, onBusyChange, onConnect, onDone }: Props) {
   const defaultBotName = agentName?.trim() || 'Anima {user}';
   const [setupMode, setSetupMode] = useState<SetupMode>('create');
   const [existingReason, setExistingReason] = useState<ExistingModeReason>('manual');
@@ -69,6 +71,11 @@ export function FeishuConnectStepper({ agentId, agentName, back, connected = fal
       clearSlowTimer();
     };
   }, []);
+
+  useEffect(() => {
+    onBusyChange?.(saving);
+    return () => onBusyChange?.(false);
+  }, [saving, onBusyChange]);
 
   useFeishuRegistrationPoll({
     agentId,

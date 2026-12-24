@@ -46,14 +46,18 @@ export function agentHasConnectedTransport(agent: AgentTransportSnapshot): boole
   return agentSlackConnected(agent) || agentFeishuConnected(agent) || agent.linear?.connected === true || agent.zoom?.enabled === true;
 }
 
-export function agentPrimaryTransportKind(agent: AgentTransportSnapshot): AgentTransportKind | undefined {
+/** The team chat the agent is in. */
+export function agentChatKind(agent: AgentTransportSnapshot): 'slack' | 'feishu' | undefined {
   // V1 product model is one team/workspace platform. Feishu-connected dev agents
   // may still carry Slack credentials as a runtime bootstrap bridge; keep that
   // implementation detail out of the user-facing platform label.
   if (agentFeishuConnected(agent)) return 'feishu';
   if (agentSlackConnected(agent)) return 'slack';
-  if (agent.linear?.connected) return 'linear';
   return undefined;
+}
+
+export function agentPrimaryTransportKind(agent: AgentTransportSnapshot): AgentTransportKind | undefined {
+  return agentChatKind(agent) ?? (agent.linear?.connected ? 'linear' : undefined);
 }
 
 export function agentConfiguredPlatformKind(agent: AgentTransportSnapshot): AgentTransportKind | undefined {

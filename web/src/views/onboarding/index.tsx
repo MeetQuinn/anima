@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useAgents } from '@/hooks/useAgentDirectory';
 import { agentColor, initialOf } from '@/lib/avatars';
 import { InlineError, OwnPage, PageBack, PageHeading, StepActions } from '@/views/agents/profile/Connection';
-import { PlaceConnect, PlaceList, PLACES, type Place } from '@/views/agents/profile/Places';
+import { PlaceConnect, PlaceList, PLACES, useAgentChat, type Place } from '@/views/agents/profile/Places';
 import { EditAffordance } from '@/views/agents/profile/Primitives';
 import { agentIdFromName } from '@shared/agent-config';
 import { DEFAULT_AGENT_HOMES_ROOT, defaultAgentHomePath } from '@shared/agent-home';
@@ -37,6 +37,7 @@ export function AgentCreateFlow({
   teams = [],
   defaultTeamId = DEFAULT_TEAM_ID,
   onClose,
+  onCreated,
   onFinish,
 }: {
   /** The first agent ever: a page of its own, with nothing behind it to go back to. */
@@ -46,6 +47,7 @@ export function AgentCreateFlow({
   defaultTeamId?: string;
   /** Left before there was an agent. */
   onClose: () => void;
+  onCreated?: () => void;
   onFinish?: (agentId: string, result: FlowResult) => void;
 }) {
   const [agent, setAgent] = useState<{ id: string; name: string } | null>(null);
@@ -53,6 +55,9 @@ export function AgentCreateFlow({
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const chat = useAgentChat(agent?.id);
+  // In a chat already, the flow goes on from there. Linear can come beside it.
+  const at = place === 'linear' ? place : (chat ?? place);
 
   const leave = useCallback(
     async (result: FlowResult = {}) => {
@@ -82,12 +87,15 @@ export function AgentCreateFlow({
           teamId={defaultTeamId}
           wide={firstRun}
           onBusyChange={setBusy}
-          onCreated={setAgent}
+          onCreated={(created) => {
+            setAgent(created);
+            onCreated?.();
+          }}
         />
       </Frame>
     );
 
-  if (!place)
+  if (!at)
     return (
       <Frame
         key="places"
@@ -103,19 +111,21 @@ export function AgentCreateFlow({
       </Frame>
     );
 
+  const back = connected || at === chat ? undefined : () => setPlace(null);
   return (
     <Frame
-      key={place}
-      announce={`Connect ${agent.name} to ${PLACES[place].label}`}
+      key={at}
+      announce={`Connect ${agent.name} to ${PLACES[at].label}`}
       busy={busy}
-      onBack={connected ? undefined : () => setPlace(null)}
-      onClose={() => void leave(connected ? { place } : {})}
+      onBack={back}
+      onClose={() => void leave({ place: connected ? at : chat })}
     >
       <PlaceConnect
         agentId={agent.id}
         agentName={agent.name}
-        place={place}
-        back={connected ? undefined : { label: 'Back', disabled: busy, onClick: () => setPlace(null) }}
+        place={at}
+        already={at !== place}
+        back={back && { label: 'Back', disabled: busy, onClick: back }}
         onBusyChange={setBusy}
         onConnected={() => setConnected(true)}
         onDone={(result) => void leave(result)}
@@ -338,7 +348,7 @@ export function OnboardingPage() {
   const navigate = useNavigate();
   const { data: agents, isPending } = useAgents();
   // Opened or reloaded with an agent already here: what's left to do is on its Profile.
-  // One made in this visit is still in the flow.
+  // One made in this visit is still in the flow, also when the list couldn't be read at first.
   const [first, setFirst] = useState(false);
   if (!first && agents?.length === 0) setFirst(true);
   if (!first && isPending) return null;
@@ -347,6 +357,7 @@ export function OnboardingPage() {
     <AgentCreateFlow
       firstRun
       onClose={() => void navigate('/')}
+      onCreated={() => setFirst(true)}
       onFinish={(id, result) => void navigate(...destination(id, result))}
     />
   );

@@ -178,7 +178,10 @@ export function LinearConnect({
   onBusyChange?: (busy: boolean) => void;
 }) {
   const linear = useLinearConnection(agentId);
-  useEffect(() => onBusyChange?.(linear.busy), [linear.busy, onBusyChange]);
+  useEffect(() => {
+    onBusyChange?.(linear.busy);
+    return () => onBusyChange?.(false);
+  }, [linear.busy, onBusyChange]);
   return <LinearDialogBody agentId={agentId} agentName={agentName} avatarUrl={avatarUrl} linear={linear} />;
 }
 

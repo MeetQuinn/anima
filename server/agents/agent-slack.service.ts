@@ -14,6 +14,7 @@ import {
   type AgentSlackManifestUpgradeRequest,
 } from '../../shared/slack-manifest.js';
 import { AgentConfigError } from './agent-config-ops.js';
+import { cancelFeishuAppRegistration } from './agent-feishu.service.js';
 import { AgentService } from './agent.service.js';
 import {
   appIdFromAppToken,
@@ -52,23 +53,28 @@ export class AgentSlackService {
     }
     const connection = validation.connection;
     const hasCurrentManifest = hasRequiredSlackManifestBotScopes(await getBotTokenScopes(input.botToken).catch(() => []));
-    return this.agentService.updateConfig((current) => ({
-      ...current,
-      slack: {
-        ...current.slack,
-        appId: connection.appId || '',
-        appToken: input.appToken,
-        avatarUrl: connection.botAvatarUrl || '',
-        ...(connection.botHandle ? { botHandle: connection.botHandle } : {}),
-        ...(connection.botName ? { botName: connection.botName } : {}),
-        ...(connection.botUserId ? { botUserId: connection.botUserId } : {}),
-        botToken: input.botToken,
-        manifestVersion: hasCurrentManifest ? CURRENT_SLACK_MANIFEST_VERSION : 0,
-        teamId: connection.teamId || '',
-        workspaceIconUrl: connection.workspaceIconUrl || '',
-        workspaceName: connection.workspaceName || '',
-      },
-    }));
+    return this.agentService.updateConfig((current) => {
+      // An agent has one team chat, and a Feishu code shown earlier may still be open
+      // somewhere. Under the config lock, so confirming it can't slip in between.
+      cancelFeishuAppRegistration(current.id, 'Slack was connected instead.');
+      return {
+        ...current,
+        slack: {
+          ...current.slack,
+          appId: connection.appId || '',
+          appToken: input.appToken,
+          avatarUrl: connection.botAvatarUrl || '',
+          ...(connection.botHandle ? { botHandle: connection.botHandle } : {}),
+          ...(connection.botName ? { botName: connection.botName } : {}),
+          ...(connection.botUserId ? { botUserId: connection.botUserId } : {}),
+          botToken: input.botToken,
+          manifestVersion: hasCurrentManifest ? CURRENT_SLACK_MANIFEST_VERSION : 0,
+          teamId: connection.teamId || '',
+          workspaceIconUrl: connection.workspaceIconUrl || '',
+          workspaceName: connection.workspaceName || '',
+        },
+      };
+    });
   }
 
   async getManifestUpdateInfo(): Promise<AgentSlackManifestUpdateInfo> {

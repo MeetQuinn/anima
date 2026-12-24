@@ -58,6 +58,17 @@ interface FeishuAppRegistrationSession extends FeishuAppRegistrationStatus {
 
 const registrationSessions = new Map<string, FeishuAppRegistrationSession>();
 
+/** Stops waiting for a new app to be confirmed in Feishu: confirming it later connects nothing. */
+export function cancelFeishuAppRegistration(agentId: string, message: string): void {
+  for (const session of registrationSessions.values()) {
+    if (session.agentId !== agentId) continue;
+    if (session.state === 'connected' || session.state === 'failed') continue;
+    session.abortController.abort();
+    session.state = 'failed';
+    session.error = { code: 'abort', message };
+  }
+}
+
 interface AgentFeishuServiceDeps {
   getFeishuAppScopes?: GetFeishuAppScopes;
   getFeishuBotInfo?: GetFeishuBotInfo;
@@ -68,7 +79,7 @@ export class AgentFeishuService {
   constructor(private readonly agentId: string, private readonly deps: AgentFeishuServiceDeps = {}) {}
 
   async connect(input: AgentConnectFeishuRequest) {
-    this.abortActiveRegistration('Manual Feishu credentials were connected instead.');
+    cancelFeishuAppRegistration(this.agentId, 'Manual Feishu credentials were connected instead.');
     const service = defaultAgentRegistryService.serviceFor(this.agentId);
     const saved = await service.updateConfig((current) => ({
       ...current,
@@ -167,7 +178,7 @@ export class AgentFeishuService {
   }
 
   async startAppRegistration(input: AgentFeishuRegisterAppRequest = {}): Promise<FeishuAppRegistrationStatus> {
-    this.abortActiveRegistration();
+    cancelFeishuAppRegistration(this.agentId, 'A newer Feishu app registration was started.');
     const agent = await defaultAgentRegistryService.serviceFor(this.agentId).getConfig();
     const requestedBotName = input.botName?.trim();
     const fallbackBotName = input.botName === undefined
@@ -236,16 +247,6 @@ export class AgentFeishuService {
     return registrationStatus(session);
   }
 
-  private abortActiveRegistration(message = 'A newer Feishu app registration was started.'): void {
-    for (const session of registrationSessions.values()) {
-      if (session.agentId !== this.agentId) continue;
-      if (session.state === 'connected' || session.state === 'failed') continue;
-      session.abortController.abort();
-      session.state = 'failed';
-      session.error = { code: 'abort', message };
-    }
-  }
-
   private async completeRegistration(
     session: FeishuAppRegistrationSession,
     result: FeishuRegisterAppResult,
@@ -266,22 +267,25 @@ export class AgentFeishuService {
     const service = defaultAgentRegistryService.serviceFor(this.agentId);
     if (!this.isRegistrationSessionActive(session)) return undefined;
     const ownerOpenId = result.userOpenId?.trim() || undefined;
-    const saved = await service.updateConfig((current) => ({
-      ...current,
-      feishu: {
-        ...current.feishu,
-        appId: result.appId,
-        appSecret: result.appSecret,
-        ...(ownerOpenId !== current.feishu.ownerOpenId ? {
-          ownerGreetingChatId: undefined,
-          ownerGreetingDeliveredAt: undefined,
-          ownerGreetingMessageId: undefined,
-          ownerGreetingPromptedAt: undefined,
-        } : {}),
-        ownerOpenId,
-        ownerTenantBrand: result.tenantBrand,
-      },
-    }));
+    const saved = await service.updateConfig((current) => {
+      if (!this.isRegistrationSessionActive(session)) return current;
+      return {
+        ...current,
+        feishu: {
+          ...current.feishu,
+          appId: result.appId,
+          appSecret: result.appSecret,
+          ...(ownerOpenId !== current.feishu.ownerOpenId ? {
+            ownerGreetingChatId: undefined,
+            ownerGreetingDeliveredAt: undefined,
+            ownerGreetingMessageId: undefined,
+            ownerGreetingPromptedAt: undefined,
+          } : {}),
+          ownerOpenId,
+          ownerTenantBrand: result.tenantBrand,
+        },
+      };
+    });
     if (!this.isRegistrationSessionActive(session)) return undefined;
     const synced = await this.syncDisplayInfoForAgent(saved).catch(() => saved);
     if (!this.isRegistrationSessionActive(session)) return undefined;

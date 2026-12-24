@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { awaitAgentsRefresh, refreshAgentData } from '@/api/agents';
+import { awaitAgentsRefresh, fetchAgent, refreshAgentData } from '@/api/agents';
 import { fetchLinearSetup, linearSetupKey } from '@/api/linear';
 import { fetchWorkspacePlatform, saveWorkspacePlatform } from '@/api/system';
 import feishuLogo from '@/assets/connections/feishu.svg';
 import linearLogo from '@/assets/connections/linear.svg';
 import slackLogo from '@/assets/connections/slack.svg';
 import { queryKeys } from '@/lib/query-keys';
+import { agentChatKind } from '@shared/agent-transports';
 import type { WorkspacePlatform } from '@shared/server-settings';
 import { ConnectionHeader, ConnectionRow, StepActions, type StepAction } from './Connection';
 import { FeishuConnectStepper } from './FeishuConnectStepper';
@@ -43,6 +44,22 @@ export function usePlaceOrder(): Place[] {
   return chat === 'feishu' ? ['feishu', 'linear', 'slack'] : ['slack', 'linear', 'feishu'];
 }
 
+/**
+ * The team chat an agent is in, once it is in one. It has one, so the other is then no
+ * longer on offer. Until then this keeps looking: a new Feishu app waits to be confirmed
+ * in Feishu, and that can happen after its page here was left.
+ */
+export function useAgentChat(agentId: string | undefined): WorkspacePlatform | undefined {
+  const { data } = useQuery({
+    queryKey: queryKeys.agent(agentId ?? ''),
+    queryFn: () => fetchAgent(agentId!),
+    enabled: !!agentId,
+    retry: false,
+    refetchInterval: ({ state }) => (state.data && !agentChatKind(state.data) ? 3_000 : false),
+  });
+  return data && agentChatKind(data);
+}
+
 export function PlaceList({ onChoose }: { onChoose: (place: Place) => void }) {
   const places = usePlaceOrder();
   const linearOffer = useLinearOffer();
@@ -73,6 +90,7 @@ export function PlaceConnect({
   agentName,
   avatarUrl,
   place,
+  already = false,
   back,
   onBusyChange,
   onConnected,
@@ -82,6 +100,8 @@ export function PlaceConnect({
   agentName: string;
   avatarUrl?: string;
   place: Place;
+  /** It connected after its page was left; what follows is still to do. */
+  already?: boolean;
   /** To the choice of places, until this one is connected. */
   back?: StepAction;
   onBusyChange?: (busy: boolean) => void;
@@ -90,7 +110,8 @@ export function PlaceConnect({
   onDone: (result: { place: Place; greets: boolean }) => void;
 }) {
   const queryClient = useQueryClient();
-  const [connected, setConnected] = useState<'registerApp' | 'manual' | null>(null);
+  // Only a code confirmed in Feishu connects by itself.
+  const [connected, setConnected] = useState<'registerApp' | 'manual' | null>(already ? 'registerApp' : null);
   const { label, logo } = PLACES[place];
 
   async function handleConnected(source: 'registerApp' | 'manual', chat: WorkspacePlatform) {
@@ -124,6 +145,7 @@ export function PlaceConnect({
           agentName={agentName}
           back={back}
           connected={connected !== null}
+          onBusyChange={onBusyChange}
           onConnect={(source) => void handleConnected(source, 'feishu')}
           onDone={() => onDone({ place, greets: connected === 'registerApp' })}
         />
@@ -141,7 +163,7 @@ export function PlaceConnect({
           submitLabel="Finish"
         />
       ) : (
-        <SlackConnectStepper agentId={agentId} onConnect={() => void handleConnected('manual', 'slack')} />
+        <SlackConnectStepper agentId={agentId} onBusyChange={onBusyChange} onConnect={() => void handleConnected('manual', 'slack')} />
       )}
       {!connected && back && <StepActions back={back} />}
     </div>

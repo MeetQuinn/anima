@@ -33,7 +33,7 @@ import { SlackRow } from './SlackRow';
 import { FeishuRow } from './FeishuRow';
 import { LinearRow } from './LinearRow';
 import { ZoomRow } from './ZoomRow';
-import { PLACES, PlaceConnect, useLinearOffer, usePlaceOrder, type Place } from './Places';
+import { PLACES, PlaceConnect, useAgentChat, useLinearOffer, usePlaceOrder, type Place } from './Places';
 import { ConnectionDialog, ConnectionRow } from './Connection';
 import { SkillsSection } from './SkillsSection';
 import { ProfileActionsRail } from './ActionsRail';
@@ -80,6 +80,10 @@ export default function Profile() {
   // Held here, not in the Connections section: that section moves down the page the
   // moment the agent is connected, while the dialog still has the owner to ask for.
   const [connecting, setConnecting] = useState<{ agentId: string; place: Place; first: boolean } | null>(null);
+  const [connectBusy, setConnectBusy] = useState(false);
+  const chat = useAgentChat(agentId);
+  // The other chat came first after all: the dialog goes on from there.
+  const place = connecting && (chat ?? connecting.place);
   const navigate = useNavigate();
 
   // Owner picker (reset when agent changes via key prop on OwnerPickerForm).
@@ -325,12 +329,15 @@ export default function Profile() {
 
         {transportConnected && connections}
 
-        {connecting?.agentId === agentId && (
-          <ConnectionDialog platform={PLACES[connecting.place].label} onClose={() => setConnecting(null)}>
+        {connecting?.agentId === agentId && place && (
+          <ConnectionDialog platform={PLACES[place].label} busy={connectBusy} onClose={() => setConnecting(null)}>
             <PlaceConnect
+              key={place}
               agentId={agentId}
               agentName={agent.profile.displayName || agentId}
-              place={connecting.place}
+              place={place}
+              already={place !== connecting.place}
+              onBusyChange={setConnectBusy}
               onDone={({ place, greets }) => {
                 setConnecting(null);
                 refreshAgentData(agentId);
