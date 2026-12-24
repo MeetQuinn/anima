@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ZoomRegion } from './zoom.js';
 
-const ApiKey = z.string().trim().min(8).max(512).regex(/^\S+$/, 'Check the API key.');
+// The person who pasted it reads this.
+const ApiKey = z.string().trim().regex(/^\S{8,512}$/, 'This doesn’t look like a whole API key. Paste it again.');
 
 /**
  * Keys for outside services that this Anima pays for, whichever agent uses them.
