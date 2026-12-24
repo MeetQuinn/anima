@@ -1,5 +1,5 @@
 import { apiRequest } from './client';
-import type { KbFile } from '@shared/kb';
+import type { AgentHomeSearchResult, KbFile } from '@shared/kb';
 
 // One node of a single directory listing. Paths are home-relative POSIX.
 // `kind` is file-vs-dir (NOT a KbFileKind) — display kind/icon is derived
@@ -41,4 +41,15 @@ export async function fetchAgentHomeFile(
 ): Promise<AgentHomeFile> {
   const encoded = filePath.split('/').map(encodeURIComponent).join('/');
   return apiRequest(`/api/agents/${encodeURIComponent(agentId)}/home/files/${encoded}`);
+}
+
+export async function searchAgentHome(
+  agentId: string,
+  query: string,
+  signal?: AbortSignal,
+): Promise<AgentHomeSearchResult> {
+  const params = new URLSearchParams({ q: query });
+  return apiRequest(`/api/agents/${encodeURIComponent(agentId)}/home/search?${params.toString()}`, {
+    signal,
+  });
 }

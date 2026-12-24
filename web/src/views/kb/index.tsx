@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { fetchKb, fetchKbFile, searchKb } from '@/api/kb';
 import { useNavigate, useParams } from 'react-router-dom';
 import { buildKbPath } from '@/lib/url-state';
 import { queryKeys, refetchIntervals } from '@/lib/query-keys';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useNow } from '@/hooks/useNow';
-import type { KbTreeNode } from '@shared/kb';
 
-import { TreeRow, TreeSummary, ancestorsOf } from './FileTree';
+import { FileSearchField, FileSearchResults } from './FileSearch';
+import { TreeSummary, ancestorsOf } from './FileTree';
 import { KbDirectoryRows, useKbDirectoryPages } from './KbDirectoryRows';
 import {
   FileContent,
@@ -38,36 +38,6 @@ function cacheExpandedDirs(kbId: string, expanded: Set<string>): void {
   expandedDirsByKb.set(kbId, [...expanded]);
 }
 
-function searchResultTree(matches: KbTreeNode[]): KbTreeNode[] {
-  const roots: KbTreeNode[] = [];
-  const childrenByDir = new Map<string, KbTreeNode[]>([['', roots]]);
-  for (const match of matches) {
-    const segments = match.path.split('/');
-    let parentPath = '';
-    for (let index = 0; index < segments.length - 1; index += 1) {
-      const name = segments[index] as string;
-      const path = parentPath ? `${parentPath}/${name}` : name;
-      const siblings = childrenByDir.get(parentPath) ?? roots;
-      if (!childrenByDir.has(path)) {
-        const children: KbTreeNode[] = [];
-        siblings.push({ name, path, type: 'dir', children });
-        childrenByDir.set(path, children);
-      }
-      parentPath = path;
-    }
-    (childrenByDir.get(parentPath) ?? roots).push(match);
-  }
-  const sort = (nodes: KbTreeNode[]) => {
-    nodes.sort((a, b) => {
-      if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
-      return a.name.toLocaleLowerCase().localeCompare(b.name.toLocaleLowerCase());
-    });
-    for (const node of nodes) if (node.children) sort(node.children);
-  };
-  sort(roots);
-  return roots;
-}
-
 export default function Kb() {
   // Route params: id from /kb/:id, splat (*) for the file path.
   const { id: idParam, '*': splatPath } = useParams<{ id: string; '*'?: string }>();
@@ -83,7 +53,6 @@ function KbContent({ id, filePath }: { id: string; filePath: string | null }) {
 
   const [expanded, setExpanded] = useState<Set<string>>(() => restoredExpandedDirs(id, filePath));
   const [filterQuery, setFilterQuery] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
   // One clock for every row's relative mtime label (see TreeRow's `now`).
   const now = useNow();
   const [treeWidth, setTreeWidth] = useState(() => {
@@ -116,21 +85,6 @@ function KbContent({ id, filePath }: { id: string; filePath: string | null }) {
   );
   const treeError = rootQuery.error;
   const treeLoading = rootQuery.isPending;
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSearchQuery(filterQuery.trim()), 180);
-    return () => window.clearTimeout(timer);
-  }, [filterQuery]);
-
-  const searchResult = useQuery({
-    queryKey: queryKeys.kbSearch(id, searchQuery),
-    queryFn: ({ signal }) => searchKb(id, searchQuery, signal),
-    enabled: !!searchQuery,
-  });
-  const filteredTree = useMemo(
-    () => searchResultTree(searchResult.data?.matches ?? []),
-    [searchResult.data?.matches],
-  );
 
   const {
     data: file,
@@ -460,35 +414,7 @@ function KbContent({ id, filePath }: { id: string; filePath: string | null }) {
           ].join(' ')}
           style={{ '--kb-tree-width': `${treeWidth}px` } as React.CSSProperties}
         >
-          {/* Filter input — pinned above the file tree. Bare row (icon +
-              input) on the panel's own hairline; the boxed border-in-a-border
-              treatment read as double chrome. */}
-          <div className="flex shrink-0 items-center border-b border-border-soft px-4 min-h-[44px]">
-            <div className="flex items-center gap-2 w-full">
-              <Search className="h-3 w-3 shrink-0 text-text-subtle" />
-              <input
-                ref={filterInputRef}
-                type="text"
-                value={filterQuery}
-                onChange={(e) => setFilterQuery(e.target.value)}
-                onKeyDown={(e) => e.key === 'Escape' && setFilterQuery('')}
-                placeholder="Search file names…"
-                aria-label="Search file names"
-                className="min-w-0 flex-1 bg-transparent font-sans text-[12px] text-text placeholder:text-text-subtle outline-none"
-              />
-              {filterQuery && (
-                <button
-                  type="button"
-                  onClick={() => setFilterQuery('')}
-                  aria-label="Clear search"
-                  title="Clear search"
-                  className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-text-subtle hover:text-text-muted"
-                >
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-            </div>
-          </div>
+          <FileSearchField value={filterQuery} onChange={setFilterQuery} inputRef={filterInputRef} />
 
           {/* File tree */}
           <div ref={treeRef} onKeyDown={handleTreeKeyDown} className="min-h-0 flex-1 overflow-y-auto py-1">
@@ -534,40 +460,15 @@ function KbContent({ id, filePath }: { id: string; filePath: string | null }) {
                 onSelectFile={selectFile}
               />
             )}
-            {hasFilter && (searchQuery !== filterQuery.trim() || searchResult.isPending) && (
-              <div className="px-4 py-3 font-sans text-[12px] text-text-subtle">Searching…</div>
-            )}
-            {hasFilter && searchResult.error && searchQuery === filterQuery.trim() && (
-              <div className="px-4 py-3 font-sans text-[12px] text-health-error">
-                {searchResult.error instanceof Error ? searchResult.error.message : String(searchResult.error)}
-              </div>
-            )}
-            {hasFilter && searchQuery === filterQuery.trim() && searchResult.data && (
-              <>
-                {filteredTree.map((node) => (
-                  <TreeRow
-                    key={node.path}
-                    node={node}
-                    depth={0}
-                    expanded={expanded}
-                    selectedPath={filePath ?? rowToRestore}
-                    filterQuery={searchQuery}
-                    now={now}
-                    onToggleDir={toggleDir}
-                    onSelectFile={selectFile}
-                  />
-                ))}
-                {filteredTree.length === 0 && (
-                  <div className="px-4 py-3 font-sans text-[12px] text-text-subtle">
-                    No files match "{searchQuery}"
-                  </div>
-                )}
-                {searchResult.data.truncated && (
-                  <div className="px-4 py-3 font-sans text-[11px] text-text-subtle">
-                    Showing partial results. Some matches may be missing.
-                  </div>
-                )}
-              </>
+            {hasFilter && (
+              <FileSearchResults
+                query={filterQuery.trim()}
+                queryKey={(query) => queryKeys.kbSearch(id, query)}
+                search={(query, signal) => searchKb(id, query, signal)}
+                selectedPath={filePath ?? rowToRestore}
+                now={now}
+                onSelectFile={selectFile}
+              />
             )}
           </div>
         </nav>

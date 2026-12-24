@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, Search, X } from 'lucide-react';
+import { ChevronLeft } from 'lucide-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { fetchAgentHomeDirectory, fetchAgentHomeFile } from '@/api/agent-files';
+import { fetchAgentHomeDirectory, fetchAgentHomeFile, searchAgentHome } from '@/api/agent-files';
 import type { AgentHomeEntry } from '@/api/agent-files';
 import { buildAgentFilePath, buildAgentFileRawPath } from '@/lib/url-state';
+import { dateTimeFull, formatRelativeShort } from '@/lib/format';
 import { queryKeys, refetchIntervals } from '@/lib/query-keys';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { useNow } from '@/hooks/useNow';
 import type { KbTreeNode } from '@shared/kb';
+import { FileSearchField, FileSearchResults } from '../../kb/FileSearch';
 import { TreeRow, TreeSummary, ancestorsOf } from '../../kb/FileTree';
 import {
   FileContent,
@@ -38,14 +41,6 @@ function entryToNode(entry: AgentHomeEntry): KbTreeNode {
   };
 }
 
-// Lazy-tree filter: files match by name; directories stay visible so the operator
-// can expand already-loaded levels. Must not auto-match every unloaded dir
-// (that + auto-expand would crawl worktrees/node_modules).
-export function matchesLazyHomeFilter(node: KbTreeNode, query: string): boolean {
-  if (node.type === 'dir') return true;
-  return node.name.toLowerCase().includes(query.toLowerCase());
-}
-
 function byDirsFirstThenName(a: KbTreeNode, b: KbTreeNode): number {
   if (a.type !== b.type) return a.type === 'dir' ? -1 : 1;
   return a.name.localeCompare(b.name);
@@ -56,7 +51,7 @@ function byDirsFirstThenName(a: KbTreeNode, b: KbTreeNode): number {
 function orderRoot(nodes: KbTreeNode[]): KbTreeNode[] {
   const rank = (n: KbTreeNode): number => {
     if (n.type === 'file' && n.name === 'MEMORY.md') return 0;
-    if (n.type === 'dir' && n.name === 'notes') return 1;
+    if (n.type === 'dir' && /^notes(\/|$)/.test(n.name)) return 1;
     return 2;
   };
   return [...nodes].sort((a, b) => {
@@ -105,7 +100,6 @@ function AgentHomeDirectoryRows({
   depth,
   expanded,
   selectedPath,
-  filterQuery,
   now,
   onToggleDir,
   onSelectFile,
@@ -115,13 +109,11 @@ function AgentHomeDirectoryRows({
   depth: number;
   expanded: Set<string>;
   selectedPath: string | null;
-  filterQuery?: string;
   now: Date;
   onToggleDir: (path: string) => void;
   onSelectFile: (path: string) => void;
 }) {
-  // Mounted only when the parent is open via the expanded set (never via
-  // filter auto-expand). Fetch is therefore bounded to explicit expands.
+  // Mounted only while the parent is open, so only opened folders are fetched.
   const query = useAgentHomeDirectory(agentId, path, true);
   const nodes = useMemo(() => sortEntries(query.data?.entries ?? []), [query.data?.entries]);
   const depthStyle = { '--tree-depth': depth } as React.CSSProperties;
@@ -153,12 +145,9 @@ function AgentHomeDirectoryRows({
           depth={depth}
           expanded={expanded}
           selectedPath={selectedPath}
-          filterQuery={filterQuery}
           now={now}
           onToggleDir={onToggleDir}
           onSelectFile={onSelectFile}
-          autoExpandOnFilter={false}
-          nodeMatchesFilter={matchesLazyHomeFilter}
           renderChildren={(directory, childDepth) => (
             <AgentHomeDirectoryRows
               agentId={agentId}
@@ -166,7 +155,6 @@ function AgentHomeDirectoryRows({
               depth={childDepth}
               expanded={expanded}
               selectedPath={selectedPath}
-              filterQuery={filterQuery}
               now={now}
               onToggleDir={onToggleDir}
               onSelectFile={onSelectFile}
@@ -195,6 +183,7 @@ export default function AgentFiles() {
 
 function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: string | null }) {
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
   const treeRef = useRef<HTMLDivElement>(null);
 
   const [expanded, setExpanded] = useState<Set<string>>(() =>
@@ -240,6 +229,8 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
       : null;
   }, [rootListing]);
   const previewPath = filePath ?? memoryDefault;
+  // A phone shows the list or a file, never both, so nothing is open in its list.
+  const shownPath = isMobile ? filePath : previewPath;
 
   const {
     data: file,
@@ -251,6 +242,11 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
     enabled: !!previewPath,
     refetchInterval: refetchIntervals.kbContent,
   });
+
+  // The listing that shows the open file already knows when it last changed.
+  const parentDir = previewPath?.split('/').slice(0, -1).join('/') ?? '';
+  const { data: parentListing } = useAgentHomeDirectory(agentId, parentDir, !!previewPath);
+  const changedAt = parentListing?.entries.find((entry) => entry.path === previewPath)?.mtime;
 
   const links = useMemo<FileLinks>(
     () => ({
@@ -307,11 +303,11 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         rows[Math.max(0, idx <= 0 ? 0 : idx - 1)]?.focus();
-      } else if (e.key === 'ArrowRight' && focused) {
+      } else if (e.key === 'ArrowRight' && focused && !filterQuery) {
         e.preventDefault();
         const p = focused.dataset.path;
         if (p && focused.dataset.type === 'dir' && !expanded.has(p)) toggleDir(p);
-      } else if (e.key === 'ArrowLeft' && focused) {
+      } else if (e.key === 'ArrowLeft' && focused && !filterQuery) {
         e.preventDefault();
         const p = focused.dataset.path;
         if (p && focused.dataset.type === 'dir' && expanded.has(p)) toggleDir(p);
@@ -320,12 +316,13 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
         const p = focused.dataset.path;
         if (!p) return;
         if (focused.dataset.type === 'file') selectFile(p);
-        else if (focused.dataset.type === 'dir') toggleDir(p);
+        else if (focused.dataset.type === 'dir' && !filterQuery) toggleDir(p);
       }
     },
     [expanded, filterQuery, toggleDir, selectFile],
   );
 
+  const searching = filterQuery.trim();
   const isEmpty = !!rootListing && rootListing.entries.length === 0;
   const mobileShowRight = !!filePath;
 
@@ -333,31 +330,11 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
     <div className="flex h-full overflow-hidden">
       <nav
         className={[
-          'flex min-h-0 w-full shrink-0 flex-col bg-surface-raised/40 md:w-72',
+          'flex min-h-0 w-full shrink-0 flex-col bg-surface-raised/40 md:w-80',
           mobileShowRight ? 'hidden md:flex' : 'flex',
         ].join(' ')}
       >
-        <div className="flex min-h-[44px] shrink-0 items-center border-b border-border-soft px-3">
-          <div className="flex w-full items-center gap-1.5 rounded-md border border-border-soft bg-surface-elevated/40 px-2 py-1.5">
-            <Search className="h-3 w-3 shrink-0 text-text-subtle" />
-            <input
-              type="text"
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-              onKeyDown={(e) => e.key === 'Escape' && setFilterQuery('')}
-              placeholder="Filter files…"
-              className="min-w-0 flex-1 bg-transparent font-sans text-[12px] text-text placeholder:text-text-subtle outline-none"
-            />
-            {filterQuery && (
-              <button
-                onClick={() => setFilterQuery('')}
-                className="flex h-4 w-4 shrink-0 items-center justify-center rounded text-text-subtle hover:text-text-muted"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        </div>
+        <FileSearchField value={filterQuery} onChange={setFilterQuery} />
 
         <div
           ref={treeRef}
@@ -391,28 +368,24 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
               No files yet.
             </div>
           )}
-          {!filterQuery && rootNodes.length > 0 && <TreeSummary nodes={rootNodes} />}
-          {rootNodes.map((node) => (
+          {!searching && rootNodes.length > 0 && <TreeSummary nodes={rootNodes} />}
+          {!searching && rootNodes.map((node) => (
             <TreeRow
               key={node.path}
               node={node}
               depth={0}
               expanded={expanded}
-              selectedPath={filePath}
-              filterQuery={filterQuery || undefined}
+              selectedPath={shownPath}
               now={now}
               onToggleDir={toggleDir}
               onSelectFile={selectFile}
-              autoExpandOnFilter={false}
-              nodeMatchesFilter={matchesLazyHomeFilter}
               renderChildren={(directory, childDepth) => (
                 <AgentHomeDirectoryRows
                   agentId={agentId}
                   path={directory.path}
                   depth={childDepth}
                   expanded={expanded}
-                  selectedPath={filePath}
-                  filterQuery={filterQuery || undefined}
+                  selectedPath={shownPath}
                   now={now}
                   onToggleDir={toggleDir}
                   onSelectFile={selectFile}
@@ -420,12 +393,18 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
               )}
             />
           ))}
-          {filterQuery && rootNodes.length > 0 && (
-            <div className="mt-1 border-t border-border-soft px-4 py-2 font-sans text-[11px] text-text-subtle">
-              Searches expanded folders only.
-            </div>
+          {searching && (
+            <FileSearchResults
+              query={searching}
+              queryKey={(query) => queryKeys.agentHomeSearch(agentId, query)}
+              search={(query, signal) => searchAgentHome(agentId, query, signal)}
+              arrangeRoot={orderRoot}
+              selectedPath={shownPath}
+              now={now}
+              onSelectFile={selectFile}
+            />
           )}
-          {rootListing?.truncated && (
+          {!searching && rootListing?.truncated && (
             <div className="mt-1 border-t border-border-soft px-4 py-2 font-sans text-[11px] text-text-subtle">
               Showing first {rootListing.entries.length.toLocaleString()} items.
             </div>
@@ -435,7 +414,7 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
 
       <section
         className={[
-          'min-w-0 border-l border-border-soft',
+          'min-w-0 border-border-soft md:border-l',
           mobileShowRight ? 'flex-1' : 'hidden md:flex md:flex-1',
         ].join(' ')}
       >
@@ -468,6 +447,15 @@ function AgentFilesContent({ agentId, filePath }: { agentId: string; filePath: s
             <div className="hidden min-h-[44px] shrink-0 items-center gap-2 border-b border-border-soft px-5 md:flex">
               <FileBreadcrumb filePath={previewPath} />
               <div className="ml-auto flex shrink-0 items-center gap-2 pl-2">
+                {changedAt && (
+                  <time
+                    dateTime={changedAt}
+                    title={dateTimeFull(changedAt)}
+                    className="mr-2 font-sans text-[12px] text-text-subtle"
+                  >
+                    Changed {formatRelativeShort(changedAt, now)}
+                  </time>
+                )}
                 {isMarkdown && !fileLoading && (
                   <ViewModeToggle mode={viewMode} onChange={changeViewMode} />
                 )}

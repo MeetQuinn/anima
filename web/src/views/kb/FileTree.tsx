@@ -14,7 +14,7 @@ import { useEffect, useRef, useState } from 'react';
 import { kbFileKind } from '@shared/kb-file-types';
 import type { KbFileKind } from '@shared/kb-file-types';
 import type { KbTreeNode } from '@shared/kb';
-import { formatRelativeShort } from '@/lib/format';
+import { dateTimeFull, formatRelativeShort } from '@/lib/format';
 
 // Ancestor dir paths of a file, so the tree opens to the deep-linked file.
 export function ancestorsOf(filePath: string | null): Set<string> {
@@ -27,17 +27,6 @@ export function ancestorsOf(filePath: string | null): Set<string> {
     set.add(prefix);
   }
   return set;
-}
-
-// Returns true if a node or any of its descendants match the filter query.
-// Dir names also match so a folder can surface even when its children are not
-// yet loaded (lazy trees). Unloaded dirs do NOT auto-match every query — that
-// would force a recursive fetch cascade when combined with auto-expand.
-export function matchesFilter(node: KbTreeNode, query: string): boolean {
-  const q = query.toLowerCase();
-  if (node.name.toLowerCase().includes(q)) return true;
-  if (node.type === 'file') return false;
-  return node.children?.some((c) => matchesFilter(c, query)) ?? false;
 }
 
 function useIsTruncated<T extends HTMLElement>(): [React.RefObject<T | null>, boolean] {
@@ -77,19 +66,63 @@ function KindIcon({ kind, className }: { kind: KbFileKind; className: string }) 
   }
 }
 
-// Inline match highlight — wraps the matching substring in a subtle highlight span.
-function HighlightMatch({ text, query }: { text: string; query: string }) {
-  if (!query) return <>{text}</>;
-  const idx = text.toLowerCase().indexOf(query.toLowerCase());
-  if (idx < 0) return <>{text}</>;
+// A long name gives way in its middle, not at its end: agents and people put
+// the date and the extension last, and that is what tells two names apart.
+const NAME_TAIL = 14;
+
+function TreeName({
+  name,
+  query,
+  headRef,
+}: {
+  name: string;
+  query: string;
+  headRef: React.RefObject<HTMLSpanElement | null>;
+}) {
+  const cut = name.length > NAME_TAIL * 2 ? name.length - NAME_TAIL : name.length;
+  const from = query ? name.toLowerCase().indexOf(query.toLowerCase()) : -1;
+  const to = from < 0 ? -1 : from + query.length;
+  // One part of the name, with its share of the match (a match can cross the cut).
+  const part = (start: number, end: number) => {
+    const markStart = Math.max(start, from);
+    const markEnd = Math.min(end, to);
+    if (from < 0 || markStart >= markEnd) return name.slice(start, end);
+    return (
+      <>
+        {name.slice(start, markStart)}
+        <mark className="rounded-sm bg-accent/20 text-text not-italic">
+          {name.slice(markStart, markEnd)}
+        </mark>
+        {name.slice(markEnd, end)}
+      </>
+    );
+  };
   return (
-    <>
-      {text.slice(0, idx)}
-      <mark className="rounded-sm bg-accent/20 text-text not-italic">
-        {text.slice(idx, idx + query.length)}
-      </mark>
-      {text.slice(idx + query.length)}
-    </>
+    <span className="flex min-w-0">
+      <span ref={headRef} className="truncate">
+        {part(0, cut)}
+      </span>
+      {cut < name.length && <span className="shrink-0">{part(cut, name.length)}</span>}
+    </span>
+  );
+}
+
+const RECENT_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Desktop: a file changed in the last week says when; any other file says it
+// while the row is pointed at. Phones have no pointer and show every time.
+function ChangedAt({ mtime, now }: { mtime: string; now: Date }) {
+  const label = formatRelativeShort(mtime, now);
+  const recent = now.getTime() - new Date(mtime).getTime() < RECENT_MS;
+  return (
+    <span
+      className={`ml-auto shrink-0 pl-2 text-[12px] font-normal tabular-nums text-text-subtle ${recent ? '' : 'md:hidden md:group-hover:inline md:group-focus-visible:inline'}`}
+    >
+      <span className="md:hidden">{label}</span>
+      <span className="hidden md:inline" title={dateTimeFull(mtime)}>
+        {label.replace(' ago', '')}
+      </span>
+    </span>
   );
 }
 
@@ -103,18 +136,12 @@ export function TreeRow({
   onToggleDir,
   onSelectFile,
   renderChildren,
-  // Fully-loaded trees (KB) auto-open dirs while filtering so matches appear.
-  // Lazy trees (agent home) must pass false: auto-open would mount every child
-  // loader and crawl the whole home (worktrees/node_modules).
-  autoExpandOnFilter = true,
-  // Optional override for filter visibility (agent home keeps dirs visible so
-  // the operator can expand already-loaded levels without a name match).
-  nodeMatchesFilter = matchesFilter,
 }: {
   node: KbTreeNode;
   depth: number;
   expanded: Set<string>;
   selectedPath: string | null;
+  // Set on search results: the match is marked, and folders stay open.
   filterQuery?: string;
   // Clock for the relative mtime labels. Owned by the tree surface (one
   // useNow() per tree, NOT per row) so labels advance while the list stays
@@ -124,14 +151,9 @@ export function TreeRow({
   onToggleDir: (path: string) => void;
   onSelectFile: (path: string) => void;
   renderChildren?: (node: KbTreeNode, depth: number) => React.ReactNode;
-  autoExpandOnFilter?: boolean;
-  nodeMatchesFilter?: (node: KbTreeNode, query: string) => boolean;
 }) {
   const isFiltering = !!filterQuery;
   const [nameRef, isTruncated] = useIsTruncated<HTMLSpanElement>();
-
-  // When filtering, skip nodes that don't match.
-  if (isFiltering && !nodeMatchesFilter(node, filterQuery)) return null;
 
   // Indent via CSS custom property + .tree-row class so a single @media rule in
   // index.css can reduce per-level width on mobile (8px) vs desktop (12px) without
@@ -139,20 +161,17 @@ export function TreeRow({
   const depthStyle = { '--tree-depth': depth } as React.CSSProperties;
 
   if (node.type === 'dir') {
-    // Fully-loaded trees auto-expand while filtering; lazy trees stay on the
-    // operator's expanded set so filter never becomes a recursive crawl.
-    const isOpen = (isFiltering && autoExpandOnFilter) || expanded.has(node.path);
-    const canToggle = !isFiltering || !autoExpandOnFilter;
+    const isOpen = isFiltering || expanded.has(node.path);
     return (
       <div>
         <button
-          onClick={() => canToggle && onToggleDir(node.path)}
+          onClick={() => !isFiltering && onToggleDir(node.path)}
           data-tree-row
           data-path={node.path}
           data-type="dir"
           style={depthStyle}
           title={isTruncated ? node.name : undefined}
-          className="tree-row group flex min-h-[46px] w-full items-center gap-2.5 border-b border-border-soft/45 pr-3.5 text-left font-sans text-[15px] font-semibold text-text hover:bg-surface-elevated/60 md:min-h-0 md:gap-1.5 md:border-b-0 md:py-1.5 md:pr-2 md:text-[14px] md:font-normal md:text-text-muted"
+          className="tree-row group flex min-h-[46px] w-full items-center gap-2.5 border-b border-border-soft/45 pr-3.5 text-left font-sans text-[15px] font-semibold text-text hover:bg-surface-elevated/60 md:min-h-0 md:gap-1.5 md:border-b-0 md:py-1.5 md:pr-3 md:text-[14px] md:font-normal md:text-text-muted"
         >
           {/* Mobile leads with a folder glyph (list reads as a file manager;
               the expand state moves to the trailing chevron). Desktop keeps
@@ -166,9 +185,7 @@ export function TreeRow({
           ) : (
             <ChevronRight className="hidden h-3.5 w-3.5 shrink-0 opacity-60 md:block" />
           )}
-          <span ref={nameRef} className="truncate">
-            {node.name}
-          </span>
+          <TreeName name={node.name} query="" headRef={nameRef} />
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 font-normal text-[12px] tabular-nums text-text-subtle md:hidden">
             {node.mtime ? formatRelativeShort(node.mtime, now) : null}
             <ChevronRight
@@ -190,8 +207,6 @@ export function TreeRow({
                   now={now}
                   onToggleDir={onToggleDir}
                   onSelectFile={onSelectFile}
-                  autoExpandOnFilter={autoExpandOnFilter}
-                  nodeMatchesFilter={nodeMatchesFilter}
                 />
               )))}
       </div>
@@ -209,21 +224,15 @@ export function TreeRow({
       style={depthStyle}
       title={isTruncated ? node.name : undefined}
       className={[
-        'tree-row group flex min-h-[46px] w-full items-center gap-2.5 border-b border-border-soft/45 pr-3.5 text-left font-sans text-[14.5px] transition-colors md:min-h-0 md:gap-1.5 md:border-b-0 md:py-1.5 md:pr-2 md:text-[14px]',
+        'tree-row group flex min-h-[46px] w-full items-center gap-2.5 border-b border-border-soft/45 pr-3.5 text-left font-sans text-[14.5px] transition-colors md:min-h-0 md:gap-1.5 md:border-b-0 md:py-1.5 md:pr-3 md:text-[14px]',
         active
           ? 'bg-accent/10 text-accent font-medium'
           : 'text-text-muted hover:bg-surface-elevated/60',
       ].join(' ')}
     >
       <KindIcon kind={kbFileKind(node.name)} className={iconClass} />
-      <span ref={nameRef} className="truncate">
-        <HighlightMatch text={node.name} query={filterQuery ?? ''} />
-      </span>
-      {node.mtime ? (
-        <span className="ml-auto shrink-0 pl-2 text-[12px] tabular-nums text-text-subtle md:hidden">
-          {formatRelativeShort(node.mtime, now)}
-        </span>
-      ) : null}
+      <TreeName name={node.name} query={filterQuery ?? ''} headRef={nameRef} />
+      {node.mtime ? <ChangedAt mtime={node.mtime} now={now} /> : null}
     </button>
   );
 }

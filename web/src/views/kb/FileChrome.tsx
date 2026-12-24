@@ -307,14 +307,16 @@ export function ViewModeToggle({ mode, onChange }: { mode: ViewMode; onChange: (
             type="button"
             role="tab"
             aria-selected={active}
+            aria-label={label}
             onClick={() => onChange(value)}
             className={[
-              'flex min-h-[44px] md:min-h-[28px] items-center gap-1.5 rounded-[5px] px-2 text-[11px] font-medium transition-colors',
+              'flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-[5px] px-2 text-[11px] md:min-h-[28px] font-medium transition-colors',
               active ? 'bg-surface text-text shadow-sm' : 'text-text-subtle hover:text-text-muted',
             ].join(' ')}
           >
             <Icon className="h-3.5 w-3.5" strokeWidth={2} />
-            {label}
+            {/* On a phone the icons alone leave room for the file's name. */}
+            <span className="hidden md:inline">{label}</span>
           </button>
         );
       })}

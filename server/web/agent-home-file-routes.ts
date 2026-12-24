@@ -10,12 +10,13 @@ import {
   INLINE_TEXT_CAP,
   sniffUnknownText,
 } from '../kb/kb.helper.js';
+import { searchFileNames } from '../kb/file-name-search.js';
 import {
   kbCodeLanguage,
   kbFileExtension,
   kbFileKind,
 } from '../../shared/kb-file-types.js';
-import type { KbFile } from '../../shared/kb.js';
+import type { AgentHomeSearchResult, KbFile } from '../../shared/kb.js';
 import { HttpError, routePath, sendJsonRaw, untrustedFileHeaders } from './http.js';
 import { serveRawFile } from './raw-file.js';
 import { errorMessage } from '../ids.js';
@@ -36,6 +37,9 @@ type HomeEntry = {
 // each directory so a deep tree no longer has to fit in one response.
 export const AGENT_HOME_MANIFEST_ENTRY_CAP = 5_000;
 
+// Not the agent's own files, and enough of them to use up the whole search.
+const UNSEARCHED_DIRS = new Set(['.git', '.venv', 'node_modules']);
+
 export function registerAgentHomeFileRoutes(fastify: FastifyInstance): void {
   fastify.get<{
     Params: { agentId: string };
@@ -50,6 +54,27 @@ export function registerAgentHomeFileRoutes(fastify: FastifyInstance): void {
       return reply.status(400).send({ error: 'invalid_dir' });
     return buildDirectoryListing(root, dir);
   });
+
+  fastify.get<{ Params: { agentId: string }; Querystring: { q?: string } }>(
+    '/api/agents/:agentId/home/search',
+    async (request, reply): Promise<AgentHomeSearchResult> => {
+      const root = await agentHomeRoot(request.params.agentId).catch(
+        () => undefined,
+      );
+      if (!root) return reply.status(404).send({ error: 'Agent not found' });
+      const query = (request.query.q ?? '').trim();
+      const rootStat = await stat(root).catch(() => undefined);
+      if (!query || !rootStat?.isDirectory())
+        return { query, matches: [], scanned: 0, truncated: false };
+      const found = await searchFileNames(
+        root,
+        query,
+        (relPath) => !UNSEARCHED_DIRS.has(posix.basename(relPath)),
+        () => request.raw.aborted || request.raw.destroyed,
+      );
+      return { query, ...found };
+    },
+  );
 
   fastify.get<{ Params: { agentId: string } }>(
     '/api/agents/:agentId/home/files/*',
