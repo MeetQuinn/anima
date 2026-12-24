@@ -4,8 +4,9 @@ import {
   fetchAgentHomeFile,
   fetchAgentHomeRecent,
   searchAgentHome,
+  searchAgentHomeText,
 } from '@/api/agent-files';
-import { fetchKbDirectory, fetchKbFile, fetchKbRecent, kbDownloadUrl, searchKb } from '@/api/kb';
+import { fetchKbDirectory, fetchKbFile, fetchKbRecent, kbDownloadUrl, searchKb, searchKbText } from '@/api/kb';
 import { queryKeys } from '@/lib/query-keys';
 import { buildAgentFilePath, buildAgentFileRawPath, buildKbPath, buildKbRawPath } from '@/lib/url-state';
 
@@ -20,8 +21,11 @@ export interface DocSource {
   folder(path: string, cursor: string | undefined, signal: AbortSignal): Promise<DocumentFolderPage>;
   file(path: string, signal: AbortSignal): Promise<AgentHomeFile>;
   recent(signal: AbortSignal): Promise<RecentDocuments>;
+  /** By title and name. */
   search(query: string, signal: AbortSignal): Promise<DocumentSearch>;
-  keys: { folder(path: string): Key; file(path: string): Key; recent: Key; search(query: string): Key };
+  /** In what the documents say. */
+  searchText(query: string, signal: AbortSignal): Promise<DocumentSearch>;
+  keys: { folder(path: string): Key; file(path: string): Key; recent: Key; search(query: string): Key; searchText(query: string): Key };
   links: FileLinks;
   /** The page with no document open. */
   home: string;
@@ -35,11 +39,13 @@ export function kbSource(id: string): DocSource {
     file: (path, signal) => fetchKbFile(id, path, signal),
     recent: (signal) => fetchKbRecent(id, signal),
     search: (query, signal) => searchKb(id, query, signal),
+    searchText: (query, signal) => searchKbText(id, query, signal),
     keys: {
       folder: (path) => queryKeys.kbDirectory(id, path),
       file: (path) => queryKeys.kbFile(id, path),
       recent: queryKeys.kbRecent(id),
       search: (query) => queryKeys.kbSearch(id, query),
+      searchText: (query) => queryKeys.kbSearchText(id, query),
     },
     links: {
       rawPath: (path) => buildKbRawPath(id, path),
@@ -57,11 +63,13 @@ export function agentHomeSource(agentId: string): DocSource {
     file: (path, signal) => fetchAgentHomeFile(agentId, path, signal),
     recent: (signal) => fetchAgentHomeRecent(agentId, signal),
     search: (query, signal) => searchAgentHome(agentId, query, signal),
+    searchText: (query, signal) => searchAgentHomeText(agentId, query, signal),
     keys: {
       folder: (path) => queryKeys.agentHomeFiles(agentId, path),
       file: (path) => queryKeys.agentHomeFile(agentId, path),
       recent: queryKeys.agentHomeRecent(agentId),
       search: (query) => queryKeys.agentHomeSearch(agentId, query),
+      searchText: (query) => queryKeys.agentHomeSearchText(agentId, query),
     },
     links: {
       rawPath: (path) => buildAgentFileRawPath(agentId, path),

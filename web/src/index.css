@@ -369,6 +369,10 @@ body::before {
   background: var(--color-accent-soft);
   color: var(--color-accent-hover);
 }
+/* What a search found, in the document it opened. */
+::highlight(found) {
+  background-color: var(--color-accent-soft);
+}
 /* One mark for the keyboard's place, on everything. A row inside a box that clips sets
    `-outline-offset-2`; a field shows its own frame (`ui/field.tsx`). In the base layer, so
    those classes win. */

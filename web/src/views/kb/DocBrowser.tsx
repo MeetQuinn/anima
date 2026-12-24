@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Brain, ChevronLeft, Clock3, House } from 'lucide-react';
-import { useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom';
 import { refetchIntervals } from '@/lib/query-keys';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { useNow } from '@/hooks/useNow';
@@ -24,6 +24,7 @@ import {
   lineFromHash,
 } from './FileViewer';
 import type { ViewMode } from './FileViewer';
+import type { FoundText } from './lib/found-text';
 import { errorText } from '@/lib/error-text';
 
 // The list and the open document, for a Knowledge base and for an agent's home.
@@ -82,6 +83,7 @@ export function DocBrowser({
   const { id } = source;
   const navigate = useNavigate();
   const cameBack = useNavigationType() === 'POP';
+  const { found } = (useLocation().state ?? {}) as { found?: FoundText };
   const queryClient = useQueryClient();
   const [params] = useSearchParams();
   const showingRecent = !filePath && params.has('recent');
@@ -260,9 +262,9 @@ export function DocBrowser({
   }, [id]);
 
   const selectFile = useCallback(
-    (path: string) => {
+    (path: string, found?: FoundText) => {
       lastViewedFileBySource.set(id, path);
-      navigate(source.links.browsePath(path));
+      navigate(source.links.browsePath(path), found && { state: { found } });
     },
     [id, source, navigate],
   );
@@ -492,6 +494,8 @@ export function DocBrowser({
                 error={shownError}
                 links={source.links}
                 mode={viewMode}
+                // The document before it stays until this one is here, and nothing was found in that.
+                found={cameBack || shownFile?.path !== filePath ? undefined : found}
                 scroll={{
                   start: cameBack ? scrollByDocument.get(`${id}/${shownFile?.path}`) : undefined,
                   onChange: (top) => scrollByDocument.set(`${id}/${shownFile?.path}`, top),

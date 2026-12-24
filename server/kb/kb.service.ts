@@ -17,6 +17,7 @@ import type {
 } from '../../shared/kb.js';
 import { KbRegistryStore, KbStore } from '../storage/schema/kb.store.js';
 import { aboutFile, listFolder, recentDocuments, searchFolder } from './document-folder.js';
+import { searchText } from './text-search.js';
 import {
   CACHE_TTL_MS,
   contentTypeFor,
@@ -280,6 +281,11 @@ export class KbService {
     const kb = await this.resolvedKb();
     const isVisible = (path: string) => this.isVisiblePath(path, true);
     return { kb: kbView(kb), ...(await searchFolder(kb.path, rawQuery, { isVisible }, shouldStop)) };
+  }
+
+  async searchText(rawQuery: string, shouldStop?: () => boolean): Promise<KbSearchResult> {
+    const kb = await this.resolvedKb();
+    return { kb: kbView(kb), ...(await searchText(kb.path, rawQuery, shouldStop)) };
   }
 
   async readFile(rawPath: string): Promise<KbFile> {

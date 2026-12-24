@@ -37,3 +37,12 @@ export async function searchAgentHome(
   const params = new URLSearchParams({ q: query });
   return apiRequest(`${home(agentId)}/search?${params.toString()}`, { signal });
 }
+
+export async function searchAgentHomeText(
+  agentId: string,
+  query: string,
+  signal?: AbortSignal,
+): Promise<DocumentSearch> {
+  const params = new URLSearchParams({ q: query });
+  return apiRequest(`${home(agentId)}/search/text?${params.toString()}`, { signal });
+}

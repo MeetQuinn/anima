@@ -138,6 +138,9 @@ test('agent home search finds files by name in every folder except installed pac
         ['notes/2026/Topic-plan.md', 'topic.txt'],
       );
 
+      const said = await getJson<DocumentSearch>(`${base}/api/agents/anima/home/search/text?q=topic`);
+      assert.deepEqual(said.body.matches.map(({ path, snippet }) => [path, snippet]), [['notes/other.md', 'topic']]);
+
       // A hidden or scratch folder answers only when nothing else does.
       const aside = await getJson<DocumentSearch>(`${base}/api/agents/anima/home/search?q=only-here`);
       assert.deepEqual(aside.body.matches.map((match) => match.path), ['_scratch/only-here.log']);

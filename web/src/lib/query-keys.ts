@@ -39,6 +39,7 @@ export const queryKeys = {
   kbDirectory: (id: string, path: string) => ['kb-directory', id, path] as const,
   kbRecent: (id: string) => ['kb-recent', id] as const,
   kbSearch: (id: string, query: string) => ['kb-search', id, query] as const,
+  kbSearchText: (id: string, query: string) => ['kb-search-text', id, query] as const,
   kbFile: (id: string, filePath: string) => ['kb-file', id, filePath] as const,
   kbBrowse: (path: string) => ['kb-browse', path] as const,
   agentSkills: (agentId: string) => ['agent-skills', agentId] as const,
@@ -48,6 +49,8 @@ export const queryKeys = {
   agentHomeRecent: (agentId: string) => ['agent-home-recent', agentId] as const,
   agentHomeSearch: (agentId: string, query: string) =>
     ['agent-home-search', agentId, query] as const,
+  agentHomeSearchText: (agentId: string, query: string) =>
+    ['agent-home-search-text', agentId, query] as const,
   agentHomeFile: (agentId: string, filePath: string) =>
     ['agent-home-file', agentId, filePath] as const,
   providerAvailability: () => ['provider-availability'] as const,

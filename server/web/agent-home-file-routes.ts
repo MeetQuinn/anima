@@ -11,6 +11,7 @@ import {
   sniffUnknownText,
 } from '../kb/kb.helper.js';
 import { aboutFile, listFolder, recentDocuments, searchFolder } from '../kb/document-folder.js';
+import { searchText } from '../kb/text-search.js';
 import { kbCodeLanguage, kbFileKind } from '../../shared/kb-file-types.js';
 import type { AgentHomeFile, DocumentFolderPage, DocumentSearch, RecentDocuments } from '../../shared/kb.js';
 import { HttpError, routePath, sendJsonRaw, untrustedFileHeaders } from './http.js';
@@ -45,18 +46,23 @@ export function registerAgentHomeFileRoutes(fastify: FastifyInstance): void {
     },
   );
 
-  fastify.get<{ Params: { agentId: string }; Querystring: { q?: string } }>(
-    '/api/agents/:agentId/home/search',
-    async (request, reply): Promise<DocumentSearch> => {
-      const root = await agentHomeRoot(request.params.agentId).catch(
-        () => undefined,
-      );
-      if (!root) return reply.status(404).send({ error: 'Agent not found' });
-      const query = request.query.q ?? '';
-      if (!(await isDirectory(root))) return { query, matches: [], scanned: 0, truncated: false };
-      return searchFolder(root, query, {}, () => request.raw.aborted || request.raw.destroyed);
-    },
-  );
+  for (const [path, search] of [
+    ['/api/agents/:agentId/home/search', (root, query, stop) => searchFolder(root, query, {}, stop)],
+    ['/api/agents/:agentId/home/search/text', searchText],
+  ] satisfies Array<[string, (root: string, query: string, stop: () => boolean) => Promise<DocumentSearch>]>) {
+    fastify.get<{ Params: { agentId: string }; Querystring: { q?: string } }>(
+      path,
+      async (request, reply): Promise<DocumentSearch> => {
+        const root = await agentHomeRoot(request.params.agentId).catch(
+          () => undefined,
+        );
+        if (!root) return reply.status(404).send({ error: 'Agent not found' });
+        const query = request.query.q ?? '';
+        if (!(await isDirectory(root))) return { query, matches: [], scanned: 0, truncated: false };
+        return search(root, query, () => request.raw.aborted || request.raw.destroyed);
+      },
+    );
+  }
 
   fastify.get<{ Params: { agentId: string } }>(
     '/api/agents/:agentId/home/files/*',
