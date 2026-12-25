@@ -208,7 +208,7 @@ export default function DesignPage() {
                 </li>
                 <li className="group relative flex items-center justify-between py-3 type-body text-text-muted">
                   Zoom
-                  <RowButton verb="Enable" of="Zoom" variant="plain" />
+                  <RowButton verb="Enable" of="Zoom" variant="add" />
                 </li>
               </ul>
             </Group>

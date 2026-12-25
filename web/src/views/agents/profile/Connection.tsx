@@ -104,9 +104,10 @@ export function ConnectionRow({
   const needsUser = connected && troubled;
   const quiet = connected && !needsUser;
   const verb = needsUser ? 'Review' : action;
-  // A note already says how the connection is; only a workspace adds to it.
+  // A note already says how the connection is, and side by side the grey of the others
+  // does; only a workspace, or a meeting, adds to it.
   const canWait = beside && !connected && !troubled && !loading;
-  const line = connected ? workspace || (needsUser ? undefined : 'Connected') : status;
+  const line = connected ? workspace || (needsUser || beside ? undefined : 'Connected') : status;
   return (
     <li
       className={cn(
@@ -141,7 +142,7 @@ export function ConnectionRow({
         <RowButton
           verb={verb}
           of={label}
-          variant={quiet ? 'quiet' : canWait ? 'plain' : primary ? 'default' : 'outline'}
+          variant={quiet ? 'quiet' : canWait ? 'add' : primary ? 'default' : 'outline'}
           onClick={onAction}
         />
       )}

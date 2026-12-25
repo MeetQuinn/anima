@@ -14,7 +14,7 @@ Once Linear is connected, you can assign an issue to your AI teammate or mention
 
 ## Connect
 
-1. When you create a teammate, select **Connect** next to Linear. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** next to Linear.
+1. When you create a teammate, select **Connect** next to Linear. For one you already have, open it in the dashboard, select **Profile**, and select **Linear** under **Connections**.
 2. If Anima asks for your public address, enter it and select **Save**. Anima checks that Linear can reach it.
 3. Select **Create app in Linear**. Linear opens with everything filled in. Look it over and create the app.
 4. Copy the **Client ID**, **Client secret**, and **Webhook signing secret** into Anima. Don't send them in a chat.

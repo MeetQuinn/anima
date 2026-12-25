@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react';
 import { Button as ButtonPrimitive } from '@base-ui/react/button';
 import { cva, type VariantProps } from 'class-variance-authority';
-import { ChevronLeft, SlidersHorizontal, type LucideIcon } from 'lucide-react';
+import { ChevronLeft, Plus, SlidersHorizontal, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -157,18 +157,19 @@ export function Pressable({ className, type = 'button', ...props }: ComponentPro
 export const onHover =
   'opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 [@media(hover:none)]:opacity-100';
 
+const rowIcon = '-mx-2 size-8 px-0 text-text-subtle not-data-disabled:hover:bg-transparent group-hover:text-text';
 const onRow = {
   default: 'group-hover:bg-text/85',
   outline: 'group-hover:bg-surface-hover',
-  plain: 'px-0 not-data-disabled:hover:bg-transparent group-hover:text-text',
-  quiet: '-mx-2 size-8 px-0 text-text-subtle not-data-disabled:hover:bg-transparent group-hover:text-text',
+  add: rowIcon,
+  quiet: rowIcon,
 };
 
 /**
  * Opens the dialog of the row it ends. The whole row, a `group relative`, is what you
  * press. Where something there needs the user it is a button that says what. Everywhere
- * else it is `quiet`, a small icon, or `plain`, the bare word, for what isn't in use and
- * can wait. Not an arrow: that opens what is under it.
+ * else it is a small icon: `quiet`, or `add` for what isn't in use and can wait. Not an
+ * arrow: that opens what is under it.
  */
 export function RowButton({
   verb,
@@ -181,9 +182,10 @@ export function RowButton({
   of: string;
   variant: keyof typeof onRow;
 }) {
+  const Icon = variant === 'quiet' ? SlidersHorizontal : variant === 'add' ? Plus : null;
   return (
     <Button
-      variant={variant === 'plain' ? 'quiet' : variant}
+      variant={variant === 'add' ? 'quiet' : variant}
       size="row"
       aria-haspopup="dialog"
       aria-label={`${verb} ${of}`}
@@ -193,10 +195,10 @@ export function RowButton({
       )}
       {...props}
     >
-      {variant === 'quiet' ? (
+      {Icon ? (
         // Above the row's hit area, so its name shows on hover.
         <span title={verb} className="relative z-1 flex p-2">
-          <SlidersHorizontal aria-hidden="true" className="size-4" />
+          <Icon aria-hidden="true" className="size-4" />
         </span>
       ) : (
         verb

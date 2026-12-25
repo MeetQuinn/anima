@@ -25,7 +25,7 @@ Both services charge for calls.
 
 ## Connect
 
-1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Enable** next to Zoom.
+1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Zoom**.
 2. The first time, enter your Recall key, its region, and your OpenAI key. Every teammate uses the same keys, so you only do this once. You can change them later in **Settings > Server**, under **API keys**.
 3. Choose a voice. Voices are grouped by language. Select **Preview** to hear a short sample for a small charge.
 4. Select **Enable Zoom**.

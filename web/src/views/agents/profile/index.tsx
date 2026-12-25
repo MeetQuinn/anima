@@ -448,6 +448,8 @@ function Connections({
     ),
   };
 
+  const zoom = <ZoomRow key="zoom" agentId={agentId} agentName={name} />;
+
   function offer(place: 'slack' | 'feishu') {
     // An agent has one team chat: with one connected, the other isn't on offer.
     if (!choosing) return null;
@@ -468,9 +470,21 @@ function Connections({
   return (
     <Section title={starting ? `Where will you talk to ${name}?` : 'Connections'}>
       <Places>
-        {places.map((place) => rows[place])}
-        {/* Zoom needs one of the others: someone has to send the agent the meeting link. */}
-        {!starting && <ZoomRow key="zoom" agentId={agentId} agentName={name} />}
+        {/* Zoom needs one of the others: someone has to send the agent the meeting link.
+            Then it is used more than Linear, so it comes right after the team chat. */}
+        {choosing ? (
+          <>
+            {places.map((place) => rows[place])}
+            {!starting && zoom}
+          </>
+        ) : (
+          <>
+            {rows.slack}
+            {rows.feishu}
+            {zoom}
+            {rows.linear}
+          </>
+        )}
       </Places>
     </Section>
   );

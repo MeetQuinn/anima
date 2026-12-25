@@ -63,7 +63,7 @@ Where it stands:
 - **Dialog:** moving on is at the bottom right, Cancel or Skip to its left, Back or Disconnect at the bottom left.
 - **Full page, and any page on a phone:** buttons fill the column, one under the other. Back is at the top.
 - **Row or list:** at the end of the row, size `row`.
-- **A row that opens a dialog:** `RowButton`. The whole row is pressed. It ends in a small icon, or in a button that says what to do ("Review") when something there needs the user. What isn't in use and can wait is greyed and ends in the bare word ("Connect"). An arrow is only for what opens in place, or for the next page on a phone.
+- **A row that opens a dialog:** `RowButton`. The whole row is pressed. It ends in a small icon, or in a button that says what to do ("Review") when something there needs the user. What isn't in use and can wait is greyed and ends in a plus (`add`). An arrow is only for what opens in place, or for the next page on a phone.
 - **Numbered step:** under the step it belongs to.
 - Changing a value that is seldom changed: press the value itself (`Editable`). The pencil shows on hover.
 

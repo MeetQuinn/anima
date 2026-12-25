@@ -65,7 +65,7 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
         logo={zoomLogo}
         logoFills
         connected={Boolean(data?.enabled)}
-        workspace={active ? meetingCopy(data!.meeting!.state) : 'Enabled'}
+        workspace={active ? meetingCopy(data!.meeting!.state) : undefined}
         loading={status.isPending}
         status={status.isError && !data ? 'Unavailable' : undefined}
         notes={notes}

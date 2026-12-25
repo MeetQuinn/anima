@@ -69,7 +69,7 @@ The state comes from Anima's record, so it can differ from Linear when something
 | ---------------- | ------------------------------------------------------------------------------------------------------------ |
 | Top              | Picture, name, role, when it was created, last activity, archived sessions                                   |
 | **Setup**        | **Home** (its folder), **Team**, **Runtime** (provider, model, reasoning, launch environment), and **Owner** |
-| **Connections**  | Slack, Feishu, Linear, and Zoom                                                                              |
+| **Connections**  | Slack or Feishu, Zoom, and Linear                                                                            |
 | **This session** | When the session started, how full its context is, and when it was compacted, if the provider reports it     |
 | **Token usage**  | 52 weeks of usage                                                                                            |
 | **Skills**       | The skills Anima found for this agent and provider, and where they come from                                 |
