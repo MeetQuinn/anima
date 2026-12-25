@@ -6,6 +6,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Empty, LoadError, Working } from '@/components/ui/notice';
 import { useAgentColor } from '@/hooks/useAgentDirectory';
+import { useZoomFaces } from '@/hooks/useZoomFaces';
 import { fetchLiveZoomConversation, fetchZoomTranscript } from '@/api/zoom';
 import { useStickToBottom } from '../activity/useStickToBottom';
 
@@ -18,13 +19,14 @@ function transcriptTime(milliseconds: number) {
 }
 
 // The same row as every other conversation, so a meeting reads like a channel.
-function Speech({ segments, agentName = 'Anima', avatarUrl, color }: Speaker & { segments: TranscriptFragment[] }) {
+function Speech({ agentId, segments, agentName = 'Anima', avatarUrl, color }: Reader & { segments: TranscriptFragment[] }) {
+  const faces = useZoomFaces(agentId, segments.map((segment) => segment.speakerName));
   return (
     <ol aria-label="Meeting dialogue">
       {segments.map((segment, index) => {
         const agent = segment.speaker === 'agent';
         const name = agent ? agentName : segment.speakerName || 'Room';
-        const picture = agent ? avatarUrl : segment.speakerName ? undefined : zoomMark;
+        const picture = agent ? avatarUrl : segment.speakerName ? faces?.get(segment.speakerName) : zoomMark;
         return (
           <li key={`${segment.speaker}:${segment.speakerId ?? ''}:${segment.startMs}:${index}`} className="flex gap-2.5 px-1 py-1.5">
             <Avatar src={picture} name={name} color={agent ? color : undefined} size={36} />
@@ -59,7 +61,7 @@ export function LiveZoomSpeech({ agentId, meetingId, ...speaker }: Reader & { me
   const speech = query.isError
     ? <p role="status" className="type-ui text-health-warn-ink">Reconnecting to live captions…</p>
     : lines.length
-      ? <Speech {...speaker} color={color} segments={lines} />
+      ? <Speech {...speaker} agentId={agentId} color={color} segments={lines} />
       : <p className="type-ui text-text-muted">{query.isPending ? 'Connecting to live captions…' : 'Waiting for speech…'}</p>;
   return (
     <LiveScroll meetingId={meetingId} loading={query.isPending} contentKey={`${lines.length}:${lines.at(-1)?.endMs}`}>
@@ -103,7 +105,7 @@ export function ZoomTranscript({ agentId, meeting, ...speaker }: Reader & { meet
     <section aria-label="Meeting transcript">
       {partial && <p className="mb-3 type-ui text-text-muted">Partial transcript. Some speech may be missing.</p>}
       {query.isPending && <Working>Loading transcript…</Working>}
-      {segments.length > 0 && <Speech {...speaker} color={color} segments={segments} />}
+      {segments.length > 0 && <Speech {...speaker} agentId={agentId} color={color} segments={segments} />}
       {query.isError && (
         <LoadError onRetry={() => void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())}>
           Couldn’t load this transcript.

@@ -48,7 +48,9 @@ function turns(lines: Pick<TranscriptFragment, 'speakerId' | 'speakerName' | 'te
 // answered are messages; coming and going is a system line. The work in between
 // is ordinary steps, already in the stream at their own time, and what people
 // said to each other stays in the conversation the lines lead to.
-export function zoomTimelineItems(feed: ZoomActivityFeed | undefined, steps: Step[], agentId: string): ActivityFeedItem[] {
+export function zoomTimelineItems(
+  feed: ZoomActivityFeed | undefined, steps: Step[], agentId: string, faces?: Map<string, string>,
+): ActivityFeedItem[] {
   if (!feed) return [];
   const items: ActivityFeedItem[] = [];
   const lastStep = new Map<unknown, string>();
@@ -80,7 +82,7 @@ export function zoomTimelineItems(feed: ZoomActivityFeed | undefined, steps: Ste
       const before = turns(heard ?? (question ? [{ text: question }] : []));
       const asked = before.pop();
       if (asked) items.push({
-        kind: 'message-in', timestamp: createdAt, surface, before, ...(asked.unknown ? { avatarUrl: zoomMark } : {}),
+        kind: 'message-in', timestamp: createdAt, surface, before, avatarUrl: asked.unknown ? zoomMark : faces?.get(asked.name),
         message: {
           direction: 'in', kind: 'message', messageId: id, platform: 'zoom', channelId, actorDisplayName: asked.name,
           source: { kind: 'inbox', id: `zoom:${id}` }, text: asked.text, timestamp: createdAt,

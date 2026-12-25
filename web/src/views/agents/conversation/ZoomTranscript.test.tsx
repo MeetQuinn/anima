@@ -4,9 +4,9 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import type { MeetingSummary } from '@shared/meeting';
 import { ZoomTranscript } from './ZoomTranscript';
 
-const api = vi.hoisted(() => ({ transcript: vi.fn() }));
+const api = vi.hoisted(() => ({ transcript: vi.fn(), faces: vi.fn() }));
 
-vi.mock('@/api/zoom', () => ({ fetchZoomTranscript: api.transcript }));
+vi.mock('@/api/zoom', async (original) => ({ ...await original(), fetchZoomTranscript: api.transcript, fetchZoomFaces: api.faces }));
 
 const meeting: MeetingSummary = {
   id: 'mtg_0123456789abcdef0123456789abcdef',
@@ -23,6 +23,7 @@ function mount(summary = meeting) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  api.faces.mockResolvedValue(new Map([['Alice', 'https://slack.test/alice']]));
   api.transcript.mockResolvedValue({
     meeting,
     segments: [
@@ -46,6 +47,8 @@ it('loads saved text, then pages by the returned offset', async () => {
   expect(api.transcript).toHaveBeenCalledWith('nora', meeting.id, 0);
   expect(screen.getByText('00:05')).toBeTruthy();
   expect(screen.getByText('Alice')).toBeTruthy();
+  expect(api.faces).toHaveBeenCalledWith('nora', ['Alice']);
+  await waitFor(() => expect(document.querySelector('img[src="https://slack.test/alice"]')).toBeTruthy());
   expect(screen.getByText('Anima')).toBeTruthy();
 
   api.transcript.mockResolvedValueOnce({
