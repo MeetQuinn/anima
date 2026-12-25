@@ -114,11 +114,11 @@ export function ConnectionRow({
         'group relative flex items-center py-3.5',
         beside ? 'gap-3' : 'gap-4',
         // Side by side, what is wrong gets the width under the button too.
-        '@2xl/beside:grid @2xl/beside:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/beside:content-start @2xl/beside:gap-y-0 @2xl/beside:py-0',
+        '@2xl/beside:grid @2xl/beside:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/beside:content-start @2xl/beside:gap-y-0',
+        // Logos and buttons stand level, however much is under a name.
+        '@2xl/beside:items-start @2xl/beside:pt-1.5 @2xl/beside:pb-0',
         // The hairline between two stands in the middle of the gap.
         '@2xl/beside:not-first:before:absolute @2xl/beside:not-first:before:inset-y-0 @2xl/beside:not-first:before:-left-5 @2xl/beside:not-first:before:w-px @2xl/beside:not-first:before:bg-border-soft/60',
-        // Its button and logo stand level with the ones beside it.
-        troubled && '@2xl/beside:pt-1.5',
       )}
     >
       <Logo
@@ -127,8 +127,8 @@ export function ConnectionRow({
         size={beside ? 'sm' : 'default'}
         className={canWait ? 'opacity-50 grayscale transition group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0' : undefined}
       />
-      <div className={cn('min-w-0 flex-1', troubled ? '@2xl/beside:contents' : '@2xl/beside:min-h-11 @2xl/beside:content-center')}>
-        <p className={cn('type-name font-medium', canWait ? 'text-text-muted transition-colors group-hover:text-text' : 'text-text')}>{label}</p>
+      <div className={cn('min-w-0 flex-1', troubled ? '@2xl/beside:contents' : '@2xl/beside:-mt-1.5 @2xl/beside:min-h-11 @2xl/beside:content-center')}>
+        <p className={cn('type-name font-medium @2xl/beside:self-center', canWait ? 'text-text-muted transition-colors group-hover:text-text' : 'text-text')}>{label}</p>
         <p className="flex flex-wrap gap-x-2 break-words type-ui text-text-muted @2xl/beside:order-1 @2xl/beside:col-span-2 @2xl/beside:col-start-2">
           {line && <span>{line}</span>}
           {notes.map((note) => (
