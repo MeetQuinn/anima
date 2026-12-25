@@ -25,7 +25,7 @@ Both services charge for calls.
 
 ## Connect
 
-1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Enable** on the Zoom row.
+1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Enable** next to Zoom.
 2. The first time, enter your Recall key, its region, and your OpenAI key. Every teammate uses the same keys, so you only do this once. You can change them later in **Settings > Server**, under **API keys**.
 3. Choose a voice. Voices are grouped by language. Select **Preview** to hear a short sample for a small charge.
 4. Select **Enable Zoom**.
@@ -56,7 +56,7 @@ Anima writes down what's said in a call and saves it on your computer. Tell peop
 
 ## Choose what it can see
 
-Open the **Zoom** row before the call and set **Meeting video**:
+Open **Zoom** on their **Profile** before the call and set **Meeting video**:
 
 - **Off.** It only listens.
 - **Shared screens only.** It can talk about what someone is sharing.
@@ -81,11 +81,11 @@ If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words 
 
 ## If something's not right
 
-| What you see                 | What to do                                                                |
-| ---------------------------- | ------------------------------------------------------------------------- |
-| It says it's busy            | It's in another call. It can only join one at a time.                     |
-| It joined but doesn't answer | Check that you approved the recording request in Zoom, then say its name. |
-| It can't show a web page     | Some sites don't allow it. Ask it to share the browser window instead.    |
-| You want it out of the call  | Ask it to leave, or open the **Zoom** row and select **Leave**.           |
+| What you see                 | What to do                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------- |
+| It says it's busy            | It's in another call. It can only join one at a time.                        |
+| It joined but doesn't answer | Check that you approved the recording request in Zoom, then say its name.    |
+| It can't show a web page     | Some sites don't allow it. Ask it to share the browser window instead.       |
+| You want it out of the call  | Ask it to leave, or open **Zoom** on their **Profile** and select **Leave**. |
 
 For the exact routes, permissions, and limits, see the [Zoom reference](../reference/zoom.md).

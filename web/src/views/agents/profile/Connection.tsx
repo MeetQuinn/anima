@@ -3,24 +3,51 @@ import { AlertTriangle } from 'lucide-react';
 
 import { RowButton } from '@/components/ui/button';
 import { Dialog, DialogHeader } from '@/components/ui/dialog';
+import { List } from '@/components/ui/rows';
 import { OwnPage, PageHeading } from '@/components/ui/steps';
+import { cn } from '@/lib/utils';
 
 // Every platform an agent is reachable on (Slack, Feishu, Linear, Zoom) is one
 // row with the same anatomy: the platform's own logo and name, one line on where
 // it is connected, and a single action that opens the platform's dialog. A
-// connected row stays quiet and ends in an icon. A row that isn't connected
-// says what the agent can do there, never "not connected": its button already says
-// so. One that needs the user says why and shows its button, so the same situation
-// reads the same on every platform.
+// connected row stays quiet and ends in an icon. One that isn't connected never
+// says so: its button already does. Where the user is choosing a place, it says
+// what the agent can do there. One that needs the user says why and shows its
+// button, so the same situation reads the same on every platform.
 // Handles, IDs and secondary actions live in the dialog.
 
 function Logo({ src, fills = false, large = false }: { src: string; fills?: boolean; large?: boolean }) {
   return (
     <span
-      className={`flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-border-soft ${large ? 'size-14 rounded-lg' : 'size-11 rounded-lg'}`}
+      className={cn(
+        'flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-border-soft',
+        large ? 'size-14' : 'size-11 in-data-beside:size-8 in-data-beside:rounded-md',
+      )}
     >
-      <img src={src} alt="" className={fills ? 'size-full' : large ? 'size-8' : 'size-6'} />
+      <img
+        src={src}
+        alt=""
+        className={fills ? 'size-full' : large ? 'size-8' : 'size-6 in-data-beside:size-4.5'}
+      />
     </span>
+  );
+}
+
+/**
+ * What an agent has once it is in a team chat: glanced at, seldom opened. Side by side
+ * where there is room, else one under the other. A choice between places is a `List`,
+ * where each says what it is for.
+ */
+export function ConnectionsBeside({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container/beside">
+      <List
+        data-beside
+        className="@2xl/beside:mt-4 @2xl/beside:grid @2xl/beside:grid-cols-3 @2xl/beside:divide-x @2xl/beside:divide-y-0"
+      >
+        {children}
+      </List>
+    </div>
   );
 }
 
@@ -64,11 +91,19 @@ export function ConnectionRow({
   // A note already says how the connection is; only a workspace adds to it.
   const line = connected ? workspace || (needsUser ? undefined : 'Connected') : status;
   return (
-    <li className="group relative flex items-center gap-4 py-3.5">
+    <li
+      className={cn(
+        'group relative flex items-center gap-4 py-3.5 in-data-beside:gap-3',
+        // Side by side, what is wrong gets the width under the button too.
+        '@2xl/beside:grid @2xl/beside:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/beside:content-start @2xl/beside:gap-y-0 @2xl/beside:px-5 @2xl/beside:py-0 @2xl/beside:first:pl-0 @2xl/beside:last:pr-0',
+        // Its button and logo stand level with the ones beside it.
+        needsUser && '@2xl/beside:pt-1.5',
+      )}
+    >
       <Logo src={logo} fills={logoFills} />
-      <div className="min-w-0 flex-1">
+      <div className={cn('min-w-0 flex-1', needsUser ? '@2xl/beside:contents' : '@2xl/beside:min-h-11 @2xl/beside:content-center')}>
         <p className="type-name font-medium text-text">{label}</p>
-        <p className="flex flex-wrap gap-x-2 break-words type-ui text-text-muted">
+        <p className="flex flex-wrap gap-x-2 break-words type-ui text-text-muted @2xl/beside:order-1 @2xl/beside:col-span-2 @2xl/beside:col-start-2">
           {line && <span>{line}</span>}
           {notes.map((note) => (
             <span key={note.text} className={note.tone === 'error' ? 'text-health-error' : 'text-health-warn-ink'}>
