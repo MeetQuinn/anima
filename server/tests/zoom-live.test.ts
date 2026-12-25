@@ -135,22 +135,36 @@ test('GPT Live keeps a timed Zoom display label on the matching room turn only',
     const [peer] = await connected as [WebSocket];
     const sent: Array<{ type: string; content: string }> = [];
     peer.on('message', raw => sent.push(JSON.parse(raw.toString())));
-    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: true, atMs: 0 });
-    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: false, atMs: 150 });
-    live.setSpeakerSignal({ id: 'bob-id', name: 'Bob', active: true, atMs: 150 });
-    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: true, atMs: 300 });
-    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'alice-turn', delta: 'first', start_ms: 100, end_ms: 120 }));
-    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'bob-turn', delta: 'second', start_ms: 200, end_ms: 220 }));
-    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'handoff', delta: 'switch', start_ms: 80, end_ms: 280 }));
-    peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'overlap', delta: 'both', start_ms: 440, end_ms: 470 }));
-    await until(() => transcript.length === 4 && sent.length >= 4);
+    // Alice and Bob met 100 seconds into the recording, and the voice was slow to
+    // connect. The first notice came late, and so did the ones about these words.
+    const now = performance.now();
+    const signal = (id: string, name: string, active: boolean, atMs: number, lateMs: number) =>
+      live.setSpeakerSignal({ id, name, active, atMs: 100_000 + atMs, occurredAtMs: now - 5_000 + atMs, receivedAtMs: now - 5_000 + atMs + lateMs });
+    const say = (delta: string, start_ms: number, end_ms: number) =>
+      peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: delta, delta, start_ms, end_ms }));
+    signal('alice-id', 'Alice', true, 0, 4_000);
+    say('first', 1000, 1200);
+    say('second', 2000, 2200);
+    say('switch', 1400, 1600);
+    say('trailing', 3100, 3300);
+    say('both', 4800, 5000);
+    await wait(50);
+    assert.deepEqual(transcript, [], 'words wait for the notice of who said them');
+    signal('alice-id', 'Alice', false, 1500, 2_000);
+    signal('bob-id', 'Bob', true, 1500, 2_000);
+    signal('bob-id', 'Bob', false, 3000, 2_000);
+    signal('bob-id', 'Bob', true, 4500, 500);
+    signal('alice-id', 'Alice', true, 4500, 500);
+    await until(() => transcript.length >= 4);
+    live.flush();
     assert.ok(sent.every(event => event.type === 'session.thinking.append'));
     assert.match(sent[0]!.content, /Alice/);
     assert.deepEqual(transcript, [
-      { speaker: 'room', speakerId: 'alice-id', speakerName: 'Alice', text: 'first', startMs: 100, endMs: 120 },
-      { speaker: 'room', speakerId: 'bob-id', speakerName: 'Bob', text: 'second', startMs: 200, endMs: 220 },
-      { speaker: 'room', text: 'switch', startMs: 80, endMs: 280 },
-      { speaker: 'room', text: 'both', startMs: 440, endMs: 470 },
+      { speaker: 'room', speakerId: 'alice-id', speakerName: 'Alice', text: 'first', startMs: 1000, endMs: 1200 },
+      { speaker: 'room', speakerId: 'bob-id', speakerName: 'Bob', text: 'second', startMs: 2000, endMs: 2200 },
+      { speaker: 'room', text: 'switch', startMs: 1400, endMs: 1600 },
+      { speaker: 'room', speakerId: 'bob-id', speakerName: 'Bob', text: 'trailing', startMs: 3100, endMs: 3300 },
+      { speaker: 'room', text: 'both', startMs: 4800, endMs: 5000 },
     ]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));

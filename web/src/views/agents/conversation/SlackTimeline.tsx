@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import {
   CornerDownRight,
   MessageSquareQuote,
@@ -26,6 +26,7 @@ import {
 import { AttachedFiles, UploadedFile } from '../activity/Attachments';
 import type { ActivityFeedItem, SurfaceChip } from '@/lib/activity-feed';
 import type { SlackMessagePreview } from '@shared/inbox';
+import { FoldToggle } from './FoldToggle';
 
 // ---------------------------------------------------------------------------
 // Shared Slack-style conversation renderer
@@ -50,6 +51,9 @@ import type { SlackMessagePreview } from '@shared/inbox';
 // `@/components/TimelineRows`. This file is the message rendering only.
 // ---------------------------------------------------------------------------
 
+// A line of words stops where it is still easy to read, however wide the window.
+const WORDS = 'max-w-[80ch] whitespace-pre-wrap break-words type-body text-text';
+
 // One message's content (text + files), avatar/byline handled by the group.
 export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId: string }) {
   if (item.kind === 'message-in') {
@@ -59,12 +63,13 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     return (
       <>
         {text && (
-          <div className="whitespace-pre-wrap break-words type-body text-text">
+          <div className={WORDS}>
             {renderMrkdwn(text)}
           </div>
         )}
         {files.length > 0 && <AttachedFiles files={files} agentId={agentId} />}
         {previews.length > 0 && <SlackPreviewCards previews={previews} />}
+        {!!item.before?.length && <SaidBefore key={item.message.messageId} turns={item.before} />}
       </>
     );
   }
@@ -73,7 +78,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     if (!text)
       return <span className="type-ui text-text-subtle">(empty message)</span>;
     return (
-      <div className="whitespace-pre-wrap break-words type-body text-text">
+      <div className={WORDS}>
         {renderMrkdwn(text)}
         {item.isEdit && <span className="type-meta text-text-subtle"> (edited)</span>}
       </div>
@@ -84,7 +89,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     return (
       <>
         {caption && (
-          <div className="whitespace-pre-wrap break-words type-body text-text">
+          <div className={WORDS}>
             {renderMrkdwn(caption)}
           </div>
         )}
@@ -118,6 +123,27 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
           </code>
         ))}
     </span>
+  );
+}
+
+// The rest of a Zoom request: what the others said before the one who asked.
+function SaidBefore({ turns }: { turns: { name: string; text: string }[] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <FoldToggle open={open} onToggle={() => setOpen(!open)}>
+        {turns.length} earlier line{turns.length !== 1 ? 's' : ''}
+      </FoldToggle>
+      {open && (
+        <ol className="my-1 flex flex-col gap-1 border-l-2 border-border-soft/50 pl-3">
+          {turns.map(({ name, text }, index) => (
+            <li key={index} className="max-w-[80ch] break-words type-ui text-text-muted">
+              <span className="font-medium text-text">{name}</span> {text}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 

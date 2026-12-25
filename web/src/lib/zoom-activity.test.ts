@@ -34,6 +34,18 @@ it('reads a meeting as coming, questions, answers after the work on them, and go
   expect(items[1]).toMatchObject({ meta: '6 min · Transcript saved', href: `/agents/nora/channels?c=zoom%3A${id}` });
 });
 
+it('gives a request to whoever asked, with the talk before it, and says nothing about a closed one', () => {
+  const said = (speakerName: string | undefined, text: string) => ({ speaker: 'room' as const, speakerName, text, startMs: 0, endMs: 1 });
+  const items = zoomTimelineItems({ active: null, meetings: [{ ...ended, requests: [
+    { id: asked, createdAt, state: 'result', heard: [said('Alice', 'Hi.'), said(undefined, 'Hello'), said('Bob', 'So,'), said('Bob', 'is it ready?')], reply: 'It is.', repliedAt: '2026-12-22T05:47:30.000Z' },
+    { id: 'req_' + 'c'.repeat(32), createdAt: '2026-12-22T05:49:00.000Z', state: 'cancel', heard: [said(undefined, 'Never mind')] },
+  ] }] }, [step], 'nora').slice(2);
+  expect(items.map((item) => item.kind === 'message-in'
+    ? [item.message.actorDisplayName, item.message.text, item.before?.map((turn) => turn.name)] : [item.kind, item.timestamp])).toEqual([
+    ['Bob', 'So, is it ready?', ['Alice', 'Room']], ['message-out', '2026-12-22T05:47:30.000Z'], ['Room', 'Never mind', []],
+  ]);
+});
+
 it('counts a meeting once while it ends, and says where a join is stuck', () => {
   expect(read({ active, meetings: [ended] }, [], 'nora')).not.toContain('Left Design review');
   expect(read({ active: { ...active, state: 'waiting_room', requests: [] }, meetings: [] }, [], 'nora')).toEqual(['Waiting in the lobby']);

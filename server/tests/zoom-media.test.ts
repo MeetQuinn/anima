@@ -447,16 +447,16 @@ test('Zoom media derives audience from Recall joins before the audio receiver op
 test('Zoom media forwards timed participant speaker signals without treating names as identities', async () => {
   const { app, media } = await mediaApp();
   const controller = new AbortController();
-  const signals: Array<{ id: string; name?: string; active: boolean; atMs: number }> = [];
+  const signals: Array<{ id: string; name?: string; active: boolean; atMs: number; receivedAtMs?: number; occurredAtMs?: number }> = [];
   const stream = media.publish(options({ signal: controller.signal, onSpeaker: (signal) => signals.push(signal) }));
   await app.listen({ host: '127.0.0.1', port: 0 });
   const address = app.server.address();
   assert.ok(address && typeof address !== 'string');
   const source = await open(`ws://127.0.0.1:${address.port}` + new URL(stream.mixedAudioUrl).pathname);
   try {
-    source.send(JSON.stringify(speech('participant_events.speech_on', 'first', 'Alice', 4.25)));
+    source.send(JSON.stringify(speech('participant_events.speech_on', 'first', 'Alice', 4.25, new Date(Date.now() - 2_000).toISOString())));
     source.send(JSON.stringify(speech('participant_events.speech_off', 'first', 'Alice', 6)));
-    source.send(JSON.stringify(speech('participant_events.speech_on', 'second', 'Alice', 6)));
+    source.send(JSON.stringify(speech('participant_events.speech_on', 'second', 'Alice', 6, new Date(Date.now() + 60_000).toISOString())));
     source.send(JSON.stringify(speech('participant_events.speech_on', 'bad', 'line\nbreak', 7)));
     const pong = once(source, 'pong'); source.ping(); await pong;
     assert.deepEqual(signals.map(({ id, name, active, atMs }) => ({ id, ...(name ? { name } : {}), active, atMs })), [
@@ -465,6 +465,9 @@ test('Zoom media forwards timed participant speaker signals without treating nam
       { id: 'second', name: 'Alice', active: true, atMs: 6000 },
       { id: 'bad', active: true, atMs: 7000 },
     ]);
+    const [late, , ahead] = signals;
+    assert.ok(Math.abs(late!.receivedAtMs! - late!.occurredAtMs! - 2_000) < 500, 'an event says how late it came');
+    assert.equal(ahead!.occurredAtMs, undefined, 'a clock that disagrees is not used');
   } finally {
     controller.abort();
     source.terminate();
@@ -569,8 +572,8 @@ function participant(event: 'participant_events.join' | 'participant_events.leav
   return { event, data: { bot: { id: 'bot-a' }, data: { participant: { id } } } };
 }
 
-function speech(event: 'participant_events.speech_on' | 'participant_events.speech_off', id: string, name: string, relative: number) {
-  return { event, data: { bot: { id: 'bot-a' }, data: { participant: { id, name }, timestamp: { relative } } } };
+function speech(event: 'participant_events.speech_on' | 'participant_events.speech_off', id: string, name: string, relative: number, absolute?: string) {
+  return { event, data: { bot: { id: 'bot-a' }, data: { participant: { id, name }, timestamp: { relative, absolute } } } };
 }
 
 function screen(botId: string, type: 'webcam' | 'screenshare', png: Buffer, participantId?: string) {

@@ -92,7 +92,7 @@ function mocks() {
       assert.equal(role, 'Engineer');
       calls.connects++;
       return {
-        answer: 'answer', close() {}, setSpeakerSignal() {},
+        answer: 'answer', close() {}, flush() {}, setSpeakerSignal() {},
         setAudience: mode => { audiences.push(mode); },
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
@@ -811,13 +811,17 @@ test('Zoom activity retains short request details for answered and unanswered qu
     await until(() => media.published[0]!.canSend());
     await media.published[0]!.connect('offer');
     const voice = sessions[0]!;
-    voice.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: '问'.repeat(600) });
+    voice.onTranscript({ speaker: 'room', speakerId: '1', speakerName: 'Alice', startMs: 0, endMs: 5, text: '早'.repeat(700) });
+    voice.onTranscript({ speaker: 'agent', startMs: 6, endMs: 8, text: 'mine' });
+    voice.onTranscript({ speaker: 'room', speakerId: '2', speakerName: 'Bob', startMs: 9, endMs: 10, text: '问'.repeat(600) });
+    voice.onTranscript({ speaker: 'room', speakerId: '1', speakerName: 'Alice', startMs: 11, endMs: 12, text: ' 好 ' });
     voice.onDelegate('unfinished');
     await until(() => zoom.activity('nora')?.requests.length === 1);
     const current = zoom.activity('nora')!;
     assert.ok(current.voiceConnectedAt);
     assert.equal(current.requests[0]?.state, 'pending');
-    assert.equal(Array.from(current.requests[0]?.question ?? '').length, 480);
+    assert.deepEqual(current.requests[0]?.heard?.map(({ speakerName, text }) => [speakerName, text.length]), [['Bob', 600], ['Alice', 1]],
+      'whole turns from the end, with their names');
     const request = current.requests[0]!;
     await zoom.context('nora', { meetingId: current.id, requestId: request.id, kind: 'progress', text: 'checking' });
     assert.deepEqual(zoom.activity('nora')?.requests[0], { ...request, state: 'progress' });
@@ -835,10 +839,12 @@ test('Zoom activity retains short request details for answered and unanswered qu
     const savedActivity = zoom.activity('nora')!;
     const savedRequest = savedActivity.requests[0]!;
     await zoom.context('nora', { meetingId: savedActivity.id, requestId: savedRequest.id, kind: 'result', text: '已保存的回答' });
-    assert.deepEqual(zoom.activity('nora')?.requests[0], { ...savedRequest, state: 'result', reply: '已保存的回答' });
+    const answered = zoom.activity('nora')!.requests[0]!;
+    assert.deepEqual(answered, { ...savedRequest, state: 'result', reply: '已保存的回答', repliedAt: answered.repliedAt });
+    assert.ok(answered.repliedAt! >= savedRequest.createdAt);
     await zoom.leave('nora', savedActivity.id);
     const [saved] = await new MeetingStore('nora').list();
-    assert.deepEqual(saved?.requests, [{ ...savedRequest, state: 'result', reply: '已保存的回答' }]);
+    assert.deepEqual(saved?.requests, [answered]);
     const history = new MeetingHistory('nora');
     const first = (await history.list({ limit: 1 }))!.meetings[0]!;
     assert.equal(first.id, savedActivity.id);

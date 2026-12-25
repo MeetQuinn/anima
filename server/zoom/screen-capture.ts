@@ -118,8 +118,9 @@ func run() async {
       withExtendedLifetime((stream, delegate, output)) {}
     }
   } catch {
-    let text = String(describing: error).lowercased()
-    fail(text.contains("permission") || text.contains("denied") ? "PERMISSION" : "UNAVAILABLE")
+    // SCStreamError.userDeclined. The message itself is translated and says "declined".
+    let cause = error as NSError
+    fail(cause.domain.hasSuffix("SCStreamErrorDomain") && cause.code == -3801 ? "PERMISSION" : "UNAVAILABLE")
   }
 }
 
@@ -136,7 +137,7 @@ function swiftError(stderr: string): ZoomError {
   if (code === 'MISSING') return new ZoomError('That window or display is no longer available.', 409);
   if (code === 'SOURCE_ENDED') return new ZoomError('The shared window or display closed.', 409);
   if (code === 'PERMISSION') {
-    return new ZoomError('Allow Anima in System Settings → Privacy & Security → Screen & System Audio Recording, then try again.', 403);
+    return new ZoomError('This Mac has not allowed Anima to record the screen. Turn it on in System Settings → Privacy & Security → Screen & System Audio Recording, where it may be listed as node or as the terminal that runs it. Then try again, and restart Anima if it still fails.', 403);
   }
   return new ZoomError('Screen sharing could not start. Check Screen Recording permission and try again.', 502);
 }

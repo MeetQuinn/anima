@@ -16,13 +16,28 @@ export const MeetingSummary = MeetingStart.extend({
 });
 export type MeetingSummary = z.infer<typeof MeetingSummary>;
 
+export const TranscriptFragment = z.object({
+  speaker: z.enum(['room', 'agent']),
+  // Zoom display names are meeting-local labels, never verified identities.
+  speakerId: z.string().min(1).max(160).optional(),
+  speakerName: z.string().min(1).max(160).optional(),
+  startMs: z.number().nonnegative(),
+  endMs: z.number().nonnegative(),
+  text: z.string(),
+});
+export type TranscriptFragment = z.infer<typeof TranscriptFragment>;
+
 export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/, 'Use a pending request ID from anima zoom status.');
 export const MeetingActivityRequest = z.object({
   id: MeetingRequestId,
   createdAt: z.iso.datetime(),
   state: z.enum(['pending', 'progress', 'result', 'cancel', 'unanswered']),
+  // What the room had said when it was handed over. Older meetings kept only
+  // the end of it, without names.
+  heard: z.array(TranscriptFragment).optional(),
   question: z.string().optional(),
   reply: z.string().optional(),
+  repliedAt: z.iso.datetime().optional(),
 });
 export type MeetingActivityRequest = z.infer<typeof MeetingActivityRequest>;
 
@@ -42,17 +57,6 @@ export interface ZoomActivity {
 }
 
 export type ZoomConversation = Omit<ZoomActivity, 'requests'> | MeetingSummary;
-
-export const TranscriptFragment = z.object({
-  speaker: z.enum(['room', 'agent']),
-  // Zoom display names are meeting-local labels, never verified identities.
-  speakerId: z.string().min(1).max(160).optional(),
-  speakerName: z.string().min(1).max(160).optional(),
-  startMs: z.number().nonnegative(),
-  endMs: z.number().nonnegative(),
-  text: z.string(),
-});
-export type TranscriptFragment = z.infer<typeof TranscriptFragment>;
 
 // Anima counts Unicode code points. GPT-Live separately limits the final event to 500 tokens.
 const maxUpdateCharacters = 480;

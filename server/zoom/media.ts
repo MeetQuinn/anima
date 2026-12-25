@@ -12,8 +12,11 @@ export interface MeetingSpeakerSignal {
   id: string;
   name?: string;
   active: boolean;
+  /** Since Recall started recording. */
   atMs: number;
+  /** On this process's clock (performance.now): when it reached us, and when it happened. */
   receivedAtMs?: number;
+  occurredAtMs?: number;
 }
 
 export interface ZoomMediaOptions extends MeetingPageOptions {

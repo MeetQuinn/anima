@@ -143,8 +143,9 @@ export function registerMeetingCommands(program: Command) {
     .option('--stdin', 'read the update text from stdin')
     .action(async (text: string | undefined, options: { meeting: string; request?: string; kind?: string; stdin?: boolean }) => {
       try {
-        if (Boolean(text) === Boolean(options.stdin)) throw new ZoomError('Provide update text either as an argument or with --stdin.');
         const kind = options.kind ?? (options.request ? 'result' : 'inform');
+        if (kind === 'cancel' && !options.stdin) text ||= 'No longer needed.';
+        if (Boolean(text) === Boolean(options.stdin)) throw new ZoomError('Provide update text either as an argument or with --stdin.');
         if (kind === 'inform' && options.request) throw new ZoomError('Inform updates cannot include a request ID.');
         if (kind !== 'inform' && !options.request) throw new ZoomError(`${kind} updates require --request.`);
         const update = MeetingUpdate.safeParse({

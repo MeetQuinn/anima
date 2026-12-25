@@ -96,11 +96,12 @@ projection of it.
 | **Hidden**       | Never rendered                                   | Raw streaming/protocol frames, per-token deltas, `*.system.init`, `*.context.stats`, sanitized reasoning, legacy duplicate event names. Most of these are dropped before storage by design; if an old row exists, the UI never draws it.                                                                    |
 
 Slack, Feishu, Linear and Zoom are sorted by one rule. Words from someone to someone are a
-**message**: a Linear comment, mention or delegation, a question asked in a Zoom meeting, and the
-agent's answers. What the agent looks up or changes is a **step**: every Linear API request joins the
-steps around it. Something that happened without words is one **small line**: an issue's status
-changed, the agent was unassigned, it joined or left a meeting. The line leads to the issue or to the
-meeting in Channels, where the transcript and live captions are.
+**message**: a Linear comment, mention or delegation, a question asked in a Zoom meeting (under the
+name of whoever asked, with what was said before it folded underneath), and the agent's answers.
+What the agent looks up or changes is a **step**: every Linear API request joins the steps around
+it. Something that happened without words is one **small line**: an issue's status changed, the
+agent was unassigned, it joined or left a meeting. The line leads to the issue or to the meeting in
+Channels, where the transcript and live captions are.
 
 A Linear step carries its result from recorded metadata, with the operation and outcome on expand.
 Only an explicit successful mutation result confirms a change; a completed request alone remains

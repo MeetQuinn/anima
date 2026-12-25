@@ -1,6 +1,6 @@
 import { agentConnectionDisplay } from '@/lib/platform-connection';
 import { slackConnectionDisplay } from '@/lib/slack-connection';
-import { Fragment, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Fragment, useId, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BrainCircuit, Power } from 'lucide-react';
@@ -42,6 +42,7 @@ import { EmptyMessage } from '@/components/EmptyMessage';
 import { DayLabelPill, EventLine, SystemEventRow } from '@/components/TimelineRows';
 import { Button, Pressable } from '@/components/ui/button';
 import { Turn } from '@/components/ui/disclosure';
+import { FoldToggle } from '../conversation/FoldToggle';
 import { TextLink } from '@/components/ui/link';
 import { Loading, Strip } from '@/components/ui/notice';
 import { MessageGroupRow } from '../conversation/SlackTimeline';
@@ -93,31 +94,6 @@ function StepGutter({ children }: { children: ReactNode }) {
   );
 }
 
-function StepsDisclosure({
-  count,
-  expanded,
-  onToggle,
-  ref,
-}: {
-  count: number;
-  expanded: boolean;
-  onToggle: () => void;
-  ref?: Ref<HTMLButtonElement>;
-}) {
-  // 32px to press; the negative margins keep it out of the dense timeline's rhythm.
-  return (
-    <Pressable
-      ref={ref}
-      onClick={onToggle}
-      aria-expanded={expanded}
-      className="type-label -mb-1.5 -ml-2 -mt-1 inline-flex items-center gap-1 rounded-md p-2 font-semibold text-text-subtle transition-colors hover:text-accent"
-    >
-      <Turn open={expanded} className="size-3 text-current" />
-      {count} step{count !== 1 ? 's' : ''}
-    </Pressable>
-  );
-}
-
 function StepList({ steps }: { steps: (Step | LinearStep)[] }) {
   return (
     <StepLane>
@@ -156,7 +132,9 @@ function StepFold({
   }, [expanded]);
   return (
     <StepGutter>
-      <StepsDisclosure ref={disclosureRef} count={steps.length} expanded={expanded} onToggle={onToggle} />
+      <FoldToggle ref={disclosureRef} open={expanded} onToggle={onToggle}>
+        {steps.length} step{steps.length !== 1 ? 's' : ''}
+      </FoldToggle>
       <div
         ref={bodyRef}
         className="grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none"

@@ -52,7 +52,8 @@ can be wrong. Check `anima meeting transcript --meeting <id> --last 5m` if
 you need an earlier exchange.
 
 Ordinary output stays out of Zoom. Use the command in the request to send a
-verified result or ask a question. If you learn something relevant on your own,
+verified result or ask a question. Write it as you would say it to the people in
+the room. If you learn something relevant on your own,
 use `anima meeting context --meeting <id> --kind inform 'The payment tests passed.'`
 and let your voice decide when to mention it.
 

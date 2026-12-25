@@ -11,10 +11,18 @@ type Voice = Awaited<ReturnType<typeof openLive>>;
 type Pending = { delegationId: string; sending: boolean };
 const windowMs = 120_000;
 const maxChars = 6000;
-const maxActivityCharacters = 480;
+const maxHeardChars = 1200;
 
-function shortText(text: string) {
-  return Array.from(text.trim()).slice(0, maxActivityCharacters).join('');
+// The end of what was handed over, in whole turns. The transcript has the rest.
+function lastTurns(excerpt: TranscriptFragment[]) {
+  const turns: TranscriptFragment[] = [];
+  let chars = 0;
+  for (const line of excerpt.filter(part => part.speaker === 'room' && part.text.trim()).reverse()) {
+    chars += line.text.length;
+    if (turns.length && chars > maxHeardChars) break;
+    turns.unshift({ ...line, text: line.text.trim() });
+  }
+  return turns;
 }
 
 function queued(id: string) {
@@ -46,6 +54,11 @@ export class MeetingSession {
   attach(voice: Voice) {
     if (this.closed) return;
     this.voice = voice;
+  }
+
+  /** Take in the words still waiting for a name before the meeting closes. */
+  flush() {
+    this.voice?.flush();
   }
 
   get hasJoined() {
@@ -120,11 +133,9 @@ export class MeetingSession {
         excerpt = this.takeExcerpt(offsetMs);
       }
       if (!excerpt) throw new Error('No recent room speech');
-      const question = excerpt.segments.filter(part => part.speaker === 'room' && part.text.trim()).at(-1)?.text;
       this.pending.set(requestId, { delegationId, sending: false });
       this.activities.set(requestId, {
-        id: requestId, createdAt: new Date().toISOString(), state: 'pending',
-        ...(question ? { question: shortText(question) } : {}),
+        id: requestId, createdAt: new Date().toISOString(), state: 'pending', heard: lastTurns(excerpt.segments),
       });
       await this.queue.enqueue({
         ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, ...excerpt,
@@ -176,7 +187,7 @@ export class MeetingSession {
       const activity = this.activities.get(requestId);
       if (activity && activity.state !== 'unanswered') {
         activity.state = kind;
-        if (kind === 'result') activity.reply = shortText(text);
+        if (kind === 'result') Object.assign(activity, { reply: text.trim(), repliedAt: new Date().toISOString() });
       }
       if (kind !== 'progress') this.pending.delete(requestId);
     } finally {
