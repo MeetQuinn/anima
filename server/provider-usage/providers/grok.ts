@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { ProviderUsageExtra, ProviderUsageRow, ProviderUsageWindow } from '../../../shared/provider-usage.js';
 import { providerUsageNetworkErrorMessage } from '../http.js';
+import { explainUnauthorized, type StoredSignIn } from '../renewal.js';
 import { available, unavailable, usageError } from '../result.js';
 import {
   clampPercent,
@@ -60,6 +61,7 @@ const VARINT_READ_PATHS: readonly number[][] = [
 interface GrokCredentials {
   accessToken: string;
   account?: string;
+  signIn: StoredSignIn;
 }
 
 export async function fetchGrokUsage(): Promise<
@@ -83,7 +85,7 @@ export async function fetchGrokUsage(): Promise<
     }
   }
 
-  if (result.error) return unavailable(result.error, active.account);
+  if (result.error) return unavailable(explainUnauthorized(result.error, active.signIn), active.account);
   if (!result.snapshot) {
     return unavailable(usageError('unknown', 'Grok billing response did not include usage data'), active.account);
   }
@@ -175,7 +177,11 @@ async function readGrokCredentials(): Promise<GrokCredentials | undefined> {
         : displayName
           ? displayName
           : undefined;
-    return { accessToken, ...(account ? { account } : {}) };
+    return {
+      accessToken,
+      ...(account ? { account } : {}),
+      signIn: { accessToken, expiresAt: entry?.expires_at, refreshToken: entry?.refresh_token },
+    };
   }
   return undefined;
 }

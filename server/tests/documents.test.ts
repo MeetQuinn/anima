@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { listFolder, recentDocuments, searchFolder } from '../kb/document-folder.js';
@@ -77,6 +77,46 @@ test('the folders agents live in come last, wherever they are and whatever they 
   );
 });
 
+test('a document is found by its path, in any form one is passed on', async () => {
+  await withFolder(
+    ['work/reviews/README.md', 'work/reviews/range/README.md', 'work/reviews/range/fig/chart.png', 'work/reviews/range/more.md', 'other/range/README.md'],
+    async (root) => {
+      const found = async (query: string) => (await searchFolder(root, query)).matches.map(({ path }) => path);
+      const range = 'work/reviews/range/README.md';
+      for (const path of [range, `\`${range}\``, `./${range}`, `${range}:12`, `${range}#a-heading`, `${root}/${range}`, `~/somewhere/${range}`, `${range}.`, `(${range}),`]) {
+        assert.deepEqual(await found(path), [range], path);
+      }
+      // A folder is its own page first, then what is in it.
+      assert.deepEqual(await found('work/reviews/range/'), [range, 'work/reviews/range/more.md', 'work/reviews/range/fig/chart.png']);
+      assert.deepEqual(await found('reviews/range/readme.md'), [range]);
+      assert.deepEqual(await found('range/fig/chart.png'), ['work/reviews/range/fig/chart.png']);
+      assert.equal((await found(`~/${basename(root)}/other`))[0], 'other/range/README.md');
+      // One name is not enough to go by when the rest is not here.
+      assert.deepEqual(await found('nowhere/README.md'), []);
+      assert.deepEqual((await searchText(root, range)).matches, []);
+    },
+  );
+});
+
+test('the file whose whole path was typed comes before any that only ends like it', async () => {
+  await withFolder(['b/_scratch/notes/plan.md', 'b/notes/index.md', 'a/notes/plan.md', 'a/notes/index.md'], async (root) => {
+    const found = async (query: string) => (await searchFolder(root, query)).matches.map(({ path }) => path);
+    assert.deepEqual(await found('b/_scratch/notes/plan.md'), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found(`${root}/b/_scratch/notes/plan.md`), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found('b/_scratch/notes/'), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found('c/notes/plan.md'), ['a/notes/plan.md']);
+    // Through a linked folder it is listed by the path it opens by; through one that leads out, not at all.
+    await symlink(join(root, 'b/_scratch/notes'), join(root, 'b/linked'));
+    await symlink(dirname(process.execPath), join(root, 'b/out'));
+    assert.deepEqual(await found('b/linked/plan.md'), ['b/_scratch/notes/plan.md']);
+    assert.deepEqual(await found(`b/out/${basename(process.execPath)}`), []);
+    // One that ends like it and says it is still found in the text.
+    await writeFile(join(root, 'a/notes/index.md'), '# Index\n\nSee b/notes/index.md\n');
+    assert.deepEqual(await found('b/notes/index.md'), ['b/notes/index.md']);
+    assert.deepEqual((await searchText(root, 'b/notes/index.md')).matches.map(({ path }) => path), ['a/notes/index.md']);
+  });
+});
+
 test('a link is listed without reading what it leads to', async () => {
   await withFolder(['in/a.md', 'in/b.md', 'secret/README.md'], async (root) => {
     await symlink(join(root, 'secret/README.md'), join(root, 'in/README.md'));
@@ -141,6 +181,8 @@ test('no document can break a search: letters that grow in lower case, and a lin
   await withFolder([], async (root) => {
     await writeFile(join(root, 'team.md'), 'İnsan Kaynakları, İSG ve İdari İşler İletişim: Ali\n');
     assert.deepEqual((await searchText(root, 'ali')).matches.map(({ snippet }) => snippet), ['…İSG ve İdari İşler İletişim: Ali']);
+    assert.deepEqual((await searchText(root, 'İdari')).matches.map(({ path }) => path), ['team.md']);
+    assert.deepEqual((await searchText(root, 'ALI İnsan')).matches.map(({ path }) => path), ['team.md']);
     // Each of these took from seconds to minutes when every place was compared with every other.
     await writeFile(join(root, 'data.md'), '{"blue":1,"whale":2},'.repeat(45_000));
     await writeFile(join(root, 'marks.md'), `${'<!-- [a](<b '.repeat(80_000)} blue whale`);

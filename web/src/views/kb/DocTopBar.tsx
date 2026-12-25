@@ -42,7 +42,7 @@ export function DocTopBar({
           </span>
         ))}
         {file && (
-          <span className="min-w-0 truncate px-1.5 py-1 font-medium text-text md:font-normal">{nameOf(file)}</span>
+          <span title={file.path} className="min-w-0 truncate px-1.5 py-1 font-medium text-text md:font-normal">{nameOf(file)}</span>
         )}
       </nav>
       {file?.mtime && (

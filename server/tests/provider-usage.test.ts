@@ -16,6 +16,7 @@ import {
 } from '../provider-usage/providers/grok.js';
 import { fetchKimiUsage, parseKimiUsageResponse } from '../provider-usage/providers/kimi.js';
 import { fetchOpenCodeUsage, openCodeAuthPath } from '../provider-usage/providers/opencode.js';
+import { explainUnauthorized } from '../provider-usage/renewal.js';
 
 test('Claude usage parser returns remaining windows and extra usage', () => {
   const parsed = parseClaudeUsageResponse({
@@ -431,7 +432,7 @@ for (const usageCase of readOnlyUsageCases) {
 
     const result = await usageCase.fetchUsage();
     assert.equal(result.status, 'unavailable');
-    assert.equal(result.error?.type, 'unauthorized');
+    assert.equal(result.error?.type, 'awaiting_renewal');
     assert.deepEqual(requests, [{ ...usageCase.usage, authorization: `Bearer ${expired}` }]);
     assert.equal(await readFile(path, 'utf8'), original);
   });
@@ -456,6 +457,23 @@ for (const usageCase of readOnlyUsageCases) {
     assert.equal(await readFile(path, 'utf8'), rotatedFile);
   });
 }
+
+test('A rejected sign-in is over unless its CLI can still renew it', () => {
+  const now = Math.floor(Date.now() / 1000);
+  const rejected = { message: 'rejected', type: 'unauthorized' as const };
+  const type = (signIn: Parameters<typeof explainUnauthorized>[1]) => explainUnauthorized(rejected, signIn).type;
+
+  assert.equal(type({ accessToken: 'opaque', expiresAt: now - 60, refreshToken: jwtWithExp(now + 60) }), 'awaiting_renewal');
+  assert.equal(type({ accessToken: jwtWithExp(now - 60), refreshToken: 'opaque' }), 'awaiting_renewal');
+  // The renewal ran out too.
+  assert.equal(type({ accessToken: 'opaque', expiresAt: now - 60, refreshToken: jwtWithExp(now - 1) }), 'unauthorized');
+  // Rejected while it should still be good.
+  assert.equal(type({ accessToken: 'opaque', expiresAt: now + 60, refreshToken: 'opaque' }), 'unauthorized');
+  // Nothing to renew it with, or nothing that tells when it ended.
+  assert.equal(type({ accessToken: jwtWithExp(now - 60) }), 'unauthorized');
+  assert.equal(type({ accessToken: 'opaque', refreshToken: 'opaque' }), 'unauthorized');
+  assert.equal(type(undefined), 'unauthorized');
+});
 
 test('Claude usage never refreshes or rewrites expired credentials', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'anima-claude-refresh-home-'));
@@ -498,7 +516,7 @@ test('Claude usage never refreshes or rewrites expired credentials', async (t) =
   try {
     const result = await fetchClaudeUsage();
     assert.equal(result.status, 'unavailable');
-    assert.equal(result.error?.type, 'unauthorized');
+    assert.equal(result.error?.type, 'awaiting_renewal');
     assert.equal(result.account, 'claude@example.com');
     assert.deepEqual(requests, [{
       authorization: 'Bearer expired-claude-access',
@@ -544,8 +562,8 @@ test('Claude usage coalesces concurrent read-only requests without refreshing cr
     const [first, second] = await Promise.all([fetchClaudeUsage(), fetchClaudeUsage()]);
     assert.equal(first.status, 'unavailable');
     assert.equal(second.status, 'unavailable');
-    assert.equal(first.error?.type, 'unauthorized');
-    assert.equal(second.error?.type, 'unauthorized');
+    assert.equal(first.error?.type, 'awaiting_renewal');
+    assert.equal(second.error?.type, 'awaiting_renewal');
     assert.equal(usageCalls, 1);
     assert.equal(await readFile(join(home, '.claude', '.credentials.json'), 'utf8'), originalCredentials);
   } finally {

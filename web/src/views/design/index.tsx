@@ -2,7 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { Copy, FileText, Folder, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2, X } from 'lucide-react';
 
 import { Avatar } from '@/components/ui/avatar';
-import { BackButton, Button, ButtonLink, IconButton } from '@/components/ui/button';
+import { BackButton, Button, ButtonLink, IconButton, RowButton } from '@/components/ui/button';
 import { CopyButton, useCopy } from '@/components/ui/copy';
 import { ConfirmDialog, Dialog } from '@/components/ui/dialog';
 import { Disclosure } from '@/components/ui/disclosure';
@@ -170,6 +170,7 @@ export default function DesignPage() {
               <Named name="outline" use="Another way, or on the spot."><Button variant="outline">Upload</Button></Named>
               <Named name="quiet" use="Leaves."><Button variant="quiet">Skip for now</Button></Named>
               <Named name="destructive" use="Can’t be taken back."><Button variant="destructive">Remove</Button></Named>
+              <Named name="offer" use="New, and can wait. In a list."><Button variant="offer" size="row">Update</Button></Named>
             </Group>
             <Group name="Not now">
               <Button disabled>Continue</Button>
@@ -179,7 +180,7 @@ export default function DesignPage() {
             </Group>
             <Group name="Where it stands decides its size">
               <Named name="default" use="Dialogs and forms"><Button variant="outline">Save</Button></Named>
-              <Named name="row" use="At the end of a row"><Button variant="outline" size="row">Manage</Button></Named>
+              <Named name="row" use="At the end of a row"><Button variant="outline" size="row">Restart</Button></Named>
               <Named name="xs" use="In a header"><Button variant="outline" size="xs">Edit</Button></Named>
               <Named name="inline" use="In a line of text"><Button variant="quiet" size="inline">Try again</Button></Named>
             </Group>
@@ -194,6 +195,18 @@ export default function DesignPage() {
               <Named name="sm" use="In a header or a row"><IconButton icon={RefreshCw} label="Refresh" size="sm" /></Named>
               <Named name="inline" use="In a field"><IconButton icon={X} label="Clear" size="inline" /></Named>
               <Named name="disabled"><IconButton icon={X} label="Close" disabled /></Named>
+            </Group>
+            <Group name="Opens the row it ends">
+              <ul className="w-full divide-y divide-border-soft/60">
+                <li className="group relative flex items-center justify-between py-3 type-body">
+                  Slack
+                  <RowButton verb="Manage" of="Slack" variant="quiet" />
+                </li>
+                <li className="group relative flex items-center justify-between py-3 type-body">
+                  Linear
+                  <RowButton verb="Connect" of="Linear" variant="outline" />
+                </li>
+              </ul>
             </Group>
             <Group name="Links open another page">
               <TextLink href="#Buttons">Learn more</TextLink>
@@ -351,6 +364,7 @@ function Facts() {
 
 function Lists() {
   const [active, setActive] = useState('Weekly report');
+  const [page, setPage] = useState('Server');
   const [open, setOpen] = useState(true);
   return (
     <div className="grid items-start gap-6 md:grid-cols-2">
@@ -359,6 +373,13 @@ function Lists() {
           <SideRow key={name} active={active === name} onClick={() => setActive(name)}>
             <span className="min-w-0 flex-1 truncate type-body">{name}</span>
             <span className="type-meta text-text-subtle">14:32</span>
+          </SideRow>
+        ))}
+      </div>
+      <div className="space-y-1 rounded-lg bg-surface-sunken p-2">
+        {(['Server', 'Providers'] as const).map((name) => (
+          <SideRow key={name} size="menu" active={page === name} onClick={() => setPage(name)}>
+            <span className="type-body">{name}</span>
           </SideRow>
         ))}
       </div>

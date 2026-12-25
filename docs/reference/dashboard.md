@@ -94,7 +94,7 @@ What is in a folder decides its order, and there is nothing to set:
 - Agents' own folders come after the other documents.
 - Files that aren't documents, hidden folders, and scratch folders such as `tmp` are at the end, under **other files**.
 
-**Recently updated** lists the documents changed in the last two weeks. In a knowledge base it leaves out what agents keep in their own folders. Search finds a document by its title or its file name, and any other file by its name.
+**Recently updated** lists the documents changed in the last two weeks. In a knowledge base it leaves out what agents keep in their own folders. Search finds a document by its title or its file name, and any other file by its name. A path works too, as an agent would write it: `~/kb/plans/launch/README.md`, or only a part of it.
 
 The menu can copy a path or open the original file. In a knowledge base it can also download the file. Removing a knowledge base only takes it off the list.
 

@@ -97,13 +97,14 @@ export default function SettingsLayout() {
             Settings
           </Pressable>
         </div>
-        <ul className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
+        <ul className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
           {SETTINGS_PAGES.map((entry) => {
             const Icon = PAGE_ICONS[entry.id];
             const active = entry.id === current;
             return (
               <li key={entry.id}>
                 <SideRow
+                  size="menu"
                   active={active}
                   onClick={() => goPage(entry.id)}
                   className={active ? 'type-body font-medium' : 'type-body text-text-muted hover:text-text'}

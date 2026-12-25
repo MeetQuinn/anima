@@ -62,9 +62,9 @@ function mocks() {
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
   const calls = { presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
-  const control = { status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, paused: Promise.resolve() };
+  const control = { status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
   const recall = {
-    check: async () => true,
+    check: async () => { await control.checking; if (control.refused) throw Error('recall-private'); return true; },
     join: async () => {
       const id = 'bot-' + ++calls.joins;
       await control.paused;
@@ -202,6 +202,24 @@ test('Zoom dashboard setup is per agent, home secrets are shared and private, pr
       await app.close();
     }
   }, { withKeys: false }));
+
+test('A key Recall refuses is not saved, and neither is one given while another is being saved', () =>
+  fixture(async ({ zoom, control }) => {
+    const before = await zoomHomeStore.read();
+    const other = { recall: { key: 'recall-other', region: 'eu-central-1' }, openAI: { key: 'openai-other' } } as const;
+    control.refused = true;
+    await assert.rejects(zoom.saveApiKeys(other), (error: Error) => /Could not verify the Recall key/.test(error.message) && !/private|other/.test(error.message));
+    assert.deepEqual(await zoomHomeStore.read(), before);
+
+    control.refused = false;
+    let checked = () => {};
+    control.checking = new Promise<void>((resolve) => { checked = resolve; });
+    const first = zoom.saveApiKeys(other);
+    await assert.rejects(zoom.saveApiKeys(keys), /being saved/);
+    checked();
+    assert.deepEqual(await first, { recall: { region: 'eu-central-1' }, openAI: true });
+    assert.equal((await zoomHomeStore.read()).recallKey, 'recall-other');
+  }));
 
 test('Homes with no Zoom setup create no local bridge or worker events. First enable starts it without restarting the dashboard', () =>
   fixture(async () => {

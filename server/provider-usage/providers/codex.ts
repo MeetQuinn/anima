@@ -2,6 +2,7 @@ import { join } from 'node:path';
 
 import type { ProviderUsageExtra, ProviderUsageRow, ProviderUsageWindow } from '../../../shared/provider-usage.js';
 import { bearer, fetchJson } from '../http.js';
+import { explainUnauthorized, type StoredSignIn } from '../renewal.js';
 import { available, unavailable, usageError } from '../result.js';
 import {
   decodeJwtPayload,
@@ -22,6 +23,7 @@ const CODEX_HEADERS = {
 interface CodexCredentials {
   account?: string;
   accessToken: string;
+  signIn: StoredSignIn;
 }
 
 export async function fetchCodexUsage(input: { configDir?: string } = {}): Promise<Omit<ProviderUsageRow, 'checkedAt' | 'label' | 'provider' | 'source'>> {
@@ -43,7 +45,7 @@ export async function fetchCodexUsage(input: { configDir?: string } = {}): Promi
     }
   }
 
-  if (result.error) return unavailable(result.error, activeCredentials.account);
+  if (result.error) return unavailable(explainUnauthorized(result.error, activeCredentials.signIn), activeCredentials.account);
   const parsed = parseCodexUsageResponse(result.data);
   if (parsed.error) return unavailable(parsed.error, activeCredentials.account);
   return available(parsed.windows, parsed.extras, activeCredentials.account);
@@ -91,7 +93,11 @@ async function readCodexCredentials(configDir?: string): Promise<CodexCredential
   const accessToken = stringValue(tokens?.access_token);
   if (!auth || !accessToken) return undefined;
   const account = codexAccount(tokens, auth);
-  return { ...(account ? { account } : {}), accessToken };
+  return {
+    ...(account ? { account } : {}),
+    accessToken,
+    signIn: { accessToken, refreshToken: tokens?.refresh_token },
+  };
 }
 
 /**

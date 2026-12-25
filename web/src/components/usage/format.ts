@@ -78,7 +78,7 @@ export function extraValue(e: ProviderUsageExtra, { round = false } = {}): strin
 }
 
 export function providerUsageErrorMessage(row: ProviderUsageRow): string | null {
-  if (!row.error || row.error.type === 'unknown') return null;
+  if (!row.error || row.error.type === 'unknown' || row.error.type === 'awaiting_renewal') return null;
   if (row.error.type === 'network_error') {
     return `Usage check could not reach ${row.label}. Refresh to try again.`;
   }
@@ -124,10 +124,16 @@ const TROUBLE: Record<string, string> = {
   unauthorized: 'Sign-in expired',
 };
 
+/** Its token ran out while it wasn't running, and it renews that itself. Nothing is wrong, and nothing is to be done. */
+function awaitsRenewal(usage: ProviderUsageRow): boolean {
+  return usage.error?.type === 'awaiting_renewal';
+}
+
 /** Why there is nothing to show, when a provider that should answer doesn't. */
 export function usageTrouble(usage: ProviderUsageRow): string | null {
   if (usage.status === 'available') return null;
   if (usage.connection && usage.connection.method !== 'subscription') return null;
+  if (awaitsRenewal(usage)) return `Shows after ${usage.label} runs again`;
   return (usage.error && TROUBLE[usage.error.type]) ?? 'Unavailable';
 }
 
@@ -139,6 +145,7 @@ export function providerLine(usage: ProviderUsageRow | undefined): { text: strin
     const at = connection.endpoint ? ` · ${endpointHost(connection.endpoint)}` : '';
     return { text: connectionLabel(connection) + at, trouble: connection.status === 'not-configured' };
   }
+  if (awaitsRenewal(usage)) return { text: `Usage shows after ${usage.label} runs again` };
   const trouble = usageTrouble(usage);
   if (trouble) return { text: trouble, trouble: usage.error?.type !== 'not_configured' };
   const { plan, rest } = splitExtras(usage.extras);

@@ -39,13 +39,13 @@ It posts progress as it works, and ends with a result or a question. It decides 
 | Anima says something asks for sign-in first    | Your public address is behind a sign-in page. Let `/webhooks/` through without it. [How](./remote-access.md#give-anima-a-public-address).       |
 | Anima warns that anyone can open the dashboard | Your public address shows your dashboard to the world. [Protect it](./remote-access.md#give-anima-a-public-address).                            |
 | Authorizing fails with `invalid_client`        | The Client ID or Client secret is wrong. Copy both again from the same app in Linear.                                                           |
-| **Credentials not accepted**                   | Open **Manage** on the Linear row and select **Add** or **Replace** to enter the Client secret again.                                           |
+| **Credentials not accepted**                   | Open the **Linear** row and select **Add** or **Replace** to enter the Client secret again.                                                     |
 | **Linear access revoked**                      | Someone removed the app or its access. Select **Authorize again**, with the same app.                                                           |
 | Linear shows a request as stale                | Reply there to wake your teammate.                                                                                                              |
 | Anima was off for a while                      | Linear tries again after 1 minute, 1 hour, and 6 hours. Anything older is lost, so mention your teammate again.                                 |
 
 ## Disconnect
 
-Select **Manage** on the Linear row, then **Disconnect from Linear**. This removes the connection from Anima. To remove the app itself, uninstall it in Linear.
+Open the **Linear** row and select **Disconnect from Linear**. This removes the connection from Anima. To remove the app itself, uninstall it in Linear.
 
 For the exact rules, such as what wakes a teammate and which events and permissions the app uses, see the [Linear reference](../reference/linear.md).

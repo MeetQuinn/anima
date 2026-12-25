@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import PublicUrlSettings from './PublicUrlSettings';
+import { PublicAddressRow } from './PublicUrlSettings';
 
 const api = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), check: vi.fn() }));
 vi.mock('@/api/public-url', () => ({
@@ -24,16 +24,18 @@ function mount() {
   const invalidate = vi.spyOn(client, 'invalidateQueries');
   render(
     <QueryClientProvider client={client}>
-      <PublicUrlSettings />
+      <PublicAddressRow />
     </QueryClientProvider>,
   );
   return invalidate;
 }
+const read = () => screen.findByRole('button', { name: /^Edit public address/ });
 const save = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
 
 it('validates a global origin, saves it normalized, refreshes the Linear setup and checks it', async () => {
   const invalidate = mount();
-  const input = await screen.findByRole('textbox', { name: 'Public address' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Add address' }));
+  const input = screen.getByRole('textbox', { name: 'Public address' });
   expect(save().disabled).toBe(true);
   expect(api.check).not.toHaveBeenCalled();
 
@@ -51,7 +53,7 @@ it('validates a global origin, saves it normalized, refreshes the Linear setup a
 
   api.save.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
   fireEvent.click(save());
-  await screen.findByText('Saved for all agents');
+  await screen.findByText('It works');
   expect(api.save).toHaveBeenLastCalledWith('https://anima.example.com');
   await waitFor(() => expect(invalidate).toHaveBeenCalledWith({ queryKey: ['linear', 'setup'] }));
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['server', 'public-url-check'] });
@@ -60,81 +62,48 @@ it('validates a global origin, saves it normalized, refreshes the Linear setup a
   expect(screen.getByRole('button', { name: /^Edit public address/ })).toBeTruthy();
 });
 
-it('a saved address is checked, and what to update after changing it waits for the change', async () => {
+const SET_A_PASSWORD = /remote-access#set-a-password$/;
+
+it.each([
+  { passwordSet: true, dashboard: { open: false, status: 401 } },
+  { passwordSet: true, dashboard: { open: false, status: 502 } },
+  // Something else asked for a sign-in, or refused.
+  { passwordSet: false, dashboard: { open: false, status: 401 } },
+  { passwordSet: false, dashboard: { open: false, status: 403 } },
+])('a saved address that works is checked and stands alone: %o', async (result) => {
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
+  api.check.mockResolvedValue(checked({ reachable: true, status: 200, ...result }));
   mount();
-  await screen.findByText(/Reaches this dashboard\./);
-  expect(api.check).toHaveBeenCalledTimes(1);
-  expect(screen.getByRole('status').textContent).toContain('A password protects it.');
-  expect(screen.queryByText(/update existing Linear apps’ webhook and callback URLs/)).toBeNull();
-  expect(screen.queryByRole('textbox')).toBeNull();
+  await read();
+  await waitFor(() => expect(api.check).toHaveBeenCalledTimes(1));
+  await act(async () => {});
+  expect(document.getElementById('public-url')?.textContent).toBe('Public addresshttps://anima.example.com');
 });
 
-it('without a dashboard password or a dashboard answer, protection remains unconfirmed', async () => {
+// A redirect, a tunnel error, an unexpected page or a 404 is not the dashboard, but it is no
+// evidence that anything asks for a sign-in either: say only that there is no password.
+it.each([undefined, 200, 301, 302, 308, 404, 502, 530])('without a password, a dashboard check answered with HTTP %s offers one', async (status) => {
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
-  api.check.mockResolvedValue(checked({ reachable: true, status: 200, passwordSet: false }));
+  api.check.mockResolvedValue(checked({ reachable: true, status: 200, passwordSet: false, dashboard: status && { open: false, status } }));
   mount();
-  await screen.findByText(/No dashboard password\. Access protection is unconfirmed/);
-  expect(within(screen.getByRole('status')).getByRole('link', { name: 'Set a password' }).getAttribute('href')).toMatch(/remote-access#set-a-password$/);
+  await screen.findByText(/The dashboard has no password\./);
+  expect(screen.getByRole('link', { name: 'Set a password' }).getAttribute('href')).toMatch(SET_A_PASSWORD);
+  expect(screen.queryByRole('alert')).toBeNull();
 });
 
 const WARNING = 'Anyone can open the dashboard at this address';
 
-it('warns prominently when Anima opened the dashboard through the address without signing in', async () => {
+it('warns when Anima opened the dashboard through the address without signing in, until it no longer does', async () => {
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
-  api.check.mockResolvedValue(checked({ reachable: true, status: 200, passwordSet: false, dashboard: { open: true, status: 200 } }));
+  api.check.mockResolvedValueOnce(checked({ reachable: true, status: 200, passwordSet: false, dashboard: { open: true, status: 200 } }));
   mount();
   const alert = await screen.findByRole('alert');
   expect(alert.textContent).toContain(WARNING);
-  expect(alert.textContent).toContain('No sign-in was required, so anyone with this address can reach your agents and settings.');
-  expect(alert.textContent).toContain('a sign-in gateway in front of it that lets /webhooks/ through');
-  expect(within(alert).getByRole('link', { name: 'Set a password' })).toBeTruthy();
-  // Still reachable, and no line beside it says what protects the dashboard.
-  const status = screen.getByRole('status');
-  expect(status.textContent).toContain('Reaches this dashboard.');
-  expect(status.textContent).not.toMatch(/password|gateway|couldn’t open/);
-  expect(screen.getAllByRole('alert')).toHaveLength(1);
-});
-
-const UNCONFIRMED = /protection is unconfirmed/i;
-
-it.each([
-  [{ passwordSet: true, dashboard: { open: false, status: 401 } }, 'A password protects it.'],
-  [{ passwordSet: true, dashboard: { open: false, status: 502 } }, 'A password protects it.'],
-  [{ passwordSet: false, dashboard: { open: false, status: 401 } }, 'The address asked for sign-in or refused access (HTTP 401).'],
-  [{ passwordSet: false, dashboard: { open: false, status: 403 } }, 'The address asked for sign-in or refused access (HTTP 403).'],
-])('no warning, and what asked first, when the dashboard did not open at the address: %o', async (result, message) => {
-  api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
-  api.check.mockResolvedValue(checked({ reachable: true, status: 200, ...result }));
-  mount();
-  await screen.findByText(/Reaches this dashboard\./);
-  const status = screen.getByRole('status');
-  expect(status.textContent).toContain(message);
-  expect(status.textContent).not.toMatch(UNCONFIRMED);
-  expect(status.textContent).not.toMatch(/Keep|doesn’t show/);
-  expect(screen.queryByRole('alert')).toBeNull();
-});
-
-// A redirect, a tunnel error, an unexpected page or a 404 is not the dashboard, but
-// it is no evidence that anything asks for sign-in either: say so, and keep the advice.
-it.each([
-  [301, 'was redirected (HTTP 301)'],
-  [302, 'was redirected (HTTP 302)'],
-  [308, 'was redirected (HTTP 308)'],
-  [502, 'returned HTTP 502'],
-  [530, 'returned HTTP 530'],
-  [200, 'returned HTTP 200'],
-  [404, 'returned HTTP 404'],
-])('a dashboard check answered with HTTP %i is not a security conclusion', async (code, seen) => {
-  api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
-  api.check.mockResolvedValue(checked({ reachable: true, status: 200, passwordSet: false, dashboard: { open: false, status: code } }));
-  mount();
-  await screen.findByText(/Reaches this dashboard\./);
-  const status = screen.getByRole('status');
-  expect(status.textContent).toContain(`The dashboard check ${seen}; access protection is unconfirmed.`);
-  expect(status.textContent).toMatch(UNCONFIRMED);
-  expect(within(status).getByRole('link', { name: 'Set a password' })).toBeTruthy();
-  expect(status.textContent).not.toMatch(/asked for sign-in|Keep/);
+  expect(within(alert).getByRole('link', { name: 'Set a password' }).getAttribute('href')).toMatch(SET_A_PASSWORD);
+  expect(within(alert).getByRole('link', { name: 'put a sign-in page in front of it' })).toBeTruthy();
+  expect(screen.queryByText(/has no password/)).toBeNull();
+  fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
+  await screen.findByText('It works');
   expect(screen.queryByRole('alert')).toBeNull();
 });
 
@@ -145,6 +114,7 @@ it('warns even when Linear’s path is blocked, next to what is in the way', asy
   await screen.findByText('Not reachable');
   const alerts = screen.getAllByRole('alert');
   expect(alerts.map((alert) => alert.textContent?.includes(WARNING))).toEqual([false, true]);
+  expect(screen.getAllByRole('button', { name: 'Check again' })).toHaveLength(1);
 });
 
 it.each([
@@ -161,29 +131,29 @@ it.each([
   expect(alert.textContent).toContain('Not reachable');
   expect(alert.textContent).toContain(message);
   fireEvent.click(within(alert).getByRole('button', { name: 'Check again' }));
-  await screen.findByText(/Reaches this dashboard\./);
+  await screen.findByText('It works');
 });
 
-it('a failed read offers a retry instead of an empty form', async () => {
+it('a failed read offers a retry instead of a missing address', async () => {
   api.read.mockRejectedValueOnce(new Error('private-read-error'));
   mount();
   await screen.findByText(/Couldn’t load the public address/);
-  expect(screen.queryByRole('textbox', { name: 'Public address' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Add address' })).toBeNull();
   expect(screen.queryByText(/private-read-error/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-  await screen.findByRole('textbox', { name: 'Public address' });
+  await screen.findByRole('button', { name: 'Add address' });
 });
 
 it.each(['Cancel', 'Escape'])('edits a saved address on demand, cancels with %s, and returns to the saved value', async (cancel) => {
   api.read.mockResolvedValue({ publicUrl: 'https://anima.example.com' });
   api.save.mockResolvedValue({ publicUrl: 'https://new.example.com' });
   mount();
-  const edit = await screen.findByRole('button', { name: /^Edit public address/ });
+  const edit = await read();
   expect(screen.queryByRole('textbox')).toBeNull();
   fireEvent.click(edit);
   let input = screen.getByRole('textbox', { name: 'Public address' }) as HTMLInputElement;
   expect(document.activeElement).toBe(input);
-  expect(screen.getByText(/update existing Linear apps’ webhook and callback URLs/)).toBeTruthy();
+  expect(screen.getByText(/Update the webhook and callback URLs in your Linear apps/)).toBeTruthy();
   expect(input.value).toBe('https://anima.example.com');
   expect(save().disabled).toBe(true);
   fireEvent.change(input, { target: { value: 'https://discard.example.com' } });
@@ -198,7 +168,7 @@ it.each(['Cancel', 'Escape'])('edits a saved address on demand, cancels with %s,
   expect(input.value).toBe('https://anima.example.com');
   fireEvent.change(input, { target: { value: 'https://new.example.com/' } });
   fireEvent.click(save());
-  await screen.findByText('Saved for all agents');
+  await screen.findByText('It works');
   expect(api.save).toHaveBeenCalledWith('https://new.example.com');
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.getByText('https://new.example.com')).toBeTruthy();
