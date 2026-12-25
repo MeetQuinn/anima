@@ -92,7 +92,7 @@ function mocks() {
       assert.equal(role, 'Engineer');
       calls.connects++;
       return {
-        answer: 'answer', close() {}, flush() {}, setSpeakerSignal() {},
+        answer: 'answer', close() {}, flush() {}, afterWords: run => run(), setSpeakerSignal() {},
         setAudience: mode => { audiences.push(mode); },
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');

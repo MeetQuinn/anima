@@ -139,6 +139,8 @@ export async function openLive({
   let liveOriginMs = Infinity;
   let heardUntilMs = -Infinity;
   let nameWaitMs = NAME_WAIT_MS;
+  // With one other person in the call there is only one name, and nothing to wait for.
+  let oneOnOne = audience === "one-on-one";
   const waiting: { endMs: number; until: number; run: () => void }[] = [];
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
   const activeSpeakers = new Map<string, MeetingSpeakerSignal>();
@@ -186,6 +188,7 @@ export async function openLive({
     });
   }
   function setAudience(mode: ZoomAudience) {
+    oneOnOne = mode === "one-on-one";
     send({ type: "session.instructions.append", event_id: eventId(), delegation_id: null, content: audienceContext(mode) });
   }
   function setSpeakerSignal(signal: MeetingSpeakerSignal) {
@@ -244,9 +247,9 @@ export async function openLive({
   }
 
   // Room speech and the requests made in it leave in the order they came.
-  function hold(run: () => void, endMs?: number) {
-    if (endMs === undefined && !waiting.length) return run();
-    waiting.push({ endMs: endMs ?? -Infinity, until: endMs === undefined ? 0 : performance.now() + nameWaitMs, run });
+  // Without a moment of its own, something waits only for what came before it.
+  function hold(run: () => void, endMs = -Infinity) {
+    waiting.push({ endMs, until: performance.now() + (oneOnOne ? 0 : nameWaitMs), run });
     release();
   }
   function release(all = false) {
@@ -328,5 +331,5 @@ export async function openLive({
     closed = true; signal.removeEventListener("abort", cancel); rejectPending(abortError()); sideband.close?.();
     if (report) reportSessionClosed();
   }
-  return { answer, close: () => close(), flush: () => release(true), update, setAudience, setSpeakerSignal };
+  return { answer, close: () => close(), flush: () => release(true), afterWords: (run: () => void) => hold(run), update, setAudience, setSpeakerSignal };
 }

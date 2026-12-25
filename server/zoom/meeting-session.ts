@@ -130,7 +130,13 @@ export class MeetingSession {
       if (!excerpt) {
         await wait(300);
         if (this.closed) return;
-        excerpt = this.takeExcerpt(offsetMs);
+        // By now the words are here, but they can still be waiting for a name.
+        await new Promise<void>(taken => {
+          const take = () => { excerpt = this.takeExcerpt(offsetMs); taken(); };
+          if (this.voice) this.voice.afterWords(take);
+          else take();
+        });
+        if (this.closed) return;
       }
       if (!excerpt) throw new Error('No recent room speech');
       this.pending.set(requestId, { delegationId, sending: false });

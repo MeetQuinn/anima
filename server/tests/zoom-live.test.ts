@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { setTimeout as wait } from 'node:timers/promises';
 import { WebSocket, WebSocketServer } from 'ws';
 
+import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { openLive } from '../zoom/live.js';
+import { MeetingSession } from '../zoom/meeting-session.js';
 import { previewVoice } from '../zoom/preview.js';
+import { withAnimaHome } from './anima-home.js';
 
 async function localSocket(body: (Socket: typeof WebSocket, server: WebSocketServer) => Promise<void>) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
@@ -166,6 +172,69 @@ test('GPT Live keeps a timed Zoom display label on the matching room turn only',
       { speaker: 'room', speakerId: 'bob-id', speakerName: 'Bob', text: 'trailing', startMs: 3100, endMs: 3300 },
       { speaker: 'room', text: 'both', startMs: 4800, endMs: 5000 },
     ]);
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
+test('A request that comes before its words still gets them, and the name of who asked', { timeout: 10_000 }, async () => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-live-'));
+  try {
+    await withAnimaHome(home, () => localSocket(async (WebSocketImpl, server) => {
+      const session = new MeetingSession('nora', { id: 'mtg_' + 'a'.repeat(32), title: 'Weekly', startedAt: new Date().toISOString() });
+      const connected = once(server, 'connection');
+      const live = await openLive(liveOptions(WebSocketImpl, {
+        onTranscript: session.hear.bind(session), onDelegate: session.delegate.bind(session),
+      }));
+      session.attach(live);
+      const [peer] = await connected as [WebSocket];
+      const sent: Array<{ type: string; content: string; delegation_id: string | null }> = [];
+      peer.on('message', raw => sent.push(JSON.parse(raw.toString())));
+      const ask = (id: string, offset_ms: number) =>
+        peer.send(JSON.stringify({ type: 'session.delegation.created', offset_ms, delegation: { target: 'client', id } }));
+      const questions = async () => (await new WakeQueueService('nora').list()).filter(item => item.kind === 'zoom_consult');
+      const now = performance.now();
+      live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: true, atMs: 0, occurredAtMs: now - 1_200, receivedAtMs: now });
+      ask('early', 1200);
+      await wait(200);
+      peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: 'words', delta: 'Is it ready?', start_ms: 1000, end_ms: 1200 }));
+      await wait(300);
+      assert.equal((await questions()).length, 0, 'the words are still waiting for a name');
+      for (let attempt = 0; attempt < 150 && !(await questions()).length; attempt++) await wait(20);
+      assert.deepEqual((await questions()).map(item => item.segments), [[
+        { speaker: 'room', speakerId: 'alice-id', speakerName: 'Alice', text: 'Is it ready?', startMs: 1000, endMs: 1200 },
+      ]]);
+      const asked = performance.now();
+      ask('silent', 9000);
+      for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent'); attempt++) await wait(10);
+      assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
+      assert.match(sent.find(event => event.delegation_id === 'silent')!.content, /missed the question/);
+      const closed = once(peer, 'close'); live.close(); await closed;
+      await session.close();
+    }));
+  } finally {
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+test('Words wait for a name only while more than one other person is there', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    const transcript: Array<Record<string, unknown>> = [];
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl, {
+      audience: 'one-on-one', onTranscript: (fragment: Record<string, unknown>) => transcript.push(fragment),
+    }));
+    const [peer] = await connected as [WebSocket];
+    const say = (delta: string, start_ms: number) =>
+      peer.send(JSON.stringify({ type: 'session.input_transcript.delta', event_id: delta, delta, start_ms, end_ms: start_ms + 200 }));
+    live.setSpeakerSignal({ id: 'alice-id', name: 'Alice', active: true, atMs: 0 });
+    say('alone', 1000);
+    await until(() => transcript.length === 1);
+    assert.equal(transcript[0]!.speakerName, 'Alice');
+    live.setAudience('team');
+    say('together', 2000);
+    await wait(300);
+    assert.equal(transcript.length, 1);
+    live.flush();
+    assert.equal(transcript.length, 2);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
