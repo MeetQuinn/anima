@@ -304,38 +304,7 @@ export function buildActivityFeed(
 
     if (isDuplicateAgentText(activity, recentOutboundTexts)) continue;
 
-    // The corresponding "started" event for Anima CLI and external effects is
-    // uninteresting noise (just "I'm about to send"). The completed row
-    // becomes the outbound item.
-    if (
-      activity.type === 'tool.call.started' ||
-      activity.type === 'tool.call.completed' ||
-      activity.type === 'external.effect.started'
-    ) {
-      const payload = activity.payload ?? {};
-      const tool = String(payload['tool'] ?? '');
-      // anima.* CLI tools emit both started + completed. Drop started to
-      // avoid duplicate rows; the completed event carries the outcome.
-      if (activity.type === 'external.effect.started') continue;
-      if (activity.type === 'tool.call.started' && tool.startsWith('anima.')) continue;
-      // Codex invokes the anima CLI via the shell tool — skip that wrapper
-      // step, since the CLI's own events surface the meaningful action.
-      // Providers spell the same tool differently: Codex emits 'shell',
-      // Claude Code emits 'Bash' (capital — see src/providers/provider-events.ts).
-      // Compare lower-cased so both get dedup'd; otherwise the wrapper row
-      // double-renders alongside its anima.* effect row.
-      const providerName = String(payload['providerToolName'] ?? '').toLowerCase();
-      if (providerName === 'shell' || providerName === 'bash') {
-        const cmd = String(payload['command'] ?? payload['target'] ?? '').trim();
-        // anima CLI commands are replaced by their own semantic activity rows.
-        if (
-          /^(\/\S*sh\s+-l?c\s+['"])?\s*anima\s+(message|file|reminder|follow|subscription|ask)\b/.test(
-            cmd,
-          )
-        )
-          continue;
-      }
-    }
+    if (isShownByAnotherRow(activity)) continue;
 
     // Provider protocol frames (raw streaming internals: `.stream.*`,
     // `.reasoning.*`, `.content.part`, etc.) are filtered in BOTH modes.
@@ -988,26 +957,7 @@ function buildChildFeedItems(
 
     if (isDuplicateAgentText(activity, recentOutboundTexts)) continue;
 
-    if (
-      activity.type === 'tool.call.started' ||
-      activity.type === 'tool.call.completed' ||
-      activity.type === 'external.effect.started'
-    ) {
-      const payload = activity.payload ?? {};
-      const tool = String(payload['tool'] ?? '');
-      if (activity.type === 'external.effect.started') continue;
-      if (activity.type === 'tool.call.started' && tool.startsWith('anima.')) continue;
-      const providerName = String(payload['providerToolName'] ?? '').toLowerCase();
-      if (providerName === 'shell' || providerName === 'bash') {
-        const cmd = String(payload['command'] ?? payload['target'] ?? '').trim();
-        if (
-          /^(\/\S*sh\s+-l?c\s+['"])?\s*anima\s+(message|file|reminder|follow|subscription|ask)\b/.test(
-            cmd,
-          )
-        )
-          continue;
-      }
-    }
+    if (isShownByAnotherRow(activity)) continue;
 
     if (activity.type === 'runtime.event') {
       if (isRuntimeEventNoise(String(activity.payload?.['eventType'] ?? ''))) continue;
@@ -1019,6 +969,26 @@ function buildChildFeedItems(
   }
   items.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
   return items;
+}
+
+// `anima` commands with rows of their own, or that only look something up. The
+// server records some of these steps on purpose: after a restart they show that
+// work had begun. `linear token` runs another program, so its step stays.
+const ANIMA_COMMAND =
+  /^(?:\/\S*sh\s+-l?c\s+['"])?\s*anima\s+(?:message|file|reminder|follow|subscription|ask|zoom|meeting|linear\s+(?:api|reply|comment|start|respond))\b/;
+
+/** Steps that would show the same action twice, next to the row for its outcome. */
+function isShownByAnotherRow(activity: ActivityRecord): boolean {
+  // "I'm about to send": the completed row carries the outcome.
+  if (activity.type === 'external.effect.started') return true;
+  if (activity.type !== 'tool.call.started' && activity.type !== 'tool.call.completed') return false;
+  const payload = activity.payload ?? {};
+  if (activity.type === 'tool.call.started' && String(payload['tool'] ?? '').startsWith('anima.')) return true;
+  // The shell step a provider ran the command with. Codex calls its tool
+  // 'shell', Claude Code 'Bash'.
+  const shell = String(payload['providerToolName'] ?? '').toLowerCase();
+  if (shell !== 'shell' && shell !== 'bash') return false;
+  return ANIMA_COMMAND.test(String(payload['command'] ?? payload['target'] ?? '').trim());
 }
 
 function rememberOutboundText(bucket: RecentOutboundText[], activity: ActivityRecord): void {

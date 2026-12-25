@@ -15,6 +15,36 @@ function activityEvent(
 }
 
 describe('buildActivityFeed', () => {
+  it('shows an anima command once: its own row, not the shell step that ran it', () => {
+    // The kinds of row on the page, and inside a subagent.
+    const kinds = (command: string, providerToolName = 'Bash') => {
+      const events = (extra: Record<string, unknown> = {}) => [
+        activityEvent('shell', 'tool.call.started', { providerToolName, command, ...extra }),
+        activityEvent('own', 'tool.call.completed', { tool: 'anima.linear.api', operation: 'mutation', fields: ['issueUpdate'], ...extra }, '2026-07-04T14:00:01.000Z'),
+      ];
+      const parent = activityEvent('parent', 'tool.call.started', { providerToolId: 'task', providerToolName: 'Task' });
+      const [row] = buildActivityFeed({ events: [parent, ...events({ parentToolCallId: 'task', subRunId: 'child' })] });
+      if (row?.kind !== 'step') throw new Error('expected parent step');
+      return [buildActivityFeed({ events: events() }), row.subagentStreams?.[0]?.items ?? []]
+        .map((items) => items.map((item) => item.kind));
+    };
+    for (const command of [
+      "anima linear api <<'EOF' {} EOF",
+      "anima linear reply --to session:1 <<'EOF' Done EOF",
+      'anima linear start --issue ANI-11',
+      'anima zoom share-screen window 1',
+      'anima meeting context --stdin',
+      'anima message send --channel C1',
+    ]) {
+      expect(kinds(command), command).toEqual([['linear-api'], ['linear-api']]);
+    }
+    expect(kinds("/bin/zsh -lc 'anima linear api'", 'shell')).toEqual([['linear-api'], ['linear-api']]);
+    // Other work stays, also when it only borrows a Linear token.
+    for (const command of ['anima linear token -- node sync.js', 'git push', 'echo anima linear api']) {
+      expect(kinds(command), command).toEqual([['step', 'linear-api'], ['step', 'linear-api']]);
+    }
+  });
+
   it('renders attention suggestion traces as centered system events', () => {
     const page: AgentActivityFeedPage = {
       events: [{
