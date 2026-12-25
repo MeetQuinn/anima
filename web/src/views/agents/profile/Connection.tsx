@@ -49,14 +49,15 @@ function Logo({
 const Beside = createContext(false);
 
 /**
- * What an agent has once it is in a team chat: glanced at, seldom opened. Side by side
- * where there is room, else one under the other. A choice between places is a `List`,
- * where each says what it is for. Here one that isn't connected stands back: it can wait.
+ * An agent's connections. A choice between places is a plain list, where each says what
+ * it is for. Once the agent is in a team chat they are glanced at and seldom opened, so
+ * they go `beside` each other where there is room, and one that isn't connected stands
+ * back: it can wait. One list for both, so a dialog open in a row outlives the change.
  */
-export function ConnectionsBeside({ children }: { children: ReactNode }) {
+export function ConnectionList({ beside, children }: { beside: boolean; children: ReactNode }) {
   return (
-    <Beside value>
-      <div className="@container/beside">
+    <Beside value={beside}>
+      <div className={beside ? '@container/beside' : undefined}>
         <List className="@2xl/beside:mt-4 @2xl/beside:grid @2xl/beside:grid-cols-3 @2xl/beside:gap-x-10 @2xl/beside:divide-y-0">
           {children}
         </List>
@@ -125,11 +126,11 @@ export function ConnectionRow({
         src={logo}
         fills={logoFills}
         size={beside ? 'sm' : 'default'}
-        className={canWait ? 'opacity-50 grayscale transition group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0' : undefined}
+        className={canWait ? 'opacity-50 grayscale transition group-hover:opacity-100 group-hover:grayscale-0 group-has-focus-visible:opacity-100 group-has-focus-visible:grayscale-0' : undefined}
       />
       <div className={cn('min-w-0 flex-1', troubled ? '@2xl/beside:contents' : '@2xl/beside:-mt-1.5 @2xl/beside:min-h-11 @2xl/beside:content-center')}>
-        <p className={cn('type-name font-medium @2xl/beside:self-center', canWait ? 'text-text-muted transition-colors group-hover:text-text' : 'text-text')}>{label}</p>
-        <p className="flex flex-wrap gap-x-2 break-words type-ui text-text-muted @2xl/beside:order-1 @2xl/beside:col-span-2 @2xl/beside:col-start-2">
+        <p className={cn('type-name font-medium @2xl/beside:self-center', canWait ? 'text-text-muted transition-colors group-hover:text-text group-has-focus-visible:text-text' : 'text-text')}>{label}</p>
+        <p className="flex flex-wrap gap-x-2 break-words *:min-w-0 type-ui text-text-muted @2xl/beside:order-1 @2xl/beside:col-span-2 @2xl/beside:col-start-2">
           {line && <span>{line}</span>}
           {notes.map((note) => (
             <span key={note.text} className={note.tone === 'error' ? 'text-health-error' : 'text-health-warn-ink'}>

@@ -457,8 +457,7 @@ it('an unreadable status cannot start an installation and recovers on retry', as
   api.status.mockRejectedValue(new Error('unavailable'));
   mount();
   await screen.findByText('Couldn’t check status');
-  expect(screen.getByText('Unavailable')).toBeTruthy();
-  const dialog = await openDialog();
+  const dialog = await openDialog('Review');
   await within(dialog).findByText(/Couldn’t load Linear status/);
   expect(screen.queryByRole('button', { name: /Authorize in Linear/ })).toBeNull();
   expect(screen.queryByRole('link', { name: 'Create app in Linear' })).toBeNull();

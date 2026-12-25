@@ -228,7 +228,7 @@ export function LinearRow({
     setOpen(false);
   }
 
-  const rowAction = connected ? 'Manage' : attention && data ? 'Review' : 'Connect';
+  const rowAction = connected ? 'Manage' : attention ? 'Review' : 'Connect';
   const notes: ConnectionNote[] = [];
   if (attention)
     notes.push({
@@ -250,7 +250,7 @@ export function LinearRow({
         connected={connected}
         workspace={data?.workspaceName}
         loading={status.isPending}
-        status={status.isError && !data ? 'Unavailable' : attention ? undefined : offer}
+        status={attention ? undefined : offer}
         notes={notes}
         action={rowAction}
         onAction={() => setOpen(true)}
