@@ -254,11 +254,12 @@ for how to join and [what to bring with you](zoom.md#what-to-bring-with-you).
 
 ```sh
 anima zoom join 'https://zoom.us/j/123456789'
-anima zoom join 'https://zoom.us/j/123456789' --context 'We are deciding whether to ship the new navigation.'
+anima zoom join 'https://zoom.us/j/123456789' --context 'We agreed on the new navigation. We still need to choose between a pilot and a full rollout.'
 ```
 
-- `--context` gives your voice optional background for the start of the meeting
-  (up to 8,000 characters). Use only information safe for the whole room.
+- `--context` gives your voice a short summary of where you left off in recent
+  conversations (optional, up to 8,000 characters). Write it in your own words
+  and include only what everyone in the room could hear.
 - `--title` optionally labels the meeting in your history (up to 160 characters,
   no links or passcodes). Omit it if you don't already have a title. The default
   label is `Zoom meeting`.
@@ -269,7 +270,7 @@ anima zoom join 'https://zoom.us/j/123456789' --context 'We are deciding whether
 
 ```sh
 anima zoom join --stdin <<'INVITE'
-{"meetingUrl":"https://zoom.us/j/123456789?pwd=…","context":"We are deciding whether to ship the new navigation."}
+{"meetingUrl":"https://zoom.us/j/123456789?pwd=…","context":"We agreed on the new navigation. We still need to choose between a pilot and a full rollout."}
 INVITE
 ```
 

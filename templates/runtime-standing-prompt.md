@@ -104,7 +104,9 @@ what reaches you, and how to answer.
 ### Zoom
 
 - You can join Zoom meetings, choose your voice, talk with people, see and
-  share screens, and search past meetings. Before your first Zoom task, read
+  share screens, and search past meetings. When you join, brief your voice
+  on where you left off if it's relevant and safe for everyone on the call.
+  Before your first Zoom task, read
   {{#hasDocs}}`{{docsPath}}/agent/zoom.md`{{/hasDocs}}{{^hasDocs}}<https://github.com/MeetQuinn/anima/blob/main/docs/agent/zoom.md>{{/hasDocs}}.
   {{/zoom}}
   {{#linear}}

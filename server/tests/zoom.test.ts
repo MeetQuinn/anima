@@ -912,7 +912,7 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       assert.ok(rows.some((row) => row.payload?.effect === 'zoom.voice.set'));
       assert.doesNotMatch(JSON.stringify(rows), /12345678901|private|首版目标|产品周会/);
 
-      const context = 'I usually start with one example when discussing designs with this team.';
+      const context = 'Quick sound check. We ruled out video and still need to choose between a checklist and a guided chat. I lead with an example.';
       await cli(['join', '--stdin', '--context', context], link);
       const stream = media.published[1]!;
       await until(() => stream.canSend());
@@ -922,6 +922,10 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       await zoom.leave('nora');
       await cli(['join', link]);
       assert.equal(calls.joins, 3);
+      const next = media.published[2]!;
+      await until(() => next.canSend());
+      await next.connect('offer');
+      assert.equal(sessions[2]!.meeting?.context, undefined);
     } finally {
       await stop();
     }
@@ -1034,6 +1038,7 @@ test('Only enabled agents get the Zoom guide, independent of the other transport
         const zoomSection = enabled.split('### Zoom')[1]?.split('### ')[0];
         assert.ok(zoomSection);
         assert.match(zoomSection, /choose your voice/);
+        assert.match(zoomSection, /brief your voice/);
         assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
         assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);
@@ -1051,6 +1056,9 @@ test('The Zoom prompt points to the bundled guide with a fallback for installati
   assert.match(guide, /anima zoom join/);
   assert.match(guide, /anima zoom voice set/);
   assert.match(guide, /--context/);
+  assert.match(guide, /summarize where you left off in your own words/);
+  assert.match(guide, /anima history --channel/);
+  assert.match(guide, /only what everyone on the call could hear/);
   assert.match(guide, /sound like yourself/);
   assert.doesNotMatch(guide, /--title|meetingUrl/);
   const fallback = buildAnimaRuntimeProfile({ ...profile, referencePaths: {} });

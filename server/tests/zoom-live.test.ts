@@ -53,11 +53,12 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     const live = await openLive(liveOptions(WebSocketImpl, {
       role: 'Designer.',
       voice: 'meridian',
-      meeting: { title: 'Design review', context: 'Ada was invited to lead the review.' },
+      meeting: { title: 'Design review', context: 'We ruled out video. Option B is a guided chat.' },
       fetchImpl: async (_url: unknown, init: RequestInit) => {
         const { session } = JSON.parse(String(init.body));
         assert.deepEqual(session.delegation, { type: 'client' });
         assert.equal(session.audio.output.voice, 'meridian');
+        assert.match(session.input[0].content[0].text, /We ruled out video\. Option B is a guided chat\./);
         instructions = session.instructions;
         startup = JSON.stringify(session);
         return Response.json({ session: { id: 'live-brief' }, transport: { sdp: 'answer' } });
@@ -76,8 +77,9 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(instructions, /changes and cancellations/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
-    assert.match(startup, /Ada was invited to lead the review/);
-    assert.doesNotMatch(instructions, /Design review|lead the review/);
+    assert.doesNotMatch(instructions, /Design review|guided chat/);
+    assert.match(instructions, /Use the brief to follow references to earlier conversations/);
+    assert.match(instructions, /delegate before asking them to repeat it/);
     assert.match(instructions, /first person/);
     assert.match(instructions, /language of the meeting/);
     assert.match(startup, /may be several people/);

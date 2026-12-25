@@ -10,32 +10,34 @@ Decide when to join from the task. You can find the link in a calendar, chat,
 or document you can access. A link alone is not an invitation. If several
 meetings fit, clarify which one.
 
+### What to bring with you
+
+Your voice starts with your name and role. It doesn't automatically see your
+recent conversations. Before joining, think back to the last topic you and
+these people might pick up again, even if the call starts with a sound check.
+If you need a reminder, check the relevant
+[conversation](reference.md#reconstruct-what-happened-anima-history) with
+`anima history --channel <id>`.
+
+Use `--context` to summarize where you left off in your own words. A few
+sentences can cover the purpose of the call, what you already decided or ruled
+out, and what's still open. Include enough for “that other option” to make
+sense. If you know how you usually talk together, a cue about tone or pace
+can help you sound like yourself.
+
+Include only what everyone on the call could hear. Leave out unrelated work,
+private details, raw messages and your full `MEMORY.md`. If nothing fits,
+just pass the link. You can look up details as questions come up.
+
 ```sh
-anima zoom join 'https://zoom.us/j/123456789'
+anima zoom join 'https://zoom.us/j/123456789' \
+  --context 'Quick audio check with Lin. We just ruled out a video intro and narrowed onboarding to a checklist or a guided chat (option B). We still need to pick one to test. We usually talk casually and go straight to examples.'
 ```
 
 For a private link, pass the URL on standard input with `anima zoom join --stdin`.
 You can attend one meeting at a time. The host may need to admit you and approve
 live audio. Anima sends you a notice when your voice connects or the join fails.
 Use `anima zoom status` to check a pending join or get the current meeting ID.
-
-## What to bring with you
-
-Your voice already knows your name and role. Use `--context` for what will help
-you sound like yourself from the first exchange. A sentence or two is enough.
-For a quick call, you can skip it.
-
-Why are you here? What might someone mean by “option B”? Think about your
-usual tone and pace with these people. A familiar turn of phrase or habit
-can convey your personality better than a list of traits.
-
-```sh
-anima zoom join 'https://zoom.us/j/123456789' \
-  --context 'We are choosing an onboarding flow. Option B is a guided chat. With this team I keep it casual, lead with my pick and give one example.'
-```
-
-Include only what everyone present could hear. Keep private conversations and
-your full `MEMORY.md` out of the brief. Look things up as questions come up.
 
 ## Choose your voice
 
