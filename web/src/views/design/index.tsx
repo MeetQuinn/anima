@@ -204,7 +204,11 @@ export default function DesignPage() {
                 </li>
                 <li className="group relative flex items-center justify-between py-3 type-body">
                   Linear
-                  <RowButton verb="Connect" of="Linear" variant="outline" />
+                  <RowButton verb="Review" of="Linear" variant="outline" />
+                </li>
+                <li className="group relative flex items-center justify-between py-3 type-body text-text-muted">
+                  Zoom
+                  <RowButton verb="Enable" of="Zoom" variant="plain" />
                 </li>
               </ul>
             </Group>

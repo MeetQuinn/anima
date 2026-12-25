@@ -160,13 +160,15 @@ export const onHover =
 const onRow = {
   default: 'group-hover:bg-text/85',
   outline: 'group-hover:bg-surface-hover',
+  plain: 'px-0 not-data-disabled:hover:bg-transparent group-hover:text-text',
   quiet: '-mx-2 size-8 px-0 text-text-subtle not-data-disabled:hover:bg-transparent group-hover:text-text',
 };
 
 /**
  * Opens the dialog of the row it ends. The whole row, a `group relative`, is what you
- * press. Where something there needs the user it is a button that says what; everywhere
- * else it is `quiet`, a small icon. Not an arrow: that opens what is under it.
+ * press. Where something there needs the user it is a button that says what. Everywhere
+ * else it is `quiet`, a small icon, or `plain`, the bare word, for what isn't in use and
+ * can wait. Not an arrow: that opens what is under it.
  */
 export function RowButton({
   verb,
@@ -181,12 +183,12 @@ export function RowButton({
 }) {
   return (
     <Button
-      variant={variant}
+      variant={variant === 'plain' ? 'quiet' : variant}
       size="row"
       aria-haspopup="dialog"
       aria-label={`${verb} ${of}`}
       className={cn(
-        'after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent',
+        'after:absolute after:-inset-x-2.5 after:inset-y-0 after:rounded-md focus-visible:outline-none focus-visible:after:outline focus-visible:after:-outline-offset-1 focus-visible:after:outline-accent',
         onRow[variant],
       )}
       {...props}

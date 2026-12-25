@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { AlertTriangle } from 'lucide-react';
 
 import { RowButton } from '@/components/ui/button';
@@ -16,38 +16,52 @@ import { cn } from '@/lib/utils';
 // button, so the same situation reads the same on every platform.
 // Handles, IDs and secondary actions live in the dialog.
 
-function Logo({ src, fills = false, large = false }: { src: string; fills?: boolean; large?: boolean }) {
+const logoSizes = {
+  sm: { tile: 'size-8 rounded-md', mark: 'size-4.5' },
+  default: { tile: 'size-11 rounded-lg', mark: 'size-6' },
+  lg: { tile: 'size-14 rounded-lg', mark: 'size-8' },
+};
+
+function Logo({
+  src,
+  fills = false,
+  size = 'default',
+  className,
+}: {
+  src: string;
+  fills?: boolean;
+  size?: keyof typeof logoSizes;
+  className?: string;
+}) {
   return (
     <span
       className={cn(
-        'flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-white ring-1 ring-border-soft',
-        large ? 'size-14' : 'size-11 in-data-beside:size-8 in-data-beside:rounded-md',
+        'flex shrink-0 items-center justify-center overflow-hidden bg-white ring-1 ring-border-soft',
+        logoSizes[size].tile,
+        className,
       )}
     >
-      <img
-        src={src}
-        alt=""
-        className={fills ? 'size-full' : large ? 'size-8' : 'size-6 in-data-beside:size-4.5'}
-      />
+      <img src={src} alt="" className={fills ? 'size-full' : logoSizes[size].mark} />
     </span>
   );
 }
 
+const Beside = createContext(false);
+
 /**
  * What an agent has once it is in a team chat: glanced at, seldom opened. Side by side
  * where there is room, else one under the other. A choice between places is a `List`,
- * where each says what it is for.
+ * where each says what it is for. Here one that isn't connected stands back: it can wait.
  */
 export function ConnectionsBeside({ children }: { children: ReactNode }) {
   return (
-    <div className="@container/beside">
-      <List
-        data-beside
-        className="@2xl/beside:mt-4 @2xl/beside:grid @2xl/beside:grid-cols-3 @2xl/beside:divide-x @2xl/beside:divide-y-0"
-      >
-        {children}
-      </List>
-    </div>
+    <Beside value>
+      <div className="@container/beside">
+        <List className="@2xl/beside:mt-4 @2xl/beside:grid @2xl/beside:grid-cols-3 @2xl/beside:gap-x-10 @2xl/beside:divide-y-0">
+          {children}
+        </List>
+      </div>
+    </Beside>
   );
 }
 
@@ -85,24 +99,35 @@ export function ConnectionRow({
   primary?: boolean;
   onAction: () => void;
 }) {
-  const needsUser = connected && notes.length > 0;
+  const beside = useContext(Beside);
+  const troubled = notes.length > 0;
+  const needsUser = connected && troubled;
   const quiet = connected && !needsUser;
   const verb = needsUser ? 'Review' : action;
   // A note already says how the connection is; only a workspace adds to it.
+  const canWait = beside && !connected && !troubled && !loading;
   const line = connected ? workspace || (needsUser ? undefined : 'Connected') : status;
   return (
     <li
       className={cn(
-        'group relative flex items-center gap-4 py-3.5 in-data-beside:gap-3',
+        'group relative flex items-center py-3.5',
+        beside ? 'gap-3' : 'gap-4',
         // Side by side, what is wrong gets the width under the button too.
-        '@2xl/beside:grid @2xl/beside:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/beside:content-start @2xl/beside:gap-y-0 @2xl/beside:px-5 @2xl/beside:py-0 @2xl/beside:first:pl-0 @2xl/beside:last:pr-0',
+        '@2xl/beside:grid @2xl/beside:grid-cols-[auto_minmax(0,1fr)_auto] @2xl/beside:content-start @2xl/beside:gap-y-0 @2xl/beside:py-0',
+        // The hairline between two stands in the middle of the gap.
+        '@2xl/beside:not-first:before:absolute @2xl/beside:not-first:before:inset-y-0 @2xl/beside:not-first:before:-left-5 @2xl/beside:not-first:before:w-px @2xl/beside:not-first:before:bg-border-soft/60',
         // Its button and logo stand level with the ones beside it.
-        needsUser && '@2xl/beside:pt-1.5',
+        troubled && '@2xl/beside:pt-1.5',
       )}
     >
-      <Logo src={logo} fills={logoFills} />
-      <div className={cn('min-w-0 flex-1', needsUser ? '@2xl/beside:contents' : '@2xl/beside:min-h-11 @2xl/beside:content-center')}>
-        <p className="type-name font-medium text-text">{label}</p>
+      <Logo
+        src={logo}
+        fills={logoFills}
+        size={beside ? 'sm' : 'default'}
+        className={canWait ? 'opacity-50 grayscale transition group-focus-within:opacity-100 group-focus-within:grayscale-0 group-hover:opacity-100 group-hover:grayscale-0' : undefined}
+      />
+      <div className={cn('min-w-0 flex-1', troubled ? '@2xl/beside:contents' : '@2xl/beside:min-h-11 @2xl/beside:content-center')}>
+        <p className={cn('type-name font-medium', canWait ? 'text-text-muted transition-colors group-hover:text-text' : 'text-text')}>{label}</p>
         <p className="flex flex-wrap gap-x-2 break-words type-ui text-text-muted @2xl/beside:order-1 @2xl/beside:col-span-2 @2xl/beside:col-start-2">
           {line && <span>{line}</span>}
           {notes.map((note) => (
@@ -116,7 +141,7 @@ export function ConnectionRow({
         <RowButton
           verb={verb}
           of={label}
-          variant={quiet ? 'quiet' : primary ? 'default' : 'outline'}
+          variant={quiet ? 'quiet' : canWait ? 'plain' : primary ? 'default' : 'outline'}
           onClick={onAction}
         />
       )}
@@ -140,7 +165,7 @@ export function ConnectionHeader({
 }) {
   if (useContext(OwnPage))
     return (
-      <PageHeading mark={<Logo src={logo} fills={logoFills} large />} title={title}>
+      <PageHeading mark={<Logo src={logo} fills={logoFills} size="lg" />} title={title}>
         {children}
       </PageHeading>
     );
