@@ -11,7 +11,7 @@ A provider belongs to the computer. Anima starts the program it finds on its `PA
 
 ## How Anima finds them
 
-Anima looks for `claude`, `codex`, `kimi`, `grok`, `opencode`, `pi`, and `agy`. A missing one can't be selected. If none is found, creating a teammate stops with **Set up a provider first**. Finding the program doesn't prove that you're signed in. The first real message does.
+Anima looks for `claude`, `codex`, `kimi`, `grok`, `opencode`, `pi`, and `agy`. A missing one can't be selected. If none is found, creating a teammate stops at **No providers detected** until you install one and select **Check again**. Finding the program doesn't prove that you're signed in. The first real message does.
 
 Installed as a service, Anima looks in the folder of the Node it runs on, `~/.local/bin`, `~/.kimi-code/bin`, `~/.cargo/bin`, the Homebrew folders on a Mac, and the system folders. Without a service, it uses the `PATH` of the terminal that started it.
 
