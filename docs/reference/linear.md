@@ -59,7 +59,8 @@ The dashboard passes each event, unchanged, to a receiver in the agent service a
 
 - **Local listener:** **Listening**, **Failed**, or **Stopped**, with a rough reason. **Unknown** means the record is missing, unreadable, more than 90 seconds old, or from another process or address.
 - **Last event:** when the last signed event arrived.
-- **Rejected events:** how many claimed to be for this app but failed the signature check. It's saved at most once a minute, so a crash can lose the latest.
+
+If requests that claim to be for this app fail the signature check, a warning above it says how many. The count is saved at most once a minute, so a crash can lose the latest.
 
 ## What wakes a teammate
 
