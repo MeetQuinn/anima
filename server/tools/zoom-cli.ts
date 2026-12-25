@@ -19,7 +19,7 @@ export function registerZoomCommands(program: Command): void {
   const zoom = program.command('zoom').description('Join a Zoom meeting or check this agent’s Zoom status.');
   zoom.command('join [meeting-url]').description('Join a Zoom meeting.')
     .option('--stdin', 'read a private link or JSON containing meetingUrl, optional title and context from stdin')
-    .option('--context <brief>', 'what your voice should know from the start, safe for everyone in the room (optional, up to 8000 characters)')
+    .option('--context <brief>', 'summarize where you left off and why you are meeting, safe for everyone in the room (optional, up to 8000 characters)')
     .option('--title <title>', 'optional label for meeting history, without links or passcodes')
     .action(async (meetingUrl: string | undefined, options: MeetingOptions & { stdin?: boolean }) => {
       try {
