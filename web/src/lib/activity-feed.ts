@@ -123,6 +123,8 @@ export type ActivityFeedItem =
       // Inbound sender's Slack avatar (image_72), resolved best-effort by the
       // /messages route. Absent → the author resolver falls back to an initial.
       avatarUrl?: string;
+      // What others said before it in the same Zoom request, oldest first.
+      before?: { name: string; text: string }[];
     }
   | {
       kind: 'message-out';

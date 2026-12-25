@@ -27,6 +27,12 @@ interface LiveOptions {
 const LIVE_URL = "https://api.openai.com/v1/live/sessions";
 const MODEL = "gpt-live-1.2";
 const UPDATE_ACK_TIMEOUT_MS = 8_000;
+// Words can arrive before Recall's notice of who said them. They wait this long
+// for it, and longer once a notice has been seen to take longer.
+const NAME_WAIT_MS = 1_500;
+const MAX_NAME_WAIT_MS = 3_000;
+// Marks and words never line up exactly. Words in a silence belong to whoever is nearest.
+const NAME_SLACK_MS = [0, 300, 1_000];
 const CLOSE_REASONS = new Set(["close_requested", "expired", "content", "remote_hangup", "connection_lost"]);
 
 function fail(message: string): never { throw new Error(`Live session: ${message}`); }
@@ -71,6 +77,7 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "Delegate to the backend for missing context, fresh facts, careful reasoning or actions, including follow-ups and sharing an approved source.",
       "Delegate changes and cancellations, too. If someone asks you to leave or objects to your presence, delegate a request to leave the meeting.",
       "Do not delegate when you can answer from the conversation or a current result, or just need to clarify the question.",
+      "When something is meant for another person or agent, let them answer. Do not reply or delegate it.",
       "You can keep talking while work runs. Use progress as context. Wait for confirmation, then share the result in your own words.",
       "",
       "Meeting boundaries",
@@ -124,8 +131,18 @@ export async function openLive({
   let sessionClosedLogged = false;
   // Retain recent changes, not a second meeting-long transcript. A late delta
   // older than this window has no reliable attribution.
-  const speakerTimeline: { atMs: number; speaker?: MeetingSpeakerSignal }[] = [];
-  let recallOriginMs: number | undefined;
+  const speakerTimeline: { atMs: number; speaker?: MeetingSpeakerSignal; silent: boolean }[] = [];
+  // Recall counts from recording permission and Live from the start of its audio.
+  // Neither says when that was on our clock. Everything arrives late and nothing
+  // early, so the earliest answer seen so far is the closest one.
+  let recallOriginMs = Infinity;
+  let liveOriginMs = Infinity;
+  let heardUntilMs = -Infinity;
+  let nameWaitMs = NAME_WAIT_MS;
+  // With one other person in the call there is only one name, and nothing to wait for.
+  let oneOnOne = audience === "one-on-one";
+  const waiting: { endMs: number; until: number; run: () => void }[] = [];
+  let releaseTimer: ReturnType<typeof setTimeout> | undefined;
   const activeSpeakers = new Map<string, MeetingSpeakerSignal>();
   const seenFragments = new Set<string>();
   const pending = new Map<string, { resolve: () => void; reject: (reason: Error) => void; timeout: ReturnType<typeof setTimeout> }>();
@@ -171,37 +188,82 @@ export async function openLive({
     });
   }
   function setAudience(mode: ZoomAudience) {
+    oneOnOne = mode === "one-on-one";
     send({ type: "session.instructions.append", event_id: eventId(), delegation_id: null, content: audienceContext(mode) });
   }
   function setSpeakerSignal(signal: MeetingSpeakerSignal) {
-    // Recall timestamps start at recording permission, Live's at session creation.
-    recallOriginMs ??= (signal.receivedAtMs ?? performance.now()) - signal.atMs;
+    const receivedAtMs = signal.receivedAtMs ?? performance.now();
+    recallOriginMs = Math.min(recallOriginMs, (signal.occurredAtMs ?? receivedAtMs) - signal.atMs);
+    nameWaitMs = Math.min(MAX_NAME_WAIT_MS, Math.max(nameWaitMs, receivedAtMs - recallOriginMs - signal.atMs));
+    heardUntilMs = Math.max(heardUntilMs, signal.atMs);
+    markSpeaker(signal);
+    release();
+  }
+  function markSpeaker(signal: MeetingSpeakerSignal) {
     if (signal.active) activeSpeakers.set(signal.id, signal);
     else activeSpeakers.delete(signal.id);
     const previous = speakerTimeline.at(-1);
     const only = activeSpeakers.size === 1 ? activeSpeakers.values().next().value : undefined;
     const speaker = only?.name ? only : undefined;
-    if (previous?.speaker?.id === speaker?.id && previous?.speaker?.name === speaker?.name) return;
+    const silent = !activeSpeakers.size;
+    if (previous && previous.silent === silent && previous.speaker?.id === speaker?.id && previous.speaker?.name === speaker?.name) return;
 
-    // Treat a late transition as a change now, never rewrite already attributed speech.
+    // Treat a transition reported out of order as a change now, never rewrite already attributed speech.
     const atMs = Math.max(previous?.atMs ?? 0, signal.atMs);
-    speakerTimeline.push({ atMs, speaker });
+    speakerTimeline.push({ atMs, speaker, silent });
     if (speakerTimeline.length > 512) speakerTimeline.shift();
+    if (previous?.speaker?.id === speaker?.id && previous?.speaker?.name === speaker?.name) return;
     // Names are untrusted observations, never developer instructions.
     const content = speaker ? `Zoom speaker label: ${JSON.stringify(speaker.name)}` : 'Zoom speaker unclear.';
     send({ type: 'session.thinking.append', event_id: eventId(), delegation_id: null, content });
   }
 
-  function speakerAt(startMs: number, endMs: number) {
-    if (recallOriginMs === undefined) return;
-    const start = started + startMs - recallOriginMs;
-    const end = started + endMs - recallOriginMs;
+  // A moment on Live's clock, as Recall counts it.
+  const recallTime = (liveMs: number) => liveOriginMs + liveMs - recallOriginMs;
+
+  // Everyone heard between two moments. Undefined when two people talked at once
+  // or one of them has no name: that part is nobody's.
+  function heardBetween(start: number, end: number) {
+    const heard = new Map<string, MeetingSpeakerSignal>();
     for (let i = speakerTimeline.length - 1; i >= 0; i--) {
-      const { atMs, speaker } = speakerTimeline[i]!;
-      if (atMs > end) continue;
-      // A handoff or overlapping speech inside this fragment is ambiguous.
-      if (atMs > start || !speaker) return;
-      return { speakerId: speaker.id, speakerName: speaker.name };
+      const { atMs, speaker, silent } = speakerTimeline[i]!;
+      if (atMs >= end && atMs > start) continue;
+      if (!silent && !speaker) return;
+      if (speaker) heard.set(speaker.id, speaker);
+      if (atMs <= start) break;
+    }
+    return heard;
+  }
+  function speakerAt(startMs: number, endMs: number) {
+    if (!speakerTimeline.length) return;
+    const start = recallTime(startMs);
+    const end = recallTime(endMs);
+    for (const slack of NAME_SLACK_MS) {
+      const heard = heardBetween(start - slack, end + slack);
+      // A handoff inside this fragment is ambiguous.
+      if (!heard || heard.size > 1) return;
+      for (const { id, name } of heard.values()) return { speakerId: id, speakerName: name };
+    }
+  }
+
+  // Room speech and the requests made in it leave in the order they came.
+  // Without a moment of its own, something waits only for what came before it.
+  function hold(run: () => void, endMs = -Infinity) {
+    waiting.push({ endMs, until: performance.now() + (oneOnOne ? 0 : nameWaitMs), run });
+    release();
+  }
+  function release(all = false) {
+    clearTimeout(releaseTimer);
+    releaseTimer = undefined;
+    while (waiting.length) {
+      const { endMs, until, run } = waiting[0]!;
+      const rest = until - performance.now();
+      if (!all && rest > 0 && recallTime(endMs) > heardUntilMs) {
+        releaseTimer = setTimeout(release, rest);
+        return;
+      }
+      waiting.shift();
+      run();
     }
   }
 
@@ -222,17 +284,23 @@ export async function openLive({
         if (seenFragments.size > 4096) seenFragments.delete(seenFragments.values().next().value!);
       }
       const input = event.type === "session.input_transcript.delta";
-      const startMs = Number.isFinite(event.start_ms) && event.start_ms >= 0 ? event.start_ms : Math.round(performance.now() - started);
+      const now = performance.now();
+      const startMs = Number.isFinite(event.start_ms) && event.start_ms >= 0 ? event.start_ms
+        : Math.max(0, Math.round(now - (Number.isFinite(liveOriginMs) ? liveOriginMs : started)));
       const endMs = Number.isFinite(event.end_ms) && event.end_ms >= startMs ? event.end_ms : startMs;
-      const attribution = input ? speakerAt(startMs, endMs) : undefined;
-      onTranscript({ speaker: input ? "room" : "agent", ...attribution, text: event.delta, startMs, endMs });
+      if (input) {
+        liveOriginMs = Math.min(liveOriginMs, now - endMs);
+        hold(() => onTranscript({ speaker: "room", ...speakerAt(startMs, endMs), text: event.delta, startMs, endMs }), endMs);
+      } else onTranscript({ speaker: "agent", text: event.delta, startMs, endMs });
       if (input && !heard && event.delta.trim()) { heard = true; logger(log, "live-heard", started); }
       if (!input && !speaking && event.delta.trim()) { speaking = true; logger(log, "live-speaking", started); }
     }
     if (event.type === "session.delegation.created" && event.delegation?.target === "client" && typeof event.delegation.id === "string") {
       const candidateOffset = event.offset_ms ?? event.delegation.offset_ms;
       const offsetMs = Number.isFinite(candidateOffset) && candidateOffset >= 0 ? candidateOffset : undefined;
-      try { onDelegate(event.delegation.id, offsetMs); } catch { logger(log, "delegate-handler-error", started); }
+      hold(() => {
+        try { onDelegate(event.delegation.id, offsetMs); } catch { logger(log, "delegate-handler-error", started); }
+      });
     }
     if (event.type === "error") {
       const item = clientEventId ? pending.get(clientEventId) : undefined;
@@ -249,6 +317,7 @@ export async function openLive({
   sideband.on("message", onMessage);
   sideband.on("close", () => {
     if (closed) return;
+    release(true);
     closed = true; signal.removeEventListener("abort", cancel); rejectPending(abortError()); logger(log, "sideband-closed", started);
   });
   function reportSessionClosed(code?: string) {
@@ -257,9 +326,10 @@ export async function openLive({
   }
   function close(sendClose = true, report = true) {
     if (closed) return;
+    release(true);
     if (sendClose && isOpen()) sideband.send(JSON.stringify({ type: "session.close", event_id: eventId() }));
     closed = true; signal.removeEventListener("abort", cancel); rejectPending(abortError()); sideband.close?.();
     if (report) reportSessionClosed();
   }
-  return { answer, close: () => close(), update, setAudience, setSpeakerSignal };
+  return { answer, close: () => close(), flush: () => release(true), afterWords: (run: () => void) => hold(run), update, setAudience, setSpeakerSignal };
 }

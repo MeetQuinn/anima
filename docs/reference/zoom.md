@@ -58,7 +58,7 @@ Recall sends the video to Anima. Anima forwards only the selected view and disca
 
 A public HTTPS page that allows embedding opens in an isolated frame, without your browser session. It needs no access to the Mac.
 
-**Present from this Mac** needs the Swift toolchain and macOS Screen Recording permission.
+**Present from this Mac** needs the Swift toolchain and macOS Screen Recording permission. In **System Settings → Privacy & Security → Screen & System Audio Recording**, Anima may be listed as `node` or as the terminal that runs it.
 
 | Setting                  | What it allows                                      |
 | ------------------------ | --------------------------------------------------- |
@@ -69,10 +69,10 @@ The Zoom host must allow it to share. **Stop sharing** ends the share and keeps 
 
 ## Transcripts and records
 
-- Every call the teammate is let into gets an entry in `$ANIMA_HOME/agents/<id>/meetings/index.json`: the title, ID, times, transcript status, and short excerpts of questions and prepared replies.
+- Every call the teammate is let into gets an entry in `$ANIMA_HOME/agents/<id>/meetings/index.json`: the title, ID, times, transcript status, what the room said before each request to the agent, up to about 1,200 characters with display names, and the prepared replies.
 - The text Anima received is saved beside it, in `<meetingId>.jsonl`. Both files use mode `0600`.
 - The transcript status is **saved**, **partial** (some may be missing, for example because Anima restarted during the call), **unavailable** (no text was received, for example because nobody spoke), or **not saved** (a call from before Anima kept transcripts).
 - Anima doesn't save sound or video, and doesn't write a summary. Recall is configured to retain no media.
 - When the call ends, the teammate gets a short notice with the details. It can [search past calls](../agent/reference.md#find-a-previous-meeting). It only searches its own.
 - Anima matches speech to a Zoom display name using the speaker's participant ID for that call. If the call has just one other participant, Anima can use that person's display name when a speaker event is missing. A name doesn't verify identity. Anima discards the participant list after the call.
-- Overlapping or uncertain speech appears as **Room**. A late arrival, departure, or speaker notification can put words under the wrong name. Times are approximate, and a transcript can miss words.
+- Overlapping or uncertain speech appears as **Room**. With more than one other person in the call, words wait up to three seconds for Recall to say who spoke. Names also rely on this machine's clock: one that runs a second or more ahead gives wrong names, so keep the time set automatically. A later arrival, departure, or speaker notification can still put them under the wrong name. Times are approximate, and a transcript can miss words.

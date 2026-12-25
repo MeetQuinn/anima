@@ -415,6 +415,7 @@ export class ZoomService {
 
   private async stop(run: Meeting, error?: string, ended = false): Promise<void> {
     if (run.stopping) return run.stopping;
+    run.session?.flush();
     run.authorized = false;
     run.state = 'leaving';
     run.interruption ??= error;

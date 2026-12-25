@@ -8,6 +8,7 @@ const MAX_MESSAGE_BYTES = 20_000
 const MAX_PCM_BYTES = 8_192
 const MAX_BUFFERED_BYTES = 12_800
 const AUDIBLE_RMS = 250
+const MAX_EVENT_DELAY_MS = 10_000
 
 function reject(socket: Duplex, status: string) {
   socket.write(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -41,19 +42,24 @@ function participantName(value: unknown) {
     ? value.trim() : undefined
 }
 
-function speakerSignal(data: { timestamp?: { relative?: unknown } },
+function speakerSignal(data: { timestamp?: { relative?: unknown; absolute?: unknown } },
   id: string, active: boolean, name?: string): MeetingSpeakerSignal | undefined {
   const seconds = data.timestamp?.relative
   if (id.length > 160 || typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds < 0) return
+  const receivedAtMs = performance.now()
+  // Events arrive late. The wall-clock stamp says by how much, unless one of the two clocks is off.
+  const { absolute } = data.timestamp!
+  const delayMs = typeof absolute === 'string' ? Date.now() - Date.parse(absolute) : NaN
   return {
-    id, ...(name ? { name } : {}), active,
-    atMs: Math.round(seconds * 1000), receivedAtMs: performance.now(),
+    id, ...(name ? { name } : {}), active, atMs: Math.round(seconds * 1000), receivedAtMs,
+    ...(delayMs >= 0 && delayMs <= MAX_EVENT_DELAY_MS ? { occurredAtMs: receivedAtMs - delayMs } : {}),
   };
 }
 
 function inactive(previous: MeetingSpeakerSignal): MeetingSpeakerSignal {
   const receivedAtMs = performance.now()
-  return { ...previous, active: false, receivedAtMs, atMs: previous.atMs + receivedAtMs - (previous.receivedAtMs ?? receivedAtMs) }
+  return { ...previous, active: false, receivedAtMs, occurredAtMs: receivedAtMs,
+    atMs: previous.atMs + receivedAtMs - (previous.occurredAtMs ?? previous.receivedAtMs ?? receivedAtMs) }
 }
 
 /**

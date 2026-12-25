@@ -1,6 +1,6 @@
 import zoomMark from '@/assets/connections/zoom.svg';
 import type { ActivityFeedItem, SurfaceChip } from './activity-feed';
-import type { ZoomConversation } from '@shared/meeting';
+import type { TranscriptFragment, ZoomConversation } from '@shared/meeting';
 import type { ZoomActivityFeed } from '@/api/zoom';
 import type { ZoomMeetingState } from '@shared/zoom';
 import type { Step } from './activity-timeline';
@@ -30,6 +30,18 @@ export function meetingDuration(start: string, end: string) {
   if (seconds < 60) return `${seconds} sec`;
   const minutes = Math.floor(seconds / 60);
   return seconds % 60 ? `${minutes} min ${seconds % 60} sec` : `${minutes} min`;
+}
+
+// One turn per person, however many breaths it took.
+function turns(lines: Pick<TranscriptFragment, 'speakerId' | 'speakerName' | 'text'>[]) {
+  const said: { key: string; name: string; unknown: boolean; text: string }[] = [];
+  for (const { speakerId, speakerName, text } of lines) {
+    const key = speakerId ?? speakerName ?? '';
+    const last = said.at(-1);
+    if (last?.key === key) last.text += ` ${text}`;
+    else said.push({ key, name: speakerName ?? 'Room', unknown: !speakerName, text });
+  }
+  return said;
 }
 
 // A meeting on the timeline. What it asked of the agent and what the agent
@@ -63,19 +75,21 @@ export function zoomTimelineItems(feed: ZoomActivityFeed | undefined, steps: Ste
       ].filter(Boolean).join(' · '));
     } else if (meeting.state === 'speaking') line(meeting.startedAt, `Joined ${title}`);
     else line(meeting.startedAt, meetingStates[meeting.state], title);
-    for (const { id, createdAt, state, question, reply } of meeting.requests ?? []) {
-      if (question) items.push({
-        kind: 'message-in', timestamp: createdAt, surface, avatarUrl: zoomMark,
+    for (const { id, createdAt, state, heard, question, reply, repliedAt } of meeting.requests ?? []) {
+      // Whoever spoke last made the request. The rest led up to it.
+      const before = turns(heard ?? (question ? [{ text: question }] : []));
+      const asked = before.pop();
+      if (asked) items.push({
+        kind: 'message-in', timestamp: createdAt, surface, before, ...(asked.unknown ? { avatarUrl: zoomMark } : {}),
         message: {
-          direction: 'in', kind: 'message', messageId: id, platform: 'zoom', channelId, actorDisplayName: 'Room',
-          source: { kind: 'inbox', id: `zoom:${id}` }, text: question, timestamp: createdAt,
+          direction: 'in', kind: 'message', messageId: id, platform: 'zoom', channelId, actorDisplayName: asked.name,
+          source: { kind: 'inbox', id: `zoom:${id}` }, text: asked.text, timestamp: createdAt,
         },
       });
-      // The answer has no time of its own; it closes the work on the question.
-      const answered = new Date(Date.parse(lastStep.get(`zoom:${id}`) ?? createdAt) + 1).toISOString();
+      // Older meetings didn't keep the time of an answer. It closes the work on the question.
+      const answered = repliedAt ?? new Date(Date.parse(lastStep.get(`zoom:${id}`) ?? createdAt) + 1).toISOString();
       if (reply) items.push({ kind: 'message-out', text: reply, platform: 'zoom', timestamp: answered, surface, isEdit: false });
       else if (state === 'unanswered') line(answered, 'No reply confirmed');
-      else if (state === 'cancel') line(answered, 'Cancelled');
     }
   }
   return items;
