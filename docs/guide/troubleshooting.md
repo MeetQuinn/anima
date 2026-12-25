@@ -34,7 +34,7 @@ Look for your message in **Activity**.
 ## Slack or Linear is disconnected
 
 - **Slack reconnecting.** Wait. It usually comes back by itself.
-- **Slack disconnected.** Anima has been trying for more than five minutes. Check the computer's internet connection first. If the message mentions `invalid_auth` or a revoked token, open **Profile**, then the **Slack** row, then **Slack app settings**, and check that the app is still installed in your workspace.
+- **Slack disconnected.** Anima has been trying for more than five minutes. Check the computer's internet connection first. If the message mentions `invalid_auth` or a revoked token, open **Profile**, then **Slack**, then **Slack app settings**, and check that the app is still installed in your workspace.
 - **A Linear warning.** [Fix a Linear connection](./connect-linear.md#if-something-s-not-right).
 
 Messages sent while Slack was disconnected may not reach your teammate. Mention it again.

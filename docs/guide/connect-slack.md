@@ -11,7 +11,7 @@ You'll need permission to add an app to your Slack workspace. If an admin approv
 
 ## Connect
 
-You see these steps when you create a teammate. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** on the Slack row.
+You see these steps when you create a teammate. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** next to Slack.
 
 1. **Create the app.** Select **Create app in Slack**, pick your workspace, and select **Create**. Come back to Anima.
 2. **Copy the App-Level Token.** In Slack, open **Basic Information**. Under **App-Level Tokens**, generate a token with the `connections:write` scope. It starts with `xapp-`. Paste it into Anima.

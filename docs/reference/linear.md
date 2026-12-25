@@ -25,7 +25,7 @@ Changing a teammate's picture later doesn't change its app in Linear.
 
 Anima authorizes as the app, with `actor=app`. It asks for `read`, `write`, `app:assignable`, `app:mentionable`, customer and initiative read and write access, and permission to create or change time schedules. Linear doesn't allow the `admin` scope for apps. See Linear's [app permissions](https://linear.app/developers/agents) and [OAuth scopes](https://linear.app/developers/oauth-2-0-authentication).
 
-A connection made with fewer permissions shows a prompt in the dashboard. Open the **Linear** row and choose **Authorize again**. A Linear admin approves it. Use the same workspace and app: Anima refuses a different one. Your teammate's Linear history stays. If you decline, the connection stays as it was.
+A connection made with fewer permissions shows a prompt in the dashboard. Open **Linear** on their **Profile** and choose **Authorize again**. A Linear admin approves it. Use the same workspace and app: Anima refuses a different one. Your teammate's Linear history stays. If you decline, the connection stays as it was.
 
 Connections made before inbox notifications existed need **Inbox notifications** and **Permission changes** turned on in the app. They need no new permission, and Anima doesn't fetch what it missed.
 
@@ -49,13 +49,13 @@ When you save the address, and each time it's shown, Anima requests a one-time p
 
 It also requests a one-time path under `/api/`, without signing in. If Anima answers that one, the dashboard is open to anyone at this address, and it says so. The warning blocks nothing. Only a `401` or `403` counts as something asking for a sign-in first. A redirect, an error, or no answer leaves it unconfirmed.
 
-A working address doesn't prove that events arrive. For that, open the **Linear** row, then **Connection details**, and look at **Last event**.
+A working address doesn't prove that events arrive. For that, open **Linear** on their **Profile**, then **Connection details**, and look at **Last event**.
 
 ### Receiving events
 
 The dashboard passes each event, unchanged, to a receiver in the agent service at `127.0.0.1:14185`, which checks Linear's signature. The receiver runs only while at least one enabled teammate is connected to Linear. It refuses unsigned, wrongly signed, old, and mismatched requests, and serves nothing else. If it isn't running, the dashboard answers `503` and Linear tries again. To change its address, see [`linearWebhook`](../configuration.md#linear-receiver-linearwebhook).
 
-**Connection details** in the **Linear** row shows these facts. They aren't a health check:
+**Connection details** under **Linear** shows these facts. They aren't a health check:
 
 - **Local listener:** **Listening**, **Failed**, or **Stopped**, with a rough reason. **Unknown** means the record is missing, unreadable, more than 90 seconds old, or from another process or address.
 - **Last event:** when the last signed event arrived.
@@ -121,11 +121,11 @@ Authorization uses PKCE and a one-time state tied to your dashboard session. It'
 
 If it fails, the dialog names the problem and gives Linear's error code where there is one. Secrets and raw responses are never recorded. Anima doesn't retry by itself.
 
-| State                        | Cause                                                                              | What to do                                                                                           |
-| ---------------------------- | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `invalid_client`             | Linear didn't accept the Client ID and Client secret                               | Enter the Client ID and both secrets again                                                           |
-| **Credentials not accepted** | Linear answered `invalid_client` when Anima renewed access                         | Open the **Linear** row, select **Add** or **Replace**, paste the Client secret, and select **Save** |
-| **Linear access revoked**    | The app was removed, or Linear answered `invalid_grant` or refused access for good | **Authorize again** with the same app, or disconnect and start over                                  |
+| State                        | Cause                                                                              | What to do                                                                                                        |
+| ---------------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `invalid_client`             | Linear didn't accept the Client ID and Client secret                               | Enter the Client ID and both secrets again                                                                        |
+| **Credentials not accepted** | Linear answered `invalid_client` when Anima renewed access                         | Open **Linear** on their **Profile**, select **Add** or **Replace**, paste the Client secret, and select **Save** |
+| **Linear access revoked**    | The app was removed, or Linear answered `invalid_grant` or refused access for good | **Authorize again** with the same app, or disconnect and start over                                               |
 
 Other failures, such as a network or server error, keep the connection. Writes that failed aren't sent again by themselves.
 

@@ -4,7 +4,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Empty, Notice } from '@/components/ui/notice';
-import { Editable, List, NoValue, Row, Rows, Section } from '@/components/ui/rows';
+import { Editable, NoValue, Row, Rows, Section } from '@/components/ui/rows';
 import {
   fetchAgent,
   fetchAgentSession,
@@ -37,7 +37,7 @@ import { FeishuRow } from './FeishuRow';
 import { LinearRow } from './LinearRow';
 import { ZoomRow } from './ZoomRow';
 import { PLACES, PlaceConnect, useAgentChat, useLinearOffer, usePlaceOrder, type Place } from './Places';
-import { ConnectionDialog, ConnectionRow } from './Connection';
+import { ConnectionDialog, ConnectionList, ConnectionRow } from './Connection';
 import { SkillsSection } from './SkillsSection';
 import { ProfileActionsRail } from './ActionsRail';
 import { AgentUsageSection } from '@/components/token-usage/AgentUsageSection';
@@ -416,8 +416,10 @@ function Connections({
   const name = agent.profile.displayName || agentId;
   const slackConnected = agentSlackConnected(agent);
   const feishuConnected = agentFeishuConnected(agent);
+  // Without a team chat there is still a place to choose, and each says what it is for.
+  const choosing = !slackConnected && !feishuConnected;
 
-  const rows: Record<Place, ReactElement | null> = {
+  const rows: Record<Place | 'zoom', ReactElement | null> = {
     slack: slackConnected ? (
       <SlackRow key="slack" agentId={agentId} appId={agent.slack.appId} workspaceName={agent.slack.workspaceName} />
     ) : (
@@ -440,14 +442,20 @@ function Connections({
             ? () => void navigate(`/agents/${agentId}/activity`, { replace: true })
             : undefined
         }
-        offer={linearOffer}
+        offer={choosing ? linearOffer : undefined}
       />
     ),
+    zoom: <ZoomRow key="zoom" agentId={agentId} agentName={name} />,
   };
+  // Zoom needs one of the others: someone has to send the agent the meeting link. Then
+  // it is used more than Linear, so it comes right after the team chat.
+  const order: (keyof typeof rows)[] = choosing
+    ? [...places, ...(starting ? [] : ['zoom' as const])]
+    : ['slack', 'feishu', 'zoom', 'linear'];
 
   function offer(place: 'slack' | 'feishu') {
     // An agent has one team chat: with one connected, the other isn't on offer.
-    if (slackConnected || feishuConnected) return null;
+    if (!choosing) return null;
     return (
       <ConnectionRow
         key={place}
@@ -464,11 +472,7 @@ function Connections({
 
   return (
     <Section title={starting ? `Where will you talk to ${name}?` : 'Connections'}>
-      <List>
-        {places.map((place) => rows[place])}
-        {/* Zoom needs one of the others: someone has to send the agent the meeting link. */}
-        {!starting && <ZoomRow key="zoom" agentId={agentId} agentName={name} />}
-      </List>
+      <ConnectionList beside={!choosing}>{order.map((place) => rows[place])}</ConnectionList>
     </Section>
   );
 }

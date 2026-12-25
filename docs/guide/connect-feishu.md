@@ -11,7 +11,7 @@ You'll need a Feishu account that can create or approve apps in your organizatio
 
 ## Connect
 
-When you create a teammate, select **Connect** next to Feishu, then **Create Feishu app**. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** on the Feishu row. A teammate has one team chat, so the row is there while it isn't in Slack.
+When you create a teammate, select **Connect** next to Feishu, then **Create Feishu app**. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** next to Feishu. A teammate has one team chat, so Feishu is there while it isn't in Slack.
 
 1. **Create its app.** Scan the QR code with Feishu, or select **Open in your browser** next to it, and confirm. This can take a few seconds. If it takes longer, wait. Don't create a second app.
 2. **Add the permissions.** Anima shows them in groups. Open each group and approve it in Feishu.

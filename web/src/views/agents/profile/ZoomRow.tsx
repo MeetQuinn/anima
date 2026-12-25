@@ -49,6 +49,7 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
   if (data && !data.hasRecallKey) missing.push('recall');
   if (data && !data.hasOpenAIKey) missing.push('openAI');
   const notes: ConnectionNote[] = [];
+  if (status.isError && !data) notes.push({ tone: 'error', text: 'Couldn’t check status' });
   if (data?.lastError) notes.push({ tone: 'error', text: data.lastError });
   if (data?.meeting?.state === 'leave_failed') notes.push({ tone: 'error', text: 'Needs a manual exit check' });
 
@@ -65,11 +66,10 @@ export function ZoomRow({ agentId, agentName = agentId }: { agentId: string; age
         logo={zoomLogo}
         logoFills
         connected={Boolean(data?.enabled)}
-        workspace={active ? meetingCopy(data!.meeting!.state) : 'Enabled'}
+        workspace={active ? meetingCopy(data!.meeting!.state) : undefined}
         loading={status.isPending}
-        status={status.isError && !data ? 'Unavailable' : undefined}
         notes={notes}
-        action={data?.enabled ? 'Manage' : 'Enable'}
+        action={!data ? 'Review' : data.enabled ? 'Manage' : 'Enable'}
         onAction={() => setOpen(true)}
       />
       {open && (

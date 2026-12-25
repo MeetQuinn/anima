@@ -14,7 +14,7 @@ Once Linear is connected, you can assign an issue to your AI teammate or mention
 
 ## Connect
 
-1. When you create a teammate, select **Connect** next to Linear. For one you already have, open it in the dashboard, select **Profile**, and select **Connect** on the Linear row.
+1. When you create a teammate, select **Connect** next to Linear. For one you already have, open it in the dashboard, select **Profile**, and select **Linear** under **Connections**.
 2. If Anima asks for your public address, enter it and select **Save**. Anima checks that Linear can reach it.
 3. Select **Create app in Linear**. Linear opens with everything filled in. Look it over and create the app.
 4. Copy the **Client ID**, **Client secret**, and **Webhook signing secret** into Anima. Don't send them in a chat.
@@ -39,13 +39,13 @@ It posts progress as it works, and ends with a result or a question. It decides 
 | Anima says something asks for sign-in first    | Your public address is behind a sign-in page. Let `/webhooks/` through without it. [How](./remote-access.md#give-anima-a-public-address).       |
 | Anima warns that anyone can open the dashboard | Your public address shows your dashboard to the world. [Protect it](./remote-access.md#give-anima-a-public-address).                            |
 | Authorizing fails with `invalid_client`        | The Client ID or Client secret is wrong. Copy both again from the same app in Linear.                                                           |
-| **Credentials not accepted**                   | Open the **Linear** row and select **Add** or **Replace** to enter the Client secret again.                                                     |
+| **Credentials not accepted**                   | Open **Linear** on their **Profile** and select **Add** or **Replace** to enter the Client secret again.                                        |
 | **Linear access revoked**                      | Someone removed the app or its access. Select **Authorize again**, with the same app.                                                           |
 | Linear shows a request as stale                | Reply there to wake your teammate.                                                                                                              |
 | Anima was off for a while                      | Linear tries again after 1 minute, 1 hour, and 6 hours. Anything older is lost, so mention your teammate again.                                 |
 
 ## Disconnect
 
-Open the **Linear** row and select **Disconnect from Linear**. This removes the connection from Anima. To remove the app itself, uninstall it in Linear.
+Open **Linear** on their **Profile** and select **Disconnect from Linear**. This removes the connection from Anima. To remove the app itself, uninstall it in Linear.
 
 For the exact rules, such as what wakes a teammate and which events and permissions the app uses, see the [Linear reference](../reference/linear.md).
