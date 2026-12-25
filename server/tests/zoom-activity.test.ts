@@ -124,6 +124,10 @@ test('Zoom conversations expose only metadata and live text is scoped to the act
         assert.equal(current.statusCode, 200, current.body);
         assert.equal(current.headers['cache-control'], 'private, no-store');
         assert.deepEqual(current.json(), live);
+        for (const query of ['', '?name=Alice', '?name=Alice&name=Bob%20Lee']) {
+          const faces = await app.inject({ method: 'GET', url: '/api/agents/nora/zoom/faces' + query });
+          assert.deepEqual([faces.statusCode, faces.json()], [200, []], query);
+        }
         const unavailable = await app.inject({ method: 'GET', url: `/api/agents/nora/zoom/meetings/${meetingId(2)}/live` });
         assert.equal(unavailable.statusCode, 200, unavailable.body);
         assert.equal(unavailable.json(), null);

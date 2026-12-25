@@ -24,6 +24,12 @@ export function fetchZoomConversations(agentId: string): Promise<ZoomConversatio
   return apiRequest(path(agentId) + '/conversations');
 }
 
+/** Pictures for the names Zoom shows. Zoom has none to give, so not every name gets one. */
+export async function fetchZoomFaces(agentId: string, names: string[]): Promise<Map<string, string>> {
+  const query = new URLSearchParams(names.map((name) => ['name', name]));
+  return new Map(await apiRequest<[name: string, avatarUrl: string][]>(`${path(agentId)}/faces?${query}`));
+}
+
 export function fetchLiveZoomConversation(agentId: string, meetingId: string): Promise<LiveTranscript | null> {
   return apiRequest(`${path(agentId)}/meetings/${encodeURIComponent(meetingId)}/live`);
 }

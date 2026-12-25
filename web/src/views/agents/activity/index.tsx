@@ -12,6 +12,7 @@ import {
 import { type ActivityFeedItem } from '@/lib/activity-feed';
 import { fetchZoomActivity, zoomStatusKey } from '@/api/zoom';
 import { zoomTimelineItems } from '@/lib/zoom-activity';
+import { useZoomFaces } from '@/hooks/useZoomFaces';
 import { buildActivityAuthorResolvers } from '@/lib/activity-authors';
 import {
   activityCoverageDecision,
@@ -511,9 +512,11 @@ export default function Activity() {
     gcTime: 0,
   });
   const zoom = zoomEnabled ? zoomQuery.data : undefined;
+  const faces = useZoomFaces(agentId, [zoom?.active, ...(zoom?.meetings ?? [])]
+    .flatMap((meeting) => meeting?.requests ?? []).map((request) => request.heard?.at(-1)?.speakerName));
   const conversationItems = useMemo(
-    () => combineConversationItems(messageItems, zoomTimelineItems(zoom, stepItems, agentId ?? '')),
-    [messageItems, zoom, stepItems, agentId],
+    () => combineConversationItems(messageItems, zoomTimelineItems(zoom, stepItems, agentId ?? '', faces)),
+    [messageItems, zoom, stepItems, agentId, faces],
   );
   const backgroundTaskSources = useMemo(
     () => ({ activities: activitiesData?.events ?? [], messages: messagesData?.entries ?? [] }),

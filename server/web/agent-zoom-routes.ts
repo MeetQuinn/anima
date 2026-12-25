@@ -7,12 +7,15 @@ import { ZoomJoinRequest, ZoomPreviewRequest, ZoomSettingsRequest } from '../../
 import { MeetingHistory } from '../meetings/meeting.service.js';
 import { MeetingStore } from '../storage/schema/meeting.store.js';
 import { HttpError, queryParam } from './http.js';
+import { zoomFaces } from '../zoom/faces.js';
 import type { ZoomService } from '../zoom/zoom.service.js';
 
 type AgentRoute = { Params: { agentId: string } };
 type MeetingRoute = { Params: { agentId: string; meetingId: string } };
 
 const Since = z.iso.datetime();
+// One name in an address arrives as text, several as a list.
+const Names = z.object({ name: z.preprocess(name => [name ?? []].flat(), z.array(z.string().min(1).max(160)).max(50)) });
 const Offset = z.coerce.number().int().nonnegative();
 
 export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService) {
@@ -54,6 +57,10 @@ export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService)
       conversations.push(conversation);
     }
     return conversations;
+  });
+  app.get<AgentRoute>(path + '/faces', async ({ params, query }, reply) => {
+    reply.header('cache-control', 'private, no-store');
+    return zoomFaces(params.agentId, Names.parse(query).name);
   });
   app.get<MeetingRoute>(path + '/meetings/:meetingId/live', async ({ params }, reply) => {
     reply.header('cache-control', 'private, no-store');
