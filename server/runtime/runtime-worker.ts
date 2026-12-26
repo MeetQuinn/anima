@@ -410,7 +410,8 @@ export class AgentRuntimeWorker {
       await this.notifyItemStarted(context);
       if (context.item.handling.resumeReason === 'runtime_restart') {
         await this.recordRestartResumeActivity(context);
-      } else {
+      }
+      if (!restartedDuringTurn(context.item)) {
         await this.startNewProviderSessionAtContextLimit(context);
       }
       const runContext = context;
@@ -633,11 +634,11 @@ export class AgentRuntimeWorker {
    * doesn't compact at a configured point). The agent carries on from its memory
    * files and inbox, without a summary. A provider still working in the background
    * keeps its session until a later item, and so does an item that already started
-   * a turn: a restart marks the one it drained, but a worker that died mid-turn
-   * leaves its item queued again with no mark. Whether the provider is idle is
-   * asked again under the session file's lock, and the runtime itself lets work
-   * that starts after that finish before it leaves the session. Best effort: a
-   * failure keeps the session.
+   * a turn: a restart marks the one it drained, but a stop or a process that died
+   * may only have claimed its item. Whether the provider is idle is asked again
+   * under the session file's lock, and the runtime itself lets work that starts
+   * after that finish before it leaves the session. Best effort: a failure keeps
+   * the session.
    */
   private async startNewProviderSessionAtContextLimit(context: RuntimeItemContext): Promise<void> {
     const runtime = this.options.agentRuntime;
@@ -673,11 +674,13 @@ export class AgentRuntimeWorker {
 
   /**
    * Whether this item started a provider turn before the run now handling it. A
-   * restart, a stall and a deferral mark the item they requeue; a worker that died
-   * mid-turn leaves no mark, only the turn it had recorded.
+   * restart, a stall and a deferral mark the item they requeue. A stop or a process
+   * that died marks an item it may only have claimed, so the turns recorded for the
+   * item decide.
    */
   private async itemRanBefore(context: RuntimeItemContext, handle: ActiveRunHandle): Promise<boolean> {
-    if (context.item.handling.resumeReason) return true;
+    const { resumeReason } = context.item.handling;
+    if (resumeReason && (resumeReason !== 'runtime_restart' || restartedDuringTurn(context.item))) return true;
     const earlier = await activitiesTaggedToItem(this.options.agentId, context.item);
     return earlier.some((activity) =>
       activity.type === 'runtime.started' && Date.parse(activity.createdAt) < handle.startedAt);
@@ -890,4 +893,9 @@ function abortReasonOf(signal: AbortSignal): ItemStopReason | undefined {
 /** Anima itself is stopping, so nobody ended this run: it goes on when Anima is back. */
 function continuesAfterStart(reason: ItemStopReason): boolean {
   return reason === 'restart_drain' || reason === 'shutdown';
+}
+
+/** A restart requeued the item from its run. A stop or a process that died may only have claimed it. */
+function restartedDuringTurn(item: InboxItem): boolean {
+  return item.handling.resumeReason === 'runtime_restart' && !item.handling.interruptions;
 }
