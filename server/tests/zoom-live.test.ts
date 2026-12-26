@@ -212,7 +212,7 @@ test('A request that comes before its words still gets them, and the name of who
       assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
       const lost = sent.find(event => event.delegation_id === 'silent')!;
       assert.equal(lost.type, 'session.thinking.append', 'the voice decides whether to say it');
-      assert.match(lost.content, /did not reach your backend/);
+      assert.match(lost.content, /still working on the last request/);
       const closed = once(peer, 'close'); live.close(); await closed;
       await session.close();
     }));

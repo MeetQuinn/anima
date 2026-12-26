@@ -258,7 +258,11 @@ export class MeetingSession {
       this.pending.delete(requestId);
       const activity = this.activities.get(requestId);
       if (activity) activity.state = 'unanswered';
-      if (!this.closed) this.reportUnanswered('This request did not reach your backend.', delegationId);
+      if (this.closed) return;
+      // Without new words, asking again fails the same way. Give the voice the whole fact, or it keeps retrying aloud.
+      this.reportUnanswered(excerpt ? 'This request did not reach your backend.'
+        : this.pending.size ? 'Your backend is still working on the last request. Nothing new has been said since.'
+          : "This request was not sent. Your backend can't take it again until someone says or types something new.", delegationId);
     });
   }
 
@@ -277,7 +281,7 @@ export class MeetingSession {
       this.pending.delete(id);
       const activity = this.activities.get(id);
       if (activity) activity.state = 'unanswered';
-      this.reportUnanswered('Your backend stopped working on this request and left no result for it.', request.delegationId);
+      this.reportUnanswered("Your backend ended this request without a result. It can't take it again until someone says or types something new.", request.delegationId);
     }
   }
 

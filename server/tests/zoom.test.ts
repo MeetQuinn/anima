@@ -578,7 +578,7 @@ test('Live questions steer a Slack turn and the voice learns which ones it left 
       await until(() => updates.length === 3);
       assert.deepEqual(updates.slice(0, 2), [['progress', '我在查', 'live-1'], ['result', '我查到了', 'live-1']]);
       assert.equal(updates[2]![2], 'live-2');
-      assert.match(updates[2]![1], /left no result/);
+      assert.match(updates[2]![1], /ended this request without a result/);
       assert.equal(zoom.activity('nora')?.requests[1]?.state, 'unanswered');
       assert.equal(zoom.activity('nora')?.requests[1]?.reply, undefined);
       assert.doesNotMatch(updates[2]![1], /private|tool logs/);
@@ -622,7 +622,7 @@ test('The voice learns once that a settled question has no result, including fai
       ['progress', 'finished'], ['cancel', 'cancelled'], ['inform', 'finished'], ['inform', 'failed'],
     ]);
     for (const [, text] of updates.slice(2)) {
-      assert.match(text, /left no result/);
+      assert.match(text, /ended this request without a result/);
       assert.doesNotMatch(text, /private question/);
     }
     assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [retrying.requestId]);
@@ -849,6 +849,48 @@ test('Zoom public chat joins speech in order and only Live decides when to deleg
     await assert.rejects(zoom.chat('nora', { kind: 'send', text: 'oops' }), /Join a Zoom meeting/);
   }));
 
+test('A request that brings nothing new tells the voice whether its backend is still working', t =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const voice = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    const questions = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+    const type = (text: string) => stream.onChat!({ participantId: '1', to: 'everyone', text });
+    const told = async (id: string) => {
+      await until(() => updates.some(([kind, text, delegation]) => kind === 'inform' && delegation === id && !text.includes('chat')));
+      return updates.filter(([, , delegation]) => delegation === id).at(-1)![1];
+    };
+
+    type('Did this build pass?');
+    voice.onDelegate('build', 0);
+    await until(async () => (await questions()).length === 1);
+    voice.onDelegate('again', 0);
+    assert.equal(await told('again'), 'Your backend is still working on the last request. Nothing new has been said since.');
+    const [request] = await questions();
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [request!.requestId], 'the first request goes on');
+
+    await queue.complete(request!.id);
+    assert.match(await told('build'), /ended this request without a result\. It can't take it again until/);
+    voice.onDelegate('retry', 0);
+    assert.equal(await told('retry'), "This request was not sent. Your backend can't take it again until someone says or types something new.");
+
+    const enqueue = t.mock.method(WakeQueueService.prototype, 'enqueue', async () => { throw new Error('disk full'); });
+    type('And the next one?');
+    voice.onDelegate('lost', 0);
+    assert.equal(await told('lost'), 'This request did not reach your backend.');
+    enqueue.mock.restore();
+    type('Try once more');
+    voice.onDelegate('works', 0);
+    await until(async () => (await questions()).length === 1);
+    await zoom.leave('nora');
+  }));
+
 for (const asked of ['spoken', 'typed'] as const) test(`A ${asked} request followed by a link reaches the agent whole, and the voice learns when it has no result`, () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
@@ -870,7 +912,7 @@ for (const asked of ['spoken', 'typed'] as const) test(`A ${asked} request follo
     assert.deepEqual(request.segments.map(line => line.text), ['Did this build pass?', 'https://example.com/build/42']);
     await queue.fail(request.id);
     await until(() => zoom.activity('nora')?.requests[0]?.state === 'unanswered');
-    assert.deepEqual(updates.at(-1), ['inform', 'Your backend stopped working on this request and left no result for it.', 'build']);
+    assert.deepEqual(updates.at(-1), ['inform', "Your backend ended this request without a result. It can't take it again until someone says or types something new.", 'build']);
     await zoom.leave('nora');
     const saved = await new MeetingHistory('nora').read(request.meeting.id);
     assert.equal(saved?.meeting.transcript, 'saved');
