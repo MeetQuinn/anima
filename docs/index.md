@@ -384,7 +384,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
               <li>A <a href="./guide/providers">supported coding agent</a>, installed and signed in.</li>
               <li>Permission to add an app to <a href="./guide/connect-slack">Slack</a> or <a href="./guide/connect-feishu">Feishu</a>.</li>
               <li>If you <a href="./guide/connect-linear">add Linear</a>, you’ll need a public HTTPS address and one OAuth app per connected AI teammate.</li>
-              <li>For the <a href="./guide/connect-zoom">Zoom preview</a>, you’ll need the canary release, a public HTTPS address, and API keys for Recall and OpenAI.</li>
+              <li>For the <a href="./guide/connect-zoom">Zoom preview</a>, you’ll need Anima 0.1.40 or later, a public HTTPS address, and API keys for Recall and OpenAI.</li>
             </ul>
           </details>
         </div>

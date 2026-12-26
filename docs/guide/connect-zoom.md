@@ -12,7 +12,7 @@ Invite your AI teammate to a call. It listens, answers when it's asked, and know
 </Meet>
 
 ::: info Preview
-Zoom is only in the [canary version](./updating-anima.md#try-the-canary-version) of Anima for now.
+Zoom is new and may change. It needs Anima 0.1.40 or later. [How to update](./updating-anima.md).
 :::
 
 ## Before you start
