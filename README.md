@@ -30,7 +30,7 @@ Anima runs on your machine with your existing AI provider account.
 
 - macOS or Linux with Node.js 22.13+ (22.x) or 24+.
 - A [supported coding agent](https://anima.meetquinn.ai/guide/providers), installed and signed in.
-- Permission to add an app to Slack or Feishu.
+- Permission to add an app to Slack, Feishu, or Linear.
 
 </details>
 
@@ -38,11 +38,11 @@ Anima runs on your machine with your existing AI provider account.
 curl -fsSL https://anima.meetquinn.ai/install.sh | sh
 ```
 
-1. Open the [dashboard](http://127.0.0.1:4174) and choose Slack or Feishu.
-2. Give your AI teammate a name, role, and provider.
-3. Connect [Slack](https://anima.meetquinn.ai/guide/connect-slack) or [Feishu](https://anima.meetquinn.ai/guide/connect-feishu) and send your teammate a DM.
+1. Open the [dashboard](http://127.0.0.1:4174). Give your AI teammate a name and a role, and choose the coding agent it runs on.
+2. Connect it to [Slack](https://anima.meetquinn.ai/guide/connect-slack), [Feishu](https://anima.meetquinn.ai/guide/connect-feishu), or [Linear](https://anima.meetquinn.ai/guide/connect-linear).
+3. Say hello in a DM, or assign it an issue in Linear.
 
-You can [connect Linear](https://anima.meetquinn.ai/guide/connect-linear) later. You’ll need a public HTTPS address and one OAuth app for each AI teammate you connect.
+Linear needs a public HTTPS address and one OAuth app for each AI teammate you connect. You can also add it later.
 
 [Full setup guide](https://anima.meetquinn.ai/guide/quickstart) · [Build an AI team](https://anima.meetquinn.ai/guide/how-your-agents-work-as-a-team)
 

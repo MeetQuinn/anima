@@ -5,7 +5,7 @@ description: Routes, limits, meeting video, screen sharing, and transcripts for 
 
 # Zoom reference
 
-The exact behavior behind [Connect Zoom](../guide/connect-zoom.md). Zoom is a preview, available on the [canary release](../deployment.md#select-a-release-target).
+The exact behavior behind [Connect Zoom](../guide/connect-zoom.md). Zoom is a preview, available from Anima 0.1.40.
 
 ## Public routes
 
