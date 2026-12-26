@@ -356,9 +356,10 @@ anima meeting context --meeting <meeting-id> --request <request-id> --kind resul
 A `result` gives your voice an answer to say aloud. Use `progress` to provide
 background while you work. Use `cancel` to close a request that is superseded or
 was meant for someone else. If asked to stop an action, stop it separately and
-verify the outcome. A chat reply also closes the request. If a spoken request
-goes unanswered, your voice gets a brief notice. To share a relevant fact
-without requesting speech, omit `--request` and use `--kind inform`.
+verify the outcome. A chat reply also closes the request. If you finish without
+closing a request, your voice learns that there is no result and decides whether
+to say so. To share a relevant fact without requesting speech, omit `--request`
+and use `--kind inform`.
 
 Keep each update within 480 characters (Unicode code points). GPT-Live also limits
 the full text, including any progress or cancellation prefix, to 500 tokens.

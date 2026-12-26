@@ -137,7 +137,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, on
           if (payload.event === 'participant_events.chat_message') {
             // Zoom participant IDs are numbers. Never accept a broadcast recipient like
             // "everyone" in place of the private address for a reply.
-            if (!canSend() || !id || id === botId || !/^[1-9]\d{0,19}$/.test(id)) return
+            if (!canSend() || !id || !/^[1-9]\d{0,19}$/.test(id)) return
             const { text, to } = data.data ?? {}
             if (typeof text !== 'string' || !text.trim() || (to !== 'everyone' && to !== 'only_bot')) return
             const stamp = data.id ?? data.timestamp?.absolute ?? data.timestamp?.relative
@@ -221,10 +221,8 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, on
         ws.on('close', () => {
           if (source === ws) {
             source = undefined
-            for (const id of participants.keys()) {
-              onScreenShare?.(id, false)
-              onParticipantLeave?.(id)
-            }
+            // Recall reconnects by itself. Nobody has left, so private replies stay open.
+            for (const id of participants.keys()) onScreenShare?.(id, false)
             participants.clear()
             for (const signal of activeSpeakers.values()) onSpeaker?.(inactive(signal))
             activeSpeakers.clear()

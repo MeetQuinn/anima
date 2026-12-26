@@ -506,7 +506,7 @@ test('Meeting links are validated independently of how an agent found them', () 
   }
 });
 
-test('Live questions steer a Slack turn and only unanswered requests get a fallback when it ends', () =>
+test('Live questions steer a Slack turn and the voice learns which ones it left without a result', () =>
   fixture(async ({ home, zoom, media, sessions, control, updates, audiences }) => {
     const { AgentRuntimeWorker } = await import('../runtime/runtime-worker.js');
     const { isAgentRunnable } = await import('../agents/agent-config-ops.js');
@@ -578,7 +578,7 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
       await until(() => updates.length === 3);
       assert.deepEqual(updates.slice(0, 2), [['progress', '我在查', 'live-1'], ['result', '我查到了', 'live-1']]);
       assert.equal(updates[2]![2], 'live-2');
-      assert.match(updates[2]![1], /could not confirm/);
+      assert.match(updates[2]![1], /left no result/);
       assert.equal(zoom.activity('nora')?.requests[1]?.state, 'unanswered');
       assert.equal(zoom.activity('nora')?.requests[1]?.reply, undefined);
       assert.doesNotMatch(updates[2]![1], /private|tool logs/);
@@ -591,7 +591,7 @@ test('Live questions steer a Slack turn and only unanswered requests get a fallb
     }
   }));
 
-test('Only settled unanswered questions get one room-safe fallback, including failed turns', () =>
+test('The voice learns once that a settled question has no result, including failed turns', () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
@@ -619,10 +619,10 @@ test('Only settled unanswered questions get one room-safe fallback, including fa
     await queue.fail(failed.id);
     await until(() => updates.length === 4);
     assert.deepEqual(updates.map(([kind, , id]) => [kind, id]), [
-      ['progress', 'finished'], ['cancel', 'cancelled'], ['result', 'finished'], ['result', 'failed'],
+      ['progress', 'finished'], ['cancel', 'cancelled'], ['inform', 'finished'], ['inform', 'failed'],
     ]);
     for (const [, text] of updates.slice(2)) {
-      assert.match(text, /could not confirm/);
+      assert.match(text, /left no result/);
       assert.doesNotMatch(text, /private question/);
     }
     assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [retrying.requestId]);
@@ -849,7 +849,7 @@ test('Zoom public chat joins speech in order and only Live decides when to deleg
     await assert.rejects(zoom.chat('nora', { kind: 'send', text: 'oops' }), /Join a Zoom meeting/);
   }));
 
-test('An unanswered chat-only request stays in text and its public message is still searchable', () =>
+for (const asked of ['spoken', 'typed'] as const) test(`A ${asked} request followed by a link reaches the agent whole, and the voice learns when it has no result`, () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
@@ -858,19 +858,49 @@ test('An unanswered chat-only request stays in text and its public message is st
     await until(() => stream.canSend());
     await stream.connect('offer');
     stream.onEvent('peer-ready');
-    stream.onChat!({ participantId: '1', to: 'everyone', text: 'Did the build pass?' });
-    sessions[0]!.onDelegate('silent', 0);
+    const type = (text: string) => stream.onChat!({ participantId: '1', to: 'everyone', text });
+    if (asked === 'typed') type('Did this build pass?');
+    else sessions[0]!.onTranscript({ speaker: 'room', startMs: 0, endMs: 0, text: 'Did this build pass?' });
+    type('https://example.com/build/42');
+    sessions[0]!.onDelegate('build', 0);
     const queue = new WakeQueueService('nora');
     const question = async () => (await queue.list()).find(item => item.kind === 'zoom_consult');
     await until(async () => Boolean(await question()));
     const request = (await question())!;
+    assert.deepEqual(request.segments.map(line => line.text), ['Did this build pass?', 'https://example.com/build/42']);
     await queue.fail(request.id);
     await until(() => zoom.activity('nora')?.requests[0]?.state === 'unanswered');
-    assert.deepEqual(updates.map(([kind]) => kind), ['inform']);
+    assert.deepEqual(updates.at(-1), ['inform', 'Your backend stopped working on this request and left no result for it.', 'build']);
     await zoom.leave('nora');
     const saved = await new MeetingHistory('nora').read(request.meeting.id);
     assert.equal(saved?.meeting.transcript, 'saved');
-    assert.equal(saved?.segments[0]?.text, 'Did the build pass?');
+    assert.deepEqual(saved?.segments.map(line => line.text), ['Did this build pass?', 'https://example.com/build/42']);
+  }));
+
+test('The agent does not mistake its own chat for someone else, or someone with its name for itself', () =>
+  fixture(async ({ zoom, media, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const text = 'The build is green.\nhttps://example.com/build/42';
+    await zoom.chat('nora', { kind: 'send', text });
+    const returned = text.replace('\n', '\r');
+    stream.onChat!({ participantId: '99', name: 'nora (AI)', to: 'everyone', text: returned });
+    stream.onChat!({ participantId: '99', name: 'nora (AI)', to: 'only_bot', text: returned });
+    assert.equal(updates.length, 1);
+    stream.onChat!({ participantId: '1', name: 'Alice', to: 'everyone', text });
+    stream.onChat!({ participantId: '2', name: 'nora (AI)', to: 'everyone', text: 'Which build?' });
+    assert.equal(updates.length, 3);
+    const { id } = (await zoom.status('nora')).meeting!;
+    assert.deepEqual(zoom.liveConversation('nora', id!)?.segments.map(line => [line.speaker, line.speakerName, line.text]), [
+      ['agent', undefined, text], ['room', 'Alice', text], ['room', 'nora (AI)', 'Which build?'],
+    ]);
+    await zoom.leave('nora');
+    assert.deepEqual((await new WakeQueueService('nora').list()).filter(item => item.kind === 'zoom_dm'), []);
   }));
 
 test('A private Zoom message can only be answered by its live participant route', () =>

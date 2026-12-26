@@ -3,6 +3,11 @@ import type { ZoomRegion } from '../../shared/zoom.js';
 type Join = { meetingUrl: string; displayName: string; minutes: number; pageUrl: string; mixedAudioUrl: string; screenVideoUrl?: string };
 export type RecallStatus = { code: string; subCode?: string };
 
+// The name people in the call see.
+export function zoomName(displayName: string) {
+  return displayName + ' (AI)';
+}
+
 // A call_ended event describes the bot leaving. Only some reasons mean the
 // meeting itself ended. Never relay arbitrary provider text to the agent.
 export function joinFailureReason({ code, subCode }: RecallStatus): string {
@@ -61,7 +66,7 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
       }
       const response = await request('', 'POST', {
         meeting_url: meetingUrl,
-        bot_name: displayName + ' (AI)',
+        bot_name: zoomName(displayName),
         variant: { zoom: 'web_4_core' },
         recording_config: {
           retention: null, audio_mixed_raw: {}, audio_mixed_mp3: null, video_mixed_mp4: null,

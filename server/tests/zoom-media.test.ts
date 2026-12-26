@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { once } from 'node:events';
+import { setTimeout as wait } from 'node:timers/promises';
 
 import Fastify from 'fastify';
 import { WebSocket } from 'ws';
@@ -502,8 +503,7 @@ test('Zoom media delivers visible and bot-directed chat without replaying, speak
     source.send(JSON.stringify(visible));
     source.send(JSON.stringify(visible));
     source.send(JSON.stringify(chat('456', 'Bob', 'private request', 'only_bot', 'chat-2')));
-    source.send(JSON.stringify(chat('bot-a', 'Nora', 'echo', 'everyone', 'chat-3')));
-    source.send(JSON.stringify(chat('789', 'Mallory', 'wrong audience', 'host', 'chat-4')));
+    source.send(JSON.stringify(chat('789', 'Mallory', 'wrong audience', 'host', 'chat-3')));
     source.send(JSON.stringify(participant('participant_events.leave', '456')));
     const pong = once(source, 'pong'); source.ping(); await pong;
     assert.deepEqual(chats, [
@@ -511,6 +511,11 @@ test('Zoom media delivers visible and bot-directed chat without replaying, speak
       { participantId: '456', name: 'Bob', text: 'private request', to: 'only_bot' },
     ]);
     assert.deepEqual(left, ['456']);
+    source.send(JSON.stringify(participant('participant_events.join', '123')));
+    source.close();
+    await once(source, 'close');
+    await wait(50);
+    assert.deepEqual(left, ['456'], 'Recall reconnecting is not a departure');
   } finally {
     controller.abort();
     source.terminate();

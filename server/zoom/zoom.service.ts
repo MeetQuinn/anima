@@ -14,7 +14,7 @@ import type { ChatCommand } from './chat-command.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
-import { createRecall, joinFailureReason } from './recall.js';
+import { createRecall, joinFailureReason, zoomName } from './recall.js';
 
 const MINUTES = 60;
 const terminal = new Set(['call_ended', 'done', 'fatal', 'media_expired']);
@@ -267,7 +267,7 @@ export class ZoomService {
         connect: async (offer) => {
           if (!run.authorized || !run.capture || signal.aborted) throw new ZoomError('Waiting for host permission.', 403);
           if (run.session) throw new ZoomError('Voice is already connected.', 409);
-          const session = new MeetingSession(agentId, run.capture);
+          const session = new MeetingSession(agentId, zoomName(displayName), run.capture);
           run.session = session;
           const initialAudience = audience;
           const voiceStart = performance.now();

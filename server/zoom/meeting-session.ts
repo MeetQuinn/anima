@@ -10,7 +10,7 @@ import { ZoomError } from './invite.js';
 import type { openLive } from './live.js';
 
 type Voice = Awaited<ReturnType<typeof openLive>>;
-type Pending = { delegationId: string; sending: boolean; typed: boolean };
+type Pending = { delegationId: string; sending: boolean };
 const windowMs = 120_000;
 const maxChars = 6000;
 const maxHeardChars = 1200;
@@ -32,6 +32,11 @@ function chatContext(line: TranscriptFragment) {
     preview += char;
   }
   return preview + '… [full message in meeting history]';
+}
+
+// Zoom clients differ in how they send line breaks.
+function chatKey(text: string) {
+  return text.replace(/\s+/g, ' ').trim();
 }
 
 // The end of what was handed over, in whole turns. The transcript has the rest.
@@ -57,6 +62,7 @@ export class MeetingSession {
   private readonly seen = new Set<string>();
   private readonly pending = new Map<string, Pending>();
   private readonly privateReplies = new Map<string, { participantId: string; sending: boolean }>();
+  private readonly sentChats = new Set<string>();
   private readonly activities = new Map<string, MeetingActivityRequest>();
   private readonly archive: TranscriptFragment[] = [];
   private started = performance.now();
@@ -69,7 +75,7 @@ export class MeetingSession {
   private voice?: Voice;
   private voiceConnectedAt?: string;
 
-  constructor(agentId: string, private readonly capture: Pick<MeetingCapture, 'start' | 'receive'>) {
+  constructor(agentId: string, private readonly zoomName: string, private readonly capture: Pick<MeetingCapture, 'start' | 'receive'>) {
     this.queue = wakeQueueServiceForAgent(agentId);
   }
 
@@ -125,6 +131,9 @@ export class MeetingSession {
   receiveChat(message: ZoomChatMessage) {
     if (this.closed) return;
     const { participantId, name, text, to } = message;
+    // Recall doesn't say whether it returns the agent's own chat, or under which
+    // participant ID. Someone else can use the same name, so match the text too.
+    if (name === this.zoomName && this.sentChats.has(chatKey(text))) return;
     if (to === 'everyone') {
       this.publicChat(text, message);
       return;
@@ -171,6 +180,7 @@ export class MeetingSession {
     if (id && !request) throw new ZoomError('This Zoom request is no longer pending.', 409);
     if (request?.sending) throw new ZoomError('An update is in progress for this request.', 409);
     if (request) request.sending = true;
+    this.sentChats.add(chatKey(command.text));
     try {
       await send(direct?.participantId ?? 'everyone');
       if (this.closed) return;
@@ -237,11 +247,9 @@ export class MeetingSession {
         if (this.closed) return;
       }
       if (!excerpt) throw new Error('No recent room input');
-      const heard = lastTurns(excerpt.segments);
-      const typed = heard.at(-1)?.medium === 'chat';
-      this.pending.set(requestId, { delegationId, sending: false, typed });
+      this.pending.set(requestId, { delegationId, sending: false });
       this.activities.set(requestId, {
-        id: requestId, createdAt: new Date().toISOString(), state: 'pending', heard,
+        id: requestId, createdAt: new Date().toISOString(), state: 'pending', heard: lastTurns(excerpt.segments),
       });
       await this.queue.enqueue({
         ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, ...excerpt,
@@ -250,8 +258,7 @@ export class MeetingSession {
       this.pending.delete(requestId);
       const activity = this.activities.get(requestId);
       if (activity) activity.state = 'unanswered';
-      if (!this.closed) void this.voice?.update('result', 'I missed the question. Ask for clarification in the room’s language.', delegationId)
-        .catch(() => { console.warn('Could not deliver a Zoom clarification.'); });
+      if (!this.closed) this.reportUnanswered('This request did not reach your backend.', delegationId);
     });
   }
 
@@ -267,23 +274,18 @@ export class MeetingSession {
       const request = this.pending.get(id);
       if (this.closed || !this.voice) return;
       if (!request || request.sending || active.has('zoom:' + id)) continue;
-      // Use the same sending guard as a normal reply. Never repeat a possible side effect.
+      this.pending.delete(id);
       const activity = this.activities.get(id);
       if (activity) activity.state = 'unanswered';
-      // An unanswered text request should not interrupt the room.
-      if (request.typed) {
-        this.pending.delete(id);
-        continue;
-      }
-      void this.context({
-        meetingId: this.meeting.id, requestId: id, kind: 'result',
-        text: 'I could not confirm a result for this request. Say so briefly in the room’s language.',
-      }).catch(() => {
-        // Delivery may have succeeded without an acknowledgment. Do not speak twice.
-        this.pending.delete(id);
-        console.warn('Could not deliver a Zoom fallback.');
-      });
+      this.reportUnanswered('Your backend stopped working on this request and left no result for it.', request.delegationId);
     }
+  }
+
+  // The voice followed the whole conversation, so it gets the fact and decides
+  // whether anyone needs to hear it. A result would always be read aloud.
+  private reportUnanswered(fact: string, delegationId: string) {
+    void this.voice?.update('inform', fact, delegationId)
+      .catch(() => { console.warn('Could not tell Zoom voice that a request went unanswered.'); });
   }
 
   async context({ kind, text, requestId }: MeetingUpdate) {
@@ -296,7 +298,7 @@ export class MeetingSession {
     try {
       await this.voice.update(kind, text, request.delegationId);
       const activity = this.activities.get(requestId);
-      if (activity && activity.state !== 'unanswered') {
+      if (activity) {
         activity.state = kind;
         if (kind === 'result') Object.assign(activity, { reply: text.trim(), repliedAt: new Date().toISOString() });
       }

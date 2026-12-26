@@ -181,7 +181,7 @@ test('A request that comes before its words still gets them, and the name of who
   const home = await mkdtemp(join(tmpdir(), 'anima-live-'));
   try {
     await withAnimaHome(home, () => localSocket(async (WebSocketImpl, server) => {
-      const session = new MeetingSession('nora', {
+      const session = new MeetingSession('nora', 'Nora (AI)', {
         start: { id: 'mtg_' + 'a'.repeat(32), title: 'Weekly', startedAt: new Date().toISOString() }, receive() {},
       });
       const connected = once(server, 'connection');
@@ -210,7 +210,9 @@ test('A request that comes before its words still gets them, and the name of who
       ask('silent', 9000);
       for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent'); attempt++) await wait(10);
       assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
-      assert.match(sent.find(event => event.delegation_id === 'silent')!.content, /missed the question/);
+      const lost = sent.find(event => event.delegation_id === 'silent')!;
+      assert.equal(lost.type, 'session.thinking.append', 'the voice decides whether to say it');
+      assert.match(lost.content, /did not reach your backend/);
       const closed = once(peer, 'close'); live.close(); await closed;
       await session.close();
     }));
@@ -223,7 +225,7 @@ test('Public chat in silence reaches Live as context and a client delegation car
   const home = await mkdtemp(join(tmpdir(), 'anima-chat-'));
   try {
     await withAnimaHome(home, () => localSocket(async (WebSocketImpl, server) => {
-      const session = new MeetingSession('nora', {
+      const session = new MeetingSession('nora', 'Nora (AI)', {
         start: { id: 'mtg_' + 'a'.repeat(32), title: 'Weekly', startedAt: new Date().toISOString() }, receive() {},
       });
       const connected = once(server, 'connection');
