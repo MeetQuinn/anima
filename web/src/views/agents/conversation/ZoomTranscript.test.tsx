@@ -37,7 +37,7 @@ beforeEach(() => {
 
 it('does not render or request a transcript that was not saved', () => {
   mount({ ...meeting, transcript: 'not_saved' });
-  expect(screen.queryByRole('region', { name: 'Meeting transcript' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Meeting conversation' })).toBeNull();
   expect(api.transcript).not.toHaveBeenCalled();
 });
 
@@ -68,12 +68,28 @@ it('uses the agent display name for its own speech', async () => {
   expect(screen.getByText('Nora')).toBeTruthy();
 });
 
+it('shows chat in the same conversation and keeps links usable', async () => {
+  api.transcript.mockResolvedValueOnce({
+    meeting,
+    segments: [{
+      speaker: 'room', speakerId: 'zoom-alice', speakerName: 'Alice', medium: 'chat',
+      startMs: 9_000, endMs: 9_000, text: 'The PR is https://github.com/meetquinn/anima/pull/1',
+    }],
+    totalSegments: 1,
+  });
+  mount();
+  expect(await screen.findByText('Chat')).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'https://github.com/meetquinn/anima/pull/1' });
+  expect(link.getAttribute('href')).toBe('https://github.com/meetquinn/anima/pull/1');
+  expect(link.getAttribute('target')).toBe('_blank');
+});
+
 it('labels partial text and makes a failed read retryable', async () => {
   api.transcript.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ meeting, segments: [], totalSegments: 0 });
   mount({ ...meeting, transcript: 'partial' });
-  expect(await screen.findByText('Couldn’t load this transcript.')).toBeTruthy();
+  expect(await screen.findByText('Couldn’t load this conversation.')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   await waitFor(() => expect(api.transcript).toHaveBeenCalledTimes(2));
-  expect(await screen.findByText('Partial transcript. Some speech may be missing.')).toBeTruthy();
-  expect(screen.getByText('No saved speech was available for this meeting.')).toBeTruthy();
+  expect(await screen.findByText('Partial conversation. Some speech or chat may be missing.')).toBeTruthy();
+  expect(screen.getByText('No saved conversation was available for this meeting.')).toBeTruthy();
 });

@@ -475,6 +475,49 @@ test('Zoom media forwards timed participant speaker signals without treating nam
   }
 });
 
+test('Zoom media delivers visible and bot-directed chat without replaying, speaking, or trusting names', async () => {
+  const { app, media } = await mediaApp();
+  const controller = new AbortController();
+  const chats: Array<{ participantId: string; name?: string; text: string; to: string }> = [];
+  const left: string[] = [];
+  let authorized = false;
+  const stream = media.publish(options({
+    signal: controller.signal,
+    canSend: () => authorized,
+    onChat: (message) => chats.push(message),
+    onParticipantLeave: (id) => left.push(id),
+  }));
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const address = app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const source = await open(`ws://127.0.0.1:${address.port}` + new URL(stream.mixedAudioUrl).pathname);
+  try {
+    const visible = chat('123', ' Alice ', '  exact chat  ', 'everyone', 'chat-1');
+    source.send(JSON.stringify(chat('123', 'Alice', 'before approval', 'everyone', 'before')));
+    const ready = once(source, 'pong'); source.ping(); await ready;
+    assert.equal(chats.length, 0);
+    authorized = true;
+    source.send(JSON.stringify(chat('everyone', 'Bob', 'invalid DM recipient', 'only_bot', 'bad')));
+    source.send(JSON.stringify({ event: 'participant_events.chat_message', data: { bot: { id: 'bot-a' } } }));
+    source.send(JSON.stringify(visible));
+    source.send(JSON.stringify(visible));
+    source.send(JSON.stringify(chat('456', 'Bob', 'private request', 'only_bot', 'chat-2')));
+    source.send(JSON.stringify(chat('bot-a', 'Nora', 'echo', 'everyone', 'chat-3')));
+    source.send(JSON.stringify(chat('789', 'Mallory', 'wrong audience', 'host', 'chat-4')));
+    source.send(JSON.stringify(participant('participant_events.leave', '456')));
+    const pong = once(source, 'pong'); source.ping(); await pong;
+    assert.deepEqual(chats, [
+      { participantId: '123', name: 'Alice', text: '  exact chat  ', to: 'everyone' },
+      { participantId: '456', name: 'Bob', text: 'private request', to: 'only_bot' },
+    ]);
+    assert.deepEqual(left, ['456']);
+  } finally {
+    controller.abort();
+    source.terminate();
+    await app.close();
+  }
+});
+
 test('Zoom reuses meeting-local names unless the roster or another speaker makes them ambiguous', async () => {
   const { app, media } = await mediaApp();
   const controller = new AbortController();
@@ -557,7 +600,7 @@ test('Recall join uses zero-retention mixed raw audio configuration', async () =
   assert.equal(body.recording_config.retention, null);
   assert.deepEqual(body.recording_config.realtime_endpoints, [{ type: 'websocket', url: 'wss://meet.example.com/webhooks/zoom/mixed', events: [
     'audio_mixed_raw.data', 'participant_events.join', 'participant_events.update', 'participant_events.leave',
-    'participant_events.speech_on', 'participant_events.speech_off',
+    'participant_events.speech_on', 'participant_events.speech_off', 'participant_events.chat_message',
   ] }]);
   assert.deepEqual(body.recording_config.participant_events, {});
   assert.equal(body.recording_config.audio_mixed_mp3, null);
@@ -574,6 +617,12 @@ function participant(event: 'participant_events.join' | 'participant_events.leav
 
 function speech(event: 'participant_events.speech_on' | 'participant_events.speech_off', id: string, name: string, relative: number, absolute?: string) {
   return { event, data: { bot: { id: 'bot-a' }, data: { participant: { id, name }, timestamp: { relative, absolute } } } };
+}
+
+function chat(id: string, name: string, text: string, to: string, eventId: string) {
+  return { event: 'participant_events.chat_message', data: { bot: { id: 'bot-a' }, data: {
+    id: eventId, participant: { id, name }, timestamp: { absolute: '2026-12-26T00:00:00.000Z' }, data: { text, to },
+  } } };
 }
 
 function screen(botId: string, type: 'webcam' | 'screenshare', png: Buffer, participantId?: string) {
@@ -616,5 +665,31 @@ test('Recall only subscribes to separate video when requested and never stops th
   assert.deepEqual(calls.slice(2).map(call => ({ ...call, body: JSON.parse(call.body) })), [
     { method: 'POST', url: path, body: { screenshare: { kind: 'webpage', config: { url } } } },
     { method: 'DELETE', url: path, body: { screenshare: true } },
+  ]);
+});
+
+test('Recall sends a Zoom chat message without requiring a JSON response', async () => {
+  const requests: Array<{ url: string; init: RequestInit }> = [];
+  const recall = createRecall({
+    apiKey: 'recall-private', region: 'ap-northeast-1',
+    fetchImpl: async (url, init) => {
+      requests.push({ url: String(url), init: init! });
+      return new Response(null, { status: 200 });
+    },
+  });
+  await recall.sendChat('bot_1', 'https://example.com/build/42', 'everyone');
+  await recall.sendChat('bot_1', 'private detail', '16778240');
+  await assert.rejects(recall.sendChat('bot_1', 'invalid', 'host'), /recipient/);
+  assert.deepEqual(requests.map(({ url, init }) => ({
+    url, method: init.method, body: JSON.parse(String(init.body)),
+  })), [
+    {
+      url: 'https://ap-northeast-1.recall.ai/api/v1/bot/bot_1/send_chat_message/', method: 'POST',
+      body: { to: 'everyone', message: 'https://example.com/build/42' },
+    },
+    {
+      url: 'https://ap-northeast-1.recall.ai/api/v1/bot/bot_1/send_chat_message/', method: 'POST',
+      body: { to: '16778240', message: 'private detail' },
+    },
   ]);
 });

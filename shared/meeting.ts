@@ -18,6 +18,8 @@ export type MeetingSummary = z.infer<typeof MeetingSummary>;
 
 export const TranscriptFragment = z.object({
   speaker: z.enum(['room', 'agent']),
+  // Speech is made of deltas. Each public chat message is already a complete turn.
+  medium: z.literal('chat').optional(),
   // Zoom display names are meeting-local labels, never verified identities.
   speakerId: z.string().min(1).max(160).optional(),
   speakerName: z.string().min(1).max(160).optional(),
@@ -37,6 +39,7 @@ export const MeetingActivityRequest = z.object({
   heard: z.array(TranscriptFragment).optional(),
   question: z.string().optional(),
   reply: z.string().optional(),
+  replyMedium: z.literal('chat').optional(),
   repliedAt: z.iso.datetime().optional(),
 });
 export type MeetingActivityRequest = z.infer<typeof MeetingActivityRequest>;

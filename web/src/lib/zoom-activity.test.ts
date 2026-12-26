@@ -31,7 +31,7 @@ it('reads a meeting as coming, questions, answers after the work on them, and go
   ]);
   const items = zoomTimelineItems({ active: null, meetings: [ended] }, [step], 'nora');
   expect(items.find((item) => item.kind === 'message-out')!.timestamp > step.timestamp).toBe(true);
-  expect(items[1]).toMatchObject({ meta: '6 min · Transcript saved', href: `/agents/nora/channels?c=zoom%3A${id}` });
+  expect(items[1]).toMatchObject({ meta: '6 min · Conversation saved', href: `/agents/nora/channels?c=zoom%3A${id}` });
 });
 
 it('gives a request to whoever asked, with the talk before it, and says nothing about a closed one', () => {
@@ -46,6 +46,29 @@ it('gives a request to whoever asked, with the talk before it, and says nothing 
   ]);
 });
 
+it('keeps pasted chat messages distinct from the same person’s speech', () => {
+  const said = (medium: 'chat' | undefined, text: string) => ({ speaker: 'room' as const, speakerName: 'Alice', medium, text, startMs: 0, endMs: 1 });
+  const items = zoomTimelineItems({ active: null, meetings: [{ ...ended, requests: [{
+    id: asked, createdAt, state: 'result', heard: [
+      said(undefined, 'I will paste it.'), said('chat', 'https://example.com/preview'), said('chat', 'Please review this.'),
+    ], reply: 'I am checking it.',
+  }] }] }, [], 'nora');
+  const request = items.find((item) => item.kind === 'message-in');
+  expect(request?.kind === 'message-in' && request.before).toEqual([
+    { name: 'Alice', text: 'I will paste it.' },
+    { name: 'Alice', medium: 'chat', text: 'https://example.com/preview' },
+  ]);
+  expect(request?.kind === 'message-in' && request.medium).toBe('chat');
+  expect(request?.kind === 'message-in' && request.message.text).toBe('Please review this.');
+});
+
+it('labels a reply sent to Zoom chat', () => {
+  const items = zoomTimelineItems({ active: null, meetings: [{ ...ended, requests: [{
+    id: asked, createdAt, state: 'result', question: 'Please post the link.', reply: 'https://example.com/preview', replyMedium: 'chat',
+  }] }] }, [], 'nora');
+  expect(items.find((item) => item.kind === 'message-out')).toMatchObject({ medium: 'chat' });
+});
+
 it('counts a meeting once while it ends, and says where a join is stuck', () => {
   expect(read({ active, meetings: [ended] }, [], 'nora')).not.toContain('Left Design review');
   expect(read({ active: { ...active, state: 'waiting_room', requests: [] }, meetings: [] }, [], 'nora')).toEqual(['Waiting in the lobby']);
@@ -53,5 +76,5 @@ it('counts a meeting once while it ends, and says where a join is stuck', () => 
 
 it('only shows live transcription after the agent connects', () => {
   expect(transcriptLabel({ ...active, state: 'waiting_room' })).toBeNull();
-  expect(transcriptLabel(active)).toBe('Live transcript');
+  expect(transcriptLabel(active)).toBe('Live conversation');
 });

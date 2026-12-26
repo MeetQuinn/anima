@@ -70,6 +70,10 @@ export function segments(fragments: TranscriptFragment[], maxLength = 500) {
   const lines: TranscriptFragment[] = [];
   const latest = new Map<string, TranscriptFragment>();
   for (const fragment of [...fragments].sort((a, b) => a.startMs - b.startMs)) {
+    if (fragment.medium === 'chat') {
+      lines.push(fragment);
+      continue;
+    }
     // Two people may have the same display name. Recall's participant ID keeps
     // their adjacent turns distinct without treating either label as identity.
     const key = fragment.speaker + ':' + (fragment.speakerId ?? '');

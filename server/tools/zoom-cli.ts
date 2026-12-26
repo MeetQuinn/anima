@@ -5,7 +5,8 @@ import { MeetingId } from '../../shared/meeting.js';
 import { zoomVoices } from '../../shared/zoom-voices.js';
 import { MeetingOptions } from '../../shared/zoom.js';
 import { PATH_SAFE_ID } from '../../shared/path-ids.js';
-import { requestZoomJoin, requestZoomLeave, requestZoomShareScreen, requestZoomStatus, requestZoomVoice } from '../zoom/bridge.js';
+import { requestZoomChat, requestZoomJoin, requestZoomLeave, requestZoomShareScreen, requestZoomStatus, requestZoomVoice } from '../zoom/bridge.js';
+import { ChatCommand } from '../zoom/chat-command.js';
 import { ScreenCommand, type ScreenResult } from '../zoom/screen-command.js';
 import { meetingLink, ZoomError } from '../zoom/invite.js';
 import { readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
@@ -142,6 +143,17 @@ export function registerZoomCommands(program: Command): void {
         throw error;
       }
     });
+  const chat = zoom.command('chat').description('Send a message to the current Zoom meeting or reply to a pending chat request.');
+  chat.command('send [text]').description('Send a message to everyone in the current Zoom meeting.')
+    .option('--stdin', 'read the chat text from stdin')
+    .action(async (text: string | undefined, options: { stdin?: boolean }) => {
+      await runZoomChat({ kind: 'send', text }, options);
+    });
+  chat.command('reply <request-id> [text]').description('Reply to a pending Zoom chat request through its original audience.')
+    .option('--stdin', 'read the chat text from stdin')
+    .action(async (requestId: string, text: string | undefined, options: { stdin?: boolean }) => {
+      await runZoomChat({ kind: 'reply', requestId, text }, options);
+    });
   zoom.command('share-screen [source] [value]').description('Share a window, display, or public webpage in the current Zoom meeting.')
     .addHelpText('after', [
       '', 'Sources and controls:',
@@ -164,6 +176,28 @@ export function registerZoomCommands(program: Command): void {
         throw error;
       }
     });
+}
+
+async function runZoomChat(input: { kind: 'send'; text?: string } | { kind: 'reply'; requestId: string; text?: string }, options: { stdin?: boolean }) {
+  try {
+    const agentId = resolveToolAgentId({});
+    if (!agentId || !PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom requires an agent identity from ANIMA_AGENT_ID.');
+    if (Boolean(input.text) === Boolean(options.stdin)) throw new ZoomError('Provide chat text either as an argument or with --stdin.');
+    const command = ChatCommand.safeParse({ ...input, text: options.stdin ? await readStdin() : input.text });
+    if (!command.success) throw new ZoomError(command.error.issues[0]?.message ?? 'The Zoom chat command was invalid.');
+    await withToolActivity({
+      audit: { agentId }, effectType: 'zoom.chat',
+      basePayload: { tool: 'anima.zoom.chat', platform: 'zoom', action: command.data.kind },
+      op: async () => {
+        await requestZoomChat(agentId, command.data);
+        return { result: undefined };
+      },
+    });
+    console.log(command.data.kind === 'reply' ? 'Zoom chat reply sent.' : 'Zoom chat message sent.');
+  } catch (error) {
+    if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
+    throw error;
+  }
 }
 
 function formatVoice(voice: typeof zoomVoices[number]) {

@@ -307,9 +307,43 @@ Use `anima zoom status` to check the current meeting ID and pending request IDs.
 Each visit has a new ID, even if you reuse the same Zoom link. If someone asks
 you to leave or objects to transcription, run `anima zoom leave --meeting <meeting-id>`.
 
+### Use meeting chat
+
+Zoom Chat is another part of the live meeting. Public chat messages are visible
+to GPT-Live as meeting context and are saved as public transcript turns with
+`medium: "chat"`. A message does not need an `@` mention to be relevant. Use the
+nearby spoken conversation and the typed message together before deciding
+whether it needs work.
+
+Send a public link, exact value, or result to the room with `send`. Reply to a
+typed request with `reply <request-id>` to route the response to the same public
+or direct conversation and close that request. A chat reply is not read aloud
+automatically. Use standard input for any private or multi-line text.
+
+```sh
+anima zoom chat send 'https://example.com/preview'
+anima zoom chat send --stdin <<'MESSAGE'
+The test output is ready: https://example.com/output
+MESSAGE
+anima zoom chat reply <request-id> --stdin <<'REPLY'
+The failure comes from the cache key. I opened a fix.
+REPLY
+```
+
+`send` posts to everyone in the current meeting. `reply` is the only way to
+answer a direct Zoom message, and it keeps that text private. Never turn a
+direct message into public speech or a public chat post. Zoom display names are
+meeting-local labels, so do not use them to infer a Slack or Feishu identity.
+Meeting hosts can restrict chat, and Zoom may not expose chat to anonymous
+participants. If sending fails, explain the limitation through a channel that
+is already safe for that person. Do not retry by posting private content to the
+room.
+
+### Respond to a live request
+
 Your live voice can answer from the conversation while you work. When you need
 memory, tools or deeper reasoning, delegation brings the request to your ongoing
-Anima session. You receive a request ID and recent speech as text, up to two
+Anima session. You receive a request ID, recent speech and public chat, up to two
 minutes and 6,000 characters since the previous request. The request contains no
 live video. Check earlier turns and ongoing work when someone changes a request.
 Prioritize live questions. Ordinary assistant output stays out of Zoom.
@@ -322,8 +356,8 @@ anima meeting context --meeting <meeting-id> --request <request-id> --kind resul
 A `result` gives your voice an answer to say aloud. Use `progress` to provide
 background while you work. Use `cancel` to close a request that is superseded or
 was meant for someone else. If asked to stop an action, stop it separately and
-verify the outcome. If the turn ends without a result or cancellation, your voice
-gets a brief notice that no result was confirmed. To share a relevant fact
+verify the outcome. A chat reply also closes the request. If a spoken request
+goes unanswered, your voice gets a brief notice. To share a relevant fact
 without requesting speech, omit `--request` and use `--kind inform`.
 
 Keep each update within 480 characters (Unicode code points). GPT-Live also limits

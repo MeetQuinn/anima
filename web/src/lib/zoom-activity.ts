@@ -18,10 +18,10 @@ export const meetingStates: Record<ZoomMeetingState, string> = {
 };
 
 export function transcriptLabel(meeting: ZoomConversation) {
-  if ('state' in meeting) return meeting.state === 'speaking' ? 'Live transcript' : null;
+  if ('state' in meeting) return meeting.state === 'speaking' ? 'Live conversation' : null;
   return {
-    not_saved: 'No transcript saved', saved: 'Transcript saved',
-    unavailable: 'Transcript unavailable', partial: 'Partial transcript',
+    not_saved: 'No conversation saved', saved: 'Conversation saved',
+    unavailable: 'Conversation unavailable', partial: 'Partial conversation',
   }[meeting.transcript];
 }
 
@@ -33,13 +33,13 @@ export function meetingDuration(start: string, end: string) {
 }
 
 // One turn per person, however many breaths it took.
-function turns(lines: Pick<TranscriptFragment, 'speakerId' | 'speakerName' | 'text'>[]) {
-  const said: { key: string; name: string; unknown: boolean; text: string }[] = [];
-  for (const { speakerId, speakerName, text } of lines) {
-    const key = speakerId ?? speakerName ?? '';
+function turns(lines: Pick<TranscriptFragment, 'speakerId' | 'speakerName' | 'medium' | 'text'>[]) {
+  const said: { key: string; name: string; unknown: boolean; text: string; medium?: 'chat' }[] = [];
+  for (const { speakerId, speakerName, medium, text } of lines) {
+    const key = `${medium ?? 'voice'}:${speakerId ?? speakerName ?? ''}`;
     const last = said.at(-1);
-    if (last?.key === key) last.text += ` ${text}`;
-    else said.push({ key, name: speakerName ?? 'Room', unknown: !speakerName, text });
+    if (medium !== 'chat' && last?.key === key) last.text += ` ${text}`;
+    else said.push({ key, name: speakerName ?? 'Room', unknown: !speakerName, text, ...(medium ? { medium } : {}) });
   }
   return said;
 }
@@ -77,12 +77,15 @@ export function zoomTimelineItems(
       ].filter(Boolean).join(' · '));
     } else if (meeting.state === 'speaking') line(meeting.startedAt, `Joined ${title}`);
     else line(meeting.startedAt, meetingStates[meeting.state], title);
-    for (const { id, createdAt, state, heard, question, reply, repliedAt } of meeting.requests ?? []) {
+    for (const { id, createdAt, state, heard, question, reply, replyMedium, repliedAt } of meeting.requests ?? []) {
       // Whoever spoke last made the request. The rest led up to it.
       const before = turns(heard ?? (question ? [{ text: question }] : []));
       const asked = before.pop();
       if (asked) items.push({
-        kind: 'message-in', timestamp: createdAt, surface, before, avatarUrl: asked.unknown ? zoomMark : faces?.get(asked.name),
+        kind: 'message-in', timestamp: createdAt, surface,
+        before: before.map(({ name, text, medium }) => ({ name, text, ...(medium ? { medium } : {}) })),
+        avatarUrl: asked.unknown ? zoomMark : faces?.get(asked.name),
+        ...(asked.medium ? { medium: asked.medium } : {}),
         message: {
           direction: 'in', kind: 'message', messageId: id, platform: 'zoom', channelId, actorDisplayName: asked.name,
           source: { kind: 'inbox', id: `zoom:${id}` }, text: asked.text, timestamp: createdAt,
@@ -90,7 +93,10 @@ export function zoomTimelineItems(
       });
       // Older meetings didn't keep the time of an answer. It closes the work on the question.
       const answered = repliedAt ?? new Date(Date.parse(lastStep.get(`zoom:${id}`) ?? createdAt) + 1).toISOString();
-      if (reply) items.push({ kind: 'message-out', text: reply, platform: 'zoom', timestamp: answered, surface, isEdit: false });
+      if (reply) items.push({
+        kind: 'message-out', text: reply, platform: 'zoom', timestamp: answered, surface, isEdit: false,
+        ...(replyMedium ? { medium: replyMedium } : {}),
+      });
       else if (state === 'unanswered') line(answered, 'No reply confirmed');
     }
   }

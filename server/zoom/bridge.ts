@@ -8,6 +8,7 @@ import { PATH_SAFE_ID } from '../../shared/path-ids.js';
 import { LiveQuery, MeetingId, MeetingRequestId, MeetingUpdate, LiveTranscript } from '../../shared/meeting.js';
 import { MeetingOptions, ZoomVoice, type ZoomStatus } from '../../shared/zoom.js';
 import { meetingLink, ZoomError } from './invite.js';
+import { ChatCommand } from './chat-command.js';
 import { ScreenCommand, ScreenResult } from './screen-command.js';
 
 const SOCKET_NAME = 'zoom.sock';
@@ -23,6 +24,7 @@ const BridgeRequest = z.discriminatedUnion('action', [
   z.object({ action: z.literal('leave'), agentId, meetingId: MeetingId }).strict(),
   z.object({ action: z.literal('context'), agentId, update: MeetingUpdate }).strict(),
   z.object({ action: z.literal('transcript'), agentId, query: LiveQuery }).strict(),
+  z.object({ action: z.literal('chat'), agentId, command: ChatCommand }).strict(),
   z.object({ action: z.literal('share-screen'), agentId, command: ScreenCommand }).strict(),
 ]);
 type BridgeRequest = z.infer<typeof BridgeRequest>;
@@ -35,6 +37,7 @@ interface ZoomBridgeService {
   leave(agentId: string, meetingId: string): Promise<ZoomBridgeStatus>;
   context(agentId: string, update: MeetingUpdate): Promise<void>;
   transcript(agentId: string, query: LiveQuery): LiveTranscript;
+  chat(agentId: string, command: ChatCommand): Promise<void>;
   shareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult>;
 }
 
@@ -137,6 +140,14 @@ export async function requestMeetingTranscript(agentId: string, query: LiveQuery
   return response.transcript;
 }
 
+export async function requestZoomChat(agentId: string, command: ChatCommand): Promise<void> {
+  if (!PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom is unavailable for this agent identity.');
+  const parsed = ChatCommand.safeParse(command);
+  if (!parsed.success) throw new ZoomError(parsed.error.issues[0]!.message);
+  const response = await request(zoomBridgeSocketPath(), { action: 'chat', agentId, command: parsed.data });
+  if (!response.ok) throw new ZoomError(response.error);
+}
+
 export async function requestZoomShareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult> {
   if (!PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom is unavailable for this agent identity.');
   const parsed = ScreenCommand.safeParse(command);
@@ -212,6 +223,7 @@ function handleClient(
       if (input.action === 'join') failed = 'Zoom could not join the meeting.';
       if (input.action === 'set-voice') failed = 'Zoom could not change the voice.';
       if (input.action === 'context') failed = 'Voice did not confirm the update. Check the meeting status.';
+      if (input.action === 'chat') failed = 'Zoom could not send the chat message.';
       if (input.action === 'share-screen') failed = 'Zoom could not update screen sharing.';
       switch (input.action) {
         case 'join':
@@ -234,6 +246,10 @@ function handleClient(
           break;
         case 'transcript':
           writeResponse(socket, { ok: true, transcript: zoom.transcript(input.agentId, input.query) });
+          break;
+        case 'chat':
+          await zoom.chat(input.agentId, input.command);
+          writeResponse(socket, { ok: true });
           break;
         case 'share-screen':
           writeResponse(socket, { ok: true, screen: await zoom.shareScreen(input.agentId, input.command) });

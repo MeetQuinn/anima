@@ -43,8 +43,8 @@ export function ZoomConversationPane({ agentId, agentName, avatarUrl, meeting, o
             </p>
             <p className="mt-2 type-name">
               {meeting.transcript === 'not_saved'
-                ? 'This earlier meeting did not retain a transcript.'
-                : 'No transcript was available when this meeting ended.'}
+                ? 'This earlier meeting did not retain its conversation.'
+                : 'No conversation was available when this meeting ended.'}
             </p>
           </div>
         )

@@ -61,7 +61,7 @@ function mocks() {
   const sessions: Parameters<typeof import('../zoom/live.js').openLive>[0][] = [];
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
-  const calls = { presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
+  const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
   const control = { status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
   const recall = {
     check: async () => { await control.checking; if (control.refused) throw Error('recall-private'); return true; },
@@ -71,6 +71,10 @@ function mocks() {
       return id;
     },
     status: async () => ({ code: control.status, subCode: control.subCode }),
+    sendChat: async (id: string, text: string, to: string) => {
+      if (control.refused) throw Error('recall-private');
+      calls.chat.push([id, text, to]);
+    },
     present: async (id: string) => { calls.presentations.push(id); },
     stopPresenting: async (id: string) => { calls.stops.push(id); },
     leave: async (id: string) => {
@@ -785,6 +789,137 @@ test('The full transcript stays searchable beyond the delegation time and size l
     const history = new MeetingHistory('nora');
     assert.deepEqual((await history.read(id))?.segments.map(part => part.text), ['early', 'current', long]);
     assert.equal((await history.list({ keywords: ['early', 'current'], limit: 10 }))?.meetings[0]?.id, id);
+  }));
+
+test('Zoom public chat joins speech in order and only Live decides when to delegate', () =>
+  fixture(async ({ zoom, media, sessions, updates, control, calls }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    const post = (text: string) => stream.onChat!({ participantId: '23', name: 'Alice', text, to: 'everyone' });
+    post('Hello');
+    assert.equal(updates.length, 0, 'chat waits for the voice handshake');
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    assert.match(updates[0]![1], /Hello/);
+    const session = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    const questions = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+    session.onTranscript({ speaker: 'room', speakerId: '23', speakerName: 'Alice', startMs: 40, endMs: 60, text: 'Check this PR' });
+    const url = 'https://example.com/review/42?source=meeting&query=%23tag';
+    post(url);
+    post('Just the last commit');
+    assert.equal(updates.length, 3);
+    assert.ok(updates.every(([kind]) => kind === 'inform'));
+    assert.ok(updates[1]![1].includes(url));
+    assert.deepEqual(await questions(), []);
+    session.onDelegate('review', 60);
+    await until(async () => (await questions()).length === 1);
+    const [request] = await questions();
+    assert.ok(request);
+    assert.deepEqual(request.segments.map(row => [row.medium, row.text]), [
+      ['chat', 'Hello'], [undefined, 'Check this PR'], ['chat', url], ['chat', 'Just the last commit'],
+    ]);
+    assert.match(buildCodeAgentDeliveryPrompt(request), new RegExp('anima zoom chat reply ' + request.requestId));
+    const command = { kind: 'reply' as const, text: 'Green https://example.com/results', requestId: request.requestId };
+    await assert.rejects(zoom.chat('ash', command), /Join a Zoom meeting/);
+    control.refused = true;
+    await assert.rejects(zoom.chat('nora', command), /Could not confirm/);
+    assert.equal(zoom.activity('nora')?.requests[0]?.state, 'pending');
+    control.refused = false;
+    await zoom.chat('nora', command);
+    await assert.rejects(zoom.chat('nora', command), /no longer pending/);
+    await assert.rejects(zoom.context('nora', { meetingId: request.meeting.id, requestId: request.requestId, kind: 'result', text: 'repeat' }), /no longer pending/);
+    assert.deepEqual(calls.chat, [['bot-1', command.text, 'everyone']]);
+    assert.equal(updates.at(-1)?.[2], 'review');
+    assert.equal(updates.at(-1)?.[0], 'inform');
+    assert.equal(zoom.activity('nora')?.requests[0]?.replyMedium, 'chat');
+    await zoom.chat('nora', { kind: 'send', text: 'Another link' });
+    const id = request.meeting.id;
+    const transcript = zoom.liveConversation('nora', id)!;
+    assert.deepEqual(transcript.segments.slice(-2).map(line => [line.speaker, line.medium, line.text]), [
+      ['agent', 'chat', command.text], ['agent', 'chat', 'Another link'],
+    ]);
+    await zoom.leave('nora');
+    const history = new MeetingHistory('nora');
+    assert.deepEqual((await history.read(id))?.segments, transcript.segments);
+    assert.equal((await history.list({ keywords: ['review/42'], limit: 1 }))?.meetings[0]?.match?.medium, 'chat');
+    await assert.rejects(zoom.chat('nora', { kind: 'send', text: 'oops' }), /Join a Zoom meeting/);
+  }));
+
+test('An unanswered chat-only request stays in text and its public message is still searchable', () =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    stream.onChat!({ participantId: '1', to: 'everyone', text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('silent', 0);
+    const queue = new WakeQueueService('nora');
+    const question = async () => (await queue.list()).find(item => item.kind === 'zoom_consult');
+    await until(async () => Boolean(await question()));
+    const request = (await question())!;
+    await queue.fail(request.id);
+    await until(() => zoom.activity('nora')?.requests[0]?.state === 'unanswered');
+    assert.deepEqual(updates.map(([kind]) => kind), ['inform']);
+    await zoom.leave('nora');
+    const saved = await new MeetingHistory('nora').read(request.meeting.id);
+    assert.equal(saved?.meeting.transcript, 'saved');
+    assert.equal(saved?.segments[0]?.text, 'Did the build pass?');
+  }));
+
+test('A private Zoom message can only be answered by its live participant route', () =>
+  fixture(async ({ zoom, media, control, calls, updates }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const dm = (id: string) => stream.onChat!({ participantId: id, name: 'Alex', text: 'Keep this private', to: 'only_bot' });
+    dm('41');
+    dm('42');
+    const queue = new WakeQueueService('nora');
+    const messages = async () => (await queue.list()).filter(item => item.kind === 'zoom_dm');
+    await until(async () => (await messages()).length === 2);
+    const [first, other] = await messages();
+    assert.ok(first && other);
+    const prompt = buildCodeAgentDeliveryPrompt(first);
+    assert.match(prompt, /Keep this private/);
+    assert.ok(prompt.includes('anima zoom chat reply ' + first.requestId));
+    const meetingId = first.meeting.id;
+    const reply = { kind: 'reply' as const, requestId: first.requestId, text: 'private response' };
+    await assert.rejects(zoom.context('nora', { kind: 'result', requestId: first.requestId, text: 'no', meetingId }), /no longer pending/);
+    stream.onParticipantLeave!('42');
+    await assert.rejects(zoom.chat('nora', { ...reply, requestId: other.requestId }), /no longer pending/);
+    control.refused = true;
+    await assert.rejects(zoom.chat('nora', reply), /Could not confirm/);
+    control.refused = false;
+    await zoom.chat('nora', reply);
+    await assert.rejects(zoom.chat('nora', reply), /no longer pending/);
+    assert.deepEqual(calls.chat, [['bot-1', 'private response', '41']]);
+    assert.deepEqual(updates, []);
+    assert.deepEqual(zoom.activity('nora')?.requests, []);
+    assert.deepEqual(zoom.liveConversation('nora', meetingId)?.segments, []);
+    dm('43');
+    await until(async () => (await messages()).length === 3);
+    const stale = (await messages())[2]!;
+    await zoom.leave('nora');
+    assert.deepEqual(await messages(), []);
+    assert.deepEqual((await new MeetingHistory('nora').read(meetingId))?.segments, []);
+    await zoom.join('nora', link);
+    const next = media.published[1]!;
+    await until(() => next.canSend());
+    await next.connect('offer');
+    next.onEvent('peer-ready');
+    await assert.rejects(zoom.chat('nora', { ...reply, requestId: stale.requestId }), /no longer pending/);
+    assert.equal(calls.chat.length, 1);
   }));
 
 test('An admitted meeting without speech reports an unavailable transcript', () =>

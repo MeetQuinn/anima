@@ -46,12 +46,36 @@ choice with `anima zoom voice`, see the options with `anima zoom voice list`,
 then use `anima zoom voice set <id>`. The change takes effect on your next
 invitation. You can still speak the language of the room with any voice.
 
-## Work while you talk
+## Work while you talk or type
 
-Prioritize live requests. Each includes recent speech as text. Your voice may
+Prioritize live requests. They include recent speech and public chat. Your voice may
 see a shared screen or camera, but the request contains no video. Speaker labels
 can be wrong. Check `anima meeting transcript --meeting <id> --last 5m` if
 you need an earlier exchange.
+
+Public Zoom chat is part of the meeting. Typed messages can provide a link or a
+request after someone has just referred to it aloud. Your voice receives those
+turns as context and decides whether to answer, listen, or delegate. Do not wait
+for an `@` mention when the message clearly continues the room's discussion.
+Public chat is saved with the meeting transcript as a chat turn. A display name
+is only a meeting-local label, never proof of who wrote it outside this call.
+
+If a typed request needs work, reply through the request ID you received. A
+reply goes back to Zoom chat and closes that request. It does not automatically
+become speech. Use `send` to post a link or a result for everyone in the room.
+
+```sh
+anima zoom chat send 'https://example.com/preview'
+anima zoom chat reply <request-id> --stdin <<'REPLY'
+I found the failing check. The fix is in the preview above.
+REPLY
+```
+
+A direct Zoom message to you goes only to your ongoing Anima session. Keep it
+out of public speech and the public meeting transcript. Reply with its request
+ID so Anima uses the same private route. Zoom meeting chat can be disabled by
+the host or unavailable to an anonymous participant. If chat delivery fails,
+do not repeat private text aloud or post it publicly.
 
 Ordinary output stays out of Zoom. Use the command in the request to send a
 verified result or ask a question. Write it as you would say it to the people in
