@@ -218,6 +218,7 @@
    A path that is the value of a fact is `type-name`, like any other value. */
 @utility type-code {
   font-family: var(--font-mono);
+  text-autospace: no-autospace;
   font-size: 0.75rem;
   line-height: 1.25rem;
   font-weight: 400;
@@ -227,6 +228,7 @@
 /* The same inside a sentence: the mono family at the sentence's own size. */
 @utility type-code-inline {
   font-family: var(--font-mono);
+  text-autospace: no-autospace;
   font-size: 0.93em;
 }
 /* A field: 16px on a phone, where iOS zooms into anything smaller; 13/20 above. */
@@ -265,6 +267,11 @@ body {
   line-height: 1.25rem;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+  /* Chinese beside Latin letters or digits gets a sliver of space where the writer left none.
+     It is drawn, not added: what is copied stays as written. */
+  text-autospace: normal;
+  /* The browser rewraps a paragraph that would end in a line of one or two characters. */
+  text-wrap-style: pretty;
   color: var(--color-text);
   margin: 0;
   /* dvh, not vh: vh is the tallest viewport on iOS (toolbar hidden), which leaves a strip
@@ -505,7 +512,6 @@ body::before {
   letter-spacing: -0.012em;
   line-height: 1.35;
   color: var(--color-text);
-  text-wrap: pretty;
   margin: 1.6em 0 0.5em;
 }
 .doc-title,
@@ -696,6 +702,13 @@ body::before {
 }
 
 @layer base {
+  /* Code and what someone is typing show exactly what is there. `text-wrap-style`, not
+     `text-wrap`, which would also undo a `nowrap` around it. */
+  :is(code, pre, kbd, samp, input, textarea) {
+    text-autospace: no-autospace;
+    text-wrap-style: auto;
+  }
+
   /* Pointer cursor on all interactive elements — applies globally so individual
      components don't each need cursor-pointer classes. Disabled state reverts
      to the default cursor automatically via the :not([disabled]) guard. */

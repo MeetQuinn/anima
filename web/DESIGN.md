@@ -27,6 +27,8 @@ One class sets family, size, line height, weight and case. Add colour with its o
 | `type-code`    | An id, a command, a key, a path inside other text                         |
 | `type-field`   | Inside a field. It is 16px on a phone, where iOS zooms into anything less |
 
+Two things are set once, on `body`, for all text: a sliver of space between Chinese and Latin letters or digits, and no last line of one or two characters. Code and fields show exactly what is there.
+
 Three inks: `text-text` for what matters, `text-text-muted` for labels and notes, `text-text-subtle` for times, counts and placeholders. If a page needs a fourth, it is saying too much.
 
 ## Colour
