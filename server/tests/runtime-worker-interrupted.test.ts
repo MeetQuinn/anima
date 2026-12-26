@@ -156,6 +156,39 @@ test('an item whose run died with its process continues, but not again and again
   }
 });
 
+test('an interrupted item put back before its run began still says so', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-put-back-'));
+  let worker: AgentRuntimeWorker | undefined;
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const queue = queueFor('scout');
+      const runtime = new FollowupRuntime();
+      const item = (await enqueueInbox(dm('30', 'the job'), { agentId: 'scout', stateDir })).ctx.item;
+      await queue.takeNextRunnable({ isWorkerAlive: () => false, workerId: DEAD_WORKER });
+      worker = new AgentRuntimeWorker({
+        agentId: 'scout',
+        agentRuntime: runtime,
+        // A restart begins right after the worker has claimed the item.
+        isRestartDrainActive: async () => (await queue.find(item.id))?.handling.workerId === 'next-worker',
+        pollIntervalMs: 10_000,
+        queue,
+        stateDir,
+        workerId: 'next-worker',
+        workerIsAlive: (workerId) => workerId === 'next-worker',
+      }, silentLogger);
+      assert.equal(await worker.drainOnce(), 0);
+      const putBack = await queue.find(item.id);
+      assert.equal(putBack?.handling.status, 'queued');
+      assert.equal(putBack?.handling.resumeReason, 'runtime_restart');
+      assert.equal(putBack?.handling.interruptions, 1);
+      assert.equal(runtime.calls.length, 0);
+    });
+  } finally {
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
 test('a process that started after the claim is not the worker, though it has its pid', () => {
   const startedAt = processStartedAtMs(process.ppid);
   assert.ok(startedAt && startedAt <= Date.now(), 'the parent process has a start time');

@@ -290,7 +290,7 @@ export class AgentRuntimeWorker {
       // read and starting processClaimedItem.
       const drainActive = await this.readDrainActive();
       if (this.closing || this.intakePaused || drainActive) {
-        await this.queue.requeue(item.id);
+        await this.queue.requeue(item.id, restartNoteOf(item));
         return false;
       }
       const outcome = await this.processClaimedItem(item);
@@ -355,7 +355,7 @@ export class AgentRuntimeWorker {
           `Cursor delivery prepare failed for item ${item.id}: ${prepared.error.message} (${prepared.error.reason})`,
         );
         // Quiet requeue: no wake signal (avoids pendingWake → immediate reclaim hot loop).
-        await this.queue.requeueQuiet(item.id);
+        await this.queue.requeueQuiet(item.id, restartNoteOf(item));
         releaseFollowups?.();
         return 'deferred';
       }
@@ -898,4 +898,9 @@ function continuesAfterStart(reason: ItemStopReason): boolean {
 /** A restart requeued the item from its run. A stop or a process that died may only have claimed it. */
 function restartedDuringTurn(item: InboxItem): boolean {
   return item.handling.resumeReason === 'runtime_restart' && !item.handling.interruptions;
+}
+
+/** An item put back before its run began still has to say that an earlier run was cut short. */
+function restartNoteOf(item: InboxItem): { resumeReason?: 'runtime_restart' } {
+  return item.handling.resumeReason === 'runtime_restart' ? { resumeReason: 'runtime_restart' } : {};
 }
