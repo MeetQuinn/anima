@@ -15,7 +15,7 @@ import { resolveAnimaHome, withAnimaHome } from '../anima-home.js';
 import { SealedSecretHandoffPendingStore } from '../env/sealed-secret-handoff-store.js';
 import { errorMessage, nowIso } from '../ids.js';
 import { WakeQueueService, wakeQueueServiceForAgent, type InboxItem } from '../inbox/wake-queue.service.js';
-import { MEETING_WAKE_PREFIX, signalWake } from '../inbox/wake-signal.js';
+import { signalLocalWake, WAKE_FILE_PREFIX } from '../inbox/wake-signal.js';
 import { MemoryCoherenceScheduler } from '../memory/memory-coherence-scheduler.js';
 import { createAgentRuntime } from '../providers/factory.js';
 import type { AgentProviderConfig } from '../providers/contract.js';
@@ -1028,9 +1028,9 @@ export class RuntimeHost {
     try {
       const watcher = watch(runDir, { persistent: false }, (_event, filename) => {
         const name = filename?.toString();
-        if (name?.startsWith(MEETING_WAKE_PREFIX)) {
-          const id = name.slice(MEETING_WAKE_PREFIX.length);
-          if (this.agents.get(id)?.config.zoom?.enabled) signalWake(id);
+        if (name?.startsWith(WAKE_FILE_PREFIX)) {
+          const id = name.slice(WAKE_FILE_PREFIX.length);
+          if (this.agents.get(id)?.config.enabled) signalLocalWake(id);
           return;
         }
         if (!name || name === this.restartCommands.filename()) this.scheduleConfigReconcile();

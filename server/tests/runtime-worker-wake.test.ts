@@ -12,9 +12,8 @@ import { withAnimaHome } from './anima-home.js';
 import { makeSlackEvent } from './helpers/slack.js';
 import { sleep, waitFor, withTempAnimaHome } from './helpers/harness.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
-import { MEETING_WAKE_PREFIX, onWake } from '../inbox/wake-signal.js';
+import { onWake, WAKE_FILE_PREFIX } from '../inbox/wake-signal.js';
 import { RuntimeHost } from '../runtime/host.js';
-import { AgentStore } from '../storage/schema/agent.store.js';
 import { allActivities, loadState } from './helpers/state.js';
 import { AgentRuntimeWorker } from '../runtime/runtime-worker.js';
 import { clearRestartDrain, requestRestartDrain } from '../services/restart-drain.js';
@@ -88,7 +87,7 @@ function meetingQuestion(n: number): InboxItem {
 }
 
 // A child process cannot reach the host's EventEmitter. Use the real queue writer
-// so this also fails if the host wakes before the question is committed.
+// so this also fails if the host wakes before the item is committed.
 async function enqueueFromWeb(item: InboxItem) {
   const module = new URL('../inbox/wake-queue.service.js', import.meta.url).href;
   await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
@@ -97,11 +96,26 @@ async function enqueueFromWeb(item: InboxItem) {
   `, JSON.stringify(item)]);
 }
 
-test('Zoom questions from the web process wake only the intended idle worker before its next poll', () =>
+async function retryFromWeb(itemId: string) {
+  const module = new URL('../inbox/deferred-wake-retry.service.js', import.meta.url).href;
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { retryDeferredWakeNow } from ${JSON.stringify(module)};
+    const result = await retryDeferredWakeNow('scout', process.argv[1]);
+    if (result.kind !== 'retried') throw new Error(result.reason);
+    console.log(result.retryItemId);
+  `, itemId]);
+  return stdout.trim();
+}
+
+test('web onboarding and Retry now wake the intended idle worker without Zoom or polling', () =>
   withTempAnimaHome(async stateDir => {
-    const scout = agentConfigSchema('scout').parse({ homePath: stateDir, zoom: { enabled: true, voice: 'bailin' } });
+    const scout = agentConfigSchema('scout').parse({
+      homePath: stateDir, slack: { appToken: 'xapp-test', botToken: 'xoxb-test', teamId: 'T-demo' },
+    });
+    assert.ok(!scout.zoom?.enabled);
     const other = agentConfigSchema('other').parse({ enabled: false });
-    await new AgentStore('scout').write(scout);
+    // Keep the host runnable without exposing Slack credentials to directory lookups.
+    await ensureTestAgentConfig({ stateDir, agentId: scout.id });
     const runtime = new ControlledRuntime();
     let idle = false;
     let otherWakes = 0;
@@ -121,27 +135,42 @@ test('Zoom questions from the web process wake only the intended idle worker bef
     try {
       await host.start();
       await waitFor(() => idle);
-      await writeFile(join(stateDir, 'run', MEETING_WAKE_PREFIX + 'other'), '1');
-      for (const n of [1, 2]) {
-        const question = meetingQuestion(n);
-        idle = false;
-        await enqueueFromWeb(question);
-        await waitFor(() => runtime.calls.length === n);
-        assert.equal(runtime.calls[n - 1]?.itemId, question.id);
-        runtime.finishNext();
-        await waitForInboxItemRemoved(scout.id, question.id);
-        await waitFor(() => idle);
-      }
+      await writeFile(join(stateDir, 'run', WAKE_FILE_PREFIX + 'other'), '1');
+      const now = new Date().toISOString();
+      const onboarding: InboxItem = {
+        id: 'agent-onboarding:scout:U1', kind: 'onboarding', channelId: 'D-user', teamId: 'T-demo',
+        operator: { displayName: 'User', slackUserId: 'U1' }, text: 'Introduce yourself',
+        receivedAt: now, handling: { status: 'queued', createdAt: now, updatedAt: now },
+      };
+      idle = false;
+      await enqueueFromWeb(onboarding);
+      await waitFor(() => runtime.calls.length === 1);
+      assert.equal(runtime.calls[0]?.itemId, onboarding.id);
+      runtime.finishNext();
+      await waitForInboxItemRemoved(scout.id, onboarding.id);
+      await waitFor(() => idle);
+
+      const deferred = makeSlackEvent({
+        channelId: 'D-user', eventId: 'deferred', teamId: 'T-demo', text: 'retry me', userId: 'U1',
+      });
+      deferred.handling.notBefore = new Date(Date.now() + 3_600_000).toISOString();
+      await enqueueFromWeb(deferred);
+      const retryId = await retryFromWeb(deferred.id);
+      await waitFor(() => runtime.calls.length === 2);
+      assert.equal(runtime.calls[1]?.itemId, retryId);
+      runtime.finishNext();
+      await waitForInboxItemRemoved(scout.id, retryId);
+      assert.equal(await queueFor(scout.id).find(deferred.id), undefined);
       assert.equal(otherWakes, 0);
       assert.equal(runtime.calls.length, 2);
-      assert.equal(await readFile(join(stateDir, 'run', MEETING_WAKE_PREFIX + scout.id), 'utf8'), '1');
+      assert.equal(await readFile(join(stateDir, 'run', WAKE_FILE_PREFIX + scout.id), 'utf8'), '1');
     } finally {
       unsubscribe();
       await host.stop();
     }
   }));
 
-test('only fresh meeting work without a local worker emits a cross-process hint', () =>
+test('only runnable work without a local worker emits a cross-process hint', () =>
   withTempAnimaHome(async stateDir => {
     const run = join(stateDir, 'run');
     await mkdir(run);
@@ -153,14 +182,41 @@ test('only fresh meeting work without a local worker emits a cross-process hint'
       off();
     }
     assert.ok((await queue.enqueue(meetingQuestion(1))).duplicate);
-    assert.ok((await queue.enqueue(meetingQuestion(2), { holdUntilRun: true })).held);
-    await queue.enqueue(makeSlackEvent({
-      channelId: 'D-user', eventId: 'other', teamId: 'T-demo',
-      text: 'ordinary message', ts: '1770000010.000001', userId: 'U1',
-    }));
+    const held = meetingQuestion(2);
+    const staged = meetingQuestion(3);
+    const deferred = meetingQuestion(4);
+    deferred.handling.notBefore = new Date(Date.now() + 3_600_000).toISOString();
+    assert.ok((await queue.enqueue(held, { holdUntilRun: true })).held);
+    assert.ok((await queue.enqueueStaged(staged)).staged);
+    await queue.enqueue(deferred);
+    await queue.requeueQuiet(meetingQuestion(1).id);
+    await queue.requeueDeferred(deferred.id, { deferrals: 1, notBefore: deferred.handling.notBefore });
     assert.deepEqual(await readdir(run), []);
-    await queue.enqueue(meetingQuestion(3));
-    assert.deepEqual(await readdir(run), [MEETING_WAKE_PREFIX + 'error']);
+
+    const marker = join(run, WAKE_FILE_PREFIX + 'error');
+    assert.ok(await queue.releaseHeld(held.id));
+    assert.equal(await readFile(marker, 'utf8'), '1');
+    await rm(marker);
+    assert.ok(await queue.publishQueued(staged.id));
+    assert.equal(await readFile(marker, 'utf8'), '1');
+    await rm(marker);
+    await queue.requeue(deferred.id);
+    assert.equal(await readFile(marker, 'utf8'), '1');
+  }));
+
+test('a worker with the same agent ID in another home does not receive or suppress a wake', () =>
+  withTempAnimaHome(async stateDir => {
+    let wakes = 0;
+    const off = onWake('scout', () => { wakes++; });
+    try {
+      const other = join(stateDir, 'other');
+      await mkdir(join(other, 'run'), { recursive: true });
+      await withAnimaHome(other, () => queueFor('scout').enqueue(meetingQuestion(1)));
+      assert.equal(wakes, 0);
+      assert.deepEqual(await readdir(join(other, 'run')), [WAKE_FILE_PREFIX + 'scout']);
+    } finally {
+      off();
+    }
   }));
 
 test('a failed cross-process hint leaves the question available to the fallback poll', () =>
@@ -168,7 +224,7 @@ test('a failed cross-process hint leaves the question available to the fallback 
     const agentId = 'scout';
     await ensureTestAgentConfig({ stateDir, agentId });
     // A directory at the marker path makes the write fail even when running as root.
-    await mkdir(join(stateDir, 'run', MEETING_WAKE_PREFIX + agentId), { recursive: true });
+    await mkdir(join(stateDir, 'run', WAKE_FILE_PREFIX + agentId), { recursive: true });
     const runtime = new ControlledRuntime();
     let idle = false;
     const worker = new AgentRuntimeWorker({

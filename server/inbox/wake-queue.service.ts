@@ -7,7 +7,7 @@ import {
   type SwapDeferredForRetryResult,
   type TakeNextRunnableInput,
 } from '../storage/schema/wake-queue.store.js';
-import { notifyMeetingWorker, signalWake } from './wake-signal.js';
+import { signalWake } from './wake-signal.js';
 
 export type { InboxItem };
 
@@ -63,13 +63,7 @@ export class WakeQueueService {
       if (withdrawn) return { duplicate: true, item: withdrawn, queued: false };
     }
     if (result.item.handling.heldAt) return { duplicate: false, held: true, item: result.item, queued: true };
-    const local = signalWake(this.agentId);
-    if (!local && 'meeting' in event) {
-      await notifyMeetingWorker(this.agentId).catch((error: NodeJS.ErrnoException) => {
-        // No host yet is normal. A failed hint must never fail a durable enqueue.
-        if (error.code !== 'ENOENT') this.logger.warn(`Meeting wake for ${this.agentId} fell back to polling (${error.code}).`);
-      });
-    }
+    if (isClaimableQueuedInboxItem(result.item)) await signalWake(this.agentId, this.logger);
     return { duplicate: false, item: result.item, queued: true };
   }
 
@@ -79,7 +73,7 @@ export class WakeQueueService {
    */
   async releaseHeld(itemId: string, replacement?: InboxItem): Promise<boolean> {
     const released = await this.store.releaseHeld(itemId, replacement);
-    if (released) signalWake(this.agentId);
+    if (released) await signalWake(this.agentId, this.logger);
     return released;
   }
 
@@ -131,7 +125,7 @@ export class WakeQueueService {
     const published = await this.store.publishStaged(itemId);
     if (!published) return false;
     await this.recordMessage(published);
-    signalWake(this.agentId);
+    if (isClaimableQueuedInboxItem(published)) await signalWake(this.agentId, this.logger);
     return true;
   }
 
@@ -246,7 +240,7 @@ export class WakeQueueService {
 
   async requeue(itemId: string, options: { resumeReason?: 'runtime_restart' } = {}): Promise<void> {
     await this.store.requeue(itemId, options);
-    signalWake(this.agentId);
+    await signalWake(this.agentId, this.logger);
   }
 
   /**
@@ -276,13 +270,13 @@ export class WakeQueueService {
     buildRetry: (previous: InboxItem, now: string) => InboxItem,
   ): Promise<SwapDeferredForRetryResult> {
     const result = await this.store.swapDeferredForRetry(itemId, buildRetry);
-    if (result.kind === 'ok') signalWake(this.agentId);
+    if (result.kind === 'ok' && isClaimableQueuedInboxItem(result.retry)) await signalWake(this.agentId, this.logger);
     return result;
   }
 
   async requeueBatch(itemIds: string[]): Promise<InboxItem[]> {
     const items = await this.store.requeueBatch(itemIds);
-    if (items.length > 0) signalWake(this.agentId);
+    if (items.length > 0) await signalWake(this.agentId, this.logger);
     return items;
   }
 
@@ -291,7 +285,7 @@ export class WakeQueueService {
     options: { resumeReason?: 'runtime_restart' } = {},
   ): Promise<InboxItem[]> {
     const items = await this.store.requeueAppendedTo(parentItemId, options);
-    if (items.length > 0) signalWake(this.agentId);
+    if (items.length > 0) await signalWake(this.agentId, this.logger);
     return items;
   }
 
@@ -301,7 +295,7 @@ export class WakeQueueService {
     options: { resumeReason?: 'stalled_run' } = {},
   ): Promise<InboxItem[]> {
     const items = await this.store.requeueAppendedSince(parentItemId, appendedSince, options);
-    if (items.length > 0) signalWake(this.agentId);
+    if (items.length > 0) await signalWake(this.agentId, this.logger);
     return items;
   }
 
