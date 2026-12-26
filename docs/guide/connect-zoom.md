@@ -51,14 +51,20 @@ It may greet you or join quietly if you're already talking. In a group, say its 
 It can be in one call at a time, for up to 60 minutes.
 
 ::: warning Tell everyone first
-Anima writes down what's said in a call and saves it on your computer. Tell people before your teammate joins, and make sure they agree. If anyone doesn't, ask it to leave.
+Anima saves what people say and the messages they send to everyone in the call on your computer. Tell people before your teammate joins, and make sure they agree. If anyone doesn't, ask it to leave.
 :::
+
+## Use meeting chat
+
+Say “Kai, can you check the link I'm about to share?” and paste the link into Zoom chat. You can also type a question without speaking or using an @ mention. Ask for a link or an exact number in chat so you can copy it.
+
+A direct message to your teammate goes to its regular work session and stays out of the meeting transcript. It can reply privately while you're both in the call. The host's chat settings may restrict who can send or receive messages.
 
 ## Choose what it can see
 
 Open **Zoom** on their **Profile** before the call and set **Meeting video**:
 
-- **Off.** It only listens.
+- **Off.** It can still hear you and read meeting chat.
 - **Shared screens only.** It can talk about what someone is sharing.
 - **Shared screens and cameras.** It can also see the person who's speaking. This is the default.
 
@@ -75,9 +81,9 @@ Then ask: "Share the browser window with our prototype." Someone in the call has
 
 ## After the call
 
-Ask it what happened: "What did we decide about navigation?" It can find past calls by name, date, or what was said. You can also read the transcript in the dashboard, under **Channels**.
+Ask “What did we decide about navigation?” Your teammate can find past calls by name, date, spoken words or public chat text. Open **Channels** in the dashboard to read the conversation. Messages marked **Chat** appear alongside the spoken words.
 
-If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words or put them under the wrong name, so check before you quote someone. **Partial transcript** means some of it may be missing, for example because Anima restarted. **Transcript unavailable** means there's no text, for example because nobody spoke.
+If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words or put them under the wrong name, so check before you quote someone. **Partial conversation** means some of it may be missing, for example because Anima restarted. **Conversation unavailable** means it received no speech or public chat.
 
 ## If something's not right
 

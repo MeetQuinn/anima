@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import {
   CornerDownRight,
+  MessageCircle,
   MessageSquareQuote,
   MessageSquareReply,
   SmilePlus,
@@ -62,6 +63,7 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     const previews = inboundPreviews(item.message);
     return (
       <>
+        {item.medium === 'chat' && <MessageMedium />}
         {text && (
           <div className={WORDS}>
             {renderMrkdwn(text)}
@@ -78,10 +80,13 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
     if (!text)
       return <span className="type-ui text-text-subtle">(empty message)</span>;
     return (
-      <div className={WORDS}>
-        {renderMrkdwn(text)}
-        {item.isEdit && <span className="type-meta text-text-subtle"> (edited)</span>}
-      </div>
+      <>
+        {item.medium === 'chat' && <MessageMedium />}
+        <div className={WORDS}>
+          {renderMrkdwn(text)}
+          {item.isEdit && <span className="type-meta text-text-subtle"> (edited)</span>}
+        </div>
+      </>
     );
   }
   if (item.kind === 'file-out') {
@@ -126,8 +131,12 @@ export function MessageBody({ item, agentId }: { item: ActivityFeedItem; agentId
   );
 }
 
+function MessageMedium() {
+  return <span className="mb-1 inline-flex items-center gap-1 type-meta text-text-subtle"><MessageCircle aria-hidden className="size-3" />Zoom chat</span>;
+}
+
 // The rest of a Zoom request: what the others said before the one who asked.
-function SaidBefore({ turns }: { turns: { name: string; text: string }[] }) {
+function SaidBefore({ turns }: { turns: { name: string; text: string; medium?: 'chat' }[] }) {
   const [open, setOpen] = useState(false);
   return (
     <div>
@@ -136,9 +145,9 @@ function SaidBefore({ turns }: { turns: { name: string; text: string }[] }) {
       </FoldToggle>
       {open && (
         <ol className="my-1 flex flex-col gap-1 border-l-2 border-border-soft/50 pl-3">
-          {turns.map(({ name, text }, index) => (
+          {turns.map(({ name, text, medium }, index) => (
             <li key={index} className="max-w-[80ch] break-words type-ui text-text-muted">
-              <span className="font-medium text-text">{name}</span> {text}
+              <span className="font-medium text-text">{name}</span>{medium === 'chat' && <span className="ml-1 type-meta text-text-subtle">Chat</span>} {text}
             </li>
           ))}
         </ol>

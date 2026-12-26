@@ -3,6 +3,11 @@ import type { ZoomRegion } from '../../shared/zoom.js';
 type Join = { meetingUrl: string; displayName: string; minutes: number; pageUrl: string; mixedAudioUrl: string; screenVideoUrl?: string };
 export type RecallStatus = { code: string; subCode?: string };
 
+// The name people in the call see.
+export function zoomName(displayName: string) {
+  return displayName + ' (AI)';
+}
+
 // A call_ended event describes the bot leaving. Only some reasons mean the
 // meeting itself ended. Never relay arbitrary provider text to the agent.
 export function joinFailureReason({ code, subCode }: RecallStatus): string {
@@ -40,7 +45,7 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
       body: body ? JSON.stringify(body) : undefined,
     });
     if (!response.ok) throw new Error('Recall request failed (' + response.status + ')');
-    if (response.status === 204 || method === 'POST' && !body || path.endsWith('/output_media/')) return;
+    if (response.status === 204 || method === 'POST' && !body || path.endsWith('/output_media/') || path.endsWith('/send_chat_message/')) return;
     return response.json();
   }
   return {
@@ -52,7 +57,7 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
     async join({ meetingUrl, displayName, pageUrl, mixedAudioUrl, screenVideoUrl, minutes }: Join): Promise<string> {
       const endpoints = [{ type: 'websocket', url: mixedAudioUrl, events: [
         'audio_mixed_raw.data', 'participant_events.join', 'participant_events.update', 'participant_events.leave',
-        'participant_events.speech_on', 'participant_events.speech_off',
+        'participant_events.speech_on', 'participant_events.speech_off', 'participant_events.chat_message',
       ] }];
       if (screenVideoUrl) {
         endpoints[0]!.events.push('participant_events.webcam_on', 'participant_events.webcam_off',
@@ -61,7 +66,7 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
       }
       const response = await request('', 'POST', {
         meeting_url: meetingUrl,
-        bot_name: displayName + ' (AI)',
+        bot_name: zoomName(displayName),
         variant: { zoom: 'web_4_core' },
         recording_config: {
           retention: null, audio_mixed_raw: {}, audio_mixed_mp3: null, video_mixed_mp4: null,
@@ -89,6 +94,10 @@ export function createRecall({ apiKey, region, fetchImpl = fetch }: {
     async stopPresenting(id: string) {
       // The camera runs the agent's voice page. Never stop it with a blanket DELETE.
       await request(encodeURIComponent(id) + '/output_media/', 'DELETE', { screenshare: true });
+    },
+    async sendChat(id: string, text: string, to: string) {
+      if (to !== 'everyone' && !/^[1-9]\d*$/.test(to)) throw new Error('Zoom chat recipient must be everyone or a participant ID.');
+      await request(encodeURIComponent(id) + '/send_chat_message/', 'POST', { to, message: text });
     },
     async leave(id: string) {
       await request(encodeURIComponent(id) + '/leave_call/', 'POST');

@@ -1,6 +1,6 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
-import type { MeetingSpeakerSignal, ZoomAudience, ZoomMediaOptions } from './media.js';
+import type { MeetingSpeakerSignal, ZoomAudience, ZoomChatMessage, ZoomMediaOptions } from './media.js';
 import { randomBytes } from 'node:crypto'
 import { WebSocket, WebSocketServer } from 'ws'
 
@@ -66,8 +66,8 @@ function inactive(previous: MeetingSpeakerSignal): MeetingSpeakerSignal {
  * Bridges Recall's private mixed-audio callback to one page in this meeting.
  * It accepts 16 kHz S16LE PCM only, retains no audio, and never queues it.
  */
-export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFocus, onScreenShare, mixedPath, getBotId, canSend, origin }: Pick<ZoomMediaOptions,
-  'signal' | 'onEvent' | 'onAudience' | 'onSpeaker' | 'getBotId' | 'canSend'> & {
+export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, onParticipantLeave, onCameraFocus, onScreenShare, mixedPath, getBotId, canSend, origin }: Pick<ZoomMediaOptions,
+  'signal' | 'onEvent' | 'onAudience' | 'onSpeaker' | 'onChat' | 'onParticipantLeave' | 'getBotId' | 'canSend'> & {
     origin: string; mixedPath: string;
     onCameraFocus?: (id?: string) => void;
     onScreenShare?: (id: string, active: boolean) => void;
@@ -83,6 +83,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
   const participants = new Map<string, string | undefined>()
   const activeSpeakers = new Map<string, MeetingSpeakerSignal>()
   const cameraOff = new Set<string>()
+  const seenChats = new Set<string>()
   let audience: ZoomAudience = 'team'
   let soleParticipant: { id: string; name: string } | undefined
 
@@ -133,6 +134,23 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
           const data = payload.data.data
           const rawId = data?.participant?.id
           const id = typeof rawId === 'string' || typeof rawId === 'number' ? String(rawId) : undefined
+          if (payload.event === 'participant_events.chat_message') {
+            // Zoom participant IDs are numbers. Never accept a broadcast recipient like
+            // "everyone" in place of the private address for a reply.
+            if (!canSend() || !id || !/^[1-9]\d{0,19}$/.test(id)) return
+            const { text, to } = data.data ?? {}
+            if (typeof text !== 'string' || !text.trim() || (to !== 'everyone' && to !== 'only_bot')) return
+            const stamp = data.id ?? data.timestamp?.absolute ?? data.timestamp?.relative
+            const key = JSON.stringify([id, to, stamp, text])
+            if (seenChats.has(key)) return
+            seenChats.add(key)
+            if (seenChats.size > 512) seenChats.delete(seenChats.values().next().value!)
+            const message: ZoomChatMessage = { participantId: id, text, to }
+            const name = participantName(data.participant.name) ?? participants.get(id)
+            if (name) message.name = name
+            onChat?.(message)
+            return
+          }
           // Recall's meeting_participants list excludes the Recall bot. Still ignore a
           // matching ID defensively if a platform ever reports it in participant events.
           if (id && id !== botId && (payload.event === 'participant_events.join' ||
@@ -162,6 +180,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
             return
           }
           if (payload?.event === 'participant_events.leave' && id && id !== botId) {
+            onParticipantLeave?.(id)
             participants.delete(id)
             cameraOff.delete(id)
             onScreenShare?.(id, false)
@@ -202,6 +221,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onCameraFo
         ws.on('close', () => {
           if (source === ws) {
             source = undefined
+            // Recall reconnects by itself. Nobody has left, so private replies stay open.
             for (const id of participants.keys()) onScreenShare?.(id, false)
             participants.clear()
             for (const signal of activeSpeakers.values()) onSpeaker?.(inactive(signal))

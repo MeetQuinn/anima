@@ -123,8 +123,10 @@ export type ActivityFeedItem =
       // Inbound sender's Slack avatar (image_72), resolved best-effort by the
       // /messages route. Absent → the author resolver falls back to an initial.
       avatarUrl?: string;
+      // A Zoom chat request appears in the same activity conversation as voice.
+      medium?: 'chat';
       // What others said before it in the same Zoom request, oldest first.
-      before?: { name: string; text: string }[];
+      before?: { name: string; text: string; medium?: 'chat' }[];
     }
   | {
       kind: 'message-out';
@@ -138,6 +140,8 @@ export type ActivityFeedItem =
       timestamp: string;
       surface: SurfaceChip;
       isEdit: boolean;
+      // A Zoom chat reply appears in the same activity conversation as voice.
+      medium?: 'chat';
       // Slack ts + parent-thread ts, surfaced for the Channels thread-legibility
       // decoration (message-in reads these off `message` directly). Set only by
       // `buildMessageFeed` (the Channels path, where the record is in scope);

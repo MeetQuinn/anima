@@ -181,7 +181,9 @@ test('A request that comes before its words still gets them, and the name of who
   const home = await mkdtemp(join(tmpdir(), 'anima-live-'));
   try {
     await withAnimaHome(home, () => localSocket(async (WebSocketImpl, server) => {
-      const session = new MeetingSession('nora', { id: 'mtg_' + 'a'.repeat(32), title: 'Weekly', startedAt: new Date().toISOString() });
+      const session = new MeetingSession('nora', 'Nora (AI)', {
+        start: { id: 'mtg_' + 'a'.repeat(32), title: 'Weekly', startedAt: new Date().toISOString() }, receive() {},
+      });
       const connected = once(server, 'connection');
       const live = await openLive(liveOptions(WebSocketImpl, {
         onTranscript: session.hear.bind(session), onDelegate: session.delegate.bind(session),
@@ -208,9 +210,59 @@ test('A request that comes before its words still gets them, and the name of who
       ask('silent', 9000);
       for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent'); attempt++) await wait(10);
       assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
-      assert.match(sent.find(event => event.delegation_id === 'silent')!.content, /missed the question/);
+      const lost = sent.find(event => event.delegation_id === 'silent')!;
+      assert.equal(lost.type, 'session.thinking.append', 'the voice decides whether to say it');
+      assert.match(lost.content, /still working on the last request/);
       const closed = once(peer, 'close'); live.close(); await closed;
       await session.close();
+    }));
+  } finally {
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
+test('Public chat in silence reaches Live as context and a client delegation carries exact text despite a stale audio offset', { timeout: 5000 }, async () => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-chat-'));
+  try {
+    await withAnimaHome(home, () => localSocket(async (WebSocketImpl, server) => {
+      const session = new MeetingSession('nora', 'Nora (AI)', {
+        start: { id: 'mtg_' + 'a'.repeat(32), title: 'Weekly', startedAt: new Date().toISOString() }, receive() {},
+      });
+      const connected = once(server, 'connection');
+      const live = await openLive(liveOptions(WebSocketImpl, { onDelegate: session.delegate.bind(session) }));
+      session.attach(live);
+      const [peer] = await connected as [WebSocket];
+      const events: Array<{ type: string; content: string; delegation_id: string | null }> = [];
+      peer.on('message', raw => {
+        const event = JSON.parse(raw.toString());
+        if (event.type === 'session.close') return;
+        events.push(event);
+        peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
+      });
+      const queue = new WakeQueueService('nora');
+      const questions = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+      const text = '帮我看看这个版本的链接。' + '补充内容'.repeat(200) + ' https://example.com/version?a=1&b=2';
+      session.receiveChat({ participantId: '42', name: 'Alice', text, to: 'everyone' });
+      await until(() => events.length === 1);
+      assert.equal(events[0]!.type, 'session.thinking.append');
+      assert.equal(events[0]!.delegation_id, null);
+      assert.match(events[0]!.content, /Alice.*帮我看看/);
+      assert.ok(Buffer.byteLength(events[0]!.content) <= 480);
+      assert.deepEqual(await questions(), []);
+      peer.send(JSON.stringify({ type: 'session.delegation.created', offset_ms: 0, delegation: { target: 'client', id: 'text-only' } }));
+      await until(() => session.requests.length === 1);
+      const sent: string[] = [];
+      await session.chat({ kind: 'reply', requestId: session.requests[0]!, text: 'Already fixed' }, async recipient => { sent.push(recipient); });
+      await until(() => events.length === 2);
+      await session.close();
+      const [question] = await questions();
+      assert.deepEqual(sent, ['everyone']);
+      assert.equal(question?.segments[0]?.medium, 'chat');
+      assert.equal(question?.segments[0]?.text, text);
+      assert.equal(events[1]!.type, 'session.thinking.append');
+      assert.equal(events[1]!.delegation_id, 'text-only');
+      assert.match(events[1]!.content, /Already fixed/);
+      const closed = once(peer, 'close'); live.close(); await closed;
     }));
   } finally {
     await rm(home, { force: true, recursive: true });

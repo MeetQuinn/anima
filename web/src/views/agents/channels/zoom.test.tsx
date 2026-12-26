@@ -140,13 +140,13 @@ it('opens a live meeting without loading Slack messages', async () => {
 it('opens the saved transcript in place when the live call ends', async () => {
   const client = renderAt(`/agents/nora/channels?c=zoom:${active.id}`);
   expect(await screen.findByText('Could we ship this Friday?')).toBeTruthy();
-  expect(screen.getByText('Live transcript')).toBeTruthy();
+  expect(screen.getByText('Live conversation')).toBeTruthy();
 
   api.conversations.mockResolvedValueOnce([{ ...saved, id: active.id, title: active.title }]);
   await client.invalidateQueries({ queryKey: ['agent', 'nora', 'zoom', 'conversations'] });
   await waitFor(() => expect(screen.queryByText('Could we ship this Friday?')).toBeNull());
   expect(await screen.findByText('I will share the plan.')).toBeTruthy();
-  expect(screen.getByText('Transcript saved')).toBeTruthy();
+  expect(screen.getByText('Conversation saved')).toBeTruthy();
   expect(api.transcript).toHaveBeenCalledWith('nora', active.id, 0);
 });
 
@@ -172,7 +172,7 @@ it('pins the active call, keeps Slack in time order and returns from an earlier 
   ]);
   fireEvent.click(screen.getByText(unsaved.title));
   expect(await screen.findByText('Nora was on Zoom for 10 min')).toBeTruthy();
-  expect(screen.getByText('This earlier meeting did not retain a transcript.')).toBeTruthy();
+  expect(screen.getByText('This earlier meeting did not retain its conversation.')).toBeTruthy();
   expect(api.transcript).not.toHaveBeenCalled();
   expect(api.live).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Back to channel list' }));

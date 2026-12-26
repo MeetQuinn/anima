@@ -42,6 +42,14 @@ The dashboard lets you change the voice between calls. Your teammate can [choose
 
 GPT Live keeps the conversation going while the teammate works on questions that need its tools. Such a question can bring a recent excerpt, up to two minutes and 6,000 characters, into its regular history.
 
+## Meeting chat
+
+Once the host allows capture, Recall can deliver messages sent to everyone and direct messages addressed to the teammate. The meeting must allow chat for guest participants.
+
+- Public chat appears alongside speech in the meeting record. GPT Live receives the message or a preview of long text and decides whether to respond or ask the teammate to work on it. The teammate can look up the full text.
+- A direct message goes to the teammate's regular work session. It can appear in that session's history. Anima excludes it from the meeting transcript and the live voice input. Private replies use the sender's participant ID in that call and expire when the sender leaves.
+- The teammate can [send a message](../agent/reference.md#use-meeting-chat) of up to 2,000 characters. Replying in chat completes the request without asking the voice to read it aloud.
+
 ## Meeting video
 
 | Setting                        | What reaches the AI provider                                                              |

@@ -9,11 +9,12 @@ import { zoomHomeStore } from '../storage/schema/zoom.store.js';
 import { MeetingSession, notifyMeetingOutcome, withdrawMeetingNotices } from './meeting-session.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { openLive } from './live.js';
-import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience } from './media.js';
+import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience, type ZoomChatMessage } from './media.js';
+import type { ChatCommand } from './chat-command.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
-import { createRecall, joinFailureReason } from './recall.js';
+import { createRecall, joinFailureReason, zoomName } from './recall.js';
 
 const MINUTES = 60;
 const terminal = new Set(['call_ended', 'done', 'fatal', 'media_expired']);
@@ -214,6 +215,8 @@ export class ZoomService {
     const { signal } = run.abort;
     const { displayName, role } = agent.profile;
     const speakerSignals: MeetingSpeakerSignal[] = [];
+    // Host approval can precede the voice handshake by several seconds.
+    let connectingChat: ZoomChatMessage[] = [];
     let audience: ZoomAudience = 'team';
     let soleParticipant: { id: string; name: string; since: number } | undefined;
     let voice: Awaited<ReturnType<typeof openLive>> | undefined;
@@ -223,6 +226,7 @@ export class ZoomService {
         run.session?.joined();
         clearTimeout(run.timeout);
         run.state = 'speaking';
+        for (const message of connectingChat.splice(0)) run.session?.receiveChat(message);
       }
       if (mediaFailures.has(key)) void this.stop(run, 'The voice connection closed. Check GPT Live access and the public address.');
     };
@@ -231,6 +235,18 @@ export class ZoomService {
       const { pageUrl, mixedAudioUrl, screenVideoUrl } = this.media.publish({
         signal, displayName, avatarUrl: agentAvatarUrl(agent), onEvent, publicUrl,
         receiveScreen: settings.receiveScreen, receiveCamera: settings.receiveCamera,
+        onChat: (message) => {
+          if (!run.authorized || signal.aborted) return;
+          if (run.state === 'speaking') run.session?.receiveChat(message);
+          else {
+            connectingChat.push(message);
+            if (connectingChat.length > 64) connectingChat.shift();
+          }
+        },
+        onParticipantLeave: (id) => {
+          connectingChat = connectingChat.filter(message => message.to !== 'only_bot' || message.participantId !== id);
+          run.session?.participantLeft(id);
+        },
         onSpeaker: (event) => {
           if (!run.authorized || signal.aborted) return;
           if (voice) voice.setSpeakerSignal(event);
@@ -251,7 +267,7 @@ export class ZoomService {
         connect: async (offer) => {
           if (!run.authorized || !run.capture || signal.aborted) throw new ZoomError('Waiting for host permission.', 403);
           if (run.session) throw new ZoomError('Voice is already connected.', 409);
-          const session = new MeetingSession(agentId, run.capture.start);
+          const session = new MeetingSession(agentId, zoomName(displayName), run.capture);
           run.session = session;
           const initialAudience = audience;
           const voiceStart = performance.now();
@@ -266,7 +282,6 @@ export class ZoomService {
                   soleParticipant && voiceStart + fragment.startMs >= soleParticipant.since) {
                 fragment = { ...fragment, speakerId: soleParticipant.id, speakerName: soleParticipant.name };
               }
-              run.capture?.receive(fragment);
               session.hear(fragment);
             },
             onDelegate: (id, offsetMs) => session.delegate(id, offsetMs),
@@ -373,6 +388,21 @@ export class ZoomService {
       throw new ZoomError('Join a Zoom meeting and wait for voice to connect before sharing.', 409);
     }
     return run.presentation.run(command);
+  }
+
+  async chat(agentId: string, command: ChatCommand): Promise<void> {
+    const run = this.meetings.get(agentId);
+    const botId = run?.botId;
+    if (!run?.authorized || run.state !== 'speaking' || !run.session || !botId) {
+      throw new ZoomError('Join a Zoom meeting and wait for voice to connect before sending chat.', 409);
+    }
+    await run.session.chat(command, async recipient => {
+      try {
+        await run.recall.sendChat(botId, command.text, recipient);
+      } catch {
+        throw new ZoomError('Could not confirm Zoom chat delivery. Check the meeting chat permissions before retrying.', 502);
+      }
+    });
   }
 
   async context(agentId: string, update: MeetingUpdate): Promise<void> {

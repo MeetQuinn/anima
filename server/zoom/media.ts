@@ -19,6 +19,13 @@ export interface MeetingSpeakerSignal {
   occurredAtMs?: number;
 }
 
+export interface ZoomChatMessage {
+  participantId: string;
+  name?: string;
+  text: string;
+  to: 'everyone' | 'only_bot';
+}
+
 export interface ZoomMediaOptions extends MeetingPageOptions {
   receiveCamera?: boolean;
   signal: AbortSignal;
@@ -28,6 +35,8 @@ export interface ZoomMediaOptions extends MeetingPageOptions {
   onEvent: (key: string, details?: { ms?: number }) => void;
   onAudience?: (mode: ZoomAudience, soleParticipant?: { id: string; name: string }) => void;
   onSpeaker?: (signal: MeetingSpeakerSignal) => void;
+  onChat?: (message: ZoomChatMessage) => void;
+  onParticipantLeave?: (id: string) => void;
   connect: (offer: string) => Promise<{ answer: string; close: () => void }>;
 }
 
