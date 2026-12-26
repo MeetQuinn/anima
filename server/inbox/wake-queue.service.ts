@@ -7,7 +7,7 @@ import {
   type SwapDeferredForRetryResult,
   type TakeNextRunnableInput,
 } from '../storage/schema/wake-queue.store.js';
-import { signalWake } from './wake-signal.js';
+import { notifyMeetingWorker, signalWake } from './wake-signal.js';
 
 export type { InboxItem };
 
@@ -63,7 +63,13 @@ export class WakeQueueService {
       if (withdrawn) return { duplicate: true, item: withdrawn, queued: false };
     }
     if (result.item.handling.heldAt) return { duplicate: false, held: true, item: result.item, queued: true };
-    signalWake(this.agentId);
+    const local = signalWake(this.agentId);
+    if (!local && 'meeting' in event) {
+      await notifyMeetingWorker(this.agentId).catch((error: NodeJS.ErrnoException) => {
+        // No host yet is normal. A failed hint must never fail a durable enqueue.
+        if (error.code !== 'ENOENT') this.logger.warn(`Meeting wake for ${this.agentId} fell back to polling (${error.code}).`);
+      });
+    }
     return { duplicate: false, item: result.item, queued: true };
   }
 

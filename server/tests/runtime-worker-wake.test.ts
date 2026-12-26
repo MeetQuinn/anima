@@ -1,14 +1,20 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
+import { agentConfigSchema } from '../../shared/agent-config.js';
+import type { InboxItem } from '../../shared/inbox.js';
 import { withAnimaHome } from './anima-home.js';
 import { makeSlackEvent } from './helpers/slack.js';
-import { sleep, waitFor } from './helpers/harness.js';
+import { sleep, waitFor, withTempAnimaHome } from './helpers/harness.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
-import { onWake } from '../inbox/wake-signal.js';
+import { MEETING_WAKE_PREFIX, onWake } from '../inbox/wake-signal.js';
+import { RuntimeHost } from '../runtime/host.js';
+import { AgentStore } from '../storage/schema/agent.store.js';
 import { allActivities, loadState } from './helpers/state.js';
 import { AgentRuntimeWorker } from '../runtime/runtime-worker.js';
 import { clearRestartDrain, requestRestartDrain } from '../services/restart-drain.js';
@@ -69,6 +75,119 @@ test('runtime worker wakes on enqueue without waiting for poll interval', async 
     await rm(stateDir, { force: true, recursive: true });
   }
 });
+
+function meetingQuestion(n: number): InboxItem {
+  const now = new Date().toISOString();
+  const requestId = 'req_' + n.toString(16).padStart(32, '0');
+  return {
+    id: 'zoom:' + requestId, kind: 'zoom_consult', requestId, truncated: false,
+    meeting: { id: 'mtg_' + 'a'.repeat(32), title: 'Test call', startedAt: now },
+    segments: [{ speaker: 'room', text: 'Private question ' + n, startMs: 0, endMs: 1 }],
+    receivedAt: now, handling: { status: 'queued', createdAt: now, updatedAt: now },
+  };
+}
+
+// A child process cannot reach the host's EventEmitter. Use the real queue writer
+// so this also fails if the host wakes before the question is committed.
+async function enqueueFromWeb(item: InboxItem) {
+  const module = new URL('../inbox/wake-queue.service.js', import.meta.url).href;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { WakeQueueService } from ${JSON.stringify(module)};
+    await new WakeQueueService('scout').enqueue(JSON.parse(process.argv[1]));
+  `, JSON.stringify(item)]);
+}
+
+test('Zoom questions from the web process wake only the intended idle worker before its next poll', () =>
+  withTempAnimaHome(async stateDir => {
+    const scout = agentConfigSchema('scout').parse({ homePath: stateDir, zoom: { enabled: true, voice: 'bailin' } });
+    const other = agentConfigSchema('other').parse({ enabled: false });
+    await new AgentStore('scout').write(scout);
+    const runtime = new ControlledRuntime();
+    let idle = false;
+    let otherWakes = 0;
+    const unsubscribe = onWake('other', () => { otherWakes++; });
+    const host = new RuntimeHost({ pollIntervalMs: 60_000 }, {
+      animaHome: stateDir, loadAgents: async () => [scout, other],
+      ensureDefaultSkills: async () => {}, validateAgent: () => {}, logger: silentLogger,
+      startAgent: async agent => {
+        const worker = new AgentRuntimeWorker({
+          agentId: agent.id, stateDir, queue: queueFor(agent.id), agentRuntime: runtime,
+          pollIntervalMs: 60_000, onIdle: async () => { idle = true; },
+        }, silentLogger);
+        worker.start();
+        return { stop: () => worker.close(), hasPendingItems: () => worker.hasPendingItems() };
+      },
+    });
+    try {
+      await host.start();
+      await waitFor(() => idle);
+      await writeFile(join(stateDir, 'run', MEETING_WAKE_PREFIX + 'other'), '1');
+      for (const n of [1, 2]) {
+        const question = meetingQuestion(n);
+        idle = false;
+        await enqueueFromWeb(question);
+        await waitFor(() => runtime.calls.length === n);
+        assert.equal(runtime.calls[n - 1]?.itemId, question.id);
+        runtime.finishNext();
+        await waitForInboxItemRemoved(scout.id, question.id);
+        await waitFor(() => idle);
+      }
+      assert.equal(otherWakes, 0);
+      assert.equal(runtime.calls.length, 2);
+      assert.equal(await readFile(join(stateDir, 'run', MEETING_WAKE_PREFIX + scout.id), 'utf8'), '1');
+    } finally {
+      unsubscribe();
+      await host.stop();
+    }
+  }));
+
+test('only fresh meeting work without a local worker emits a cross-process hint', () =>
+  withTempAnimaHome(async stateDir => {
+    const run = join(stateDir, 'run');
+    await mkdir(run);
+    const queue = queueFor('error'); // valid agent ID, also a reserved EventEmitter name
+    const off = onWake('error', () => {});
+    try {
+      await queue.enqueue(meetingQuestion(1));
+    } finally {
+      off();
+    }
+    assert.ok((await queue.enqueue(meetingQuestion(1))).duplicate);
+    assert.ok((await queue.enqueue(meetingQuestion(2), { holdUntilRun: true })).held);
+    await queue.enqueue(makeSlackEvent({
+      channelId: 'D-user', eventId: 'other', teamId: 'T-demo',
+      text: 'ordinary message', ts: '1770000010.000001', userId: 'U1',
+    }));
+    assert.deepEqual(await readdir(run), []);
+    await queue.enqueue(meetingQuestion(3));
+    assert.deepEqual(await readdir(run), [MEETING_WAKE_PREFIX + 'error']);
+  }));
+
+test('a failed cross-process hint leaves the question available to the fallback poll', () =>
+  withTempAnimaHome(async stateDir => {
+    const agentId = 'scout';
+    await ensureTestAgentConfig({ stateDir, agentId });
+    // A directory at the marker path makes the write fail even when running as root.
+    await mkdir(join(stateDir, 'run', MEETING_WAKE_PREFIX + agentId), { recursive: true });
+    const runtime = new ControlledRuntime();
+    let idle = false;
+    const worker = new AgentRuntimeWorker({
+      agentId, stateDir, agentRuntime: runtime, pollIntervalMs: 150,
+      queue: queueFor(agentId), onIdle: async () => { idle = true; },
+    }, silentLogger);
+    try {
+      worker.start();
+      await waitFor(() => idle);
+      const question = meetingQuestion(1);
+      await enqueueFromWeb(question);
+      await waitFor(() => runtime.calls.length === 1);
+      assert.equal(runtime.calls[0]?.itemId, question.id);
+      runtime.finishNext();
+      await waitForInboxItemRemoved(agentId, question.id);
+    } finally {
+      await worker.close();
+    }
+  }));
 
 test('runtime worker re-drains when a wake arrives before active drain clears', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-pending-redrain-test-'));

@@ -97,7 +97,9 @@ The active statuses come from `shared/inbox.ts`: `queued`, `running`, `completed
 
 With `cursorDelivery` on, a queued Slack wake receives the newest bounded context of its conversation. The envelope labels the original wake as a trigger, with received, queued, and (when claimed) start timestamps. If newer messages are included, it marks the trigger as earlier and asks the agent to reconcile later completion, cancellation, or reassignment before acting. Nothing decides that an older request is obsolete. Only queued wakes whose messages were actually shown on the same surface are coalesced at provider start: a context cursor alone cannot acknowledge an omitted request, and merged follow-ups leave unshown requests queued. A crash after provider delivery but before queue acknowledgement can repeat a request, never lose it. Wakes from other conversations stay queued.
 
-The wake signal is not the only scheduling mechanism. `server/runtime/runtime-worker.ts` subscribes with `onWake`, but it also has a fallback poll interval. The fallback covers stale-running crash recovery and cross-process enqueue cases.
+`signalWake` reaches workers in the same process. Zoom runs in the web process, so after a meeting item is queued it writes one byte to `run/meeting-wake.<agentId>` when there is no local listener. The runtime host's existing directory watcher signals that agent's worker immediately if Zoom is enabled. The file carries no meeting content. Only the queue can hand out work, so repeated notifications are safe.
+
+`server/runtime/runtime-worker.ts` also polls every 15 seconds by default. This covers missed file events, stale-running crash recovery and other cross-process enqueues.
 
 ### 6. Runtime worker
 

@@ -15,6 +15,7 @@ import { resolveAnimaHome, withAnimaHome } from '../anima-home.js';
 import { SealedSecretHandoffPendingStore } from '../env/sealed-secret-handoff-store.js';
 import { errorMessage, nowIso } from '../ids.js';
 import { WakeQueueService, wakeQueueServiceForAgent, type InboxItem } from '../inbox/wake-queue.service.js';
+import { MEETING_WAKE_PREFIX, signalWake } from '../inbox/wake-signal.js';
 import { MemoryCoherenceScheduler } from '../memory/memory-coherence-scheduler.js';
 import { createAgentRuntime } from '../providers/factory.js';
 import type { AgentProviderConfig } from '../providers/contract.js';
@@ -177,7 +178,7 @@ export class RuntimeHost {
   private reconcile?: Promise<void>;
   private healthPublish?: Promise<void>;
   private readonly configWatchers = new Map<string, FSWatcher>();
-  private restartCommandWatcher?: FSWatcher;
+  private runDirectoryWatcher?: FSWatcher;
   private configWatchDebounce?: NodeJS.Timeout;
   private bootHealthInitialized = false;
   private lastHandoffCleanupAt = 0;
@@ -228,7 +229,7 @@ export class RuntimeHost {
     await ensureAnimaHome(this.animaHome);
     await this.restartCommands.ensureDirectory();
     await this.health.ensureDirectory();
-    this.syncRestartCommandWatcher();
+    this.watchRunDirectory();
     await this.ensureDefaultSkills().catch((error: unknown) => {
       this.logger.error(`Default skill setup failed: ${errorMessage(error)}`);
     });
@@ -260,7 +261,8 @@ export class RuntimeHost {
     }
     await this.linear.stop();
     this.closeConfigWatchers();
-    this.closeRestartCommandWatcher();
+    this.runDirectoryWatcher?.close();
+    this.runDirectoryWatcher = undefined;
     await this.reconcile?.catch((error: unknown) => {
       this.logger.error(`Runtime host reconcile failed while stopping: ${errorMessage(error)}`);
     });
@@ -1020,28 +1022,28 @@ export class RuntimeHost {
     this.configWatchers.clear();
   }
 
-  private syncRestartCommandWatcher(): void {
-    if (this.restartCommandWatcher) return;
+  private watchRunDirectory(): void {
+    if (this.runDirectoryWatcher) return;
     const runDir = this.restartCommands.directory();
     try {
       const watcher = watch(runDir, { persistent: false }, (_event, filename) => {
-        if (filename && filename.toString() !== this.restartCommands.filename()) return;
-        this.scheduleConfigReconcile();
+        const name = filename?.toString();
+        if (name?.startsWith(MEETING_WAKE_PREFIX)) {
+          const id = name.slice(MEETING_WAKE_PREFIX.length);
+          if (this.agents.get(id)?.config.zoom?.enabled) signalWake(id);
+          return;
+        }
+        if (!name || name === this.restartCommands.filename()) this.scheduleConfigReconcile();
       });
       watcher.on('error', (error: unknown) => {
-        this.logger.error(`Runtime host restart-command watcher failed for ${runDir}: ${errorMessage(error)}`);
+        this.logger.error(`Runtime host run directory watcher failed for ${runDir}: ${errorMessage(error)}`);
         watcher.close();
-        if (this.restartCommandWatcher === watcher) this.restartCommandWatcher = undefined;
+        if (this.runDirectoryWatcher === watcher) this.runDirectoryWatcher = undefined;
       });
-      this.restartCommandWatcher = watcher;
+      this.runDirectoryWatcher = watcher;
     } catch (error) {
-      this.logger.error(`Runtime host restart-command watcher failed for ${runDir}: ${errorMessage(error)}`);
+      this.logger.error(`Runtime host run directory watcher failed for ${runDir}: ${errorMessage(error)}`);
     }
-  }
-
-  private closeRestartCommandWatcher(): void {
-    this.restartCommandWatcher?.close();
-    this.restartCommandWatcher = undefined;
   }
 
   private async shutdownStopOptions(): Promise<Parameters<RunningAgentHandle['stop']>[0]> {
