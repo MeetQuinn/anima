@@ -125,7 +125,7 @@ interface WakeQueueFilePersistence {
 
 export interface TakeNextRunnableInput {
   currentWorkerId?: string;
-  isWorkerAlive: (workerId: string) => boolean;
+  isWorkerAlive: (workerId: string, claimedAt?: string) => boolean;
   now?: Date;
   staleRunningMs?: number;
   workerId: string;
@@ -336,8 +336,12 @@ export class WakeQueueStore {
       for (const [itemId, item] of Object.entries(current.items)) {
         if (item.handling.status !== 'running') continue;
         if (!shouldRecoverRunningItem(item, input, nowMs)) continue;
+        // The run died with its process, so its item continues as after a restart.
+        // Follow-ups appended to that run are delivered again as they were.
+        const wasRunning = isPrimaryRunningInboxItem(item);
         const requeued = requeuedItem(item, nowText, {
-          ...(item.handling.drainRequestedAt ? { resumeReason: 'runtime_restart' as const } : {}),
+          ...(item.handling.drainRequestedAt || wasRunning ? { resumeReason: 'runtime_restart' as const } : {}),
+          interrupted: wasRunning && !item.handling.drainRequestedAt,
         });
         next[itemId] = requeued;
         recovered.push(requeued);
@@ -758,6 +762,8 @@ function itemSortAt(item: InboxItem): string {
 export interface RequeueOptions {
   /** Bounded rate-limit deferral counter carried on the requeued item. */
   deferrals?: number;
+  /** Anima went down during the item's run without a requested restart: count it. */
+  interrupted?: boolean;
   /** Keep the item queued but unclaimable until this ISO instant. */
   notBefore?: string;
   resumeReason?: 'deferred_retry' | 'runtime_restart' | 'stalled_run';
@@ -811,6 +817,7 @@ function requeuedItem(
       ...(options.resumeReason ? { resumeReason: options.resumeReason } : {}),
       ...(options.notBefore ? { notBefore: options.notBefore } : {}),
       ...(options.deferrals !== undefined ? { deferrals: options.deferrals } : {}),
+      ...(options.interrupted ? { interruptions: (item.handling.interruptions ?? 0) + 1 } : {}),
       status: 'queued',
       updatedAt: now,
     },
@@ -871,7 +878,9 @@ function shouldRecoverRunningItem(
   input: TakeNextRunnableInput,
   nowMs: number,
 ): boolean {
-  const workerAlive = item.handling.workerId ? input.isWorkerAlive(item.handling.workerId) : false;
+  const workerAlive = item.handling.workerId
+    ? input.isWorkerAlive(item.handling.workerId, item.handling.startedAt)
+    : false;
   const workerReplaced = workerChangedInCurrentProcess(item.handling.workerId, input.currentWorkerId);
   return !workerAlive || workerReplaced || staleRunningItem(item, nowMs, input.staleRunningMs);
 }

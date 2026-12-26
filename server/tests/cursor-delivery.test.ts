@@ -1899,6 +1899,40 @@ test('merged follow-up membership includes only requests actually rendered', asy
   });
 });
 
+test('follow-ups delivered again after a restart come oldest first', async () => {
+  await withEnabledStore(async (store, agentId, queue) => {
+    const observed = async (n: number) => {
+      const event = slackItem({ channelId: 'D-again', messageTs: `${n}.0`, text: `request-${n}` });
+      await store.observe({ teamId: 'T1', channelId: event.channelId, messageTs: event.messageTs,
+        text: event.text!, userId: 'U1' });
+      return event;
+    };
+    const plan = async (item: SlackInboxItem) => {
+      const prepared = await prepareCursorDelivery({ agentId, item, store });
+      assert.equal(prepared.kind, 'prepared');
+      return prepared.kind === 'prepared' ? prepared.plan : undefined;
+    };
+    let waiting = [await observed(1), await observed(2), await observed(3)];
+    await commitCursorDelivery({ plan: (await plan(waiting[2]!))!, queue, store });
+    waiting.push(await observed(4));
+
+    const deliveries: string[][] = [];
+    while (waiting.length > 0) {
+      const grouped = groupFollowupContexts(await Promise.all(waiting.map(async (item) => (
+        { item, cursorDelivery: await plan(item) } as RuntimeItemContext))));
+      const unit = grouped.units[0]!;
+      assert.ok(unit.kind === 'slack_group' && unit.members.length > 0);
+      if (unit.kind !== 'slack_group') return;
+      await commitCursorDelivery({ plan: unit.mergedPlan, queue, store });
+      const delivered = unit.members.map((member) => member.item.id);
+      deliveries.push(unit.members.map((member) => (member.item as SlackInboxItem).text!));
+      waiting = waiting.filter((item) => !delivered.includes(item.id));
+    }
+    // Only request-4 is new, and new messages come with whichever delivery is next.
+    assert.deepEqual(deliveries, [['request-1', 'request-4'], ['request-2'], ['request-3']]);
+  });
+});
+
 test('worker drains a mention omitted from the first bounded context after a long primary', async () => {
   await withEnabledStore(async (store, agentId, queue, stateDir) => {
     const runtime = new class extends ControlledRuntime {

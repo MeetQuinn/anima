@@ -36,10 +36,11 @@ import {
   type ProviderRetryOptions,
 } from './provider-runner.js';
 import { classifyProviderRetry } from '../providers/provider-retry.js';
-import type { RuntimeItemFailure } from './failure-notice.js';
+import { RunInterruptedError, type RuntimeItemFailure } from './failure-notice.js';
 import { defaultAgentHealthService, isProviderFailureReason } from './agent-health.service.js';
 import { runtimeSessionServiceForAgent } from './runtime-session.service.js';
 import { activitiesTaggedToItem } from './item-activities.js';
+import { isWorkerAlive } from './worker-liveness.js';
 import type { AgentRuntimeHandleSnapshot } from '../../shared/snapshot.js';
 import { TeamRunLimiter } from './team-run-limiter.js';
 import {
@@ -60,6 +61,8 @@ const STALE_RUNNING_RECOVERY_MS = 30 * 60 * 1000;
  * reported reset (bounded in provider-retry.ts), so this is hours, not minutes.
  */
 export const MAX_RATE_LIMIT_DEFERRALS = 6;
+/** How often an item continues after Anima went down during its run. The run itself may be the cause. */
+export const MAX_INTERRUPTIONS = 3;
 
 interface AgentRuntimeWorkerOptions extends RuntimeWorkerConfig {
   agentRuntime: AgentRuntime;
@@ -80,7 +83,7 @@ interface AgentRuntimeWorkerOptions extends RuntimeWorkerConfig {
   pollIntervalMs?: number;
   providerRetry?: ProviderRetryOptions;
   queue: WakeQueueService;
-  workerIsAlive?: (workerId: string) => boolean;
+  workerIsAlive?: (workerId: string, claimedAt?: string) => boolean;
   workerId?: string;
 }
 
@@ -91,7 +94,7 @@ export interface AgentRuntimeWorkerCloseOptions {
 }
 
 export class AgentRuntimeWorker {
-  private readonly workerIsAlive: (workerId: string) => boolean;
+  private readonly workerIsAlive: (workerId: string, claimedAt?: string) => boolean;
   private readonly workerId: string;
   private readonly idleTimeoutMs: number;
   private readonly stallTimeoutMs: number;
@@ -336,6 +339,8 @@ export class AgentRuntimeWorker {
     try {
       context = await runtimeContextForItemId(item.id, this.options, this.queue);
       const activeContext = context;
+      const interruptions = item.handling.interruptions ?? 0;
+      if (interruptions > MAX_INTERRUPTIONS) throw new RunInterruptedError(interruptions);
 
       // Prepare cursor delivery (flag-off → disabled, no behavior change).
       const prepared = await prepareCursorDelivery({
@@ -563,10 +568,10 @@ export class AgentRuntimeWorker {
         await this.queue.requeueAppendedTo(item.id);
         if (context) await this.notifyItemFailed(context, error, recordedFailure);
       }
-      if (abortReason === 'restart_drain') {
+      if (abortReason && continuesAfterStart(abortReason)) {
         this.logger.log(JSON.stringify({
           agentRuntime: this.options.agentRuntime.kind,
-          event: 'runtime.drained_for_restart',
+          event: abortReason === 'shutdown' ? 'runtime.requeued_at_shutdown' : 'runtime.drained_for_restart',
           itemId: item.id,
           workerId: this.workerId,
         }, null, 2));
@@ -816,9 +821,12 @@ export class AgentRuntimeWorker {
     abortReason: ItemStopReason,
     handle: ActiveRunHandle,
   ): Promise<boolean> {
-    if (abortReason === 'restart_drain') {
+    if (continuesAfterStart(abortReason)) {
       await recordRuntimeAborted({ agentId: this.options.agentId, itemId: context.item.id }, abortReason);
-      await this.queue.requeue(context.item.id, { resumeReason: 'runtime_restart' });
+      await this.queue.requeue(context.item.id, {
+        interrupted: abortReason === 'shutdown',
+        resumeReason: 'runtime_restart',
+      });
       await this.queue.requeueAppendedTo(context.item.id);
       return false;
     }
@@ -879,14 +887,7 @@ function abortReasonOf(signal: AbortSignal): ItemStopReason | undefined {
     : undefined;
 }
 
-function isWorkerAlive(workerId: string): boolean {
-  const pidText = workerId.split(':').at(-1);
-  const pid = pidText ? Number.parseInt(pidText, 10) : Number.NaN;
-  if (!Number.isFinite(pid) || pid <= 0) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+/** Anima itself is stopping, so nobody ended this run: it goes on when Anima is back. */
+function continuesAfterStart(reason: ItemStopReason): boolean {
+  return reason === 'restart_drain' || reason === 'shutdown';
 }

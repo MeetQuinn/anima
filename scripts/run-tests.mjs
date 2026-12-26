@@ -197,6 +197,7 @@ const groups = {
     'runtime-worker-stall.test.js',
     'runtime-worker-followups.test.js',
     'runtime-worker-intake-pause.test.js',
+    'runtime-worker-interrupted.test.js',
     'team-run-limit.test.js',
     'runtime-worker-wake.test.js',
     'services.test.js',

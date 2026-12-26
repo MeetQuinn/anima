@@ -365,8 +365,14 @@ export function groupFollowupContexts(contexts: RuntimeItemContext[]): {
     }
     const key = primarySurfaceId(unit.mergedPlan);
     const acc = groups.get(key)!;
+    // A message that no plan has a row for is only shown as the trigger. After a restart those
+    // are the repeated ones, already behind the cursor: go through them oldest first.
+    const rows = new Set(acc.plans.flatMap(
+      (plan) => plan.surfaces.flatMap((surface) => surface.entries.map((entry) => entry.eventId)),
+    ));
+    const rowless = acc.members.find((member) => !rows.has(triggerEventId(member.item as SlackInboxItem)));
+    const baseTrigger = (rowless ?? acc.members[acc.members.length - 1]!).item as SlackInboxItem;
     // Union files onto trigger before merge so envelope budget includes them.
-    const baseTrigger = acc.members[acc.members.length - 1]!.item as SlackInboxItem;
     const triggerItem = mergeSlackInboxAttachments(
       acc.members.map((m) => m.item as SlackInboxItem),
       baseTrigger,

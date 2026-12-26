@@ -238,7 +238,7 @@ export class WakeQueueService {
     return this.store.failAppendedTo(parentItemId);
   }
 
-  async requeue(itemId: string, options: { resumeReason?: 'runtime_restart' } = {}): Promise<void> {
+  async requeue(itemId: string, options: { interrupted?: boolean; resumeReason?: 'runtime_restart' } = {}): Promise<void> {
     await this.store.requeue(itemId, options);
     signalWake(this.agentId);
   }

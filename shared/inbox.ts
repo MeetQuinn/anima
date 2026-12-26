@@ -28,6 +28,8 @@ export const InboxItemHandling = z.object({
    * never starts a run by itself, and is released when the agent next starts one.
    */
   heldAt: z.string().optional(),
+  /** Times Anima went down, other than for a requested restart, while a run was working on this item (bounded by the worker). */
+  interruptions: z.number().int().nonnegative().optional(),
   /**
    * When set, the item stays queued but workers must not claim it before this
    * instant. Used for provider rate-limit deferral.

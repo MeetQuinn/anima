@@ -8,6 +8,14 @@ import { ProviderTurnFailedError, providerFailureReasonFromError } from '../prov
 import { recordRuntimeEvent } from './activity.js';
 import { SLACK_NO_UNFURL } from '../tools/slack-message-format.js';
 
+/** Anima stopped during every run of an item so far, so the worker doesn't start another one. */
+export class RunInterruptedError extends Error {
+  constructor(interruptions: number) {
+    super(`Anima stopped ${interruptions} times while I was working on it`);
+    this.name = 'RunInterruptedError';
+  }
+}
+
 /** Why the runtime gave up on an inbox item, as passed to the failure-notice hook. */
 export interface RuntimeItemFailure {
   error: unknown;
@@ -31,6 +39,9 @@ const MAX_REASON_CHARS = 160;
  * asked needs the failure and a safe next step, not the provider's full diagnostic.
  */
 export function failureNoticeText(failure: RuntimeItemFailure): string {
+  if (failure.error instanceof RunInterruptedError) {
+    return `⚠️ I've given up on this message (${failureReasonSummary(failure)}). Some actions may already have run; please check progress before asking me to continue.`;
+  }
   if (failure.error instanceof ProviderTurnFailedError) {
     return `⚠️ This turn failed (${failureReasonSummary(failure)}). Some actions may already have run. I haven't automatically retried; please check progress before asking me to continue.`;
   }
@@ -38,6 +49,7 @@ export function failureNoticeText(failure: RuntimeItemFailure): string {
 }
 
 export function failureReasonSummary(failure: RuntimeItemFailure): string {
+  if (failure.error instanceof RunInterruptedError) return failure.error.message;
   const reason = providerFailureReasonFromError(failure.error);
   const attempts = failure.retryAttempts > 0 ? ` after ${failure.retryAttempts} ${failure.retryAttempts === 1 ? 'retry' : 'retries'}` : '';
   if (failure.retryClass === 'rate_limit_deferrals_exhausted' || reason === 'provider_rate_limited') {

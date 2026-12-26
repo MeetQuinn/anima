@@ -679,6 +679,8 @@ test('wake queue recovery requeues live items from a previous worker generation 
   assert.equal(claimed?.id, event.id);
   assert.equal(claimed?.handling.status, 'running');
   assert.equal(claimed?.handling.workerId, 'scout:new-worker:12345');
+  assert.equal(claimed?.handling.resumeReason, 'runtime_restart');
+  assert.equal(claimed?.handling.interruptions, 1);
 });
 
 test('wake queue recovery leaves fresh live-worker items from another process alone', async () => {
