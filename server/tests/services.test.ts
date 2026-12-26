@@ -480,7 +480,8 @@ test('a background service started by a dashboard upgrade or restart leaves that
   const slice = '0::/user.slice/user-1000.slice/user@1000.service/app.slice';
   for (const unit of ['anima-runtime-upgrade-379-1798309381836', 'anima-services-restart-1008-1798309491826']) {
     assert.deepEqual(systemdBackgroundCommand(command, `${slice}/${unit}.service\n`), [
-      'systemd-run', '--user', '--scope', '--quiet', '--collect', '--', ...command,
+      'systemd-run', '--user', '--scope', '--quiet', '--collect', '--',
+      'sh', '-c', '(loginctl enable-linger &); exec "$@"', 'sh', ...command,
     ]);
   }
   for (const cgroup of ['', '0::/\n', '0::/user.slice/user-1000.slice/session-4.scope\n', `${slice}/run-r2f0a.scope\n`]) {

@@ -49,12 +49,18 @@ export async function systemdServiceInstalled(spec: Pick<ServiceSpec, 'animaHome
  * upgrade from 0.1.40 or earlier runs in a transient unit even without
  * installed services, and so does an upgrade or restart when only the
  * dashboard is installed. systemd kills what is left in that unit when it
- * finishes, so the service needs a scope of its own. `systemd-run --scope`
- * becomes the command it runs: the pid stays the service's.
+ * finishes, so the service needs a scope of its own. That scope ends with
+ * the user's last login unless linger is on, and stopping the old services can
+ * be what ends that login. Turning it on runs beside the service, so it can't
+ * hold up the start, and the service log says so if it is refused. Each step
+ * becomes the next command: the pid stays the service's.
  */
 export function systemdBackgroundCommand(command: [string, ...string[]], cgroup: string): [string, ...string[]] {
   if (!/\/anima-(?:runtime-upgrade|services-restart)-[^/]+\.service$/m.test(cgroup)) return command;
-  return ['systemd-run', '--user', '--scope', '--quiet', '--collect', '--', ...command];
+  return [
+    'systemd-run', '--user', '--scope', '--quiet', '--collect', '--',
+    'sh', '-c', '(loginctl enable-linger &); exec "$@"', 'sh', ...command,
+  ];
 }
 
 export async function installSystemdService(spec: ServiceSpec, options: SupervisorOptions): Promise<SystemdStatus> {
