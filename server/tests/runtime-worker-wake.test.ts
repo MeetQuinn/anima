@@ -123,6 +123,8 @@ test('web onboarding and Retry now wake the intended idle worker without Zoom or
     const host = new RuntimeHost({ pollIntervalMs: 60_000 }, {
       animaHome: stateDir, loadAgents: async () => [scout, other],
       ensureDefaultSkills: async () => {}, validateAgent: () => {}, logger: silentLogger,
+      // Once the agent has a message, any host pass would queue a Dreaming run, which nothing here finishes.
+      memoryCoherenceScheduler: { async reconcile() {} },
       startAgent: async agent => {
         const worker = new AgentRuntimeWorker({
           agentId: agent.id, stateDir, queue: queueFor(agent.id), agentRuntime: runtime,
