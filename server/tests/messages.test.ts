@@ -280,7 +280,7 @@ test("literal/code mentions do not count as agent address; real entities and mar
   );
 });
 
-test("a Slack forward with no comment gets a stand-in body; other attachments do not", () => {
+test("a Slack forward with no comment gets a stand-in body", () => {
   const forwarded = {
     author_id: "U-author",
     channel_id: "C-source",
@@ -300,11 +300,85 @@ test("a Slack forward with no comment gets a stand-in body; other attachments do
   // The sender's own comment is the body; the forward stays a preview beside it.
   const commented = { attachments: [forwarded], text: "see this" };
   assert.equal(withCanonicalSlackVisibleText(commented), commented);
+});
 
-  // An attachment that is not a Slack message (an alert card, a link card) is not
-  // rendered for agents, so it must not turn an empty message into a deliverable one.
-  const card = { attachments: [{ fallback: "CPU high", title: "Alert" }], text: "" };
-  assert.equal(withCanonicalSlackVisibleText(card), card);
+// The shape Grafana posts: no text and no blocks, everything in the card.
+const alertCard = {
+  color: "D63232",
+  fallback: "[FIRING:1] Disk almost full",
+  footer: "Grafana v9.3.8",
+  mrkdwn_in: ["pretext"],
+  pretext: "<@UKAI00>",
+  text: "web-1 has 2 GiB free",
+  title: "[FIRING:1] Disk almost full",
+  title_link: "https://grafana.example.com/alerting/list",
+};
+const alertText = [
+  "<@UKAI00>",
+  "<https://grafana.example.com/alerting/list|[FIRING:1] Disk almost full>",
+  "web-1 has 2 GiB free",
+  "Grafana v9.3.8",
+].join("\n");
+
+test("an app's card is part of the message, and applying it twice changes nothing", () => {
+  const once = withCanonicalSlackVisibleText({ attachments: [alertCard], text: "" });
+  assert.equal(once.text, alertText);
+  assert.equal(withCanonicalSlackVisibleText(once), once);
+
+  const besideText = withCanonicalSlackVisibleText({ attachments: [alertCard], text: "New alert" });
+  assert.equal(besideText.text, `New alert\n\n${alertText}`);
+  assert.equal(slackVisibleMessageText(besideText), besideText.text);
+
+  const besideBlocks = {
+    attachments: [
+      { fields: [{ short: true, title: "Branch", value: "main" }, { value: "2 failed" }] },
+      { blocks: [{ text: { text: "*Build 12*", type: "mrkdwn" }, type: "section" }], fallback: "[no preview available]" },
+      { fallback: "Only a fallback" },
+    ],
+    blocks: [{ text: { text: "Build finished", type: "mrkdwn" }, type: "section" }],
+    text: "cut",
+  };
+  const expected = "Build finished\n\nBranch: main\n2 failed\n\n*Build 12*\n\nOnly a fallback";
+  assert.equal(slackVisibleMessageText(besideBlocks), expected);
+  assert.equal(slackVisibleMessageText(withCanonicalSlackVisibleText(besideBlocks)), expected);
+});
+
+test("a preview Slack adds for a link is not part of the message", () => {
+  for (const preview of [
+    { from_url: "https://example.com/post", original_url: "https://example.com/post", text: "<@UKAI00> wrote", title: "A post" },
+    { app_unfurl_url: "https://example.com/issue/1", is_app_unfurl: true, text: "<@UKAI00>", title: "Issue 1" },
+    { channel_id: "C1", is_msg_unfurl: true, text: "<@UKAI00> hi" },
+  ]) {
+    const message = { attachments: [preview], text: "look at https://example.com" };
+    assert.equal(slackVisibleMessageText(message), message.text);
+    assert.equal(slackEventMentionsUserId(message, "UKAI00"), false);
+  }
+});
+
+test("a mention in an app's card addresses the agent, code and literal text do not", () => {
+  const block = { text: { text: "Done", type: "mrkdwn" }, type: "section" };
+  assert.equal(slackEventMentionsUserId({ attachments: [alertCard], text: "" }, "UKAI00"), true);
+  assert.equal(slackEventMentionsUserId({ attachments: [alertCard], blocks: [block], text: "Done" }, "UKAI00"), true);
+  assert.equal(slackEventMentionsUserId({ attachments: [alertCard], text: "" }, "UOTHER"), false);
+  const inBlocks = (type: string) => ({ attachments: [{ blocks: [{ text: { text: "<@UKAI00> look", type }, type: "section" }] }] });
+  assert.equal(slackEventMentionsUserId(inBlocks("mrkdwn"), "UKAI00"), true);
+  assert.equal(slackEventMentionsUserId(inBlocks("plain_text"), "UKAI00"), false);
+  assert.equal(slackEventMentionsUserId({ attachments: [{ text: "write `<@UKAI00>`" }] }, "UKAI00"), false);
+});
+
+test("Slack transcript lines show an app's card", () => {
+  const output = slackTranscriptOutput(
+    [{ attachments: [alertCard], bot_id: "B-alerts", text: "", ts: "1770000200.000005", user: "U-alerts" }],
+    { channel: "C-alerts", limit: 1 },
+    {
+      actors: new Map([["U-alerts", "@alerts"]]),
+      channelMentions: new Map(),
+      timezones: new Map(),
+      userMentions: new Map([["UKAI00", "@kai"]]),
+    },
+    { hasMore: false, nextCursor: "" },
+  );
+  assert.match(output, /@alerts: @kai\n<https:\/\/grafana[^>]*>\nweb-1 has 2 GiB free\nGrafana v9\.3\.8$/);
 });
 
 test("Slack visible message text restores complete rich text and tables from blocks", () => {

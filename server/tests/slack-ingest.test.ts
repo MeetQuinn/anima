@@ -13,6 +13,7 @@ import { SlackInboxItem } from '../../shared/inbox.js';
 import { buildCodeAgentDeliveryPrompt, renderSlackCursorExtras } from '../runtime/delivery-prompt.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { slackMessageContentForText } from '../tools/slack-message-format.js';
+import { withCanonicalSlackVisibleText } from '../slack/message-text.js';
 import { withAnimaHome } from './anima-home.js';
 import { defaultAgentConfig, withTempAnimaHome, writeAgentConfigs, withTimeout } from './helpers/harness.js';
 import { makeSlackEvent } from './helpers/slack.js';
@@ -575,7 +576,7 @@ test('hanging preview request times out before enqueue; late results cannot muta
     });
     assert.ok(performance.now() - startedAt < 1_000);
     assert.equal(item.previewStatus, 'unavailable');
-    assert.equal(item.text, linkEvent.text);
+    assert.equal(item.text, `${linkEvent.text}\n\nordinary attachment must not suppress lookup`);
     const parsed = SlackInboxItem.parse(item);
     assert.equal(parsed.previewStatus, 'unavailable');
     assert.match(buildCodeAgentDeliveryPrompt(parsed), /Preview not yet obtained/);
@@ -593,9 +594,13 @@ test('hanging preview request times out before enqueue; late results cannot muta
   });
 });
 
-test('ordinary messages and already attached previews do not create a preview client or wait', async () => {
+test('ordinary messages, links in a card and already attached previews do not create a preview client or wait', async () => {
   await withIngestHome(async () => {
+    const linkInCard = { ...linkEvent, attachments: [{ text: `Runbook: ${sharedLink}`, title: 'CPU high' }], text: 'New alert' };
     for (const event of [
+      linkInCard,
+      withCanonicalSlackVisibleText(linkInCard),
+      withCanonicalSlackVisibleText({ ...linkInCard, text: '' }),
       { ...linkEvent, text: 'plain message', attachments: undefined },
       { ...linkEvent, attachments: [previewAttachment] },
     ]) {
