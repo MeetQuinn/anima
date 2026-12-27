@@ -7,8 +7,8 @@ import { classifyProviderFailureReason, ProviderTurnFailedError } from './provid
 import { type RunningChildProcess } from './child-process.js';
 import {
   claudeCommonArgs,
-  claudeFastModeArgs,
   claudeProviderEnv,
+  claudeSettingsArgs,
   writeSystemPromptFile,
 } from './claude-launch.js';
 import { createClaudeJsonlActivityMapper, parseClaudeRuntimeOutput } from './claude-events.js';
@@ -199,9 +199,11 @@ export class ClaudeCodeAgentRuntime extends ControllerAgentRuntime<ClaudeStreamJ
     ];
     if (providerSession) args.push('--resume', providerSession.id);
     args.push(...claudeCommonArgs(this.config, systemPromptFilePath));
-    // Raw Runtime Arguments remain the advanced override when they also set
-    // `--settings`: Claude Code uses the last CLI settings source wholesale.
-    return [...claudeFastModeArgs(this.config), ...this.providerArgs, ...args];
+    // Runtime Arguments come first, because they may name the program that starts
+    // Claude Code. One that sets `--settings` replaces Anima's: Claude Code would
+    // use only the last.
+    const ownSettings = this.providerArgs.some((arg) => arg === '--settings' || arg.startsWith('--settings='));
+    return [...this.providerArgs, ...(ownSettings ? [] : claudeSettingsArgs(this.config)), ...args];
   }
 }
 

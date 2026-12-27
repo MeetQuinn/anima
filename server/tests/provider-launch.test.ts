@@ -1,20 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
 import { sleep, waitFor } from './helpers/harness.js';
 import type { ProviderChildHealthSnapshot } from '../../shared/snapshot.js';
 import {
+  CLAUDE_COMPACT_INSTRUCTIONS,
   CLAUDE_DEFAULT_AUTO_COMPACT_WINDOW,
   CLAUDE_DISABLE_AUTO_MEMORY,
   CLAUDE_DISALLOWED_TOOLS,
-  CLAUDE_FAST_MODE_SETTINGS,
   claudeAutoCompactWindowFor,
   claudeCommonArgs,
-  claudeFastModeArgs,
   claudeProviderEnv,
+  claudeSettingsArgs,
 } from '../providers/claude-launch.js';
 import {
   ANTIGRAVITY_FALLBACK_CONTEXT_LIMIT_TOKENS,
@@ -33,6 +35,7 @@ import type {
   AgentRuntimeFollowupResult,
   AgentRuntimeInput,
   AgentRuntimeResult,
+  ClaudeCodeAgentProviderConfig,
 } from '../providers/contract.js';
 
 for (const kind of ['codex-cli', 'claude-code', 'kimi-cli', 'grok-cli', 'opencode-cli', 'pi'] as const) {
@@ -150,13 +153,36 @@ test('claude common args leave Chrome disabled by default and carry optional con
 });
 
 test('claude fast mode is an explicit per-agent launch opt-in', () => {
-  assert.deepEqual(claudeFastModeArgs({ kind: 'claude-code' }), []);
-  assert.deepEqual(claudeFastModeArgs({ fastMode: false, kind: 'claude-code' }), []);
-  assert.deepEqual(claudeFastModeArgs({ fastMode: true, kind: 'claude-code' }), [
-    '--settings',
-    CLAUDE_FAST_MODE_SETTINGS,
-  ]);
+  assert.equal('fastMode' in claudeSettings({ kind: 'claude-code' }), false);
+  assert.equal('fastMode' in claudeSettings({ fastMode: false, kind: 'claude-code' }), false);
+  assert.equal(claudeSettings({ fastMode: true, kind: 'claude-code' })['fastMode'], true);
 });
+
+test('every claude agent asks for a short summary that replaces the one before, with or without fast mode', async () => {
+  for (const config of [{ kind: 'claude-code' }, { fastMode: true, kind: 'claude-code' }] as const) {
+    // No matcher: `/compact` and automatic compaction both get it.
+    assert.deepEqual(Object.keys(claudeSettings(config).hooks), ['PreCompact']);
+    const [group] = claudeSettings(config).hooks.PreCompact;
+    assert.deepEqual(Object.keys(group), ['hooks']);
+    // Claude Code runs the command in a shell and adds what it prints to its own instructions.
+    const { stdout } = await promisify(execFile)('/bin/sh', ['-c', group.hooks[0].command]);
+    assert.equal(stdout, `${CLAUDE_COMPACT_INSTRUCTIONS}\n`);
+  }
+
+  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /under 8,000 tokens; shorter is better/);
+  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /It replaces every earlier summary/);
+  // What must survive the cut, however short the summary gets.
+  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /what you and others promised and by when/);
+  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /Keep standing instructions and limits word for word/);
+});
+
+// The JSON of the one `--settings` source the launch passes.
+function claudeSettings(config: ClaudeCodeAgentProviderConfig) {
+  const [flag, json, ...rest] = claudeSettingsArgs(config);
+  assert.equal(flag, '--settings');
+  assert.deepEqual(rest, []);
+  return JSON.parse(json!);
+}
 
 test('antigravity provider env passes a context limit only when the agent sets one', () => {
   assert.deepEqual(antigravityProviderEnv({ kind: 'antigravity-cli' }), {});

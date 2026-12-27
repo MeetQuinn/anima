@@ -21,7 +21,17 @@ export const CLAUDE_DEFAULT_MCP_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
 // 5 MB; resuming restores the same conversation. Only the launch environment can
 // turn it on, not a settings `env` block.
 export const CLAUDE_DEFAULT_TRANSCRIPT_LOCAL_GC = '1';
-export const CLAUDE_FAST_MODE_SETTINGS = JSON.stringify({ fastMode: true });
+// Claude Code writes a summary when it compacts, and the agent can do nothing
+// else meanwhile. Its own instructions set no length and ask for earlier
+// summaries to be carried over, so in a session that lives for weeks the summary
+// only grows, and with it the minutes that people wait at each compaction.
+// The number is there because the text without it lost a promise after a few
+// compactions, and with it none did. The summaries stayed below it.
+export const CLAUDE_COMPACT_INSTRUCTIONS = `Keep this summary under 8,000 tokens; shorter is better. You write it again at every compaction. Nobody can reach you while you write it, and every later step reads all of it.
+
+It replaces every earlier summary. Write it new from where things stand now instead of carrying an earlier one over, and leave out what is finished, answered, merged or no longer true.
+
+Give full detail only to what is still open: what was asked, by whom and where, what is done, what is next, what you and others promised and by when, and the ids and links it needs. Keep standing instructions and limits word for word. Quote other user messages only while they are still open. For what your notes already say, name the file.`;
 export const CLAUDE_DISALLOWED_TOOLS = [
   'AskUserQuestion',
   'CronCreate',
@@ -57,8 +67,15 @@ export function claudeCommonArgs(
   return args;
 }
 
-export function claudeFastModeArgs(config: ClaudeCodeAgentProviderConfig): string[] {
-  return config.fastMode ? ['--settings', CLAUDE_FAST_MODE_SETTINGS] : [];
+/** One `--settings` source: Claude Code uses only the last one it is given. */
+export function claudeSettingsArgs(config: ClaudeCodeAgentProviderConfig): string[] {
+  // What a PreCompact hook prints is added to Claude Code's instructions for the summary.
+  const command = `printf '%s\\n' ${shellQuote(CLAUDE_COMPACT_INSTRUCTIONS)}`;
+  const settings: Record<string, unknown> = {
+    hooks: { PreCompact: [{ hooks: [{ type: 'command', command }] }] },
+  };
+  if (config.fastMode) settings['fastMode'] = true;
+  return ['--settings', JSON.stringify(settings)];
 }
 
 export function claudeAutoCompactWindowFor(
@@ -81,4 +98,8 @@ export async function writeSystemPromptFile(
   await mkdir(dirname(input.systemPromptFilePath), { recursive: true });
   await writeFile(input.systemPromptFilePath, input.systemPrompt, 'utf8');
   return input.systemPromptFilePath;
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }
