@@ -97,7 +97,9 @@ The active statuses come from `shared/inbox.ts`: `queued`, `running`, `completed
 
 With `cursorDelivery` on, a queued Slack wake receives the newest bounded context of its conversation. The envelope labels the original wake as a trigger, with received, queued, and (when claimed) start timestamps. If newer messages are included, it marks the trigger as earlier and asks the agent to reconcile later completion, cancellation, or reassignment before acting. Nothing decides that an older request is obsolete. Only queued wakes whose messages were actually shown on the same surface are coalesced at provider start: a context cursor alone cannot acknowledge an omitted request, and merged follow-ups leave unshown requests queued. A crash after provider delivery but before queue acknowledgement can repeat a request, never lose it. Wakes from other conversations stay queued.
 
-The wake signal is not the only scheduling mechanism. `server/runtime/runtime-worker.ts` subscribes with `onWake`, but it also has a fallback poll interval. The fallback covers stale-running crash recovery and cross-process enqueue cases.
+`signalWake` wakes a local worker for the same Anima home and agent immediately. If there is no local listener, the writer updates one byte in `run/wake.<agentId>`. The runtime host already watches that directory and forwards the notification to the matching worker. The file contains no message content. Only the queue can hand out work, so repeated notifications are safe.
+
+This works for any transport, including web requests such as owner onboarding, Retry now, and Zoom. Held and staged items wait for release or publication. Deferred and quiet requeues stay silent. The worker still polls every 15 seconds by default to pick up due work, recover from missed notifications, and reclaim stale running items.
 
 ### 6. Runtime worker
 
