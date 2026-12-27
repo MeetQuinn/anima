@@ -34,7 +34,7 @@ export function systemdSupported(): boolean {
   return process.platform === 'linux';
 }
 
-export async function systemdServiceInstalled(spec: ServiceSpec): Promise<boolean> {
+export async function systemdServiceInstalled(spec: Pick<ServiceSpec, 'animaHome' | 'id'>): Promise<boolean> {
   if (!systemdSupported()) return false;
   try {
     await stat(systemdUnitPath(spec));
@@ -42,6 +42,25 @@ export async function systemdServiceInstalled(spec: ServiceSpec): Promise<boolea
   } catch {
     return false;
   }
+}
+
+/**
+ * The command that starts a background service from the given cgroup. An
+ * upgrade from 0.1.40 or earlier runs in a transient unit even without
+ * installed services, and so does an upgrade or restart when only the
+ * dashboard is installed. systemd kills what is left in that unit when it
+ * finishes, so the service needs a scope of its own. That scope ends with
+ * the user's last login unless linger is on, and stopping the old services can
+ * be what ends that login. Turning it on runs beside the service, so it can't
+ * hold up the start, and the service log says so if it is refused. Each step
+ * becomes the next command: the pid stays the service's.
+ */
+export function systemdBackgroundCommand(command: [string, ...string[]], cgroup: string): [string, ...string[]] {
+  if (!/\/anima-(?:runtime-upgrade|services-restart)-[^/]+\.service$/m.test(cgroup)) return command;
+  return [
+    'systemd-run', '--user', '--scope', '--quiet', '--collect', '--',
+    'sh', '-c', '(loginctl enable-linger &); exec "$@"', 'sh', ...command,
+  ];
 }
 
 export async function installSystemdService(spec: ServiceSpec, options: SupervisorOptions): Promise<SystemdStatus> {
@@ -240,14 +259,14 @@ export function systemdUnitNodePath(unit: string): string | undefined {
   return match[1].replace(/\\(.)/g, '$1').replaceAll('%%', '%');
 }
 
-export function systemdServiceName(spec: ServiceSpec): string {
+export function systemdServiceName(spec: Pick<ServiceSpec, 'animaHome' | 'id'>): string {
   const defaultHome = resolve(homedir(), '.anima');
   if (resolve(spec.animaHome) === defaultHome) return `ai.meetquinn.anima.${spec.id}.service`;
   const digest = createHash('sha256').update(resolve(spec.animaHome)).digest('hex').slice(0, 10);
   return `ai.meetquinn.anima.${digest}.${spec.id}.service`;
 }
 
-export function systemdUnitPath(spec: ServiceSpec): string {
+export function systemdUnitPath(spec: Pick<ServiceSpec, 'animaHome' | 'id'>): string {
   return join(systemdConfigHome(), 'systemd', 'user', systemdServiceName(spec));
 }
 

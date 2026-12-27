@@ -254,7 +254,7 @@ test('runtime upgrade worker rolls metadata back when target artifact is incompl
   }
 });
 
-test('runtime upgrade worker uses a transient systemd user unit on Linux', () => {
+test('runtime upgrade worker leaves the unit of an installed systemd dashboard', () => {
   const plan = runtimeUpgradeWorkerSpawnPlan({
     animactlScript: '/opt/anima/current/node_modules/@meetquinn/animactl/dist/server/cli/animactl.js',
     animaHome: '/home/ubuntu/.anima',
@@ -269,10 +269,10 @@ test('runtime upgrade worker uses a transient systemd user unit on Linux', () =>
     logPath: '/home/ubuntu/.anima/logs/runtime-upgrade.log',
     nodePath: '/usr/bin/node',
     nowMs: 1782711779000,
-    platform: 'linux',
     previousStartedAt: '2026-06-29T05:00:00.000Z',
     previousVersion: '0.1.11-canary.308.1.57ab7e5',
     releaseTrack: 'canary',
+    systemd: true,
     targetVersion: '0.1.11-canary.309.1.180614d',
   });
 
@@ -295,7 +295,7 @@ test('runtime upgrade worker uses a transient systemd user unit on Linux', () =>
   assert.equal(plan.args.at(-1), '2026-06-29T05:00:00.000Z');
 });
 
-test('runtime upgrade worker keeps direct detached node spawn off Linux', () => {
+test('runtime upgrade worker needs no systemd when the dashboard runs without an installed unit', () => {
   const plan = runtimeUpgradeWorkerSpawnPlan({
     animactlScript: '/opt/anima/current/node_modules/@meetquinn/animactl/dist/server/cli/animactl.js',
     animaHome: '/Users/totoday/.anima',
@@ -307,9 +307,9 @@ test('runtime upgrade worker keeps direct detached node spawn off Linux', () => 
     },
     logPath: '/Users/totoday/.anima/logs/runtime-upgrade.log',
     nodePath: '/opt/homebrew/bin/node',
-    platform: 'darwin',
     previousVersion: '0.1.10',
     releaseTrack: 'stable',
+    systemd: false,
     targetVersion: '0.1.11',
   });
 

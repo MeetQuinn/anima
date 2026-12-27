@@ -16,6 +16,7 @@ import {
   installSystemdService,
   startSystemdService,
   stopSystemdService,
+  systemdBackgroundCommand,
   systemdServiceInstalled,
   systemdServiceStatus,
   systemdSupported,
@@ -82,9 +83,13 @@ export async function startService(spec: ServiceSpec, options: SupervisorOptions
   await rotateServiceLogIfNeeded(logPath);
   const log = await open(logPath, 'a');
   await log.write(`\n[${new Date().toISOString()}] starting ${spec.id}\n`);
+  const [command, ...args] = systemdBackgroundCommand(
+    [process.execPath, options.animactl, ...spec.args],
+    systemdSupported() ? await readFile('/proc/self/cgroup', 'utf8').catch(() => '') : '',
+  );
   const child = spawn(
-    process.execPath,
-    [options.animactl, ...spec.args],
+    command,
+    args,
     {
       cwd: options.cwd,
       detached: true,
