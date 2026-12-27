@@ -1,4 +1,7 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
 import { errorMessage } from '../ids.js';
+import { isRecord } from '../json.js';
 import type { InboxItem } from '../inbox/wake-queue.service.js';
 import { createSlackWebClient } from '../slack/client.js';
 import { isSlackEvent } from '../inbox/slack-events.js';
@@ -26,12 +29,25 @@ interface SlackProcessingReactionContext {
 
 export function slackReactionClient(token: string): SlackProcessingReactionClient {
   const client = createSlackWebClient(token);
+  // Removes wait out Slack's rate limit here, not in the shared client: there it
+  // would hold back the adds too, and its timer would keep a stopping agent
+  // service from exiting.
+  const removeClient = createSlackWebClient(token, { rejectRateLimitedCalls: true });
   return {
     add: async (reaction) => {
       await client.reactions.add(reaction);
     },
     remove: async (reaction) => {
-      await client.reactions.remove(reaction);
+      for (;;) {
+        try {
+          await removeClient.reactions.remove(reaction);
+          return;
+        } catch (error) {
+          const waitSeconds = isRecord(error) ? error['retryAfter'] : undefined;
+          if (typeof waitSeconds !== 'number') throw error;
+          await delay(waitSeconds * 1000, undefined, { ref: false });
+        }
+      }
     },
   };
 }
@@ -97,32 +113,48 @@ function isIgnoredReactionError(error: unknown, code: string): boolean {
 }
 
 /**
- * Processing reactions for the items a runtime starts. A reaction tells people
- * the agent is working, and the run does not need it, so `start` begins the add
- * and returns: the provider starts while Slack or Feishu answers. `settle` waits
- * for that add before removing, so a remove never runs ahead of its add, and a
- * Feishu remove has the reaction id the add stored.
+ * Processing reactions for the items a runtime starts or appends. A reaction
+ * tells people the agent is working, and the work does not need it, so neither
+ * call waits for Slack or Feishu. A run can end with hundreds of appended
+ * messages and Slack limits how fast reactions go, so `settle` only lines the
+ * item up, and removes happen one at a time, newest first: that is the message
+ * people look at. Each waits for its add, so a remove never runs ahead of it,
+ * and a Feishu remove has the reaction id the add stored.
  */
 export function processingReactionsForRuns(input: {
   feishuClient?: FeishuProcessingReactionClient;
   logger: Pick<Console, 'error'>;
   reactionClient?: SlackProcessingReactionClient;
 }): {
-  settle(context: { item: InboxItem }): Promise<void>;
+  settle(context: { item: InboxItem }): void;
   start(context: { item: InboxItem }): void;
 } {
   const adds = new Map<string, Promise<void>>();
-  return {
-    async settle(context) {
+  const settled: { item: InboxItem }[] = [];
+  let removing = false;
+
+  async function removeSettled(): Promise<void> {
+    if (removing) return;
+    removing = true;
+    // Adds and removes log their own failures and don't throw.
+    for (let context = settled.pop(); context; context = settled.pop()) {
       const added = adds.get(context.item.id);
       adds.delete(context.item.id);
       await added;
       await removeProcessingReactions({ context, logger: input.logger, reactionClient: input.reactionClient });
       await removeFeishuProcessingReaction({ context, feishuClient: input.feishuClient, logger: input.logger });
+    }
+    removing = false;
+  }
+
+  return {
+    settle(context) {
+      settled.push(context);
+      void removeSettled();
     },
     start(context) {
       // Both adds log their own failures; this catch only keeps an unexpected
-      // throw from becoming an unhandled rejection before settle awaits it.
+      // throw from becoming an unhandled rejection before the remove awaits it.
       adds.set(context.item.id, Promise.all([
         addProcessingReaction({ context, logger: input.logger, reactionClient: input.reactionClient }),
         addFeishuProcessingReaction({ context, feishuClient: input.feishuClient, logger: input.logger }),
