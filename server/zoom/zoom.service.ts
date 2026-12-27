@@ -1,3 +1,5 @@
+import { setTimeout as wait } from 'node:timers/promises';
+
 import { agentAvatarUrl } from '../../shared/agent-transports.js';
 import type { ApiKeys, ApiKeysRequest } from '../../shared/api-keys.js';
 import type { LiveQuery, LiveTranscript, MeetingUpdate, ZoomActivity } from '../../shared/meeting.js';
@@ -14,7 +16,7 @@ import type { ChatCommand } from './chat-command.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
-import { createRecall, joinFailureReason, leaveReason, type RecallStatus, zoomName } from './recall.js';
+import { createRecall, joinFailureReason, leaveReason, zoomName } from './recall.js';
 
 const MINUTES = 60;
 const terminal = new Set(['call_ended', 'done', 'fatal', 'media_expired']);
@@ -480,17 +482,13 @@ export class ZoomService {
             ...home, bots: home.bots.map(bot => bot.id === id ? { ...bot, pendingJoin: undefined } : bot),
           })).catch(() => { console.warn('Could not save Zoom cancellation before leaving.'); });
         }
-        let status: RecallStatus | undefined;
         try {
           await run.recall.leave(id);
-          if (run.left?.cutOff && !this.closing) status = await run.recall.status(id).catch(() => undefined);
         } catch {
-          status = await run.recall.status(id).catch(() => undefined);
+          const status = await run.recall.status(id).catch(() => undefined);
           if (!status || !terminal.has(status.code)) throw new Error('Departure not confirmed');
         }
-        // A meeting that ends also closes the voice, which can be noticed first.
-        const reason = status && terminal.has(status.code) && leaveReason(status);
-        if (reason) run.left = { reason };
+        if (run.left?.cutOff && run.capture && session?.hasJoined !== false) await this.checkWhyItLeft(run, id);
       }
       run.departed = true;
       if (new AgentService(run.agentId).exists()) {
@@ -519,6 +517,25 @@ export class ZoomService {
         : 'Could not confirm departure. Remove the agent in Zoom or retry Leave.');
     });
     return run.stopping;
+  }
+
+  // When the host ends the meeting or removes the agent, its voice can close before
+  // Recall reports why. Wait until Recall has the bot out of the call, so the agent
+  // isn't told that it dropped out and can go back.
+  private async checkWhyItLeft(run: Meeting, id: string) {
+    const giveUpAt = Date.now() + 10_000;
+    while (!this.closing) {
+      const status = await run.recall.status(id).catch(() => undefined);
+      if (status && terminal.has(status.code)) {
+        const reason = leaveReason(status);
+        if (!reason) return;
+        run.left = { reason };
+        this.errors.delete(run.agentId);
+        return;
+      }
+      if (Date.now() > giveUpAt) return;
+      await wait(this.api.pollMs / 4);
+    }
   }
 
   async retireInterruptedMeetings() {

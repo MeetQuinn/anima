@@ -62,7 +62,9 @@ function mocks() {
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
   const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
-  const control = { status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
+  // How Recall reports a bot that was in the call when it was told to leave, and how many checks late.
+  const exit = { subCode: 'bot_received_leave_call', late: 0 };
+  const control = { exit, status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
   const recall = {
     check: async () => { await control.checking; if (control.refused) throw Error('recall-private'); return true; },
     join: async () => {
@@ -70,7 +72,13 @@ function mocks() {
       await control.paused;
       return id;
     },
-    status: async () => ({ code: control.status, subCode: control.subCode }),
+    status: async (id: string) => {
+      if (!calls.leaves.includes(id) || control.failLeave || ['call_ended', 'done', 'fatal'].includes(control.status)) {
+        return { code: control.status, subCode: control.subCode };
+      }
+      if (exit.late-- > 0) return { code: control.status, subCode: undefined };
+      return { code: 'call_ended', subCode: exit.subCode };
+    },
     sendChat: async (id: string, text: string, to: string) => {
       if (control.refused) throw Error('recall-private');
       calls.chat.push([id, text, to]);
@@ -480,15 +488,37 @@ test('An agent that drops out of a call hears why, and that the others may still
     assert.deepEqual(env.calls.leaves, ['bot-1']);
   }));
 
-test('A voice that closes because the meeting ended is not reported as a dropped call', () =>
+for (const [subCode, expected] of [
+  ['call_ended_by_host', 'The host ended the meeting.'],
+  ['bot_kicked_from_call', 'The host removed you from the meeting.'],
+] as const) {
+  for (const late of [0, 1, 6]) {
+    test(`A voice that closes ${late} checks before Zoom reports ${subCode} is not a dropped call`, () =>
+      fixture(async (env) => {
+        const stream = await joinAndSpeak(env);
+        Object.assign(env.control.exit, { subCode, late });
+        stream.onEvent('live-failed');
+        const { notice, prompt } = await endNotice(env);
+        assert.equal(notice.reason, expected);
+        assert.equal(notice.cutOff, undefined);
+        assert.doesNotMatch(prompt, /join again/);
+        assert.doesNotMatch((await env.zoom.status('nora')).lastError ?? '', /voice connection/i);
+      }));
+  }
+}
+
+test('Stopping the dashboard does not wait for Zoom to say why a call dropped', () =>
   fixture(async (env) => {
     const stream = await joinAndSpeak(env);
-    env.control.subCode = 'call_ended_by_host';
-    env.control.status = 'call_ended';
+    env.control.exit.late = Infinity;
     stream.onEvent('live-failed');
+    await until(() => env.calls.leaves.length === 1);
+    const started = Date.now();
+    await env.zoom.shutdown();
+    assert.ok(Date.now() - started < 5_000);
     const { notice } = await endNotice(env);
-    assert.equal(notice.reason, 'The host ended the meeting.');
-    assert.equal(notice.cutOff, undefined);
+    assert.match(notice.reason!, /voice connection closed/i);
+    assert.equal(notice.cutOff, true);
   }));
 
 test('An agent hears whether it or someone in the dashboard ended its visit', () =>
