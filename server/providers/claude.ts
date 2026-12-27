@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ClaudeBackgroundEvidence } from './claude-background-evidence.js';
 import { ClaudeBackgroundTasks } from './claude-background-tasks.js';
 import { observeInputTrace } from './input-trace.js';
+import { errorMessage } from '../ids.js';
 import { isRecord, stringField } from '../json.js';
 import { classifyProviderFailureReason, ProviderTurnFailedError } from './provider-failure.js';
 import { type RunningChildProcess } from './child-process.js';
@@ -672,10 +673,20 @@ class ClaudeStreamJsonController {
     this.commandLifecycleAvailable = true;
     if (state === 'started' && command.startedAfterResult === undefined) {
       command.startedAfterResult = this.nativeResultCount;
+      this.recordFollowupsRead(command.context);
       this.providerTurnActive = true;
       this.providerTurnOwner ??= 'current';
     }
     if (state === 'completed') command.completed = true;
+  }
+
+  /** Claude Code reports an input as started when it puts it into the next request to the model. */
+  private recordFollowupsRead(context: AgentRuntimeInputTraceContext): void {
+    const followups = context.itemIds.filter((itemId) => itemId !== context.activeItemId);
+    if (followups.length === 0) return;
+    void this.currentTurn?.input.effects.recordItemsRead?.(followups).catch((error: unknown) => {
+      console.warn(`Claude Code follow-ups could not be marked as read: ${errorMessage(error)}`);
+    });
   }
 
   private resolveCompletedInputTurn(): void {

@@ -7,6 +7,7 @@ import { agentsDir } from './agent.store.js';
 import { JsonStore } from '../json-store.js';
 import {
   isClaimableQueuedInboxItem,
+  isReadInEndedRun,
   isDeferredQueuedInboxItem,
   isHeldInboxItem,
   isPrimaryRunningInboxItem,
@@ -123,10 +124,18 @@ interface WakeQueueFilePersistence {
   update(op: (current: WakeQueueFile) => WakeQueueFile | Promise<WakeQueueFile>): Promise<WakeQueueFile>;
 }
 
+/**
+ * How far back from the last follow-up a run read the others are delivered again
+ * after that run ended early. The agent may not have dealt with those yet.
+ */
+export const READ_AGAIN_WINDOW_MS = 10 * 60 * 1000;
+
 export interface TakeNextRunnableInput {
   currentWorkerId?: string;
   isWorkerAlive: (workerId: string, claimedAt?: string) => boolean;
   now?: Date;
+  /** Called with the follow-ups this claim settled because an ended run had read them. */
+  onReadSettled?: (items: InboxItem[]) => void;
   staleRunningMs?: number;
   workerId: string;
 }
@@ -134,6 +143,8 @@ export interface TakeNextRunnableInput {
 export interface TakeNextRunnableResult {
   item?: InboxItem;
   recovered: InboxItem[];
+  /** Follow-ups settled because the agent read them in a run that has ended. */
+  settled: InboxItem[];
 }
 
 export class WakeQueueStore {
@@ -327,17 +338,24 @@ export class WakeQueueStore {
     const now = input.now ?? new Date();
     const nowText = now.toISOString();
     const nowMs = now.getTime();
-    if (!hasPotentialRunnableWork(await this.read(), input, nowMs)) return { recovered: [] };
+    if (!hasPotentialRunnableWork(await this.read(), input, nowMs)) return { recovered: [], settled: [] };
 
     await this.update((current) => {
       const next = { ...current.items };
       const recovered: InboxItem[] = [];
+      const settled: InboxItem[] = [];
+      const lostFollowups = new Map<string, InboxItem[]>();
+      let seen = current.seen;
       let changed = false;
       for (const [itemId, item] of Object.entries(current.items)) {
         if (item.handling.status !== 'running') continue;
         if (!shouldRecoverRunningItem(item, input, nowMs)) continue;
+        const parentItemId = item.handling.appendedToItemId;
+        if (parentItemId) {
+          lostFollowups.set(parentItemId, [...lostFollowups.get(parentItemId) ?? [], item]);
+          continue;
+        }
         // The run died with its process, so its item continues as after a restart.
-        // Follow-ups appended to that run are delivered again as they were.
         const wasRunning = isPrimaryRunningInboxItem(item);
         const requeued = requeuedItem(item, nowText, {
           ...(item.handling.drainRequestedAt || wasRunning ? { resumeReason: 'runtime_restart' as const } : {}),
@@ -347,18 +365,32 @@ export class WakeQueueStore {
         recovered.push(requeued);
         changed = true;
       }
+      for (const followups of lostFollowups.values()) {
+        for (const requeued of requeuedFollowups(followups, nowText)) {
+          next[requeued.id] = requeued;
+          recovered.push(requeued);
+          changed = true;
+        }
+      }
+      for (const item of Object.values(next)) {
+        if (!isReadInEndedRun(item)) continue;
+        delete next[item.id];
+        seen = withSeenMarker(seen, item, nowText);
+        settled.push(settledItem(item, 'completed', nowText));
+        changed = true;
+      }
 
       if (Object.values(next).some((item) => isPrimaryRunningInboxItem(item))) {
-        result = { recovered };
-        return changed ? { items: next, seen: current.seen } : current;
+        result = { recovered, settled };
+        return changed ? { items: next, seen } : current;
       }
 
       const item = Object.values(next)
         .filter((candidate) => isClaimableQueuedInboxItem(candidate, nowMs))
         .sort((a, b) => itemSortAt(a).localeCompare(itemSortAt(b)))[0];
       if (!item) {
-        result = { recovered };
-        return changed ? { items: next, seen: current.seen } : current;
+        result = { recovered, settled };
+        return changed ? { items: next, seen } : current;
       }
 
       const claimed = withHandling(item, {
@@ -371,10 +403,10 @@ export class WakeQueueStore {
       next[item.id] = claimed;
       // The agent is starting work, so held context joins it as ordinary follow-ups.
       if (isAgentWork(item)) releaseAllHeld(next, nowText);
-      result = { item: claimed, recovered };
-      return { items: next, seen: current.seen };
+      result = { item: claimed, recovered, settled };
+      return { items: next, seen };
     });
-    return result ?? { recovered: [] };
+    return result ?? { recovered: [], settled: [] };
   }
 
   async complete(itemId: string): Promise<void> {
@@ -510,11 +542,46 @@ export class WakeQueueStore {
     return updated;
   }
 
+  /**
+   * Put the follow-ups of a run that ended early back in the queue. The ones the
+   * agent has read stay in its session, so only the last of them are delivered
+   * again. With `sessionLost` the agent starts without that session and gets all.
+   */
   async requeueAppendedTo(
     parentItemId: string,
-    options: { resumeReason?: 'runtime_restart' } = {},
+    options: { sessionLost?: boolean } = {},
   ): Promise<InboxItem[]> {
-    return this.updateAppendedTo(parentItemId, (item, now) => requeuedItem(item, now, options));
+    let updated: InboxItem[] = [];
+    await this.update((current) => {
+      const now = nowIso();
+      const followups = Object.values(current.items).filter((item) => (
+        item.handling.status === 'running' && item.handling.appendedToItemId === parentItemId
+      ));
+      updated = options.sessionLost
+        ? followups.map((item) => requeuedItem(item, now))
+        : requeuedFollowups(followups, now);
+      if (updated.length === 0) return current;
+      const items = { ...current.items };
+      for (const item of updated) items[item.id] = item;
+      return { items, seen: current.seen };
+    });
+    return updated;
+  }
+
+  /** Record that the provider gave these running items to the agent's model. */
+  async markRead(itemIds: string[]): Promise<void> {
+    await this.update((current) => {
+      const now = nowIso();
+      const items = { ...current.items };
+      let changed = false;
+      for (const itemId of itemIds) {
+        const item = items[itemId];
+        if (!item || item.handling.status !== 'running' || item.handling.readAt) continue;
+        items[itemId] = withHandling(item, { readAt: now }, now);
+        changed = true;
+      }
+      return changed ? { items, seen: current.seen } : current;
+    });
   }
 
   /**
@@ -673,29 +740,6 @@ export class WakeQueueStore {
     return updated;
   }
 
-  private async updateAppendedTo(
-    parentItemId: string,
-    update: (item: InboxItem, now: string) => InboxItem,
-  ): Promise<InboxItem[]> {
-    const updated: InboxItem[] = [];
-    await this.update((current) => {
-      const now = nowIso();
-      updated.length = 0;
-      const items: Record<string, InboxItem> = {};
-      for (const [itemId, item] of Object.entries(current.items)) {
-        if (item.handling.status === 'running' && item.handling.appendedToItemId === parentItemId) {
-          const nextItem = update(item, now);
-          items[itemId] = nextItem;
-          updated.push(nextItem);
-        } else {
-          items[itemId] = item;
-        }
-      }
-      return updated.length > 0 ? { items, seen: current.seen } : current;
-    });
-    return updated;
-  }
-
   private async updateItem(
     itemId: string,
     update: (item: InboxItem, now: string) => InboxItem,
@@ -810,6 +854,7 @@ function requeuedItem(
   delete handling.drainTimeoutMs;
   delete handling.resumeReason;
   delete handling.notBefore;
+  delete handling.readAt;
   return {
     ...item,
     handling: {
@@ -822,6 +867,29 @@ function requeuedItem(
       updatedAt: now,
     },
   };
+}
+
+/**
+ * Requeue the follow-ups of a run that ended early. One the agent hasn't read is
+ * delivered as it was. One it has read is in its session, so it is delivered again
+ * only when it was among the last ones read, and only once: a run that ends early
+ * each time then has less to read each time. The very last one is always delivered
+ * again, so the agent wakes up to what the run left open. A Linear request stays
+ * open until it is answered, so it is always delivered again.
+ */
+function requeuedFollowups(followups: InboxItem[], now: string): InboxItem[] {
+  const readMs = (item: InboxItem): number => (
+    item.kind !== 'linear' && item.handling.readAt ? Date.parse(item.handling.readAt) : Number.NaN
+  );
+  const lastRead = followups.filter((item) => Number.isFinite(readMs(item)))
+    .sort((a, b) => readMs(b) - readMs(a) || itemSortAt(b).localeCompare(itemSortAt(a)))[0];
+  return followups.map((item) => {
+    const requeued = requeuedItem(item, now);
+    if (!lastRead || !Number.isFinite(readMs(item))) return requeued;
+    const again = item === lastRead
+      || (!item.handling.readBefore && readMs(lastRead) - readMs(item) <= READ_AGAIN_WINDOW_MS);
+    return withHandling(requeued, again ? { readBefore: true } : { readInEndedRun: true }, now);
+  });
 }
 
 function withSeenMarker(

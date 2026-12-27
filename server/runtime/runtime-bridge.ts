@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { resolveAnimaHome } from '../anima-home.js';
 import type { RuntimeItemContext } from './types.js';
 import { runtimeLaunchPath } from './launch-path.js';
+import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { reminderServiceForAgent } from '../reminders/reminder.service.js';
 import {
   recordAgentText,
@@ -183,6 +184,7 @@ export class AgentRuntimeBridge {
         if (payload['eventType'] !== 'runtime.input.trace') noteActivity();
         return recordRuntimeEvent(target, this.runtime.kind, this.runtime.env, payload);
       },
+      recordItemsRead: (itemIds) => wakeQueueServiceForAgent(context.agentId).markRead(itemIds),
       recordOutput: (stream, text) => {
         noteActivity();
         return recordRuntimeOutputChunk(target, this.runtime.kind, stream, text);

@@ -23,6 +23,13 @@ export async function runtimeContextForItemId(
   if (!item) throw new Error(`Wake queue item ${itemId} was not found.`);
   if (item.kind === 'linear_notification') await new LinearNotificationService(new LinearIdentityService(config.agentId)).assertRunnable(item);
   if (item.kind === 'linear') await new LinearSessionService(new LinearIdentityService(config.agentId)).assertRunnable(item);
+  return runtimeContextForItem(item, config);
+}
+
+export async function runtimeContextForItem(
+  item: InboxItem,
+  config: RuntimeWorkerConfig,
+): Promise<RuntimeItemContext> {
   return {
     agentId: config.agentId,
     item,

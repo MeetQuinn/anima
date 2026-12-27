@@ -38,6 +38,8 @@ export interface AgentRuntimeEffects {
   persistProviderSession(session: ProviderSessionRecord): Promise<void>;
   recordAgentText(text: string | undefined, payload?: Record<string, unknown>): Promise<void>;
   recordEvent(payload: Record<string, unknown>): Promise<void>;
+  /** The provider gave these items to the model. Providers that can't tell never call it. */
+  recordItemsRead?(itemIds: string[]): Promise<void>;
   recordOutput(stream: 'stderr' | 'stdout', text: string): Promise<void>;
   recordUsage(usage: ProviderUsageInput): Promise<void>;
   recordRuntime(

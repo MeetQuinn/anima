@@ -195,7 +195,9 @@ export class WakeQueueService {
   }
 
   async takeNextRunnable(input: TakeNextRunnableInput): Promise<InboxItem | undefined> {
-    return (await this.store.takeNextRunnable(input)).item;
+    const { item, settled } = await this.store.takeNextRunnable(input);
+    if (settled.length > 0) input.onReadSettled?.(settled);
+    return item;
   }
 
   async takeFollowupBatch(input: {
@@ -280,9 +282,13 @@ export class WakeQueueService {
     return items;
   }
 
+  async markRead(itemIds: string[]): Promise<void> {
+    await this.store.markRead(itemIds);
+  }
+
   async requeueAppendedTo(
     parentItemId: string,
-    options: { resumeReason?: 'runtime_restart' } = {},
+    options: { sessionLost?: boolean } = {},
   ): Promise<InboxItem[]> {
     const items = await this.store.requeueAppendedTo(parentItemId, options);
     if (items.length > 0) signalWake(this.agentId);

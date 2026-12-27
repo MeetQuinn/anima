@@ -18,9 +18,9 @@ import type {
   RuntimeWorkerConfig,
   RuntimeItemContext,
 } from './types.js';
-import { isHeldInboxItem, type InboxItem } from '../../shared/inbox.js';
+import { isHeldInboxItem, isReadInEndedRun, type InboxItem } from '../../shared/inbox.js';
 import { AgentRuntimeBridge } from './runtime-bridge.js';
-import { runtimeContextForItemId } from './context.js';
+import { runtimeContextForItem, runtimeContextForItemId } from './context.js';
 import { clearActiveRuntimeItem, setActiveRuntimeItem } from './active-item.js';
 import {
   recordRuntimeAborted,
@@ -104,6 +104,8 @@ export class AgentRuntimeWorker {
   private activeDrain?: Promise<number>;
   private closing = false;
   private intakePaused = false;
+  /** The clean-up after follow-ups an ended run had read. */
+  private readSettling: Promise<void> = Promise.resolve();
   private pendingWake = false;
   private pollTimer?: NodeJS.Timeout;
   private unsubscribeWake?: () => void;
@@ -204,7 +206,8 @@ export class AgentRuntimeWorker {
 
   async hasPendingItems(): Promise<boolean> {
     const items = await this.queue.list();
-    return items.some((item) => (item.handling.status === 'queued' && !isHeldInboxItem(item)) || item.handling.status === 'running');
+    return items.some((item) => item.handling.status === 'running' ||
+      (item.handling.status === 'queued' && !isHeldInboxItem(item) && !isReadInEndedRun(item)));
   }
 
   isProviderQuiescent(): boolean | undefined {
@@ -264,6 +267,7 @@ export class AgentRuntimeWorker {
         this.logger.error(`Runtime worker drain failed for ${this.options.agentId}: ${errorMessage(error)}`);
       });
     }
+    await this.readSettling;
     if (options.drainActive) {
       await this.options.agentRuntime.close?.(
         options.forceAfterMs === undefined ? undefined : { forceAfterMs: options.forceAfterMs },
@@ -309,10 +313,28 @@ export class AgentRuntimeWorker {
     const result = await this.queue.takeNextRunnable({
       currentWorkerId: this.workerId,
       isWorkerAlive: this.workerIsAlive,
+      onReadSettled: (items) => {
+        this.readSettling = this.readSettling.then(() => this.notifyReadSettled(items));
+      },
       staleRunningMs: STALE_RUNNING_RECOVERY_MS,
       workerId: this.workerId,
     });
     return result;
+  }
+
+  /**
+   * Runs the settled hooks of follow-ups an ended run had read. A long run can leave
+   * hundreds, so the next item doesn't wait for this, and closing waits for one only.
+   */
+  private async notifyReadSettled(items: InboxItem[]): Promise<void> {
+    for (const item of items) {
+      if (this.closing) return;
+      try {
+        await this.notifySettledItems([await runtimeContextForItem(item, this.options)]);
+      } catch (error) {
+        this.logger.error(`Runtime worker could not settle read follow-up ${item.id}: ${errorMessage(error)}`);
+      }
+    }
   }
 
   /**
@@ -702,7 +724,7 @@ export class AgentRuntimeWorker {
     if (!recovered) return false;
 
     context.session = recovered.session;
-    await this.queue.requeueAppendedTo(itemId);
+    await this.queue.requeueAppendedTo(itemId, { sessionLost: true });
     handle.appendedFollowups.length = 0;
     await recordSessionRotationActivity({
       agentId: this.options.agentId,
