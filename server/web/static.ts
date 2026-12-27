@@ -1,4 +1,4 @@
-import type { ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import type { FastifyInstance } from 'fastify';
 import { errorMessage } from '../ids.js';
 import { dashboardStaticRedirectLocation, isPublicStaticAssetPath } from './dashboard-auth.js';
 import { routePath, sendJsonRaw } from './http.js';
+import { serveRawFile } from './raw-file.js';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -21,6 +22,7 @@ const MIME_TYPES: Record<string, string> = {
   '.gif': 'image/gif',
   '.woff2': 'font/woff2',
   '.woff': 'font/woff',
+  '.mp3': 'audio/mpeg',
 };
 const PROJECT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const UI_DIST_DIR = join(PROJECT_ROOT, 'dist/web');
@@ -37,7 +39,7 @@ export function registerStaticRoutes(fastify: FastifyInstance): void {
     if (isPublicStaticAssetPath(path)) {
       reply.hijack();
       try {
-        const served = await serveStatic(reply.raw, path, { fallbackToIndex: false });
+        const served = await serveStatic(request.raw, reply.raw, path, { fallbackToIndex: false });
         if (!served) sendJsonRaw(reply.raw, 404, { error: 'not_found' });
       } catch (error) {
         if (!reply.raw.headersSent) sendJsonRaw(reply.raw, 500, { error: errorMessage(error) });
@@ -50,7 +52,7 @@ export function registerStaticRoutes(fastify: FastifyInstance): void {
     }
     reply.hijack();
     try {
-      const served = await serveStatic(reply.raw, path, { fallbackToIndex: true });
+      const served = await serveStatic(request.raw, reply.raw, path, { fallbackToIndex: true });
       if (!served) sendJsonRaw(reply.raw, 404, { error: 'not_found' });
     } catch (error) {
       if (!reply.raw.headersSent) sendJsonRaw(reply.raw, 500, { error: errorMessage(error) });
@@ -59,6 +61,7 @@ export function registerStaticRoutes(fastify: FastifyInstance): void {
 }
 
 async function serveStatic(
+  request: IncomingMessage,
   response: ServerResponse,
   urlPath: string,
   options: { fallbackToIndex: boolean },
@@ -70,12 +73,11 @@ async function serveStatic(
   }
 
   if (await isFile(filePath)) {
-    const content = await readFile(filePath);
-    response.writeHead(200, {
+    // Safari asks for sound by the byte range, and never says a clip is over without one.
+    await serveRawFile(request, response, filePath, {
       'cache-control': 'no-store',
       'content-type': mimeType(filePath),
     });
-    response.end(content);
     return true;
   }
 

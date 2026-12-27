@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { agentConfigSchema } from '../../shared/agent-config.js';
 import { zoomVoices } from '../../shared/zoom-voices.js';
-import { ZoomPreviewRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
+import { ZoomSettingsRequest } from '../../shared/zoom.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { MeetingCapture, MeetingHistory } from '../meetings/meeting.service.js';
 import { buildCodeAgentDeliveryPrompt } from '../runtime/delivery-prompt.js';
@@ -61,7 +61,7 @@ function mocks() {
   const sessions: Parameters<typeof import('../zoom/live.js').openLive>[0][] = [];
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
-  const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0, previews: 0 };
+  const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0 };
   // How Recall reports a bot that was in the call when it was told to leave, and how many checks late.
   const exit = { subCode: 'bot_received_leave_call', late: 0 };
   const control = { exit, status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
@@ -96,7 +96,6 @@ function mocks() {
       assert.match(url, /^https:\/\/meet\.example\.com\/webhooks\/zoom\//);
       if (control.brokenRoute) throw Error(url);
     },
-    previewVoice: async () => { calls.previews++; return Buffer.from('RIFF'); },
     openLive: async (session) => {
       sessions.push(session);
       const { displayName, role } = session;
@@ -139,13 +138,11 @@ test('Zoom publishes the same connected avatar as the web app for each agent', (
     assert.deepEqual(media.published.map(page => page.avatarUrl), ['https://example.test/feishu.png', 'https://example.test/slack.png']);
   }));
 
-test('Every built-in Zoom voice can be configured and previewed by its API name', () => {
+test('Every built-in Zoom voice can be configured by its API name', () => {
   assert.equal(new Set(zoomVoices.map(voice => voice.id)).size, 48);
   for (const { id } of zoomVoices) {
     assert.equal(ZoomSettingsRequest.parse({ enabled: true, voice: id }).voice, id);
-    assert.equal(ZoomPreviewRequest.parse({ voice: id }).voice, id);
   }
-  assert.equal(ZoomPreviewRequest.safeParse({ voice: 'unknown' }).success, false);
   assert.equal(ZoomSettingsRequest.safeParse({ enabled: true, voice: 'unknown' }).success, false);
 });
 
@@ -162,13 +159,12 @@ test('Selecting a voice only edits this enabled agent and leaves shared credenti
     assert.equal(result.voice, 'luciernaga');
     assert.equal(result.receiveCamera, false);
     assert.equal((await zoom.status('ash')).enabled, false);
-    assert.equal((await zoom.status('ash')).voice, 'bailin');
+    assert.equal((await zoom.status('ash')).voice, 'marin');
     assert.equal(await readFile(join(home, 'zoom.json'), 'utf8'), secrets);
-    assert.equal(calls.previews, 0);
     assert.equal(calls.joins, 0);
   }));
 
-test('Zoom dashboard setup is per agent, home secrets are shared and private, preview is explicit', () =>
+test('Zoom dashboard setup is per agent, home secrets are shared and private', () =>
   fixture(async ({ zoom, home, calls }) => {
     const app = buildWebApp(undefined, zoom);
     const url = '/api/agents/nora/zoom';
@@ -189,16 +185,11 @@ test('Zoom dashboard setup is per agent, home secrets are shared and private, pr
       assert.equal(saved.statusCode, 200, saved.body);
       assert.doesNotMatch(saved.body, /private/);
       assert.equal(saved.json().enabled, true);
-      assert.equal(calls.previews, 0);
-      const path = join(home, 'zoom.json');
+        const path = join(home, 'zoom.json');
       assert.equal((await stat(path)).mode & 0o777, 0o600);
       const other = await zoom.status('ash');
       assert.ok(other.hasOpenAIKey && other.hasRecallKey && !other.enabled);
       await assert.rejects(zoom.join('ash', link), /Enable/);
-      const preview = await app.inject({ method: 'POST', url: url + '/preview', payload: { voice: 'tanyang' } });
-      assert.match(String(preview.headers['content-type']), /^audio\/wav/);
-      assert.equal(preview.body, 'RIFF');
-      assert.equal(calls.previews, 1);
       assert.equal((await app.inject({ method: 'POST', url: url + '/join', payload: { meetingUrl: link } })).statusCode, 400);
       assert.equal((await app.inject({ method: 'POST', url: url + '/join', payload: { meetingUrl: link, consent: true, saveTranscript: false } })).statusCode, 400);
       assert.equal(calls.joins, 0);

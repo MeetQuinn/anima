@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ZoomStatus } from '@shared/zoom';
+import { zoomVoices } from '@shared/zoom-voices';
 import { ZoomMeetingHeader, ZoomRow } from './ZoomRow';
 
 const api = vi.hoisted(() => ({
@@ -9,7 +10,6 @@ const api = vi.hoisted(() => ({
   save: vi.fn(),
   leave: vi.fn(),
   stop: vi.fn(),
-  preview: vi.fn(),
   refresh: vi.fn(),
   saveKeys: vi.fn(),
 }));
@@ -20,7 +20,6 @@ vi.mock('@/api/zoom', () => ({
   saveZoomSettings: api.save,
   leaveZoomMeeting: api.leave,
   stopZoomSharing: api.stop,
-  previewZoomVoice: api.preview,
 }));
 vi.mock('@/api/api-keys', () => ({ apiKeysKey: ['server', 'api-keys'], fetchApiKeys: vi.fn(), saveApiKeys: api.saveKeys }));
 vi.mock('@/api/agents', () => ({ refreshAgentData: api.refresh }));
@@ -114,40 +113,61 @@ it('keeps Zoom management focused on settings and directs invitations to the age
   expect(screen.queryByRole('button', { name: /Invite Nora/ })).toBeNull();
 });
 
-it('groups every built-in GPT-Live voice and saves the agent’s own choice', async () => {
+it('lists every voice under its language, best first, and saves the one that is pressed', async () => {
   api.status.mockResolvedValue(enabled);
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
 
-  const voice = screen.getByLabelText('Voice') as HTMLSelectElement;
-  expect(voice.querySelectorAll('option')).toHaveLength(48);
-  expect(screen.getByRole('group', { name: 'Mandarin Chinese' })).toBeTruthy();
-  expect(screen.getByRole('group', { name: 'English' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Pearl · Australian · feminine' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Sandeul · masculine' })).toBeTruthy();
-  expect(screen.getByRole('option', { name: 'Marin' })).toBeTruthy();
+  fireEvent.click(screen.getByLabelText('Voice'));
+  const list = await screen.findByRole('dialog', { name: 'Voices' });
+  expect(within(list).getAllByRole('button', { name: /^Play / })).toHaveLength(48);
+  expect(within(list).getAllByRole('region').map((group) => group.getAttribute('aria-label')).slice(0, 3))
+    .toEqual(['Recommended', 'General', 'English']);
+  expect(within(list).getByRole('button', { name: /^Bailin ?Feminine$/ }).getAttribute('aria-pressed')).toBe('true');
+  expect(within(list).getByRole('button', { name: /^Pearl ?Australian, feminine$/ })).toBeTruthy();
 
   api.status.mockResolvedValue({ ...enabled, voice: 'sandeul' });
-  fireEvent.change(voice, { target: { value: 'sandeul' } });
+  fireEvent.click(within(list).getByRole('button', { name: /^Sandeul ?Masculine$/ }));
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, voice: 'sandeul' }));
-  expect(api.preview).not.toHaveBeenCalled();
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Voices' })).toBeNull());
 });
 
-it('follows a voice changed by the agent while Manage is open and previews only on request', async () => {
+it('plays one voice at a time without choosing it, and stops when the list closes', async () => {
+  const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+  const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue();
+  api.status.mockResolvedValue(enabled);
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
+  fireEvent.click(screen.getByLabelText('Voice'));
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Play Marin' }));
+  expect(screen.getByRole('button', { name: 'Stop Marin' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Play Cedar' }));
+  expect(screen.queryByRole('button', { name: 'Stop Marin' })).toBeNull();
+  expect((play.mock.contexts as HTMLAudioElement[]).map((audio) => audio.src.match(/(\w+)\.mp3/)?.[1])).toEqual(['marin', 'cedar']);
+  expect(pause).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(screen.getByLabelText('Voice'));
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Voices' })).toBeNull());
+  expect(pause).toHaveBeenCalledTimes(2);
+  expect(api.save).not.toHaveBeenCalled();
+});
+
+it('has a recorded clip for every voice', () => {
+  const clips = Object.keys(import.meta.glob('@/assets/voices/*.mp3', { query: '?url' })).map((path) => path.match(/(\w+)\.mp3$/)?.[1]);
+  expect(clips.toSorted()).toEqual(zoomVoices.map((voice) => voice.id).toSorted());
+});
+
+it('follows a voice changed by the agent while Manage is open', async () => {
   api.status.mockResolvedValue(enabled);
   const client = mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
-  const picker = screen.getByLabelText('Voice') as HTMLSelectElement;
-  expect(picker.value).toBe('bailin');
+  const field = screen.getByLabelText('Voice');
+  expect(field.textContent).toContain('Bailin');
   api.status.mockResolvedValue({ ...enabled, voice: 'marin' });
   await client.refetchQueries();
-  await waitFor(() => expect(picker.value).toBe('marin'));
+  await waitFor(() => expect(field.textContent).toBe('Marin'));
   expect(api.save).not.toHaveBeenCalled();
-  expect(api.preview).not.toHaveBeenCalled();
-  api.preview.mockRejectedValueOnce(new Error('test'));
-  fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-  expect(api.preview).toHaveBeenCalledWith('nora', 'marin');
-  expect(await screen.findByRole('alert')).toBeTruthy();
 });
 
 it('shows the host action and clamps clock skew while waiting for approval', async () => {
@@ -160,7 +180,7 @@ it('shows the host action and clamps clock skew while waiting for approval', asy
   fireEvent.click(screen.getByRole('button', { name: 'Manage Zoom' }));
   expect(await screen.findByText(/Ask the host to approve/)).toBeTruthy();
   expect(screen.getByText('00:00 of 60 min')).toBeTruthy();
-  expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
+  expect(screen.queryByLabelText('Voice')).toBeNull();
 });
 
 it('opens active meeting details from the masthead presence control', async () => {

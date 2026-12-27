@@ -27,7 +27,7 @@ export function Textarea({ mono = false, className, ...props }: ComponentProps<'
   );
 }
 
-/** The system's own list (48 voices, a phone's wheel) behind a field that looks like the others. */
+/** The system's own list (a phone's wheel) behind a field that looks like the others. */
 export function NativeSelect({ className, ...props }: ComponentProps<'select'>) {
   return (
     <span className={cn('relative flex min-w-0', className)}>
