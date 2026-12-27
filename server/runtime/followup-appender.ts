@@ -39,6 +39,8 @@ interface RuntimeFollowupAppenderInput {
   logger: Pick<Console, 'error' | 'log'>;
   onFollowupAppended: (context: RuntimeItemContext, text: string | undefined) => Promise<void>;
   onFollowupSettled: (context: RuntimeItemContext) => Promise<void>;
+  /** Waiting messages that a follow-up showed: they left the queue without being appended. */
+  onShownSettled: (items: InboxItem[]) => void;
   queue: WakeQueueService;
   runtimeBridge: AgentRuntimeBridge;
   runtimeConfig: RuntimeWorkerConfig;
@@ -232,11 +234,12 @@ async function tryFollowupBatch(
     let commitError: unknown;
     try {
       for (const plan of plansForSelected) {
-        await commitCursorDelivery({
+        const { coalesced } = await commitCursorDelivery({
           plan,
           queue: input.queue,
           excludeItemIds: itemIds,
         });
+        input.onShownSettled(coalesced);
       }
     } catch (error) {
       commitError = error;

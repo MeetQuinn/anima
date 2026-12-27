@@ -653,15 +653,18 @@ export class WakeQueueStore {
     return attached;
   }
 
-  /** Settle what the first prompt of `itemId` showed besides that item. */
-  async settleShown(itemId: string, shownItemIds: string[]): Promise<void> {
+  /** Settle what the first prompt of `itemId` showed besides that item. Returns what this settled. */
+  async settleShown(itemId: string, shownItemIds: string[]): Promise<InboxItem[]> {
+    const settled: InboxItem[] = [];
     await this.update((current) => {
+      settled.length = 0;
       const now = nowIso();
       const items = { ...current.items };
       let seen = current.seen;
       for (const shownItemId of shownItemIds) {
         const shown = items[shownItemId];
         if (shown?.handling.appendedToItemId !== itemId) continue;
+        settled.push(shown);
         delete items[shownItemId];
         seen = withSeenMarker(seen, shown, now);
       }
@@ -672,6 +675,7 @@ export class WakeQueueStore {
       }
       return { items, seen };
     });
+    return settled;
   }
 
   /** Record that the provider gave these running items to the agent's model. */

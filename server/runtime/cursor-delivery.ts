@@ -319,10 +319,10 @@ export async function commitCursorDelivery(input: {
   excludeItemIds?: Iterable<string>;
   run?: { itemId: string; workerId: string };
   store?: ObservedConversationStore;
-}): Promise<{ advanced: string[]; coalescedItemIds: string[] }> {
+}): Promise<{ advanced: string[]; coalesced: InboxItem[] }> {
   const plan = input.plan;
   if (plan.committed) {
-    return { advanced: [], coalescedItemIds: [] };
+    return { advanced: [], coalesced: [] };
   }
   const store = input.store ?? observedConversationStoreForAgent(plan.agentId);
   const advanced: string[] = [];
@@ -374,7 +374,7 @@ export async function commitCursorDelivery(input: {
     advanced.push(surface.surfaceId);
   }
 
-  const coalescedItemIds = await coalesceCoveredWakes({
+  const coalesced = await coalesceCoveredWakes({
     queue: input.queue,
     surfaces: plan.surfaces,
     excludeItemIds: new Set([plan.triggerItemId, ...(input.excludeItemIds ?? [])]),
@@ -382,7 +382,7 @@ export async function commitCursorDelivery(input: {
   });
 
   plan.committed = true;
-  return { advanced, coalescedItemIds };
+  return { advanced, coalesced };
 }
 
 /**
@@ -438,7 +438,7 @@ export async function coalesceCoveredWakes(input: {
   surfaces: SurfaceDeliveryPlan[];
   excludeItemIds: Set<string>;
   run?: { itemId: string; workerId: string };
-}): Promise<string[]> {
+}): Promise<InboxItem[]> {
   const shownBySurface = new Map(input.surfaces.map((surface) => [
     surface.surfaceId, new Set(surface.entries.map((entry) => entry.eventId)),
   ]));
@@ -461,10 +461,9 @@ export async function coalesceCoveredWakes(input: {
     candidateIds.push(item.id);
   }
   if (candidateIds.length === 0) return [];
-  const covered = input.run
-    ? await input.queue.attachShown({ itemIds: candidateIds, parentItemId: input.run.itemId, workerId: input.run.workerId })
-    : await input.queue.withdrawQueuedBatch(candidateIds);
-  return covered.map((item) => item.id);
+  return input.run
+    ? input.queue.attachShown({ itemIds: candidateIds, parentItemId: input.run.itemId, workerId: input.run.workerId })
+    : input.queue.withdrawQueuedBatch(candidateIds);
 }
 
 // --- internals ---

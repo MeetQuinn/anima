@@ -8,6 +8,8 @@ interface FirstPromptInput {
   agentRuntime: AgentRuntime;
   item: InboxItem;
   logger: Pick<Console, 'error'>;
+  /** They are done and out of the queue; an earlier run may have put 👀 on them. */
+  onShownSettled: (items: InboxItem[]) => void;
   plan?: CursorDeliveryPlan;
   queue: WakeQueueService;
   workerId: string;
@@ -36,8 +38,8 @@ export class FirstPrompt {
     const before = cursorsBefore(plan, [item]);
     // Before the cursors move, so that a process that dies in between loses nothing.
     if (before) await queue.recordShownAfter(item.id, before);
-    const { coalescedItemIds } = await commitCursorDelivery({ plan, queue, run: { itemId: item.id, workerId } });
-    if (before) this.shown = coalescedItemIds;
+    const { coalesced } = await commitCursorDelivery({ plan, queue, run: { itemId: item.id, workerId } });
+    if (before) this.shown = coalesced.map((shown) => shown.id);
   }
 
   /** The provider says it gave the prompt to the model. */
@@ -51,10 +53,10 @@ export class FirstPrompt {
    */
   progress(): void {
     if (!this.shown || (!this.readReported && this.input.agentRuntime.reportsItemsRead?.())) return;
-    const { item, logger, queue } = this.input;
+    const { item, logger, onShownSettled, queue } = this.input;
     const shown = this.shown;
     this.shown = undefined;
-    void queue.settleShown(item.id, shown).catch((error: unknown) => {
+    void queue.settleShown(item.id, shown).then(onShownSettled).catch((error: unknown) => {
       logger.error(`Runtime worker could not settle what the first prompt of ${item.id} showed: ${errorMessage(error)}`);
     });
   }

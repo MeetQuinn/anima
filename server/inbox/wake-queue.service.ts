@@ -212,7 +212,7 @@ export class WakeQueueService {
     return this.store.attachShown(input);
   }
 
-  settleShown(itemId: string, shownItemIds: string[]): Promise<void> {
+  settleShown(itemId: string, shownItemIds: string[]): Promise<InboxItem[]> {
     return this.store.settleShown(itemId, shownItemIds);
   }
 

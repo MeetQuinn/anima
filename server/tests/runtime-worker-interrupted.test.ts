@@ -20,6 +20,7 @@ import { setCursorDeliveryEnabledForTests } from '../runtime/cursor-delivery.js'
 import { ObservedConversationStore } from '../storage/schema/observed-conversation.store.js';
 import type { AgentRuntimeFollowupInput, AgentRuntimeInput, AgentRuntimeResult } from '../providers/contract.js';
 import { READ_BEFORE_NOTE } from '../runtime/delivery-notes.js';
+import { FOLLOWUP_BATCH_MAX_ITEMS } from '../runtime/followup-appender.js';
 import { failureNoticeText, type RuntimeItemFailure } from '../runtime/failure-notice.js';
 import { defaultRuntimeService } from '../runtime/runtime.service.js';
 import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
@@ -437,9 +438,11 @@ interface FirstPromptFixture {
   /** Start a worker for the queue as it is. */
   begin(runtime: FirstPromptRuntime, options?: { stallTimeoutMs: number }): void;
   /** Stop it, or put the queue back to what a process that died would leave. */
-  end(how: 'a stop' | 'a crash'): Promise<void>;
+  end(how: 'a stop' | 'a crash' | 'Restart agent'): Promise<void>;
+  /** The messages that have 👀 on them. */
+  eyes: Set<string>;
   finish(runtime: FirstPromptRuntime): Promise<void>;
-  say(ts: string, text: string, options?: { wakes: boolean }): Promise<InboxItem | undefined>;
+  say(ts: string, text: string, options?: { channelId?: string; wakes?: boolean }): Promise<InboxItem | undefined>;
 }
 
 /** One conversation, delivered with its context as in production. */
@@ -452,32 +455,40 @@ async function withConversation(run: (fixture: FirstPromptFixture) => Promise<vo
   try {
     await withAnimaHome(stateDir, async () => {
       const store = new ObservedConversationStore('scout');
+      const eyes = new Set<string>();
       let workers = 0;
       await run({
+        eyes,
         begin(runtime, options = { stallTimeoutMs: 60_000 }) {
           workers += 1;
           worker = new AgentRuntimeWorker({
             agentId: 'scout', agentRuntime: runtime, pollIntervalMs: 10_000, queue: queueFor('scout'), stateDir,
             workerId: `worker-${workers}`, workerIsAlive: () => false, ...options,
+            onItemStarted: async ({ item }) => { eyes.add(item.id); },
+            onItemFollowupAppended: async (_active, { item }) => { eyes.add(item.id); },
+            onItemSettled: async ({ item }) => { eyes.delete(item.id); },
           }, silentLogger);
           drain = worker.drainOnce();
         },
         async end(how) {
-          const atCrash = await readFile(queuePath, 'utf8');
-          await worker?.close();
+          const atCrash = { eyes: [...eyes], queue: await readFile(queuePath, 'utf8') };
+          await worker?.close(how === 'Restart agent' ? { abortReason: 'operator_restart' } : {});
           await drain;
           worker = undefined;
-          if (how === 'a crash') await writeFile(queuePath, atCrash, 'utf8');
+          if (how !== 'a crash') return;
+          await writeFile(queuePath, atCrash.queue, 'utf8');
+          for (const id of atCrash.eyes) eyes.add(id);
         },
         async finish(runtime) {
           runtime.finishNext();
           await drain;
           assert.deepEqual(await queueFor('scout').list(), []);
+          await waitFor(() => eyes.size === 0);
         },
-        async say(ts, text, options = { wakes: true }) {
-          const message = { channelId: 'D-user', teamId: 'T-demo', text, userId: 'U1' };
+        async say(ts, text, { channelId = 'D-user', wakes = true } = {}) {
+          const message = { channelId, teamId: 'T-demo', text, userId: 'U1' };
           await store.observe({ ...message, messageTs: ts });
-          if (!options.wakes) return undefined;
+          if (!wakes) return undefined;
           return (await enqueueInbox(makeSlackEvent({ ...message, eventId: `evt-${ts}`, ts }), { agentId: 'scout', stateDir })).ctx.item;
         },
       });
@@ -554,6 +565,66 @@ for (const provider of ['a provider that reports reading', 'a provider that does
     });
   });
 }
+
+for (const end of ['the agent reads it', 'the run ends without reading it', 'Restart agent'] as const) {
+  test(`👀 from an earlier run go off a message the first prompt shows: ${end}`, async () => {
+    await withConversation(async ({ begin, end: endRun, eyes, finish, say }) => {
+      await say('100.000001', 'the long job');
+      const first = new FirstPromptRuntime(true);
+      begin(first);
+      await first.start(0);
+      await first.readFirstPrompt(0);
+      await say('101.000001', 'said between people', { wakes: false });
+      const question = (await say('102.000001', 'the question'))!;
+      await waitFor(() => eyes.has(question.id));
+      await endRun('a stop');
+      assert.ok(eyes.has(question.id), 'it is still waiting');
+
+      const second = new FirstPromptRuntime(true);
+      begin(second);
+      await second.start(0);
+      assert.equal(second.timesGiven('the question'), 1);
+      await waitFor(async () => Boolean((await queueFor('scout').find(question.id))?.handling.appendedToItemId));
+      assert.ok(eyes.has(question.id), 'the agent has not read it');
+      if (end === 'the agent reads it') {
+        await second.readFirstPrompt(0);
+        // At once: the run may go on for days.
+        await waitFor(() => !eyes.has(question.id));
+      }
+      if (end === 'Restart agent') {
+        await endRun(end);
+        assert.deepEqual([...eyes], []);
+      } else {
+        await finish(second);
+      }
+    });
+  });
+}
+
+test('👀 from an earlier run go off messages a follow-up shows beyond its own', async () => {
+  await withConversation(async ({ begin, end, eyes, finish, say }) => {
+    await say('100.000001', 'the long job', { channelId: 'C-team' });
+    const first = new FirstPromptRuntime(true);
+    begin(first);
+    await first.start(0);
+    await first.readFirstPrompt(0);
+    await say('101.000001', 'said between people', { wakes: false });
+    // More than one follow-up takes, and few enough to be shown together.
+    for (let index = 0; index < FOLLOWUP_BATCH_MAX_ITEMS + 2; index += 1) {
+      const { id } = (await say(`${102 + index}.000001`, `question ${index}`))!;
+      await waitFor(() => eyes.has(id));
+    }
+    await end('a stop');
+
+    const second = new FirstPromptRuntime(true);
+    begin(second);
+    await second.start(0);
+    await waitFor(() => second.followups.length === 1);
+    assert.equal(second.followups[0]!.itemIds.length, FOLLOWUP_BATCH_MAX_ITEMS);
+    await waitFor(() => eyes.size === FOLLOWUP_BATCH_MAX_ITEMS + 1);
+    await finish(second);
+  });
+});
 
 test('background output does not count as reading where the provider reports reading', async () => {
   await withConversation(async ({ begin, finish, say }) => {
