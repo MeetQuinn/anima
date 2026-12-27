@@ -14,7 +14,7 @@ import type { ChatCommand } from './chat-command.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { previewVoice } from './preview.js';
-import { createRecall, joinFailureReason, zoomName } from './recall.js';
+import { createRecall, joinFailureReason, leaveReason, type RecallStatus, zoomName } from './recall.js';
 
 const MINUTES = 60;
 const terminal = new Set(['call_ended', 'done', 'fatal', 'media_expired']);
@@ -33,6 +33,8 @@ interface Meeting {
   statusLostAt?: number;
   capture?: MeetingCapture;
   interruption?: string;
+  /** What the agent is told about why it is out of the call. */
+  left?: { reason?: string; cutOff?: boolean };
   departed?: boolean;
   recall: ReturnType<typeof createRecall>;
   creating?: Promise<string>;
@@ -335,8 +337,10 @@ export class ZoomService {
       run.statusLostAt = undefined;
     }
     if (status && terminal.has(status.code)) {
-      if (!run.session?.hasJoined) return this.stop(run, joinFailureReason(status), true);
-      return this.stop(run, code === 'fatal' ? 'Recall could not stay in this meeting.' : undefined, true);
+      if (!run.session?.hasJoined) return this.stop(run, joinFailureReason(status), { ended: true });
+      const reason = leaveReason(status);
+      const failed = !reason && code === 'fatal';
+      return this.stop(run, failed ? 'Recall could not stay in this meeting.' : undefined, { ended: true, ...(reason && { reason }) });
     }
     // A lobby visit is not attendance. Persist the attendance ID before releasing
     // the voice page so a restart can still finalize any saved fragments.
@@ -433,18 +437,21 @@ export class ZoomService {
     return this.activeSession(agentId, query.meetingId).transcript(query);
   }
 
-  async leave(agentId: string, meetingId?: string): Promise<ZoomStatus> {
+  async leave(agentId: string, meetingId?: string, reason = 'You left with anima zoom leave.'): Promise<ZoomStatus> {
     const run = this.meetings.get(agentId);
     if (meetingId && run?.meetingId !== meetingId) throw new ZoomError('This meeting is no longer active.', 409);
     if (run) {
       if (run.state === 'leave_failed') this.errors.delete(agentId);
-      await this.stop(run);
+      await this.stop(run, undefined, { reason });
     }
     return this.status(agentId);
   }
 
-  private async stop(run: Meeting, error?: string, ended = false): Promise<void> {
+  // After an error the others may still be in the call. The agent hears that, and why it left.
+  private async stop(run: Meeting, error?: string,
+    { ended = false, reason = error, cutOff = !!error }: { ended?: boolean; reason?: string; cutOff?: boolean } = {}): Promise<void> {
     if (run.stopping) return run.stopping;
+    run.left ??= { ...(reason && { reason }), ...(cutOff && { cutOff }) };
     run.session?.flush();
     run.authorized = false;
     run.state = 'leaving';
@@ -473,12 +480,17 @@ export class ZoomService {
             ...home, bots: home.bots.map(bot => bot.id === id ? { ...bot, pendingJoin: undefined } : bot),
           })).catch(() => { console.warn('Could not save Zoom cancellation before leaving.'); });
         }
+        let status: RecallStatus | undefined;
         try {
           await run.recall.leave(id);
+          if (run.left?.cutOff && !this.closing) status = await run.recall.status(id).catch(() => undefined);
         } catch {
-          const status = await run.recall.status(id).catch(() => undefined);
+          status = await run.recall.status(id).catch(() => undefined);
           if (!status || !terminal.has(status.code)) throw new Error('Departure not confirmed');
         }
+        // A meeting that ends also closes the voice, which can be noticed first.
+        const reason = status && terminal.has(status.code) && leaveReason(status);
+        if (reason) run.left = { reason };
       }
       run.departed = true;
       if (new AgentService(run.agentId).exists()) {
@@ -489,7 +501,7 @@ export class ZoomService {
           };
           await notifyMeetingOutcome(run.agentId, { kind: 'meeting_join_failed', meeting, reason: run.interruption });
         } else if (record) {
-          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_ended', meeting: record });
+          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_ended', meeting: record, ...run.left });
         }
         if (record?.transcript === 'unavailable' && !run.interruption) {
           this.errors.set(run.agentId, 'The meeting ended without any transcript text.');
@@ -524,7 +536,7 @@ export class ZoomService {
       this.meetings.set(agentId, run);
       return this.stop(run, run.joinAccepted
         ? 'The Anima dashboard restarted before you could join.'
-        : 'The dashboard restarted. Invite the agent again.');
+        : 'The dashboard restarted. Invite the agent again.', { reason: 'The Anima dashboard restarted.' });
     }));
   }
 
@@ -532,7 +544,8 @@ export class ZoomService {
     this.closing = true;
     await Promise.all([...this.meetings.values()].map((run) => {
       const pending = run.joinAccepted && !run.capture && !run.abort.signal.aborted;
-      return this.stop(run, pending ? 'The Anima dashboard stopped before you could join.' : undefined);
+      return this.stop(run, pending ? 'The Anima dashboard stopped before you could join.' : undefined,
+        { reason: 'The Anima dashboard stopped or restarted.', cutOff: true });
     }));
     const closeBridge = await this.bridge;
     await closeBridge?.();

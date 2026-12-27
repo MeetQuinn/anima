@@ -423,6 +423,131 @@ test('A terminal Zoom exit after voice connection remains a normal meeting end',
     assert.match((await zoom.status('nora')).lastError ?? '', /without any transcript text/);
   }));
 
+type Fixture = Parameters<Parameters<typeof fixture>[0]>[0];
+
+async function joinAndSpeak({ zoom, media, control }: Fixture) {
+  await zoom.configure('nora', enabled);
+  control.status = 'in_call_recording';
+  await zoom.join('nora', link);
+  const stream = media.published[0]!;
+  await until(() => stream.canSend());
+  await stream.connect('offer');
+  stream.onEvent('peer-ready');
+  await until(async () => (await zoom.status('nora')).meeting?.state === 'speaking');
+  return stream;
+}
+
+// The only notice left once the agent is out of the call.
+async function endNotice({ zoom }: Pick<Fixture, 'zoom'>) {
+  await until(async () => !(await zoom.status('nora')).meeting);
+  const items = await new WakeQueueService('nora').list();
+  assert.deepEqual(items.map(item => item.kind), ['meeting_ended']);
+  const [notice] = items;
+  assert.ok(notice?.kind === 'meeting_ended');
+  return { notice, prompt: buildCodeAgentDeliveryPrompt(notice) };
+}
+
+for (const [subCode, expected] of [
+  ['call_ended_by_host', 'The host ended the meeting.'],
+  ['timeout_exceeded_everyone_left', 'Everyone else had left.'],
+  ['bot_kicked_from_call', 'The host removed you from the meeting.'],
+  ['unrecognized-provider-value', undefined],
+  [undefined, undefined],
+] as const) {
+  test(`An agent hears why Zoom ended its visit: ${subCode ?? 'no sub-code'}`, () =>
+    fixture(async (env) => {
+      await joinAndSpeak(env);
+      env.control.subCode = subCode;
+      env.control.status = 'call_ended';
+      const { notice, prompt } = await endNotice(env);
+      assert.equal(notice.reason, expected);
+      assert.equal(notice.cutOff, undefined);
+      assert.match(prompt, /^You are no longer in this Zoom meeting\./);
+      if (expected) assert.ok(prompt.includes(expected));
+      assert.doesNotMatch(prompt, /may still be going on|unrecognized-provider-value/);
+    }));
+}
+
+test('An agent that drops out of a call hears why, and that the others may still be in it', () =>
+  fixture(async (env) => {
+    const stream = await joinAndSpeak(env);
+    stream.onEvent('live-failed');
+    const { notice, prompt } = await endNotice(env);
+    assert.match(notice.reason!, /voice connection closed/i);
+    assert.equal(notice.cutOff, true);
+    assert.ok(prompt.includes(notice.reason!));
+    assert.match(prompt, /may still be going on.*join again/);
+    assert.deepEqual(env.calls.leaves, ['bot-1']);
+  }));
+
+test('A voice that closes because the meeting ended is not reported as a dropped call', () =>
+  fixture(async (env) => {
+    const stream = await joinAndSpeak(env);
+    env.control.subCode = 'call_ended_by_host';
+    env.control.status = 'call_ended';
+    stream.onEvent('live-failed');
+    const { notice } = await endNotice(env);
+    assert.equal(notice.reason, 'The host ended the meeting.');
+    assert.equal(notice.cutOff, undefined);
+  }));
+
+test('An agent hears whether it or someone in the dashboard ended its visit', () =>
+  fixture(async (env) => {
+    const app = buildWebApp(undefined, env.zoom);
+    try {
+      await joinAndSpeak(env);
+      env.control.failLeave = true;
+      await env.zoom.leave('nora');
+      assert.equal((await env.zoom.status('nora')).meeting?.state, 'leave_failed');
+      env.control.failLeave = false;
+      // Retrying from the dashboard doesn't change who asked first.
+      await app.inject({ method: 'POST', url: '/api/agents/nora/zoom/leave' });
+      const { notice } = await endNotice(env);
+      assert.match(notice.reason!, /You left with anima zoom leave/);
+      assert.equal(notice.cutOff, undefined);
+    } finally {
+      await app.close();
+    }
+  }));
+
+test('Selecting Leave in the dashboard tells the agent that someone did', () =>
+  fixture(async (env) => {
+    const app = buildWebApp(undefined, env.zoom);
+    try {
+      await joinAndSpeak(env);
+      await app.inject({ method: 'POST', url: '/api/agents/nora/zoom/leave' });
+      const { notice, prompt } = await endNotice(env);
+      assert.match(notice.reason!, /selected Leave in the Anima dashboard/);
+      assert.doesNotMatch(prompt, /may still be going on/);
+    } finally {
+      await app.close();
+    }
+  }));
+
+test('An agent hears that the dashboard stopped or restarted in the middle of its call', () =>
+  fixture(async (env) => {
+    await joinAndSpeak(env);
+    const { bots } = await zoomHomeStore.read();
+    assert.ok(bots[0]?.meeting);
+    await env.zoom.shutdown();
+    const stopped = await endNotice(env);
+    assert.match(stopped.notice.reason!, /dashboard stopped or restarted/);
+    assert.equal(stopped.notice.cutOff, true);
+    await new WakeQueueService('nora').complete(stopped.notice.id);
+
+    // The same call, had the dashboard been killed before it could leave.
+    const killed = mocks();
+    killed.control.status = 'call_ended';
+    await zoomHomeStore.update(home => ({
+      ...home, bots: bots.map(bot => ({ ...bot, meeting: { ...bot.meeting!, id: `mtg_${'b'.repeat(32)}` } })),
+    }));
+    await killed.zoom.retireInterruptedMeetings();
+    const { notice, prompt } = await endNotice(killed);
+    assert.equal(notice.reason, 'The Anima dashboard restarted.');
+    assert.equal(notice.cutOff, true);
+    assert.match(prompt, /may still be going on/);
+  }));
+
 test('Leaving before admission does not wake the agent about a failed join', () =>
   fixture(async ({ zoom, control }) => {
     await zoom.configure('nora', enabled);

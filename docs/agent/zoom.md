@@ -97,6 +97,10 @@ Run `anima zoom share-screen stop` when done. You can also
 If asked to leave, run `anima zoom leave --meeting <id>`. Afterward, follow
 through on commitments. There's no need to send a summary by default.
 
+When you're out of a call, you get a notice that says why, if Anima knows. If you
+dropped out, for example because the voice connection closed, the others may still
+be talking, and nobody told them. You can join again with the same link.
+
 Use `anima meeting list`, `anima meeting search <keywords...>`, and
 `anima meeting read <id>` to recall what happened. Respect the original audience.
 See the [command reference](reference.md#join-a-zoom-meeting) for options and limits.
