@@ -8,7 +8,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
  * drift between them, so it lives here once:
  *
  *   - on open, focus moves into the dialog, landing on the safe control;
- *   - Tab and Shift+Tab stay inside the dialog;
+ *   - Tab and Shift+Tab stay inside the dialog, and inside a list opened from it;
  *   - on close, focus returns to whatever opened it.
  *
  * Deliberately NOT here: Escape. Dismissal rules differ per dialog (some gate it
@@ -272,6 +272,12 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
       const root = dialogRef.current;
       if (!root) return;
 
+      const active = document.activeElement;
+      const inside = active instanceof Node && root.contains(active);
+      // A list opened from the dialog (`Popover`, `Select`, `Menu`) is drawn outside it
+      // and moves Tab by itself, back to the dialog when it closes.
+      if (!inside && active?.closest('[data-base-ui-portal]')) return;
+
       // The selector's `[tabindex]` clause is not enough on its own: the shared
       // `Button` renders `tabindex="0"` even while disabled, so a disabled
       // Save/Remove matched it and became the dialog's "last" control. Wrapping
@@ -292,8 +298,6 @@ export function useDialogFocus<InitialFocus extends HTMLElement = HTMLButtonElem
 
       const first = nodes[0]!;
       const last = nodes[nodes.length - 1]!;
-      const active = document.activeElement;
-      const inside = active instanceof Node && root.contains(active);
 
       // The container itself is a reachable resting place, not just a wrapper:
       // opening while busy focuses it, and it keeps focus if the controls are

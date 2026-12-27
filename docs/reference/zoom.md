@@ -22,13 +22,13 @@ If your proxy uses a strict list of paths, these are under `/webhooks/zoom/<toke
 
 One Recall API key, its region, and one OpenAI project key with access to GPT Live apply to every teammate in this Anima home. They're in **Settings > Server**, under **API keys**. Replacing a key changes it for everyone, and has to wait until no teammate is in a call. A key for another Recall region needs that region selected with it. Turning Zoom off for one teammate keeps the keys.
 
-Previewing a voice makes a short paid request to OpenAI. A call can incur both Recall and OpenAI charges.
+A call can incur both Recall and OpenAI charges. Listening to the voices in the dashboard is free.
 
 Both Anima services must keep running during a call.
 
 ## Voice
 
-**Preview** uses the listed language, or English for voices in **General**. Your teammate can speak other languages with the same voice.
+A teammate starts with Marin until someone chooses. In the list, each voice plays a short recording in its listed language, or in English for **Recommended** and **General**. Your teammate can speak other languages with the same voice.
 
 The dashboard lets you change the voice between calls. Your teammate can [choose a voice](../agent/zoom.md#choose-your-voice) at any time. The choice applies to its next invitation. A call already in progress keeps its original voice, even if your teammate is still in the waiting room.
 

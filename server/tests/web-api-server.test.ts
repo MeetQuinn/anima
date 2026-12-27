@@ -624,6 +624,9 @@ test('dashboard auth protects dashboard APIs and static app while leaving health
         assert.equal(agentRouteRedirect.headers.get('location'), '/login?next=%2Fagents%2Fanima%2Factivity');
         await assertStatus(await fetch(`${base}/login`), 200, 'login page');
         await assertStatus(await fetch(`${base}/favicon.svg`), 200, 'favicon');
+        const partOfAsset = await fetch(`${base}/favicon.svg`, { headers: { range: 'bytes=0-1' } });
+        await assertStatus(partOfAsset, 206, 'part of an asset');
+        assert.equal(partOfAsset.headers.get('content-length'), '2');
 
         const missingAsset = await fetch(`${base}/assets/missing.js`);
         await assertStatus(missingAsset, 404, 'missing asset');

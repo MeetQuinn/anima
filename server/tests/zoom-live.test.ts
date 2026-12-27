@@ -10,7 +10,6 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { openLive } from '../zoom/live.js';
 import { MeetingSession } from '../zoom/meeting-session.js';
-import { previewVoice } from '../zoom/preview.js';
 import { withAnimaHome } from './anima-home.js';
 
 async function localSocket(body: (Socket: typeof WebSocket, server: WebSocketServer) => Promise<void>) {
@@ -345,26 +344,4 @@ test('GPT Live confirms typed updates, rejects provider errors, and updates audi
     assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope', boundary]);
     const closed = once(peer, 'close'); live.close(); await closed;
     await assert.rejects(() => live.update('inform', 'later'), /session closed/);
-  }));
-
-test('Voice preview sends silence only after startup and produces mono PCM WAV from Live audio', { timeout: 5000 }, () =>
-  localSocket(async (Socket, server) => {
-    server.once('connection', (ws) => ws.on('message', (raw) => {
-      const event = JSON.parse(raw.toString());
-      if (event.type === 'session.start') {
-        assert.equal(event.session.audio.output.voice, 'sandeul');
-        assert.match(event.session.input[0].content[0].text, /Korean.*안녕하세요/);
-        ws.send(JSON.stringify({ type: 'session.started' }));
-      } else if (event.type === 'session.input_audio.append') {
-        assert.deepEqual(Buffer.from(event.audio, 'base64'), Buffer.alloc(4800));
-        const pcm = Buffer.alloc(4800); pcm.writeInt16LE(2500);
-        ws.send(JSON.stringify({ type: 'session.output_audio.delta', delta: pcm.toString('base64') }));
-        ws.send(JSON.stringify({ type: 'session.closed' }));
-      }
-    }));
-    const result = await previewVoice('test-private', 'sandeul', Socket);
-    assert.equal(result.subarray(0, 4).toString(), 'RIFF');
-    assert.equal(result.readUInt32LE(24), 24_000);
-    assert.equal(result.readUInt32LE(40), 4800);
-    assert.equal(result.readInt16LE(44), 2500);
   }));
