@@ -230,7 +230,8 @@ test('runtime upgrade worker rolls metadata back when target artifact is incompl
           previousVersion: '0.1.1',
           releaseTrack: 'stable',
           targetVersion: '0.1.2',
-          verifyTimeoutMs: 50,
+          // Only a limit: the server above answers at once. 50 ms was too short on a busy CI machine.
+          verifyTimeoutMs: 5_000,
         }),
         /Installed runtime template missing/,
       );
