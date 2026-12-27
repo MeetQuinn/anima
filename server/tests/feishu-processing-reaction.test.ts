@@ -1,5 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 import { FeishuConfig } from '../../shared/agent-config.js';
 import type { FeishuInboxItem, SlackInboxItem } from '../../shared/inbox.js';
@@ -9,7 +14,9 @@ import {
   feishuProcessingReactionClient,
   processingReactionsForRuns,
   removeFeishuProcessingReaction,
+  slackReactionClient,
 } from '../runtime/processing-reactions.js';
+import { waitFor } from './helpers/harness.js';
 
 const FEISHU_CONFIG = FeishuConfig.parse({ appId: 'cli_test', appSecret: 'secret' });
 
@@ -178,6 +185,11 @@ function slackItem(messageTs: string): SlackInboxItem {
   } as SlackInboxItem;
 }
 
+// Everything that needs no timer or network has run when this resolves.
+function nextTick(): Promise<void> {
+  return new Promise((done) => { setImmediate(done); });
+}
+
 function deferred(): { promise: Promise<void>; resolve: () => void } {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });
@@ -206,17 +218,80 @@ test('a started item does not wait for its processing reaction, and settle remov
   assert.equal(reactions.start(context), undefined);
   assert.deepEqual(calls, ['add:1.0']);
 
-  const settled = reactions.settle(context);
-  await new Promise((done) => setImmediate(done));
+  reactions.settle(context);
+  await nextTick();
   assert.deepEqual(calls, ['add:1.0']);
   slackAdd.resolve();
-  await settled;
+  await nextTick();
   assert.deepEqual(calls, ['add:1.0', 'added:1.0', 'remove:1.0']);
+});
 
-  // An item that was never started here, such as an appended follow-up, is
-  // removed without waiting.
-  await reactions.settle({ item: slackItem('2.0') });
-  assert.deepEqual(calls.slice(3), ['remove:2.0']);
+test('items that end while Slack holds up a remove do not wait, and the newest goes next', async () => {
+  const removed: string[] = [];
+  const held = deferred();
+  const reactions = processingReactionsForRuns({
+    logger: console,
+    reactionClient: {
+      async add() {},
+      async remove(reaction) {
+        if (removed.push(reaction.timestamp) === 1) await held.promise;
+      },
+    },
+  });
+
+  // settle returns nothing to wait for, so the worker goes on to the next item.
+  for (const ts of ['1.0', '2.0', '3.0']) assert.equal(reactions.settle({ item: slackItem(ts) }), undefined);
+  await nextTick();
+  assert.deepEqual(removed, ['1.0']);
+  reactions.settle({ item: slackItem('4.0') });
+  held.resolve();
+  await nextTick();
+  assert.deepEqual(removed, ['1.0', '4.0', '3.0', '2.0']);
+
+  // Removing starts again after it has run dry.
+  reactions.settle({ item: slackItem('5.0') });
+  await nextTick();
+  assert.deepEqual(removed.slice(4), ['5.0']);
+});
+
+test('a rate-limited Slack remove tries again after the wait, holds up no add, and lets the process exit', async () => {
+  const calls: string[] = [];
+  let retryAfter = '1';
+  const server = createServer((request, response) => {
+    const method = request.url!.slice(1);
+    calls.push(method);
+    const limited = method === 'reactions.remove' && (retryAfter === '30' || calls.filter((call) => call === method).length === 1);
+    response.writeHead(limited ? 429 : 200, { 'content-type': 'application/json', ...(limited ? { 'retry-after': retryAfter } : {}) });
+    response.end(JSON.stringify({ ok: !limited }));
+  });
+  await new Promise<void>((done) => { server.listen(0, '127.0.0.1', done); });
+  const slackApiUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+  const previous = process.env.ANIMA_SLACK_API_URL;
+  process.env.ANIMA_SLACK_API_URL = slackApiUrl;
+  try {
+    const client = slackReactionClient('xoxb-test');
+    const reaction = { channel: 'C1', name: 'eyes', timestamp: '1.0' };
+    const removed = client.remove(reaction);
+    await waitFor(() => calls.length === 1, { description: 'the limited remove' });
+    await client.add(reaction);
+    assert.deepEqual(calls, ['reactions.remove', 'reactions.add']);
+    await removed;
+    assert.deepEqual(calls, ['reactions.remove', 'reactions.add', 'reactions.remove']);
+
+    // The wait is Slack's to set and can be long; a stopping agent service must not sit it out.
+    retryAfter = '30';
+    const modulePath = fileURLToPath(new URL('../runtime/processing-reactions.js', import.meta.url));
+    await promisify(execFile)(process.execPath, ['--input-type=module', '-e',
+      `const { slackReactionClient } = await import(${JSON.stringify(modulePath)});
+       void slackReactionClient('xoxb-test').remove(${JSON.stringify(reaction)});`,
+    ], { env: { ...process.env, ANIMA_SLACK_API_URL: slackApiUrl }, timeout: 15_000 });
+    assert.equal(calls.length, 4);
+  } finally {
+    if (previous === undefined) delete process.env.ANIMA_SLACK_API_URL;
+    else process.env.ANIMA_SLACK_API_URL = previous;
+    server.closeAllConnections();
+    await new Promise((done) => { server.close(done); });
+  }
 });
 
 test('a Feishu settle waits for the add, then removes the reaction id the add stored', async () => {
@@ -237,11 +312,11 @@ test('a Feishu settle waits for the add, then removes the reaction id the add st
   const context = { item: feishuItem('om_1') };
 
   reactions.start(context);
-  const settled = reactions.settle(context);
-  await new Promise((done) => setImmediate(done));
+  reactions.settle(context);
+  await nextTick();
   assert.deepEqual(calls.remove, []);
   feishuAdd.resolve();
-  await settled;
+  await nextTick();
   assert.deepEqual(calls.add, ['om_1']);
   assert.deepEqual(calls.remove, [{ messageId: 'om_1', reactionId: 'r1:OneSecond' }]);
 });
@@ -263,7 +338,8 @@ test('a failed processing reaction add is logged, and settle still removes', asy
   const context = { item: slackItem('3.0') };
 
   reactions.start(context);
-  await reactions.settle(context);
+  reactions.settle(context);
+  await nextTick();
   assert.deepEqual(calls, ['remove:3.0']);
   assert.equal(errors.length, 1);
   assert.match(errors[0]!, /Slack processing reaction add failed for item slack:3\.0: ratelimited/);

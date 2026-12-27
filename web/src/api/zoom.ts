@@ -1,5 +1,5 @@
 import { apiRequest, jsonInit } from './client';
-import type { ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '@shared/zoom';
+import type { ZoomSettingsRequest, ZoomStatus } from '@shared/zoom';
 import type { LiveTranscript, MeetingActivitySummary, MeetingSummary, TranscriptFragment, ZoomActivity, ZoomConversation } from '@shared/meeting';
 
 const path = (agentId: string) => `/api/agents/${encodeURIComponent(agentId)}/zoom`;
@@ -53,16 +53,4 @@ export function stopZoomSharing(agentId: string, meetingId: string): Promise<voi
 
 export function leaveZoomMeeting(agentId: string): Promise<ZoomStatus> {
   return apiRequest(`${path(agentId)}/leave`, jsonInit('POST'));
-}
-
-export async function previewZoomVoice(agentId: string, voice: ZoomVoice): Promise<Blob> {
-  const response = await fetch(`${path(agentId)}/preview`, {
-    cache: 'no-store',
-    ...jsonInit('POST', { voice }),
-  });
-  if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(typeof body?.error === 'string' ? body.error : 'Couldn’t play the voice.');
-  }
-  return response.blob();
 }

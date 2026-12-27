@@ -1,31 +1,21 @@
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, MonitorUp, Square, Video, Volume2 } from 'lucide-react';
-import { zoomVoices } from '@shared/zoom-voices';
+import { ChevronDown, MonitorUp, Square, Video } from 'lucide-react';
 import type { ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
 import { MissingKeysForm, type KeyService } from '@/components/ApiKeySettings';
 import { PublicAddressStep } from '@/components/PublicUrlSettings';
 import { Button, Pressable } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/field';
-import { TextLink } from '@/components/ui/link';
-import { InlineError, LoadError, Notice } from '@/components/ui/notice';
+import { LoadError, Notice } from '@/components/ui/notice';
 import { Row, RowNote, Rows } from '@/components/ui/rows';
 import { StepActions } from '@/components/ui/steps';
 import { useNow } from '@/hooks/useNow';
 import { refreshAgentData } from '@/api/agents';
-import { fetchZoomStatus, leaveZoomMeeting, previewZoomVoice, saveZoomSettings, stopZoomSharing, zoomStatusKey } from '@/api/zoom';
+import { fetchZoomStatus, leaveZoomMeeting, saveZoomSettings, stopZoomSharing, zoomStatusKey } from '@/api/zoom';
 import zoomLogo from '@/assets/connections/zoom.svg';
 import { ConnectionDialog, ConnectionFooter, ConnectionHeader, ConnectionRow, type ConnectionNote } from './Connection';
+import { VoiceField } from './VoiceField';
 import { errorText } from '@/lib/error-text';
-
-const voicesByLanguage = [...new Set(zoomVoices.map((voice) => voice.language))].map((language) => ({
-  language,
-  voices: zoomVoices.filter((voice) => voice.language === language),
-}));
-
-function voiceLabel(voice: typeof zoomVoices[number]) {
-  return [voice.name, voice.region, voice.presentation].filter(Boolean).join(' · ');
-}
 
 function meetingCopy(state: NonNullable<ZoomStatus['meeting']>['state']) {
   return {
@@ -229,7 +219,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
     <form className="space-y-5" onSubmit={(event) => void enable(event)}>
       <ConnectionHeader logo={zoomLogo} logoFills title={`Enable Zoom for ${agentName}`} />
       <Settings disabled={busy}>
-        <VoiceSetting agentId={agentId} voice={voice} onVoice={setVoice} />
+        <VoiceSetting voice={voice} onVoice={setVoice} />
       </Settings>
       {/* The one thing the people in the meeting need to hear from whoever enables this. */}
       <p className="type-ui text-text-muted">
@@ -282,7 +272,7 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       <ConnectionHeader logo={zoomLogo} logoFills title={`Zoom is ready for ${agentName}`} />
       {data.lastError && data.lastError !== error && <Notice>{data.lastError}</Notice>}
       <Settings disabled={busy}>
-        <VoiceSetting agentId={agentId} voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
+        <VoiceSetting voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
         <Row label="Meeting video" labelFor={`${id}-video`} field>
           <NativeSelect
             id={`${id}-video`}
@@ -327,47 +317,11 @@ function Settings({ disabled, children }: { disabled: boolean; children: ReactNo
   );
 }
 
-function VoiceSetting({ agentId, voice, onVoice }: { agentId: string; voice: ZoomVoice; onVoice: (voice: ZoomVoice) => void }) {
-  const [previewing, setPreviewing] = useState(false);
-  const [previewFailed, setPreviewFailed] = useState(false);
+function VoiceSetting({ voice, onVoice }: { voice: ZoomVoice; onVoice: (voice: ZoomVoice) => void }) {
   const id = useId();
-  async function preview() {
-    setPreviewing(true);
-    setPreviewFailed(false);
-    let url: string | undefined;
-    try {
-      const blob = await previewZoomVoice(agentId, voice);
-      url = URL.createObjectURL(blob);
-      const player = new Audio(url);
-      player.onended = player.onerror = () => { if (url) URL.revokeObjectURL(url); };
-      await player.play();
-    } catch {
-      if (url) URL.revokeObjectURL(url);
-      setPreviewFailed(true);
-    } finally {
-      setPreviewing(false);
-    }
-  }
   return (
     <Row label="Voice" labelFor={id} field>
-      <div className="flex gap-2">
-        <NativeSelect id={id} value={voice} onChange={(event) => onVoice(event.target.value as ZoomVoice)} className="flex-1">
-          {voicesByLanguage.map(({ language, voices }) => (
-            <optgroup key={language} label={language}>
-              {voices.map((candidate) => <option key={candidate.id} value={candidate.id}>{voiceLabel(candidate)}</option>)}
-            </optgroup>
-          ))}
-        </NativeSelect>
-        <Button variant="outline" title="Costs a little OpenAI usage" onClick={() => void preview()} disabled={previewing}>
-          <Volume2 aria-hidden="true" /> {previewing ? 'Previewing…' : 'Preview'}
-        </Button>
-      </div>
-      {previewFailed && (
-        <InlineError className="mt-1.5">
-          Voice preview could not play. Check the OpenAI key in{' '}
-          <TextLink href="/settings/server#api-keys">Settings → Server</TextLink>.
-        </InlineError>
-      )}
+      <VoiceField id={id} voice={voice} onVoice={onVoice} />
     </Row>
   );
 }

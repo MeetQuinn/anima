@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { ApiKeysRequest } from '../../shared/api-keys.js';
 import { MeetingId, MeetingSummary, type ZoomConversation } from '../../shared/meeting.js';
-import { ZoomJoinRequest, ZoomPreviewRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
+import { ZoomJoinRequest, ZoomSettingsRequest } from '../../shared/zoom.js';
 import { MeetingHistory } from '../meetings/meeting.service.js';
 import { MeetingStore } from '../storage/schema/meeting.store.js';
 import { HttpError, queryParam } from './http.js';
@@ -86,9 +86,4 @@ export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService)
     zoom.shareScreen(params.agentId, { kind: 'stop' }, MeetingId.parse(params.meetingId)));
   app.post<AgentRoute>(path + '/leave', async ({ params }) =>
     zoom.leave(params.agentId, undefined, 'Someone selected Leave in the Anima dashboard.'));
-  app.post<AgentRoute>(path + '/preview', async ({ params, body }, reply) => {
-    const { voice } = ZoomPreviewRequest.parse(body);
-    const audio = await zoom.preview(params.agentId, voice);
-    return reply.type('audio/wav').header('cache-control', 'no-store').send(audio);
-  });
 }

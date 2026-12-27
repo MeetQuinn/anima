@@ -39,7 +39,6 @@ export const ZoomJoinRequest = MeetingOptions.extend({
   meetingUrl: z.string().trim().min(1).max(4096),
   consent: z.literal(true),
 }).strict();
-export const ZoomPreviewRequest = z.object({ voice: ZoomVoice }).strict();
 
 export type ZoomMeetingState = 'joining' | 'waiting_room' | 'waiting_permission' | 'connecting' | 'speaking' | 'leaving' | 'leave_failed';
 export interface ZoomStatus {

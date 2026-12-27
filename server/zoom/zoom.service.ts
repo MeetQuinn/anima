@@ -3,6 +3,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { agentAvatarUrl } from '../../shared/agent-transports.js';
 import type { ApiKeys, ApiKeysRequest } from '../../shared/api-keys.js';
 import type { LiveQuery, LiveTranscript, MeetingUpdate, ZoomActivity } from '../../shared/meeting.js';
+import { defaultZoomVoice } from '../../shared/zoom-voices.js';
 import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
 import { MeetingCapture, newMeetingId } from '../meetings/meeting.service.js';
@@ -15,7 +16,6 @@ import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience, type ZoomChatM
 import type { ChatCommand } from './chat-command.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
-import { previewVoice } from './preview.js';
 import { createRecall, joinFailureReason, leaveReason, zoomName } from './recall.js';
 
 const MINUTES = 60;
@@ -59,7 +59,7 @@ async function checkRoute(pageUrl: string, signal: AbortSignal) {
 type BridgeFactory = (zoom: ZoomService) => Promise<() => Promise<void>>;
 
 const defaults = {
-  createRecall, openLive, checkRoute, previewVoice,
+  createRecall, openLive, checkRoute,
   pollMs: 2_000,
 };
 
@@ -72,7 +72,6 @@ export class ZoomService {
   private bridge?: Promise<() => Promise<void>>;
   private saving = false;
   private closing = false;
-  private previewing = false;
 
   constructor(readonly media = new ZoomMedia(), api: Partial<typeof defaults> & { openBridge?: BridgeFactory } = {}) {
     this.api = { ...defaults, ...api };
@@ -96,7 +95,7 @@ export class ZoomService {
     ]);
     const meeting = this.meetings.get(agentId);
     return {
-      enabled: agent.zoom?.enabled ?? false, voice: agent.zoom?.voice ?? 'bailin',
+      enabled: agent.zoom?.enabled ?? false, voice: agent.zoom?.voice ?? defaultZoomVoice,
       receiveScreen: agent.zoom?.receiveScreen ?? false,
       receiveCamera: !!agent.zoom?.receiveScreen && !!agent.zoom.receiveCamera,
       localPresentation: agent.zoom?.localPresentation ?? 'off',
@@ -155,7 +154,7 @@ export class ZoomService {
         const receiveScreen = input.enabled && (input.receiveScreen ?? agent.zoom?.receiveScreen ?? false);
         return {
           ...agent, zoom: {
-            enabled: input.enabled, voice: input.voice ?? agent.zoom?.voice ?? 'bailin', receiveScreen,
+            enabled: input.enabled, voice: input.voice ?? agent.zoom?.voice ?? defaultZoomVoice, receiveScreen,
             receiveCamera: receiveScreen && (input.receiveCamera ?? agent.zoom?.receiveCamera ?? false),
             localPresentation: input.enabled ? (input.localPresentation ?? agent.zoom?.localPresentation ?? 'off') : 'off',
           },
@@ -179,21 +178,6 @@ export class ZoomService {
       if (agent.zoom.voice === voice) return agent;
       return { ...agent, zoom: { ...agent.zoom, voice } };
     });
-  }
-
-  async preview(agentId: string, voice: ZoomVoice): Promise<Buffer> {
-    await new AgentService(agentId).getConfig();
-    const { openAIKey: apiKey } = await zoomHomeStore.read();
-    if (!apiKey) throw new ZoomError('Add the OpenAI key in Settings → Server first.');
-    if (this.previewing) throw new ZoomError('A preview is already playing.', 409);
-    this.previewing = true;
-    try {
-      return await this.api.previewVoice(apiKey, voice);
-    } catch {
-      throw new ZoomError('Voice preview failed. Check GPT Live access for this project.', 502);
-    } finally {
-      this.previewing = false;
-    }
   }
 
   async join(agentId: string, link: string, options: MeetingOptions = {}): Promise<ZoomStatus> {

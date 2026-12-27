@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
+import type { ZoomVoice } from '@shared/zoom';
 import { Copy, FileText, Folder, MoreHorizontal, Pencil, Plus, RefreshCw, Server, Trash2, X } from 'lucide-react';
 
 import { Avatar } from '@/components/ui/avatar';
@@ -18,6 +19,7 @@ import { Tag } from '@/components/ui/tag';
 import { TreeGuide, TreeName, TreeRow } from '@/components/ui/tree';
 import { agentColor } from '@/lib/avatars';
 import { cn } from '@/lib/utils';
+import { VoiceField } from '@/views/agents/profile/VoiceField';
 
 // Every part of the app on one page, in every state it can be in. Development only
 // (`pnpm dev`, then /design). DESIGN.md says when to use which.
@@ -273,6 +275,7 @@ export default function DesignPage() {
 function Fields() {
   const [query, setQuery] = useState('release');
   const [plan, setPlan] = useState('daily');
+  const [voice, setVoice] = useState<ZoomVoice>('marin');
   return (
     <>
       <div className="grid gap-x-6 gap-y-5 md:grid-cols-2">
@@ -301,13 +304,16 @@ function Fields() {
             </Select>
           )}
         </FormField>
-        <FormField label="Voice">
+        <FormField label="Region">
           {(field) => (
             <NativeSelect {...field}>
-              <option>Marin</option>
-              <option>Cedar</option>
+              <option>United States</option>
+              <option>Europe</option>
             </NativeSelect>
           )}
+        </FormField>
+        <FormField label="Voice">
+          {(field) => <VoiceField id={field.id} voice={voice} onVoice={setVoice} />}
         </FormField>
         <FormField label="Role" className="md:col-span-2">
           {(field) => <Textarea {...field} defaultValue="Looks after the weekly report." />}
