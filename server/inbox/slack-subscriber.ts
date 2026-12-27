@@ -42,7 +42,13 @@ export interface SlackInboxSubscriberOptions {
   botUserId?: string;
   botToken: string;
   queue: WakeQueueService;
+  slackCallTimeoutMs?: number;
 }
+
+// A message waits for its sender and channel lookups before it is queued. The SDK
+// waits for an answer forever and retries for half an hour, longer than Slack
+// keeps sending the message again. A lookup that fails only leaves its field out.
+const SLACK_CALL_TIMEOUT_MS = 10_000;
 
 export class SlackInboxSubscriber {
   private readonly app: App;
@@ -85,7 +91,11 @@ export class SlackInboxSubscriber {
     const app = new App({
       // With both ids, Bolt skips its own auth.test; runtime start already ran one.
       ...(botId && botUserId ? { botId, botUserId } : {}),
-      clientOptions: slackWebClientOptions(),
+      clientOptions: {
+        ...slackWebClientOptions(),
+        retryConfig: { retries: 1 },
+        timeout: this.options.slackCallTimeoutMs ?? SLACK_CALL_TIMEOUT_MS,
+      },
       ignoreSelf: true,
       logLevel: LogLevel.INFO,
       receiver,

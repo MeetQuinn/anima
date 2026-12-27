@@ -20,7 +20,11 @@ interface FakeSlack {
   send(envelopeId: string, envelope: { payload: object; retry_attempt?: number; type: string }): void;
 }
 
-async function withSlack(t: TestContext, body: (slack: FakeSlack) => Promise<void>): Promise<void> {
+async function withSlack(
+  t: TestContext,
+  body: (slack: FakeSlack) => Promise<void>,
+  options: { answer?: (method: string) => Promise<object> | undefined; slackCallTimeoutMs?: number } = {},
+): Promise<void> {
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'warn', () => {});
   t.mock.method(console, 'error', () => {});
@@ -43,7 +47,7 @@ async function withSlack(t: TestContext, body: (slack: FakeSlack) => Promise<voi
   const { port } = server.address() as { port: number };
   const api = await startSlackApiMock((method) => method === 'apps.connections.open'
     ? { ok: true, url: `ws://127.0.0.1:${port}` }
-    : { ok: true, channel: { id: 'D1', is_im: true }, permalink: 'https://example.test/p', user: { id: 'U1', name: 'u' } });
+    : options.answer?.(method) ?? { ok: true, channel: { id: 'D1', is_im: true }, permalink: 'https://example.test/p', user: { id: 'U1', name: 'u' } });
   const previousUrl = process.env.ANIMA_SLACK_API_URL;
   process.env.ANIMA_SLACK_API_URL = api.url;
   try {
@@ -52,6 +56,7 @@ async function withSlack(t: TestContext, body: (slack: FakeSlack) => Promise<voi
       const queue = new WakeQueueService('scout');
       const subscriber = new SlackInboxSubscriber({
         agentRuntimeKind: 'codex-cli', appToken: 'xapp-test', botId: 'B-bot', botToken: 'xoxb-test', botUserId: 'U-bot', queue,
+        slackCallTimeoutMs: options.slackCallTimeoutMs,
       });
       await subscriber.start();
       try {
@@ -164,16 +169,34 @@ test('a message saved while the connection dropped is queued once when Slack sen
   });
 });
 
-test('a button click is acknowledged by its own handler', async (t) => {
-  await withSlack(t, async ({ acked, send }) => {
-    send('click', {
-      type: 'interactive',
-      payload: {
-        type: 'block_actions', team: { id: 'T1' }, user: { id: 'U1' },
-        actions: [{ type: 'button', action_id: 'anima.ask.answer.0', block_id: 'b', value: '{}' }],
-      },
-    });
+test('a message is saved without its sender when Slack never answers the lookup', async (t) => {
+  const never = new Promise<object>(() => {});
+  await withSlack(t, async ({ acked, queue, send }) => {
+    send('first', directMessage);
     await waitFor(() => acked.length === 1);
-    assert.deepEqual(acked, ['click']);
+    const [item] = await queue.list();
+    assert.equal(item?.kind === 'slack' && item.text, 'hello');
+    assert.deepEqual(item?.kind === 'slack' && item.actor, { userId: 'U1' });
+  }, { answer: (method) => method === 'users.info' ? never : undefined, slackCallTimeoutMs: 50 });
+});
+
+test('a shortcut is acknowledged while its handler is still running', async (t) => {
+  let finish = (_answer: object) => {};
+  const opened = new Promise<object>((resolve) => { finish = resolve; });
+  let opening = false;
+  await withSlack(t, async ({ acked, send }) => {
+    send('shortcut', {
+      type: 'interactive',
+      payload: { type: 'shortcut', callback_id: 'anima.home', team: { id: 'T1' }, trigger_id: 'trigger', user: { id: 'U1' } },
+    });
+    await waitFor(() => opening);
+    await waitFor(() => acked.length === 1);
+    finish({ ok: true });
+  }, {
+    answer: (method) => {
+      if (method !== 'views.open') return undefined;
+      opening = true;
+      return opened;
+    },
   });
 });

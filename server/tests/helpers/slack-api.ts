@@ -11,14 +11,14 @@ export interface SlackTestBlock {
 }
 
 export async function startSlackApiMock(
-  handler: (method: string, body: string, request: IncomingMessage) => SlackApiMockResponse,
+  handler: (method: string, body: string, request: IncomingMessage) => SlackApiMockResponse | Promise<SlackApiMockResponse>,
 ): Promise<{ close: () => Promise<void>; url: string }> {
   const server = createServer(async (request, response) => {
     const body = await readHttpBody(request);
     try {
       const pathname = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
       const normalizedMethod = pathname.replace(/^\/api\//, '');
-      const result = handler(normalizedMethod, body, request);
+      const result = await handler(normalizedMethod, body, request);
       const payload = isMockResponseWithHeaders(result) ? result.body : result;
       response.writeHead(200, {
         'content-type': 'application/json',
@@ -39,6 +39,7 @@ export async function startSlackApiMock(
   return {
     close: async () => {
       server.close();
+      server.closeAllConnections();
       await once(server, 'close');
     },
     url: `http://127.0.0.1:${address.port}/api`,
