@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -896,7 +897,7 @@ test('wake queue only exposes active items from injected persistence', async () 
 });
 
 test('a follow-up a run has read comes back once at most, unless it is the last or its session is gone', async () => {
-  const running = (id: string, handling: Partial<InboxItem['handling']>, kind?: 'linear'): InboxItem => {
+  const running = (id: string, handling: Partial<InboxItem['handling']>, linear?: object): InboxItem => {
     const event = makeSlackEvent({
       channelId: 'D-user',
       eventId: `evt-${id}`,
@@ -915,12 +916,14 @@ test('a follow-up a run has read comes back once at most, unless it is the last 
       ts: '1780661100.000001',
       userId: 'U1',
     });
-    return { ...event, id, ...(kind ? { kind } : {}) } as InboxItem;
+    return { ...event, id, ...linear } as InboxItem;
   };
   const followups = [
     running('unread', {}),
     running('long ago', { readAt: '2026-06-05T12:00:00.000Z' }),
-    running('linear long ago', { readAt: '2026-06-05T12:00:00.000Z' }, 'linear'),
+    running('linear long ago', { readAt: '2026-06-05T12:00:00.000Z' }, {
+      kind: 'linear', installationId: randomUUID(), organizationId: randomUUID(), sessionId: randomUUID(),
+    }),
     running('recent', { readAt: '2026-06-05T12:50:00.000Z' }),
     running('recent, given again before', { readAt: '2026-06-05T12:50:00.000Z', readBefore: true }),
     running('last, given again before', { readAt: '2026-06-05T13:00:00.000Z', readBefore: true }),
