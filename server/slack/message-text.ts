@@ -15,13 +15,46 @@ export const SLACK_FORWARDED_MESSAGE_TEXT = '[forwarded message]';
 // Slack's top-level text is an accessibility/notification fallback. For rich
 // messages it can be shorter than the body Slack renders from blocks, so
 // preserve every renderable block and degrade unsupported nodes locally.
+// Alert tools and other apps put some or all of a message in cards (legacy
+// attachments), which Slack shows below that body.
 export function slackVisibleMessageText(input: SlackMessageTextInput): string | undefined {
-  return slackMessageTextFromBlocks(input.blocks) ?? input.text;
+  const body = slackMessageTextFromBlocks(input.blocks) ?? input.text;
+  const cards = slackCards(input.attachments).map(renderCard).filter(Boolean).join('\n\n');
+  // `text` may already be this function's result, or repeat the card.
+  if (!cards || body?.includes(cards)) return body;
+  return body?.trim() ? `${body}\n\n${cards}` : cards;
+}
+
+// Slack also attaches its own previews of links and shared messages. They carry
+// the address they came from; a card an app wrote does not.
+function slackCards(attachments: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(attachments)) return [];
+  return attachments.map(record).filter((attachment) => attachment !== undefined).filter((attachment) =>
+    !['from_url', 'original_url', 'app_unfurl_url'].some((key) => stringField(attachment, key))
+    && attachment['is_msg_unfurl'] !== true
+    && attachment['type'] !== 'message_mention');
+}
+
+function renderCard(card: Record<string, unknown>): string {
+  const blocks = slackMessageTextFromBlocks(card['blocks']);
+  if (blocks) return blocks;
+  const title = stringField(card, 'title');
+  const titleLink = stringField(card, 'title_link');
+  const fields = Array.isArray(card['fields']) ? card['fields'].map(record) : [];
+  const parts = [
+    stringField(card, 'pretext'),
+    stringField(card, 'author_name'),
+    title && titleLink ? `<${titleLink}|${title}>` : title,
+    stringField(card, 'text'),
+    ...fields.map((field) => field && [stringField(field, 'title'), stringField(field, 'value')].filter(Boolean).join(': ')),
+    stringField(card, 'footer'),
+  ].filter((part) => part?.trim());
+  return parts.length > 0 ? parts.join('\n') : stringField(card, 'fallback') ?? '';
 }
 
 /**
- * Apply blocks→visible text before routing/decide so mention detection and the
- * final inbox item share one canonical representation. A message whose only
+ * Apply blocks/cards→visible text before routing/decide so mention detection and
+ * the final inbox item share one canonical representation. A message whose only
  * content is a forwarded Slack message gets SLACK_FORWARDED_MESSAGE_TEXT as its
  * body; the forwarded content itself stays in the attachment and reaches the
  * agent as a message preview. No Slack API fetch.
@@ -45,12 +78,16 @@ export function withCanonicalSlackVisibleText<T extends SlackMessageTextInput>(i
  *    section/header, rich_text literals, image alt, future structured types).
  * 3. Scan top-level fallback only when blocks supplied no renderable body
  *    (e.g. actions/controls-only).
+ * 4. An app's card counts too, by the same rules: alert tools put the mention there.
  */
 export function slackEventMentionsUserId(
   input: SlackMessageTextInput,
   userId: string | undefined,
 ): boolean {
   if (!userId) return false;
+  const inCard = slackCards(input.attachments)
+    .some((card) => slackEventMentionsUserId({ blocks: card['blocks'], text: renderCard(card) }, userId));
+  if (inCard) return true;
   if (Array.isArray(input.blocks) && input.blocks.length > 0) {
     if (blocksContainUserEntity(input.blocks, userId)) return true;
     if (mrkdwnProtocolMentionsUserOutsideCode(input.blocks, userId)) return true;

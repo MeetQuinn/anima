@@ -39,6 +39,8 @@ Slack event filtering and normalization live in `server/inbox/slack-events.ts`.
 
 `server/inbox/slack-subscriber.ts` calls `isRoutableSlackMessage` before doing any queue work. For routable events, it derives a stable item id with `slackMessageEventId` from `server/ids.ts`.
 
+Before that, `withCanonicalSlackVisibleText` in `server/slack/message-text.ts` settles the text everything else uses: the blocks when there are any, otherwise `text`, followed by the cards an app attached. Alert tools often put the whole post in a card, the mention included. Previews that Slack attaches for a link aren't part of the text. `anima message read` uses the same function.
+
 `server/inbox/slack-ingest.ts` turns the Slack event into a `SlackInboxItem` from `shared/inbox.ts`. `buildSlackInboxItem` adds sender profile data, channel profile data, readable mention text, permalink, file metadata, and Slack unfurl previews. Messages containing Slack permalinks wait for preview enrichment before enqueue: an immediate read and retries around 2 and 7 seconds share an 8-second total preview budget. Existing previews and ordinary messages skip that wait. Reads target only the containing message, never the linked channel or DM. The preview client disables SDK retries and rate-limit backoff, bounds each request, and aborts at the budget boundary. If no preview is obtained, the original wake proceeds with `previewStatus=unavailable`; both delivery paths explain that this is not evidence of an absent preview or permission to read the linked target. No post-enqueue callback mutates a claimed item or starts a second wake.
 
 ### 3. Ingest decision pipeline

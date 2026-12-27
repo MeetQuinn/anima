@@ -575,7 +575,7 @@ test('hanging preview request times out before enqueue; late results cannot muta
     });
     assert.ok(performance.now() - startedAt < 1_000);
     assert.equal(item.previewStatus, 'unavailable');
-    assert.equal(item.text, linkEvent.text);
+    assert.equal(item.text, `${linkEvent.text}\n\nordinary attachment must not suppress lookup`);
     const parsed = SlackInboxItem.parse(item);
     assert.equal(parsed.previewStatus, 'unavailable');
     assert.match(buildCodeAgentDeliveryPrompt(parsed), /Preview not yet obtained/);
