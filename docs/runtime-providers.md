@@ -119,7 +119,7 @@ For a claimed item:
 7. On error or abort, the worker records failure and marks the item `failed`.
 8. `onItemSettled` runs after either path; the agent service uses it to remove processing reactions from the active item and any appended follow-up items.
 
-The agent service's `onItemStarted` starts the active item's processing reaction add and returns without waiting for it, so the provider does not wait on a Slack or Feishu round trip. `onItemSettled` waits for that add before it removes the reaction.
+The agent service adds and removes processing reactions in the background, so neither the provider nor the next item waits on Slack or Feishu. Removes happen one at a time, newest first, and each waits for its add. After a long run with hundreds of appended messages, Slack's rate limit can keep 👀 on old messages for some minutes while the agent is already on new work. When the agent service stops, reactions still waiting for the rate limit stay on.
 
 Only one normal item can be `running` for an agent at a time. Follow-up items are temporarily claimed by the same worker while the active item is still running.
 

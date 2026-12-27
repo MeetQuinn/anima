@@ -5,8 +5,6 @@ import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { errorMessage } from '../ids.js';
 import { InboxSubscriber } from '../inbox/subscriber.js';
 import {
-  addFeishuProcessingReaction,
-  addProcessingReaction,
   feishuProcessingReactionClient,
   processingReactionsForRuns,
   slackReactionClient,
@@ -96,7 +94,7 @@ export async function startRunningAgent(options: RunningAgentOptions): Promise<R
         await recordLifetimeTokenUsageForItem(context.agentId, context.item).catch((error: unknown) => {
           console.error(`Lifetime token usage update failed for item ${context.item.id}: ${errorMessage(error)}`);
         });
-        await reactions.settle(context);
+        reactions.settle(context);
       },
       onIdle: async () => {
         await interactiveAskServiceForAgent(options.agentId).retryPendingAnswers().catch((error: unknown) => {
@@ -105,8 +103,7 @@ export async function startRunningAgent(options: RunningAgentOptions): Promise<R
       },
       onItemFollowupAppended: async (activeContext, context) => {
         await linear.markStarted(context.item, activeContext.item.id);
-        await addProcessingReaction({ context, logger: console, reactionClient });
-        await addFeishuProcessingReaction({ context, feishuClient, logger: console });
+        reactions.start(context);
       },
       queue,
     },
