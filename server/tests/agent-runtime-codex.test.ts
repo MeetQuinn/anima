@@ -1502,9 +1502,9 @@ async function deliverToOversizeCodexSession(
 }
 
 /**
- * Rotates an activity log inside the next newest-first read of it: after the read has listed the
- * archives and before it reads the live file, so every row written so far is in an archive that
- * listing does not have.
+ * Rotates an activity log inside the next newest-first read of it that finds two starts: after the
+ * read has listed the archives and before it reads the live file, so every row written so far is in
+ * an archive that listing does not have.
  */
 function rotateActivityLogInsideNextNewestFirstRead(): { restore: () => void; rotatedStarts: () => number } {
   type Log = JsonlAppendLog<Activity>;
@@ -1523,7 +1523,10 @@ function rotateActivityLogInsideNextNewestFirstRead(): { restore: () => void; ro
   hooked.archivePaths = async function () {
     const listed = await archivePaths.call(this);
     if (rotatedStarts === undefined && reads.has(this)) {
-      rotatedStarts = (await readFile(this.path, 'utf8')).split('\n').filter((row) => row.includes('"runtime.started"')).length;
+      const starts = (await readFile(this.path, 'utf8')).split('\n').filter((row) => row.includes('"runtime.started"')).length;
+      // The takeover's prompt reads the log too, before that run has started.
+      if (starts < 2) return listed;
+      rotatedStarts = starts;
       const rotator = new JsonlAppendLog<Activity>(this.path, { archiveDir: hooked.archiveDir.call(this), maxBytes: 1 });
       await (rotator as unknown as { rotateIfNeeded(): Promise<void> }).rotateIfNeeded();
     }

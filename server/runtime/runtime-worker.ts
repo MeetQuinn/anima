@@ -18,9 +18,9 @@ import type {
   RuntimeWorkerConfig,
   RuntimeItemContext,
 } from './types.js';
-import { isHeldInboxItem, type InboxItem } from '../../shared/inbox.js';
+import { isHeldInboxItem, isReadInEndedRun, type InboxItem } from '../../shared/inbox.js';
 import { AgentRuntimeBridge } from './runtime-bridge.js';
-import { runtimeContextForItemId } from './context.js';
+import { runtimeContextForItem, runtimeContextForItemId } from './context.js';
 import { clearActiveRuntimeItem, setActiveRuntimeItem } from './active-item.js';
 import {
   recordRuntimeAborted,
@@ -36,15 +36,17 @@ import {
   type ProviderRetryOptions,
 } from './provider-runner.js';
 import { classifyProviderRetry } from '../providers/provider-retry.js';
-import type { RuntimeItemFailure } from './failure-notice.js';
+import { RunInterruptedError, type RuntimeItemFailure } from './failure-notice.js';
+import { FirstPrompt } from './first-prompt.js';
 import { defaultAgentHealthService, isProviderFailureReason } from './agent-health.service.js';
 import { runtimeSessionServiceForAgent } from './runtime-session.service.js';
 import { activitiesTaggedToItem } from './item-activities.js';
+import { isWorkerAlive } from './worker-liveness.js';
 import type { AgentRuntimeHandleSnapshot } from '../../shared/snapshot.js';
 import { TeamRunLimiter } from './team-run-limiter.js';
 import {
-  commitCursorDelivery,
   prepareCursorDelivery,
+  rewindUnreadCursors,
 } from './cursor-delivery.js';
 import { readNamesFor } from './observed-readable-names.js';
 import { backfillActiveSlackWakeJournal } from './cursor-wake-journal-backfill.js';
@@ -60,6 +62,8 @@ const STALE_RUNNING_RECOVERY_MS = 30 * 60 * 1000;
  * reported reset (bounded in provider-retry.ts), so this is hours, not minutes.
  */
 export const MAX_RATE_LIMIT_DEFERRALS = 6;
+/** How often an item continues after Anima went down during its run. The run itself may be the cause. */
+export const MAX_INTERRUPTIONS = 3;
 
 interface AgentRuntimeWorkerOptions extends RuntimeWorkerConfig {
   agentRuntime: AgentRuntime;
@@ -80,7 +84,7 @@ interface AgentRuntimeWorkerOptions extends RuntimeWorkerConfig {
   pollIntervalMs?: number;
   providerRetry?: ProviderRetryOptions;
   queue: WakeQueueService;
-  workerIsAlive?: (workerId: string) => boolean;
+  workerIsAlive?: (workerId: string, claimedAt?: string) => boolean;
   workerId?: string;
 }
 
@@ -91,7 +95,7 @@ export interface AgentRuntimeWorkerCloseOptions {
 }
 
 export class AgentRuntimeWorker {
-  private readonly workerIsAlive: (workerId: string) => boolean;
+  private readonly workerIsAlive: (workerId: string, claimedAt?: string) => boolean;
   private readonly workerId: string;
   private readonly idleTimeoutMs: number;
   private readonly stallTimeoutMs: number;
@@ -101,6 +105,8 @@ export class AgentRuntimeWorker {
   private activeDrain?: Promise<number>;
   private closing = false;
   private intakePaused = false;
+  /** The settled hooks of items that are done without ending a run. */
+  private settling: Promise<void> = Promise.resolve();
   private pendingWake = false;
   private pollTimer?: NodeJS.Timeout;
   private unsubscribeWake?: () => void;
@@ -201,7 +207,8 @@ export class AgentRuntimeWorker {
 
   async hasPendingItems(): Promise<boolean> {
     const items = await this.queue.list();
-    return items.some((item) => (item.handling.status === 'queued' && !isHeldInboxItem(item)) || item.handling.status === 'running');
+    return items.some((item) => item.handling.status === 'running' ||
+      (item.handling.status === 'queued' && !isHeldInboxItem(item) && !isReadInEndedRun(item)));
   }
 
   isProviderQuiescent(): boolean | undefined {
@@ -261,6 +268,7 @@ export class AgentRuntimeWorker {
         this.logger.error(`Runtime worker drain failed for ${this.options.agentId}: ${errorMessage(error)}`);
       });
     }
+    await this.settling;
     if (options.drainActive) {
       await this.options.agentRuntime.close?.(
         options.forceAfterMs === undefined ? undefined : { forceAfterMs: options.forceAfterMs },
@@ -287,7 +295,7 @@ export class AgentRuntimeWorker {
       // read and starting processClaimedItem.
       const drainActive = await this.readDrainActive();
       if (this.closing || this.intakePaused || drainActive) {
-        await this.queue.requeue(item.id);
+        await this.queue.requeue(item.id, restartNoteOf(item));
         return false;
       }
       const outcome = await this.processClaimedItem(item);
@@ -306,10 +314,39 @@ export class AgentRuntimeWorker {
     const result = await this.queue.takeNextRunnable({
       currentWorkerId: this.workerId,
       isWorkerAlive: this.workerIsAlive,
+      onReadSettled: (items) => this.settledWithoutRun(items),
       staleRunningMs: STALE_RUNNING_RECOVERY_MS,
       workerId: this.workerId,
     });
+    // Before the claimed item's context is prepared, so that it shows what was missed.
+    if (result) {
+      await rewindUnreadCursors({ agentId: this.options.agentId, queue: this.queue }).catch((error: unknown) => {
+        this.logger.error(`Runtime worker could not put back the cursors of unread follow-ups: ${errorMessage(error)}`);
+      });
+    }
     return result;
+  }
+
+  /**
+   * Runs the settled hooks of items that are done without ending a run: follow-ups an
+   * ended run had read, and what a prompt showed. A long run can leave hundreds, so
+   * nothing waits for this, and closing waits for one only.
+   */
+  private settledWithoutRun(items: InboxItem[]): void {
+    this.settling = this.settling.then(async () => {
+      for (const item of items) {
+        if (this.closing) return;
+        await this.notifyItemSettled(item);
+      }
+    });
+  }
+
+  private async notifyItemSettled(item: InboxItem): Promise<void> {
+    try {
+      await this.notifySettledItems([await runtimeContextForItem(item, this.options)]);
+    } catch (error) {
+      this.logger.error(`Runtime worker could not settle item ${item.id}: ${errorMessage(error)}`);
+    }
   }
 
   /**
@@ -326,7 +363,8 @@ export class AgentRuntimeWorker {
     const handle = this.registerActiveItem(item.id, itemAbort);
     let followupLoop: Promise<void> | undefined;
     let followupError: unknown;
-    let appendedFollowupsSettled = false;
+    /** What left the queue with the run, besides its item. */
+    let endedWithRun: InboxItem[] = [];
     // Cut (b): follow-up appender starts only after initial cursor commit so it
     // cannot race the snapshot (or coalesce under a half-committed cursor).
     let releaseFollowups: (() => void) | undefined;
@@ -336,6 +374,8 @@ export class AgentRuntimeWorker {
     try {
       context = await runtimeContextForItemId(item.id, this.options, this.queue);
       const activeContext = context;
+      const interruptions = item.handling.interruptions ?? 0;
+      if (interruptions > MAX_INTERRUPTIONS) throw new RunInterruptedError(interruptions);
 
       // Prepare cursor delivery (flag-off → disabled, no behavior change).
       const prepared = await prepareCursorDelivery({
@@ -350,7 +390,7 @@ export class AgentRuntimeWorker {
           `Cursor delivery prepare failed for item ${item.id}: ${prepared.error.message} (${prepared.error.reason})`,
         );
         // Quiet requeue: no wake signal (avoids pendingWake → immediate reclaim hot loop).
-        await this.queue.requeueQuiet(item.id);
+        await this.queue.requeueQuiet(item.id, restartNoteOf(item));
         releaseFollowups?.();
         return 'deferred';
       }
@@ -377,10 +417,10 @@ export class AgentRuntimeWorker {
           itemDone: itemAbort.signal,
           logger: this.logger,
           onFollowupAppended: async (followupContext, _text) => {
-            handle.appendedFollowups.push(followupContext);
             await this.notifyItemFollowupAppended(activeContext, followupContext);
           },
           onFollowupSettled: (followupContext) => this.notifySettledItems([followupContext]),
+          onShownSettled: (items) => this.settledWithoutRun(items),
           queue: this.queue,
           runtimeBridge: this.runtimeBridge,
           runtimeConfig: this.options,
@@ -405,10 +445,20 @@ export class AgentRuntimeWorker {
       await this.notifyItemStarted(context);
       if (context.item.handling.resumeReason === 'runtime_restart') {
         await this.recordRestartResumeActivity(context);
-      } else {
+      }
+      if (!restartedDuringTurn(context.item)) {
         await this.startNewProviderSessionAtContextLimit(context);
       }
       const runContext = context;
+      const firstPrompt = new FirstPrompt({
+        agentRuntime: this.options.agentRuntime,
+        item: context.item,
+        logger: this.logger,
+        onShownSettled: (items) => this.settledWithoutRun(items),
+        ...(context.cursorDelivery ? { plan: context.cursorDelivery } : {}),
+        queue: this.queue,
+        workerId: this.workerId,
+      });
       let providerProgressHealthClearStarted = false;
       const clearProviderFailureOnProviderProgress = () => {
         if (providerProgressHealthClearStarted) return;
@@ -431,10 +481,7 @@ export class AgentRuntimeWorker {
       const onRuntimeStarted = async () => {
         // Commit cursor + coalesce once at the provider-neutral runtime.started seam.
         if (runContext.cursorDelivery) {
-          await commitCursorDelivery({
-            plan: runContext.cursorDelivery,
-            queue: this.queue,
-          });
+          await firstPrompt.started();
           // Release follow-ups only after cursor commit when gate-on.
           releaseFollowups?.();
         }
@@ -445,7 +492,11 @@ export class AgentRuntimeWorker {
         buildInput: (retryNotice) => this.runtimeBridge.runInput({
           context: runContext,
           onActivity: () => handle.noteActivity(),
-          onProviderProgress: clearProviderFailureOnProviderProgress,
+          onPromptRead: () => firstPrompt.reportedRead(),
+          onProviderProgress: () => {
+            clearProviderFailureOnProviderProgress();
+            firstPrompt.progress();
+          },
           onRuntimeStarted,
           profile: {
             displayName: agentConfig.profile?.displayName ?? this.options.agentId,
@@ -472,7 +523,6 @@ export class AgentRuntimeWorker {
         itemRanBefore: () => this.itemRanBefore(runContext, handle),
         recoverCorruptSession: (error) => this.recoverCorruptProviderSession(
           runContext,
-          handle,
           item.id,
           error,
         ),
@@ -505,8 +555,7 @@ export class AgentRuntimeWorker {
         memoryCoherenceBeforeDigest,
       );
       await this.queue.complete(item.id);
-      await this.queue.completeAppendedTo(item.id);
-      appendedFollowupsSettled = true;
+      endedWithRun = await this.queue.completeAppendedTo(item.id);
       return 'ran';
     } catch (error) {
       releaseFollowups?.();
@@ -518,7 +567,7 @@ export class AgentRuntimeWorker {
       const abortReason = itemAbort.signal.aborted ? abortReasonOf(itemAbort.signal) : undefined;
       let itemSettled = false;
       if (abortReason && context) {
-        appendedFollowupsSettled = await this.settleAbortedItem(context, abortReason, handle);
+        endedWithRun = await this.settleAbortedItem(context, abortReason, handle);
         itemSettled = true;
       } else if (context && isProviderRateLimitedError(error)) {
         const deferrals = (context.item.handling.deferrals ?? 0) + 1;
@@ -563,10 +612,10 @@ export class AgentRuntimeWorker {
         await this.queue.requeueAppendedTo(item.id);
         if (context) await this.notifyItemFailed(context, error, recordedFailure);
       }
-      if (abortReason === 'restart_drain') {
+      if (abortReason && continuesAfterStart(abortReason)) {
         this.logger.log(JSON.stringify({
           agentRuntime: this.options.agentRuntime.kind,
-          event: 'runtime.drained_for_restart',
+          event: abortReason === 'shutdown' ? 'runtime.requeued_at_shutdown' : 'runtime.drained_for_restart',
           itemId: item.id,
           workerId: this.workerId,
         }, null, 2));
@@ -587,10 +636,8 @@ export class AgentRuntimeWorker {
       }
       this.releaseActiveItem();
       if (context) {
-        await this.notifySettledItems([
-          context,
-          ...(appendedFollowupsSettled ? handle.appendedFollowups : []),
-        ]);
+        await this.notifySettledItems([context]);
+        for (const ended of endedWithRun) await this.notifyItemSettled(ended);
       }
     }
   }
@@ -628,11 +675,11 @@ export class AgentRuntimeWorker {
    * doesn't compact at a configured point). The agent carries on from its memory
    * files and inbox, without a summary. A provider still working in the background
    * keeps its session until a later item, and so does an item that already started
-   * a turn: a restart marks the one it drained, but a worker that died mid-turn
-   * leaves its item queued again with no mark. Whether the provider is idle is
-   * asked again under the session file's lock, and the runtime itself lets work
-   * that starts after that finish before it leaves the session. Best effort: a
-   * failure keeps the session.
+   * a turn: a restart marks the one it drained, but a stop or a process that died
+   * may only have claimed its item. Whether the provider is idle is asked again
+   * under the session file's lock, and the runtime itself lets work that starts
+   * after that finish before it leaves the session. Best effort: a failure keeps
+   * the session.
    */
   private async startNewProviderSessionAtContextLimit(context: RuntimeItemContext): Promise<void> {
     const runtime = this.options.agentRuntime;
@@ -668,11 +715,13 @@ export class AgentRuntimeWorker {
 
   /**
    * Whether this item started a provider turn before the run now handling it. A
-   * restart, a stall and a deferral mark the item they requeue; a worker that died
-   * mid-turn leaves no mark, only the turn it had recorded.
+   * restart, a stall and a deferral mark the item they requeue. A stop or a process
+   * that died marks an item it may only have claimed, so the turns recorded for the
+   * item decide.
    */
   private async itemRanBefore(context: RuntimeItemContext, handle: ActiveRunHandle): Promise<boolean> {
-    if (context.item.handling.resumeReason) return true;
+    const { resumeReason } = context.item.handling;
+    if (resumeReason && (resumeReason !== 'runtime_restart' || restartedDuringTurn(context.item))) return true;
     const earlier = await activitiesTaggedToItem(this.options.agentId, context.item);
     return earlier.some((activity) =>
       activity.type === 'runtime.started' && Date.parse(activity.createdAt) < handle.startedAt);
@@ -680,7 +729,6 @@ export class AgentRuntimeWorker {
 
   private async recoverCorruptProviderSession(
     context: RuntimeItemContext,
-    handle: ActiveRunHandle,
     itemId: string,
     error: ProviderSessionCorruptionError,
   ): Promise<boolean> {
@@ -694,8 +742,7 @@ export class AgentRuntimeWorker {
     if (!recovered) return false;
 
     context.session = recovered.session;
-    await this.queue.requeueAppendedTo(itemId);
-    handle.appendedFollowups.length = 0;
+    await this.queue.requeueAppendedTo(itemId, { sessionLost: true });
     await recordSessionRotationActivity({
       agentId: this.options.agentId,
       itemId,
@@ -811,16 +858,20 @@ export class AgentRuntimeWorker {
     }
   }
 
+  /** @returns the messages that joined the run and ended with it. */
   private async settleAbortedItem(
     context: RuntimeItemContext,
     abortReason: ItemStopReason,
     handle: ActiveRunHandle,
-  ): Promise<boolean> {
-    if (abortReason === 'restart_drain') {
+  ): Promise<InboxItem[]> {
+    if (continuesAfterStart(abortReason)) {
       await recordRuntimeAborted({ agentId: this.options.agentId, itemId: context.item.id }, abortReason);
-      await this.queue.requeue(context.item.id, { resumeReason: 'runtime_restart' });
+      await this.queue.requeue(context.item.id, {
+        interrupted: abortReason === 'shutdown',
+        resumeReason: 'runtime_restart',
+      });
       await this.queue.requeueAppendedTo(context.item.id);
-      return false;
+      return [];
     }
     // Follow-ups appended after the provider's last activity never reached it:
     // requeue them instead of failing them with the run. A user stop is the
@@ -832,9 +883,6 @@ export class AgentRuntimeWorker {
         handle.providerSilentSince(),
         abortReason === 'stalled' || abortReason === 'idle_timeout' ? { resumeReason: 'stalled_run' } : {},
       );
-    const requeuedIds = new Set(requeued.map((item) => item.id));
-    const remaining = handle.appendedFollowups.filter((followup) => !requeuedIds.has(followup.item.id));
-    handle.appendedFollowups.splice(0, handle.appendedFollowups.length, ...remaining);
     const timeoutMs = abortReason === 'idle_timeout'
       ? this.idleTimeoutMs
       : abortReason === 'stalled' ? this.stallTimeoutMs : undefined;
@@ -847,9 +895,9 @@ export class AgentRuntimeWorker {
       },
     );
     await this.queue.fail(context.item.id);
-    await this.queue.failAppendedTo(context.item.id);
+    const failed = await this.queue.failAppendedTo(context.item.id);
     await this.options.onItemAborted?.(context, abortReason, requeued).catch(() => this.logger.error('Runtime worker abort hook failed.'));
-    return true;
+    return failed;
   }
 }
 
@@ -879,14 +927,17 @@ function abortReasonOf(signal: AbortSignal): ItemStopReason | undefined {
     : undefined;
 }
 
-function isWorkerAlive(workerId: string): boolean {
-  const pidText = workerId.split(':').at(-1);
-  const pid = pidText ? Number.parseInt(pidText, 10) : Number.NaN;
-  if (!Number.isFinite(pid) || pid <= 0) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
+/** Anima itself is stopping, so nobody ended this run: it goes on when Anima is back. */
+function continuesAfterStart(reason: ItemStopReason): boolean {
+  return reason === 'restart_drain' || reason === 'shutdown';
+}
+
+/** A restart requeued the item from its run. A stop or a process that died may only have claimed it. */
+function restartedDuringTurn(item: InboxItem): boolean {
+  return item.handling.resumeReason === 'runtime_restart' && !item.handling.interruptions;
+}
+
+/** An item put back before its run began still has to say that an earlier run was cut short. */
+function restartNoteOf(item: InboxItem): { resumeReason?: 'runtime_restart' } {
+  return item.handling.resumeReason === 'runtime_restart' ? { resumeReason: 'runtime_restart' } : {};
 }

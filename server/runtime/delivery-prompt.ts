@@ -35,6 +35,7 @@ import {
   providerTransientRetryNote,
   RUNTIME_RESTART_CONTINUATION_NOTE,
   RUNTIME_RESTART_RESEND_NOTE,
+  READ_BEFORE_NOTE,
   STALLED_RUN_NOTE,
 } from './delivery-notes.js';
 import { buildBackgroundInterruptedDeliveryPrompt } from './background-interrupted.js';
@@ -147,7 +148,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
         resend: true,
         time: event.handling.startedAt ?? event.receivedAt,
       });
-      return `${restarted}\n\n${buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined } }, context)}`;
+      return `${restarted}\n\n${buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined, readBefore: undefined } }, context)}`;
     }
     const continuation = buildRuntimeRestartContinuationDeliveryPrompt({
       itemId: event.id,
@@ -158,7 +159,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
     if (context.cursorDeliveryPromptBody && event.kind === 'slack') {
       return `${continuation}\n\n${context.cursorDeliveryPromptBody}`;
     }
-    if (event.kind === 'linear' || event.kind === 'linear_notification') return `${continuation}\n\n${buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined } })}`;
+    if (event.kind === 'linear' || event.kind === 'linear_notification') return `${continuation}\n\n${buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined, readBefore: undefined } })}`;
     return continuation;
   }
   if (event.handling.resumeReason === 'deferred_retry') {
@@ -177,6 +178,10 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
   if (event.handling.resumeReason === 'stalled_run') {
     const prompt = buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, resumeReason: undefined } }, context);
     return `${STALLED_RUN_NOTE}\n\n${prompt}`;
+  }
+  if (event.handling.readBefore) {
+    const prompt = buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, readBefore: undefined } }, context);
+    return `${READ_BEFORE_NOTE}\n\n${prompt}`;
   }
   if (event.kind === 'reminder') return buildReminderDeliveryPrompt(event, context);
   if (event.kind === 'memory_coherence') return buildMemoryCoherenceDeliveryPrompt(event, context.memoryCoherence);

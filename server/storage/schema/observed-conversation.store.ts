@@ -583,6 +583,16 @@ export class ObservedConversationStore {
     return result;
   }
 
+  /** Move the delivered cursor back; `null` is no cursor. Never moves it forward. */
+  async rewindCursor(surfaceId: string, deliveredOrdinal: number | null): Promise<void> {
+    await this.cursorStore(surfaceId).update((current) => (
+      current.deliveredOrdinal === null
+      || (deliveredOrdinal !== null && deliveredOrdinal >= current.deliveredOrdinal)
+        ? current
+        : { deliveredOrdinal, surfaceId, updatedAt: nowIso() }
+    ));
+  }
+
   // --- Continuity (agent-wide observation health) ---
 
   async getContinuity(): Promise<ObservationContinuity> {

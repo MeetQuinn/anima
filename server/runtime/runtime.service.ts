@@ -6,7 +6,7 @@ import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import type {
   AgentConfig,
 } from '../../shared/agent-config.js';
-import { isDeferredQueuedInboxItem, isHeldInboxItem, type InboxItem } from '../../shared/inbox.js';
+import { isDeferredQueuedInboxItem, isHeldInboxItem, isReadInEndedRun, type InboxItem } from '../../shared/inbox.js';
 import type {
   AgentStatusSummary,
   DeferredWakeSummary,
@@ -106,7 +106,9 @@ export class RuntimeService {
       ...(currentItemStartedAt ? { currentItemStartedAt } : {}),
       ...(deferredWakes.length > 0 ? { deferredWakes } : {}),
       ...(health ? { health } : {}),
-      queueDepth: items.filter((item) => item.handling.status === 'queued' && !isHeldInboxItem(item)).length,
+      queueDepth: items.filter((item) => (
+        item.handling.status === 'queued' && !isHeldInboxItem(item) && !isReadInEndedRun(item)
+      )).length,
       itemCount: items.length,
     };
   }

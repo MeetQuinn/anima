@@ -40,6 +40,8 @@ export interface AgentRuntimeEffects {
   persistProviderSession(session: ProviderSessionRecord): Promise<void>;
   recordAgentText(text: string | undefined, payload?: Record<string, unknown>): Promise<void>;
   recordEvent(payload: Record<string, unknown>): Promise<void>;
+  /** The provider gave these items to the model. Providers that can't tell never call it. */
+  recordItemsRead?(itemIds: string[]): Promise<void>;
   recordOutput(stream: 'stderr' | 'stdout', text: string): Promise<void>;
   recordUsage(usage: ProviderUsageInput): Promise<void>;
   recordRuntime(
@@ -117,6 +119,11 @@ export interface AgentRuntime {
    * Anima item — config reload keeps the previous active-item-only behavior.
    */
   isProviderQuiescent?(): boolean | undefined;
+  /**
+   * Whether the active run calls `recordItemsRead`. Without it, the first answer or
+   * tool call shows that the agent has read its prompt.
+   */
+  reportsItemsRead?(): boolean;
   run(input: AgentRuntimeInput): Promise<AgentRuntimeResult>;
   appendToActiveRun(input: AgentRuntimeFollowupInput): Promise<AgentRuntimeFollowupResult>;
   requestDrain?(input: AgentRuntimeDrainInput): Promise<void>;

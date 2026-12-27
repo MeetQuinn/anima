@@ -1538,12 +1538,15 @@ test('runtime worker requeues follow-ups accepted by the corrupt turn and append
       );
       await waitForInboxItemAppendedTo('scout', followup.ctx.item.id, primary.ctx.item.id);
       assert.equal(runtime.followups.length, 1);
+      await queueFor('scout').markRead([followup.ctx.item.id]);
 
       runtime.corruptFirstRun();
       await waitFor(() => runtime.calls.length === 2);
       await waitFor(() => runtime.followups.length === 2);
       assert.match(runtime.followups[0]?.prompt ?? '', /follow-up that must survive/);
       assert.match(runtime.followups[1]?.prompt ?? '', /follow-up that must survive/);
+      // The old session had read it. The fresh one gets it as something new.
+      assert.doesNotMatch(runtime.followups[1]?.prompt ?? '', /repeats a message you already got/);
       runtime.finishFreshRun();
 
       assert.equal(await drain, 1);

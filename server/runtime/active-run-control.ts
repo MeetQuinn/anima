@@ -2,7 +2,6 @@ import { isClaimableQueuedInboxItem, type InboxItem } from '../../shared/inbox.j
 import { errorMessage } from '../ids.js';
 import type { WakeQueueService } from '../inbox/wake-queue.service.js';
 import type { AgentRuntime } from '../providers/contract.js';
-import type { RuntimeItemContext } from './types.js';
 
 const IDLE_CHECK_INTERVAL_FLOOR_MS = 50;
 const IDLE_CHECK_INTERVAL_CAP_MS = 1_000;
@@ -14,9 +13,6 @@ export const STALL_WITH_WAITING_INPUT_MS = 10 * 60 * 1000;
 
 export interface ActiveRunHandle {
   readonly abortController: AbortController;
-  // Follow-up inbox items are completed as soon as they are appended, but their
-  // processing reactions should stay visible until the active provider run ends.
-  readonly appendedFollowups: RuntimeItemContext[];
   readonly itemId: string;
   readonly startedAt: number;
   /** Provider activity only; accepting a follow-up is not progress. */
@@ -41,7 +37,6 @@ export function startActiveRunControl(input: ActiveRunControlInput): ActiveRunHa
 }
 
 class ActiveRunController implements ActiveRunHandle {
-  readonly appendedFollowups: RuntimeItemContext[] = [];
   readonly startedAt = Date.now();
   private drainRequestedAt?: string;
   private drainRequestInFlight = false;

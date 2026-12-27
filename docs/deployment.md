@@ -19,7 +19,7 @@ npx -y @meetquinn/animactl@latest status
 | `status`             | Shows the version, whether each service runs, and where the logs are                  |
 | `dashboard`          | Opens the dashboard                                                                   |
 | `restart`            | Restarts both services, and lets current work reach a safe point first                |
-| `stop`               | Stops both services now, without waiting for work                                     |
+| `stop`               | Stops both services now. Interrupted work continues at the next `start`               |
 | `install-services`   | Starts Anima at login                                                                 |
 | `uninstall-services` | Undoes that, and keeps your data                                                      |
 | `release-track`      | Shows or sets [the updates you follow](./configuration.md#release-track-releasetrack) |

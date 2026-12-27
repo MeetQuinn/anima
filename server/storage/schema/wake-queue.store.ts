@@ -7,6 +7,7 @@ import { agentsDir } from './agent.store.js';
 import { JsonStore } from '../json-store.js';
 import {
   isClaimableQueuedInboxItem,
+  isReadInEndedRun,
   isDeferredQueuedInboxItem,
   isHeldInboxItem,
   isPrimaryRunningInboxItem,
@@ -150,10 +151,18 @@ interface WakeQueueFilePersistence {
   update(op: (current: WakeQueueFile) => WakeQueueFile | Promise<WakeQueueFile>): Promise<WakeQueueFile>;
 }
 
+/**
+ * How far back from the last follow-up a run read the others are delivered again
+ * after that run ended early. The agent may not have dealt with those yet.
+ */
+export const READ_AGAIN_WINDOW_MS = 10 * 60 * 1000;
+
 export interface TakeNextRunnableInput {
   currentWorkerId?: string;
-  isWorkerAlive: (workerId: string) => boolean;
+  isWorkerAlive: (workerId: string, claimedAt?: string) => boolean;
   now?: Date;
+  /** Called with the follow-ups this claim settled because an ended run had read them. */
+  onReadSettled?: (items: InboxItem[]) => void;
   staleRunningMs?: number;
   workerId: string;
 }
@@ -161,6 +170,8 @@ export interface TakeNextRunnableInput {
 export interface TakeNextRunnableResult {
   item?: InboxItem;
   recovered: InboxItem[];
+  /** Follow-ups settled because the agent read them in a run that has ended. */
+  settled: InboxItem[];
 }
 
 export class WakeQueueStore {
@@ -357,34 +368,59 @@ export class WakeQueueStore {
     const file = await this.read();
     // Said here and not on every read: `anima` commands read the queue in their own process.
     warnAboutUnreadable(this.agentId, file.unreadable);
-    if (!hasPotentialRunnableWork(file, input, nowMs)) return { recovered: [] };
+    if (!hasPotentialRunnableWork(file, input, nowMs)) return { recovered: [], settled: [] };
 
     await this.update((current) => {
       const next = { ...current.items };
       const recovered: InboxItem[] = [];
+      const settled: InboxItem[] = [];
+      const lostFollowups = new Map<string, InboxItem[]>();
+      let seen = current.seen;
       let changed = false;
       for (const [itemId, item] of Object.entries(current.items)) {
         if (item.handling.status !== 'running') continue;
         if (!shouldRecoverRunningItem(item, input, nowMs)) continue;
+        const parentItemId = item.handling.appendedToItemId;
+        if (parentItemId) {
+          lostFollowups.set(parentItemId, [...lostFollowups.get(parentItemId) ?? [], item]);
+          continue;
+        }
+        // The run died with its process, so its item continues as after a restart.
+        const wasRunning = isPrimaryRunningInboxItem(item);
         const requeued = requeuedItem(item, nowText, {
-          ...(item.handling.drainRequestedAt ? { resumeReason: 'runtime_restart' as const } : {}),
+          ...(item.handling.drainRequestedAt || wasRunning ? { resumeReason: 'runtime_restart' as const } : {}),
+          interrupted: wasRunning && !item.handling.drainRequestedAt,
         });
         next[itemId] = requeued;
         recovered.push(requeued);
         changed = true;
       }
+      for (const followups of lostFollowups.values()) {
+        for (const requeued of requeuedFollowups(followups, nowText)) {
+          next[requeued.id] = requeued;
+          recovered.push(requeued);
+          changed = true;
+        }
+      }
+      for (const item of Object.values(next)) {
+        if (!isReadInEndedRun(item)) continue;
+        delete next[item.id];
+        seen = withSeenMarker(seen, item, nowText);
+        settled.push(settledItem(item, 'completed', nowText));
+        changed = true;
+      }
 
       if (Object.values(next).some((item) => isPrimaryRunningInboxItem(item))) {
-        result = { recovered };
-        return changed ? { items: next, seen: current.seen } : current;
+        result = { recovered, settled };
+        return changed ? { items: next, seen } : current;
       }
 
       const item = Object.values(next)
         .filter((candidate) => isClaimableQueuedInboxItem(candidate, nowMs))
         .sort((a, b) => itemSortAt(a).localeCompare(itemSortAt(b)))[0];
       if (!item) {
-        result = { recovered };
-        return changed ? { items: next, seen: current.seen } : current;
+        result = { recovered, settled };
+        return changed ? { items: next, seen } : current;
       }
 
       const claimed = withHandling(item, {
@@ -397,10 +433,10 @@ export class WakeQueueStore {
       next[item.id] = claimed;
       // The agent is starting work, so held context joins it as ordinary follow-ups.
       if (isAgentWork(item)) releaseAllHeld(next, nowText);
-      result = { item: claimed, recovered };
-      return { items: next, seen: current.seen };
+      result = { item: claimed, recovered, settled };
+      return { items: next, seen };
     });
-    return result ?? { recovered: [] };
+    return result ?? { recovered: [], settled: [] };
   }
 
   async complete(itemId: string): Promise<void> {
@@ -536,11 +572,126 @@ export class WakeQueueStore {
     return updated;
   }
 
+  /**
+   * Put the follow-ups of a run that ended early back in the queue. The ones the
+   * agent has read stay in its session, so only the last of them are delivered
+   * again. With `sessionLost` the agent starts without that session and gets all.
+   */
   async requeueAppendedTo(
     parentItemId: string,
-    options: { resumeReason?: 'runtime_restart' } = {},
+    options: { sessionLost?: boolean } = {},
   ): Promise<InboxItem[]> {
-    return this.updateAppendedTo(parentItemId, (item, now) => requeuedItem(item, now, options));
+    let updated: InboxItem[] = [];
+    await this.update((current) => {
+      const now = nowIso();
+      const followups = Object.values(current.items).filter((item) => (
+        item.handling.status === 'running' && item.handling.appendedToItemId === parentItemId
+      ));
+      updated = options.sessionLost
+        ? followups.map((item) => requeuedItem(item, now))
+        : requeuedFollowups(followups, now);
+      if (updated.length === 0) return current;
+      const items = { ...current.items };
+      for (const item of updated) items[item.id] = item;
+      return { items, seen: current.seen };
+    });
+    return updated;
+  }
+
+  /** Forget where the cursors stood, once they are back there. */
+  async clearShownAfter(itemIds: string[]): Promise<void> {
+    await this.update((current) => {
+      const items = { ...current.items };
+      for (const itemId of itemIds) {
+        const item = items[itemId];
+        if (!item?.handling.shownAfter) continue;
+        const { shownAfter: _, ...handling } = item.handling;
+        items[itemId] = { ...item, handling };
+      }
+      return { items, seen: current.seen };
+    });
+  }
+
+  /** Remember where the cursors stand before the first prompt of `itemId` moves them. */
+  async recordShownAfter(
+    itemId: string,
+    shownAfter: NonNullable<InboxItem['handling']['shownAfter']>,
+  ): Promise<void> {
+    await this.updateItem(itemId, (item, now) => withHandling(item, { shownAfter }, now));
+  }
+
+  /**
+   * Attach queued items to the run of `parentItemId`, whose first prompt shows them,
+   * unless something else took them in the meantime. They count as handed to the
+   * provider when the run began, as that item itself does.
+   */
+  async attachShown(input: {
+    itemIds: string[];
+    parentItemId: string;
+    workerId: string;
+  }): Promise<InboxItem[]> {
+    const attached: InboxItem[] = [];
+    await this.update((current) => {
+      attached.length = 0;
+      const now = nowIso();
+      const startedAt = current.items[input.parentItemId]?.handling.startedAt ?? now;
+      const items = { ...current.items };
+      for (const itemId of input.itemIds) {
+        const item = items[itemId];
+        if (!item || !isClaimableQueuedInboxItem(item)) continue;
+        items[itemId] = withHandling(item, {
+          appendedAt: startedAt,
+          appendedToItemId: input.parentItemId,
+          startedAt,
+          status: 'running',
+          workerId: input.workerId,
+        }, now);
+        attached.push(items[itemId]);
+      }
+      return attached.length > 0 ? { items, seen: current.seen } : current;
+    });
+    return attached;
+  }
+
+  /** Settle what the first prompt of `itemId` showed besides that item. Returns what this settled. */
+  async settleShown(itemId: string, shownItemIds: string[]): Promise<InboxItem[]> {
+    const settled: InboxItem[] = [];
+    await this.update((current) => {
+      settled.length = 0;
+      const now = nowIso();
+      const items = { ...current.items };
+      let seen = current.seen;
+      for (const shownItemId of shownItemIds) {
+        const shown = items[shownItemId];
+        if (shown?.handling.appendedToItemId !== itemId) continue;
+        settled.push(shown);
+        delete items[shownItemId];
+        seen = withSeenMarker(seen, shown, now);
+      }
+      const item = items[itemId];
+      if (item?.handling.shownAfter) {
+        const { shownAfter: _, ...handling } = item.handling;
+        items[itemId] = { ...item, handling };
+      }
+      return { items, seen };
+    });
+    return settled;
+  }
+
+  /** Record that the provider gave these running items to the agent's model. */
+  async markRead(itemIds: string[]): Promise<void> {
+    await this.update((current) => {
+      const now = nowIso();
+      const items = { ...current.items };
+      let changed = false;
+      for (const itemId of itemIds) {
+        const item = items[itemId];
+        if (!item || item.handling.status !== 'running' || item.handling.readAt) continue;
+        items[itemId] = withHandling(item, { readAt: now }, now);
+        changed = true;
+      }
+      return changed ? { items, seen: current.seen } : current;
+    });
   }
 
   /**
@@ -614,6 +765,7 @@ export class WakeQueueStore {
     appendedAt?: string;
     itemIds: string[];
     parentItemId: string;
+    shownAfter?: ReadonlyMap<string, NonNullable<InboxItem['handling']['shownAfter']>>;
     workerId: string;
   }): Promise<InboxItem[]> {
     const updated: InboxItem[] = [];
@@ -631,9 +783,11 @@ export class WakeQueueStore {
       const now = nowIso();
       const items = { ...current.items };
       for (const item of selected) {
+        const shownAfter = input.shownAfter?.get(item.id);
         const next = withHandling(item, {
           appendedAt: input.appendedAt ?? now,
           appendedToItemId: input.parentItemId,
+          ...(shownAfter ? { shownAfter } : {}),
           startedAt: item.handling.startedAt ?? now,
           status: 'running',
           workerId: input.workerId,
@@ -695,29 +849,6 @@ export class WakeQueueStore {
         }
       }
       return updated.length > 0 ? { items, seen } : current;
-    });
-    return updated;
-  }
-
-  private async updateAppendedTo(
-    parentItemId: string,
-    update: (item: InboxItem, now: string) => InboxItem,
-  ): Promise<InboxItem[]> {
-    const updated: InboxItem[] = [];
-    await this.update((current) => {
-      const now = nowIso();
-      updated.length = 0;
-      const items: Record<string, InboxItem> = {};
-      for (const [itemId, item] of Object.entries(current.items)) {
-        if (item.handling.status === 'running' && item.handling.appendedToItemId === parentItemId) {
-          const nextItem = update(item, now);
-          items[itemId] = nextItem;
-          updated.push(nextItem);
-        } else {
-          items[itemId] = item;
-        }
-      }
-      return updated.length > 0 ? { items, seen: current.seen } : current;
     });
     return updated;
   }
@@ -792,6 +923,8 @@ function itemSortAt(item: InboxItem): string {
 export interface RequeueOptions {
   /** Bounded rate-limit deferral counter carried on the requeued item. */
   deferrals?: number;
+  /** Anima went down during the item's run without a requested restart: count it. */
+  interrupted?: boolean;
   /** Keep the item queued but unclaimable until this ISO instant. */
   notBefore?: string;
   resumeReason?: 'deferred_retry' | 'runtime_restart' | 'stalled_run';
@@ -838,6 +971,7 @@ function requeuedItem(
   delete handling.drainTimeoutMs;
   delete handling.resumeReason;
   delete handling.notBefore;
+  delete handling.readAt;
   return {
     ...item,
     handling: {
@@ -845,10 +979,35 @@ function requeuedItem(
       ...(options.resumeReason ? { resumeReason: options.resumeReason } : {}),
       ...(options.notBefore ? { notBefore: options.notBefore } : {}),
       ...(options.deferrals !== undefined ? { deferrals: options.deferrals } : {}),
+      ...(options.interrupted ? { interruptions: (item.handling.interruptions ?? 0) + 1 } : {}),
       status: 'queued',
       updatedAt: now,
     },
   };
+}
+
+/**
+ * Requeue the follow-ups of a run that ended early. One the agent hasn't read is
+ * delivered as it was. One it has read is in its session, so it is delivered again
+ * only when it was among the last ones read, and only once: a run that ends early
+ * each time then has less to read each time. The very last one is always delivered
+ * again, so the agent wakes up to what the run left open. A Linear request stays
+ * open until it is answered, so it is always delivered again.
+ */
+function requeuedFollowups(followups: InboxItem[], now: string): InboxItem[] {
+  const readMs = (item: InboxItem): number => (
+    item.kind !== 'linear' && item.handling.readAt ? Date.parse(item.handling.readAt) : Number.NaN
+  );
+  const lastRead = followups.filter((item) => Number.isFinite(readMs(item)))
+    .sort((a, b) => readMs(b) - readMs(a) || itemSortAt(b).localeCompare(itemSortAt(a)))[0];
+  return followups.map((item) => {
+    const requeued = requeuedItem(item, now);
+    if (!lastRead || !Number.isFinite(readMs(item))) return requeued;
+    const again = item === lastRead
+      || (!item.handling.readBefore && readMs(lastRead) - readMs(item) <= READ_AGAIN_WINDOW_MS);
+    delete requeued.handling.shownAfter; // Read too, with the item.
+    return withHandling(requeued, again ? { readBefore: true } : { readInEndedRun: true }, now);
+  });
 }
 
 function withSeenMarker(
@@ -905,7 +1064,9 @@ function shouldRecoverRunningItem(
   input: TakeNextRunnableInput,
   nowMs: number,
 ): boolean {
-  const workerAlive = item.handling.workerId ? input.isWorkerAlive(item.handling.workerId) : false;
+  const workerAlive = item.handling.workerId
+    ? input.isWorkerAlive(item.handling.workerId, item.handling.startedAt)
+    : false;
   const workerReplaced = workerChangedInCurrentProcess(item.handling.workerId, input.currentWorkerId);
   return !workerAlive || workerReplaced || staleRunningItem(item, nowMs, input.staleRunningMs);
 }

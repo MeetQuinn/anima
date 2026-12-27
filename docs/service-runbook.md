@@ -50,7 +50,7 @@ This doesn't wait for anyone. Work is cut off where it is and tried again afterw
 
 ## Stop everything for a backup or a repair
 
-Wait until your teammates are idle, because `stop` doesn't:
+Wait until your teammates are idle, because `stop` doesn't. Work it cuts off continues after `start`:
 
 ```bash
 npx -y @meetquinn/animactl@latest stop

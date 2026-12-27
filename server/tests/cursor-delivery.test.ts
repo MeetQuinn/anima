@@ -345,17 +345,18 @@ test('same-surface covered wake coalesced once; other/later/staged/non-Slack unt
       userId: 'U3',
     }));
 
-    const { coalescedItemIds } = await commitCursorDelivery({
+    const { coalesced } = await commitCursorDelivery({
       plan: prepared.plan,
       queue,
       store,
       excludeItemIds: [trigger.id],
     });
-    assert.ok(coalescedItemIds.includes('wake-covered'));
-    assert.ok(!coalescedItemIds.includes('wake-later'));
-    assert.ok(!coalescedItemIds.includes('wake-other'));
-    assert.ok(!coalescedItemIds.includes('wake-staged'));
-    assert.ok(!coalescedItemIds.includes('reminder-1'));
+    const coalescedIds = coalesced.map((item) => item.id);
+    assert.ok(coalescedIds.includes('wake-covered'));
+    assert.ok(!coalescedIds.includes('wake-later'));
+    assert.ok(!coalescedIds.includes('wake-other'));
+    assert.ok(!coalescedIds.includes('wake-staged'));
+    assert.ok(!coalescedIds.includes('reminder-1'));
 
     const remaining = await queue.list();
     const ids = remaining.map((i) => i.id).sort();
@@ -1487,13 +1488,13 @@ test('a wake whose row precedes an out-of-order append is delivered, not coalesc
       prepared.plan.surfaces.flatMap((surface) => surface.entries.map((row) => row.messageTs)),
       ['100.003', '100.004'],
     );
-    const { coalescedItemIds } = await commitCursorDelivery({
+    const { coalesced } = await commitCursorDelivery({
       plan: prepared.plan,
       queue,
       store,
       excludeItemIds: [latest.id],
     });
-    assert.deepEqual(coalescedItemIds, ['wake-high']);
+    assert.deepEqual(coalesced.map((item) => item.id), ['wake-high']);
     const cursor = await store.getCursor(surfaceId);
     assert.equal(cursor.status === 'present' ? cursor.deliveredOrdinal : undefined, 3);
   });
@@ -1519,13 +1520,13 @@ test('a wake whose row sits in an archive that sorts out of order is delivered, 
       prepared.plan.surfaces.flatMap((surface) => surface.entries.map((row) => row.ordinal)),
       [tail - 2, tail - 1, tail],
     );
-    const { coalescedItemIds } = await commitCursorDelivery({
+    const { coalesced } = await commitCursorDelivery({
       plan: prepared.plan,
       queue,
       store,
       excludeItemIds: [latest.id],
     });
-    assert.deepEqual(coalescedItemIds, ['wake-archived']);
+    assert.deepEqual(coalesced.map((item) => item.id), ['wake-archived']);
     const cursor = await store.getCursor(surfaceId);
     assert.equal(cursor.status === 'present' ? cursor.deliveredOrdinal : undefined, tail);
   }, { maxBytes: 16_384, maxArchives: 4 });
@@ -1803,8 +1804,10 @@ test('a blocked primary delivers old follow work as earlier context and still dr
       assert.ok(prompt.indexOf('HOLD:') < prompt.indexOf('CLEAR:'));
       assert.ok(prompt.indexOf('CLEAR:') < prompt.indexOf('MERGED:'));
       assert.ok(Buffer.byteLength(prompt) <= CURSOR_DELIVERY_MAX_BYTES);
-      assert.equal(await queue.find(clear.id), undefined);
-      assert.equal(await queue.find(merged.id), undefined);
+      // They wait with the run until the agent has read the prompt that shows them.
+      for (const shown of [clear, merged]) assert.equal((await queue.find(shown.id))?.handling.appendedToItemId, hold.id);
+      await runtime.calls[1]!.effects.recordAgentText('Looking at the review');
+      await waitFor(async () => !(await queue.find(clear.id)) && !(await queue.find(merged.id)));
       assert.ok(await queue.find(direct.id));
       runtime.finishNext();
       await waitFor(() => runtime.calls.length === 3);
@@ -1896,6 +1899,40 @@ test('merged follow-up membership includes only requests actually rendered', asy
         assert.ok(unit.mergedPlan.promptBody.includes((member.item as SlackInboxItem).text!), `accepted request absent: ${member.item.id}`);
       }
     }
+  });
+});
+
+test('follow-ups delivered again after a restart come oldest first', async () => {
+  await withEnabledStore(async (store, agentId, queue) => {
+    const observed = async (n: number) => {
+      const event = slackItem({ channelId: 'D-again', messageTs: `${n}.0`, text: `request-${n}` });
+      await store.observe({ teamId: 'T1', channelId: event.channelId, messageTs: event.messageTs,
+        text: event.text!, userId: 'U1' });
+      return event;
+    };
+    const plan = async (item: SlackInboxItem) => {
+      const prepared = await prepareCursorDelivery({ agentId, item, store });
+      assert.equal(prepared.kind, 'prepared');
+      return prepared.kind === 'prepared' ? prepared.plan : undefined;
+    };
+    let waiting = [await observed(1), await observed(2), await observed(3)];
+    await commitCursorDelivery({ plan: (await plan(waiting[2]!))!, queue, store });
+    waiting.push(await observed(4));
+
+    const deliveries: string[][] = [];
+    while (waiting.length > 0) {
+      const grouped = groupFollowupContexts(await Promise.all(waiting.map(async (item) => (
+        { item, cursorDelivery: await plan(item) } as RuntimeItemContext))));
+      const unit = grouped.units[0]!;
+      assert.ok(unit.kind === 'slack_group' && unit.members.length > 0);
+      if (unit.kind !== 'slack_group') return;
+      await commitCursorDelivery({ plan: unit.mergedPlan, queue, store });
+      const delivered = unit.members.map((member) => member.item.id);
+      deliveries.push(unit.members.map((member) => (member.item as SlackInboxItem).text!));
+      waiting = waiting.filter((item) => !delivered.includes(item.id));
+    }
+    // Only request-4 is new, and new messages come with whichever delivery is next.
+    assert.deepEqual(deliveries, [['request-1', 'request-4'], ['request-2'], ['request-3']]);
   });
 });
 

@@ -15,6 +15,7 @@ import {
 import {
   feishuChatAttentionNote,
   providerCrashRetryNote,
+  READ_BEFORE_NOTE,
   RUNTIME_RESTART_CONTINUATION_NOTE,
   RUNTIME_RESTART_RESEND_NOTE,
   slackChannelAttentionNote,
@@ -829,4 +830,27 @@ test('buildCodeAgentDeliveryPrompt renders download errors as a self-closing fil
   assert.match(text, /name="broken\.png"/);
   assert.match(text, /error="HTTP 403 Forbidden"/);
   assert.match(text, /\/>/);
+});
+
+test('buildCodeAgentDeliveryPrompt says that a message is repeated from a run that ended early', () => {
+  const event = makeSlackEvent({
+    channelId: 'D-user',
+    eventId: 'evt-read-before-prompt',
+    handling: {
+      createdAt: '2026-01-01T00:00:00.000Z',
+      readBefore: true,
+      status: 'queued',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+    },
+    teamId: 'T-demo',
+    text: 'do the expensive thing',
+    ts: '1770000010.000001',
+    userId: 'U1',
+  });
+  const plain = buildCodeAgentDeliveryPrompt({ ...event, handling: { ...event.handling, readBefore: undefined } });
+
+  assert.equal(buildCodeAgentDeliveryPrompt(event), `${READ_BEFORE_NOTE}\n\n${plain}`);
+  // After a restart the restart note says it all.
+  const restarted = { ...event, handling: { ...event.handling, resumeReason: 'runtime_restart' as const } };
+  assert.ok(!buildCodeAgentDeliveryPrompt(restarted, { sessionLacksItem: true }).includes(READ_BEFORE_NOTE));
 });

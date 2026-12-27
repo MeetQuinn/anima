@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ClaudeBackgroundEvidence } from './claude-background-evidence.js';
 import { ClaudeBackgroundTasks } from './claude-background-tasks.js';
 import { observeInputTrace } from './input-trace.js';
+import { errorMessage } from '../ids.js';
 import { isRecord, stringField } from '../json.js';
 import { classifyProviderFailureReason, ProviderTurnFailedError } from './provider-failure.js';
 import { type RunningChildProcess } from './child-process.js';
@@ -138,6 +139,10 @@ export class ClaudeCodeAgentRuntime extends ControllerAgentRuntime<ClaudeStreamJ
         return result ? { text: result } : {};
       },
     });
+  }
+
+  reportsItemsRead(): boolean {
+    return this.slot.get()?.reportsItemsRead() ?? false;
   }
 
   async appendToActiveRun(input: AgentRuntimeFollowupInput): Promise<AgentRuntimeFollowupResult> {
@@ -674,10 +679,22 @@ class ClaudeStreamJsonController {
     this.commandLifecycleAvailable = true;
     if (state === 'started' && command.startedAfterResult === undefined) {
       command.startedAfterResult = this.nativeResultCount;
+      this.recordItemsRead(command.context);
       this.providerTurnActive = true;
       this.providerTurnOwner ??= 'current';
     }
     if (state === 'completed') command.completed = true;
+  }
+
+  reportsItemsRead(): boolean {
+    return this.commandLifecycleAvailable;
+  }
+
+  /** Claude Code reports an input as started when it puts it into the next request to the model. */
+  private recordItemsRead(context: AgentRuntimeInputTraceContext): void {
+    void this.currentTurn?.input.effects.recordItemsRead?.(context.itemIds).catch((error: unknown) => {
+      console.warn(`Claude Code input could not be marked as read: ${errorMessage(error)}`);
+    });
   }
 
   private resolveCompletedInputTurn(): void {

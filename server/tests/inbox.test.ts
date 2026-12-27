@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -725,6 +726,8 @@ test('wake queue recovery requeues live items from a previous worker generation 
   assert.equal(claimed?.id, event.id);
   assert.equal(claimed?.handling.status, 'running');
   assert.equal(claimed?.handling.workerId, 'scout:new-worker:12345');
+  assert.equal(claimed?.handling.resumeReason, 'runtime_restart');
+  assert.equal(claimed?.handling.interruptions, 1);
 });
 
 test('wake queue recovery leaves fresh live-worker items from another process alone', async () => {
@@ -891,4 +894,96 @@ test('wake queue only exposes active items from injected persistence', async () 
 
   await queue.enqueue(event);
   assert.deepEqual((await queue.list()).map((item) => item.id), [oldQueued.id, event.id]);
+});
+
+test('a follow-up a run has read comes back once at most, unless it is the last or its session is gone', async () => {
+  const running = (id: string, handling: Partial<InboxItem['handling']>, linear?: object): InboxItem => {
+    const event = makeSlackEvent({
+      channelId: 'D-user',
+      eventId: `evt-${id}`,
+      handling: {
+        appendedAt: '2026-06-05T12:00:00.000Z',
+        appendedToItemId: 'the-run',
+        createdAt: '2026-06-05T12:00:00.000Z',
+        startedAt: '2026-06-05T12:00:00.000Z',
+        status: 'running',
+        updatedAt: '2026-06-05T12:00:00.000Z',
+        workerId: 'scout:gone:12345',
+        ...handling,
+      },
+      teamId: 'T-demo',
+      text: id,
+      ts: '1780661100.000001',
+      userId: 'U1',
+    });
+    return { ...event, id, ...linear } as InboxItem;
+  };
+  const followups = [
+    running('unread', {}),
+    running('long ago', { readAt: '2026-06-05T12:00:00.000Z' }),
+    running('linear long ago', { readAt: '2026-06-05T12:00:00.000Z' }, {
+      kind: 'linear', installationId: randomUUID(), organizationId: randomUUID(), sessionId: randomUUID(),
+    }),
+    running('recent', { readAt: '2026-06-05T12:50:00.000Z' }),
+    running('recent, given again before', { readAt: '2026-06-05T12:50:00.000Z', readBefore: true }),
+    running('last, given again before', { readAt: '2026-06-05T13:00:00.000Z', readBefore: true }),
+  ];
+  const lead = running('the-run', { appendedToItemId: undefined });
+  const open = () => {
+    const store = memoryWakeQueueStore(Object.fromEntries([lead, ...followups].map((item) => [item.id, item])));
+    return new WakeQueueService('scout', new WakeQueueStore('scout', store), { recordInboxItem: async () => undefined });
+  };
+  const claim = async (queue: WakeQueueService) => {
+    const settled: string[] = [];
+    await queue.takeNextRunnable({
+      isWorkerAlive: () => false,
+      onReadSettled: (items) => settled.push(...items.map((item) => item.id)),
+      workerId: 'scout:next:12345',
+    });
+    const left = (await queue.list()).filter((item) => item.id !== lead.id);
+    return {
+      again: left.filter((item) => item.handling.readBefore).map((item) => item.id).sort(),
+      left: left.map((item) => item.id).sort(),
+      readAt: left.filter((item) => item.handling.readAt).length,
+      settled: settled.sort(),
+    };
+  };
+  const expected = {
+    again: ['last, given again before', 'recent'],
+    left: ['last, given again before', 'linear long ago', 'recent', 'unread'],
+    readAt: 0,
+    settled: ['long ago', 'recent, given again before'],
+  };
+
+  const crashed = open();
+  assert.deepEqual(await claim(crashed), expected);
+
+  const failed = open();
+  await failed.fail(lead.id);
+  await failed.requeueAppendedTo(lead.id);
+  assert.deepEqual(await claim(failed), expected);
+
+  const sessionLost = open();
+  await sessionLost.requeueAppendedTo(lead.id, { sessionLost: true });
+  assert.equal((await claim(sessionLost)).left.length, followups.length);
+});
+
+test('a running item is marked as read once', async () => {
+  const event = makeSlackEvent({
+    channelId: 'D-user', eventId: 'evt-read', teamId: 'T-demo', text: 'hello', ts: '1780661100.000001', userId: 'U1',
+  });
+  const queue = new WakeQueueService(
+    'scout',
+    new WakeQueueStore('scout', memoryWakeQueueStore({ [event.id]: event })),
+    { recordInboxItem: async () => undefined },
+  );
+  await queue.markRead([event.id, 'not in the queue']);
+  assert.equal((await queue.find(event.id))?.handling.readAt, undefined);
+  await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'scout:current:12345' });
+  await queue.markRead([event.id]);
+  const readAt = (await queue.find(event.id))?.handling.readAt;
+  assert.ok(readAt);
+  await new Promise((resolve) => { setTimeout(resolve, 5); });
+  await queue.markRead([event.id]);
+  assert.equal((await queue.find(event.id))?.handling.readAt, readAt);
 });
