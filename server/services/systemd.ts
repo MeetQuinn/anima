@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { buildServiceEnvironment } from './env.js';
+import { runCommand } from './run-command.js';
 import { rotateServiceLogIfNeeded, serviceLogDir, serviceLogPath } from './service-log.js';
 import { confirmServiceStayedUp, missingDefinitionNode, serviceNodePath } from './service-start.js';
 import type { ServiceSpec, SupervisorOptions } from './supervisor.js';
@@ -345,7 +345,7 @@ async function systemctl(
 ): Promise<{ status: number | null; stderr: string; stdout: string }> {
   let result: { status: number | null; stderr: string; stdout: string };
   try {
-    result = await run('systemctl', args);
+    result = await runCommand('systemctl', args);
   } catch (error) {
     throw new Error(`systemctl is required for Linux service management: ${error instanceof Error ? error.message : String(error)}`);
   }
@@ -360,26 +360,6 @@ function systemctlErrorMessage(args: string[], result: { status: number | null; 
     return `${message}\nSystemd user services require an available user manager. On headless Linux hosts, run \`loginctl enable-linger $USER\` once, then retry.`;
   }
   return message;
-}
-
-function run(command: string, args: string[]): Promise<{ status: number | null; stderr: string; stdout: string }> {
-  return new Promise((resolveRun, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    child.once('error', reject);
-    child.once('exit', (status) => {
-      resolveRun({ status, stderr, stdout });
-    });
-  });
 }
 
 function assertSystemdSupported(): void {

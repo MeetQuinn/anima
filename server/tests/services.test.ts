@@ -28,6 +28,7 @@ import {
   systemdUninstallActions,
   systemdUnitNodePath,
 } from '../services/systemd.js';
+import { runCommand } from '../services/run-command.js';
 import { missingDefinitionNode, serviceNodePath } from '../services/service-start.js';
 import { buildServiceEnvironment, buildServicePath, cleanServiceEnv } from '../services/env.js';
 import {
@@ -1028,6 +1029,12 @@ test('services start rotates oversized logs and keeps five generations', async (
     }
     await rm(tempDir, { force: true, recursive: true });
   }
+});
+
+test('service manager output that arrives after the command exits is still read', async () => {
+  // The child outlives its parent and holds the same pipes.
+  const result = await runCommand('/bin/sh', ['-c', "(sleep 0.3; printf 'pid = 42'; printf 'late' >&2) & exit 3"]);
+  assert.deepEqual(result, { status: 3, stderr: 'late', stdout: 'pid = 42' });
 });
 
 test(
