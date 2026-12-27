@@ -171,9 +171,9 @@ test('every claude agent asks for a short summary that replaces the one before, 
 
   assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /under 8,000 tokens; shorter is better/);
   assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /It replaces every earlier summary/);
-  // What must survive the cut, however short the summary gets.
   assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /what you and others promised and by when/);
-  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /Keep standing instructions and limits word for word/);
+  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /Standing instructions and limits, word for word/);
+  assert.match(CLAUDE_COMPACT_INSTRUCTIONS, /what is in no file is lost if you leave it out/);
 });
 
 // The JSON of the one `--settings` source the launch passes.

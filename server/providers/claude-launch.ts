@@ -25,13 +25,20 @@ export const CLAUDE_DEFAULT_TRANSCRIPT_LOCAL_GC = '1';
 // else meanwhile. Its own instructions set no length and ask for earlier
 // summaries to be carried over, so in a session that lives for weeks the summary
 // only grows, and with it the minutes that people wait at each compaction.
-// The number is there because the text without it lost a promise after a few
-// compactions, and with it none did. The summaries stayed below it.
+// Two parts are there because tests on real sessions failed without them:
+// - The number: without it a promise was lost after a few compactions. Summaries
+//   can come out somewhat longer.
+// - What the agent learned, as an item of its own: otherwise most of it went, often
+//   with the claim that it was in the notes.
 export const CLAUDE_COMPACT_INSTRUCTIONS = `Keep this summary under 8,000 tokens; shorter is better. You write it again at every compaction. Nobody can reach you while you write it, and every later step reads all of it.
 
-It replaces every earlier summary. Write it new from where things stand now instead of carrying an earlier one over, and leave out what is finished, answered, merged or no longer true.
+It replaces every earlier summary. Write it new from where things stand now instead of carrying an earlier one over. Keep:
 
-Give full detail only to what is still open: what was asked, by whom and where, what is done, what is next, what you and others promised and by when, and the ids and links it needs. Keep standing instructions and limits word for word. Quote other user messages only while they are still open. For what your notes already say, name the file.`;
+- What is still open, in full detail: what was asked, by whom and where, what is done, what is next, what you and others promised and by when, and the ids and links it needs.
+- Standing instructions and limits, word for word.
+- What you learned by working, in one line each, from earlier summaries too: how a tool or system behaves, which failures are known, what to leave alone. You can't write notes now, so what is in no file is lost if you leave it out.
+
+Leave out the rest: what is finished, answered, merged or no longer true, how you got there, and user messages that are no longer open. Name a file in place of something only if you have seen it there.`;
 export const CLAUDE_DISALLOWED_TOOLS = [
   'AskUserQuestion',
   'CronCreate',

@@ -315,11 +315,12 @@ Current process model:
   `--settings` themselves: Claude Code uses only the last one it is given.
 - That JSON has a `PreCompact` hook whose output Claude Code adds to its own
   instructions for the summary, for automatic compaction and `/compact` alike. It asks
-  for a short summary that is written new each time and keeps what is still open
-  (`CLAUDE_COMPACT_INSTRUCTIONS` in `server/providers/claude-launch.ts`). Without it, each
-  summary carries the earlier ones over. In a session that lives for weeks it keeps
-  growing, and the agent can't answer while it is written. `disableAllHooks` in the
-  user's own Claude settings turns this off too.
+  for a short summary that is written new each time and keeps what is still open, the
+  standing limits and what the agent has learned (`CLAUDE_COMPACT_INSTRUCTIONS` in
+  `server/providers/claude-launch.ts`). Without it, each summary carries the earlier
+  ones over. In a session that lives for weeks it keeps growing, and the agent can't
+  answer while it is written. `disableAllHooks` in the user's own Claude settings
+  turns this off too.
 - Agent config `provider.fastMode: true` requests Claude Code fast mode for that
   child with `"fastMode":true` in the same JSON.
   It is an opt-in request, not an availability claim: Team and Enterprise owners
