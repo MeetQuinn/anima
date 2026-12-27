@@ -46,6 +46,7 @@ import { TeamRunLimiter } from './team-run-limiter.js';
 import {
   commitCursorDelivery,
   prepareCursorDelivery,
+  rewindUnreadCursors,
 } from './cursor-delivery.js';
 import { readNamesFor } from './observed-readable-names.js';
 import { backfillActiveSlackWakeJournal } from './cursor-wake-journal-backfill.js';
@@ -319,6 +320,12 @@ export class AgentRuntimeWorker {
       staleRunningMs: STALE_RUNNING_RECOVERY_MS,
       workerId: this.workerId,
     });
+    // Before the claimed item's context is prepared, so that it shows what was missed.
+    if (result) {
+      await rewindUnreadCursors({ agentId: this.options.agentId, queue: this.queue }).catch((error: unknown) => {
+        this.logger.error(`Runtime worker could not put back the cursors of unread follow-ups: ${errorMessage(error)}`);
+      });
+    }
     return result;
   }
 

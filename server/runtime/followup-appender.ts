@@ -14,6 +14,7 @@ import { readRestartDrainActive } from './intake-gate.js';
 import type { RuntimeItemContext, RuntimeWorkerConfig } from './types.js';
 import {
   commitCursorDelivery,
+  cursorsBefore,
   mergeCursorDeliveryPlans,
   prepareCursorDelivery,
   primarySurfaceId,
@@ -21,7 +22,7 @@ import {
   type CursorDeliveryPlan,
 } from './cursor-delivery.js';
 import { readNamesFor } from './observed-readable-names.js';
-import type { SlackInboxItem } from '../../shared/inbox.js';
+import type { InboxItem, SlackInboxItem } from '../../shared/inbox.js';
 
 const FOLLOWUP_POLL_MS = 100;
 export const FOLLOWUP_BATCH_MAX_ITEMS = 16;
@@ -151,6 +152,7 @@ async function tryFollowupBatch(
     const itemIds: string[] = [];
     const contextsInBatch: RuntimeItemContext[] = [];
     const plansForSelected: CursorDeliveryPlan[] = [];
+    const shownAfter = new Map<string, NonNullable<InboxItem['handling']['shownAfter']>>();
     for (const unit of grouped.units) {
       if (unit.kind === 'solo') {
         if (!selectedLeadIds.has(unit.context.item.id)) continue;
@@ -165,6 +167,8 @@ async function tryFollowupBatch(
         contextsInBatch.push(context);
       }
       plansForSelected.push(unit.mergedPlan);
+      const before = cursorsBefore(unit.mergedPlan, unit.members.map((context) => context.item));
+      if (before) for (const context of unit.members) shownAfter.set(context.item.id, before);
     }
 
     const selectedSet = new Set(itemIds);
@@ -250,6 +254,7 @@ async function tryFollowupBatch(
       appendedAt: deliveredAt,
       itemIds,
       parentItemId: input.activeContext.item.id,
+      shownAfter,
       workerId: input.workerId,
     });
     await Promise.all(contexts.map((context) => input.onFollowupAppended(context, result.text)));

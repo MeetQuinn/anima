@@ -568,6 +568,20 @@ export class WakeQueueStore {
     return updated;
   }
 
+  /** Forget where the cursors stood, once they are back there. */
+  async clearShownAfter(itemIds: string[]): Promise<void> {
+    await this.update((current) => {
+      const items = { ...current.items };
+      for (const itemId of itemIds) {
+        const item = items[itemId];
+        if (!item?.handling.shownAfter) continue;
+        const { shownAfter: _, ...handling } = item.handling;
+        items[itemId] = { ...item, handling };
+      }
+      return { items, seen: current.seen };
+    });
+  }
+
   /** Record that the provider gave these running items to the agent's model. */
   async markRead(itemIds: string[]): Promise<void> {
     await this.update((current) => {
@@ -655,6 +669,7 @@ export class WakeQueueStore {
     appendedAt?: string;
     itemIds: string[];
     parentItemId: string;
+    shownAfter?: ReadonlyMap<string, NonNullable<InboxItem['handling']['shownAfter']>>;
     workerId: string;
   }): Promise<InboxItem[]> {
     const updated: InboxItem[] = [];
@@ -672,9 +687,11 @@ export class WakeQueueStore {
       const now = nowIso();
       const items = { ...current.items };
       for (const item of selected) {
+        const shownAfter = input.shownAfter?.get(item.id);
         const next = withHandling(item, {
           appendedAt: input.appendedAt ?? now,
           appendedToItemId: input.parentItemId,
+          ...(shownAfter ? { shownAfter } : {}),
           startedAt: item.handling.startedAt ?? now,
           status: 'running',
           workerId: input.workerId,
@@ -888,6 +905,7 @@ function requeuedFollowups(followups: InboxItem[], now: string): InboxItem[] {
     if (!lastRead || !Number.isFinite(readMs(item))) return requeued;
     const again = item === lastRead
       || (!item.handling.readBefore && readMs(lastRead) - readMs(item) <= READ_AGAIN_WINDOW_MS);
+    delete requeued.handling.shownAfter; // Read too, with the item.
     return withHandling(requeued, again ? { readBefore: true } : { readInEndedRun: true }, now);
   });
 }

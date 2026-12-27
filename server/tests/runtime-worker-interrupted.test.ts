@@ -16,6 +16,8 @@ import {
 import { makeSlackEvent } from './helpers/slack.js';
 import { allActivities, loadState } from './helpers/state.js';
 import type { InboxItem } from '../../shared/inbox.js';
+import { setCursorDeliveryEnabledForTests } from '../runtime/cursor-delivery.js';
+import { ObservedConversationStore } from '../storage/schema/observed-conversation.store.js';
 import type { AgentRuntimeFollowupInput, AgentRuntimeInput, AgentRuntimeResult } from '../providers/contract.js';
 import { READ_BEFORE_NOTE } from '../runtime/delivery-notes.js';
 import { failureNoticeText, type RuntimeItemFailure } from '../runtime/failure-notice.js';
@@ -327,6 +329,80 @@ for (const { name, end } of longRunEnds) {
       await rm(stateDir, { force: true, recursive: true });
     }
   });
+}
+
+for (const end of ['a stop', 'a crash'] as const) {
+  for (const read of [false, true]) {
+    test(`after ${end}, messages shown with a follow-up are ${read ? 'not shown again once read' : 'shown again when it was not read'}`, async () => {
+      const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-shown-with-'));
+      const coordinator = { agentId: 'scout', stateDir };
+      const base = { agentId: 'scout', pollIntervalMs: 10_000, stateDir };
+      const queuePath = join(stateDir, 'agents', 'scout', 'wake-queue.json');
+      let worker: AgentRuntimeWorker | undefined;
+      setCursorDeliveryEnabledForTests(true);
+      try {
+        await withAnimaHome(stateDir, async () => {
+          const store = new ObservedConversationStore('scout');
+          const say = async (channelId: string, ts: string, text: string, wakes = true): Promise<InboxItem | undefined> => {
+            await store.observe({ channelId, messageTs: ts, teamId: 'T-demo', text, userId: 'U1' });
+            if (!wakes) return undefined;
+            const event = makeSlackEvent({ channelId, eventId: `evt-${ts}`, teamId: 'T-demo', text, ts, userId: 'U1' });
+            return (await enqueueInbox(event, coordinator)).ctx.item;
+          };
+
+          const runtime = read ? new ReadingRuntime() : new StoppableRuntime();
+          worker = new AgentRuntimeWorker({ ...base, agentRuntime: runtime, queue: queueFor('scout'), workerId: 'first' }, silentLogger);
+          await say('D-user', '100.000001', 'the long job');
+          const drain = worker.drainOnce();
+          await waitFor(() => runtime.calls.length === 1);
+          await runtime.calls[0]!.effects.recordRuntime('runtime.started');
+
+          await say('C-team', '101.000001', 'before the mention', false);
+          const first = (await say('C-team', '102.000001', 'the first mention'))!;
+          await waitFor(async () => Boolean((await queueFor('scout').find(first.id))?.handling.appendedToItemId));
+          await say('C-team', '103.000001', 'between the mentions', false);
+          const second = (await say('C-team', '104.000001', 'the second mention'))!;
+          await waitFor(async () => Boolean((await queueFor('scout').find(second.id))?.handling.appendedToItemId));
+          assert.match(runtime.followups[0]!.prompt, /before the mention/);
+          assert.match(runtime.followups[1]!.prompt, /between the mentions/);
+          assert.doesNotMatch(runtime.followups[1]!.prompt, /before the mention/);
+
+          const atCrash = await readFile(queuePath, 'utf8');
+          await worker.close();
+          await drain;
+          worker = undefined;
+          if (end === 'a crash') await writeFile(queuePath, atCrash, 'utf8');
+
+          const next = new StoppableRuntime();
+          worker = new AgentRuntimeWorker({
+            ...base, agentRuntime: next, queue: queueFor('scout'), workerId: 'second', workerIsAlive: () => false,
+          }, silentLogger);
+          const nextDrain = worker.drainOnce();
+          await waitFor(() => next.calls.length === 1);
+          await next.calls[0]!.effects.recordRuntime('runtime.started');
+          await waitFor(async () => (await queueFor('scout').list()).every((item) => (
+            item.id === next.calls[0]!.itemId || item.handling.appendedToItemId
+          )));
+          const prompts = [...next.calls, ...next.followups].map((input) => input.prompt).join('\n');
+          for (const text of ['the first mention', 'the second mention']) assert.match(prompts, new RegExp(text));
+          for (const text of ['before the mention', 'between the mentions']) {
+            assert.equal(prompts.split(text).length - 1, read ? 0 : 1, text);
+          }
+
+          // All of it counts as shown now, whatever ends this run.
+          next.finishNext();
+          await nextDrain;
+          assert.equal((await queueFor('scout').list()).length, 0);
+          const cursor = await store.getCursor('slack:T-demo:C-team');
+          assert.equal(cursor.status === 'present' && cursor.deliveredOrdinal, 4);
+        });
+      } finally {
+        setCursorDeliveryEnabledForTests(undefined);
+        await worker?.close();
+        await rm(stateDir, { force: true, recursive: true });
+      }
+    });
+  }
 }
 
 test('a run that fails every time has fewer messages each time, until none are left', async () => {

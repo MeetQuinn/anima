@@ -381,6 +381,45 @@ export async function commitCursorDelivery(input: {
 }
 
 /**
+ * Where the cursors stood before `plan`, when it shows messages that no item in
+ * `items` stands for. Only the cursor remembers those, so an agent that never reads
+ * the plan would miss them.
+ */
+export function cursorsBefore(
+  plan: CursorDeliveryPlan,
+  items: InboxItem[],
+): NonNullable<InboxItem['handling']['shownAfter']> | undefined {
+  const own = new Set(items.map((item) => (item.kind === 'slack' ? triggerEventId(item) : '')));
+  const surfaces = plan.surfaces.filter((surface) => surface.entries.length > 0);
+  if (!surfaces.some((surface) => surface.entries.some((entry) => !own.has(entry.eventId)))) return undefined;
+  return Object.fromEntries(surfaces.map(({ surfaceId, cursorExpected }) => (
+    [surfaceId, cursorExpected.status === 'present' ? cursorExpected.deliveredOrdinal : null]
+  )));
+}
+
+/**
+ * Put the cursors back to before the follow-ups a run was given but its agent never
+ * read, so the next delivery shows again what came with them.
+ */
+export async function rewindUnreadCursors(input: {
+  agentId: string;
+  queue: WakeQueueService;
+  store?: ObservedConversationStore;
+}): Promise<void> {
+  const unread = (await input.queue.list()).filter((item) => (
+    item.handling.shownAfter && !item.handling.appendedToItemId
+  ));
+  if (unread.length === 0) return;
+  const store = input.store ?? observedConversationStoreForAgent(input.agentId);
+  for (const item of unread) {
+    for (const [surfaceId, ordinal] of Object.entries(item.handling.shownAfter ?? {})) {
+      await store.rewindCursor(surfaceId, ordinal);
+    }
+  }
+  await input.queue.clearShownAfter(unread.map((item) => item.id));
+}
+
+/**
  * Settle still-queued Slack wakes whose observations actually appear in this
  * accepted context window on the exact same surface. Never touches the active
  * item, other surfaces, unshown rows, staged rows, or non-Slack items.

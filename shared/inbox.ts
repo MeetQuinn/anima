@@ -52,6 +52,12 @@ export const InboxItemHandling = z.object({
    */
   readInEndedRun: z.literal(true).optional(),
   /**
+   * Where each conversation's delivered cursor stood before this follow-up was given
+   * to a run, when messages without a wake of their own were shown with it. If the run
+   * ends before the agent reads it, the cursor goes back there. `null` is no cursor yet.
+   */
+  shownAfter: z.record(z.string(), z.number().int().nonnegative().nullable()).optional(),
+  /**
    * `runtime_restart` — interrupted primary continues after a runtime restart.
    * `deferred_retry` — operator Retry-now replacement wake after a rate-limit
    * deferral; unique id, same Slack anchors, bypasses cursor already_delivered.

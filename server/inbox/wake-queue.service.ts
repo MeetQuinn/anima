@@ -200,6 +200,10 @@ export class WakeQueueService {
     return item;
   }
 
+  clearShownAfter(itemIds: string[]): Promise<void> {
+    return this.store.clearShownAfter(itemIds);
+  }
+
   async takeFollowupBatch(input: {
     activeItemId: string;
     excludedItemIds?: Iterable<string>;
@@ -336,12 +340,7 @@ export class WakeQueueService {
     return this.store.markAppended(input);
   }
 
-  markAppendedBatch(input: {
-    appendedAt?: string;
-    itemIds: string[];
-    parentItemId: string;
-    workerId: string;
-  }): Promise<InboxItem[]> {
+  markAppendedBatch(input: Parameters<WakeQueueStore['markAppendedBatch']>[0]): Promise<InboxItem[]> {
     return this.store.markAppendedBatch(input);
   }
 
