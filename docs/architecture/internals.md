@@ -279,6 +279,7 @@ The tier runner is `scripts/run-tests.mjs`:
 - `unit` covers most pure services, stores, parsing, provider helpers, and runtime-host unit behavior;
 - `api` covers local web API route behavior;
 - `runtime` covers provider adapters, CLI subprocess behavior, runtime worker integration, and service process behavior;
+- `runtime-antigravity` and `runtime-others` are its two halves, which CI runs side by side;
 - `fast` is `unit + api`;
 - `all` is `unit + api + runtime`.
 
@@ -290,4 +291,4 @@ Use `waitFor` from `server/tests/helpers/harness.ts` for asynchronous effects. F
 
 Web tests live next to web code, such as `web/src/hooks/useAgentDirectory.test.ts` and `web/src/lib/activity-feed.test.ts`, and run through Vitest with `pnpm --dir web test`.
 
-CI lives in `.github/workflows/ci.yml`. The main `test` job runs on Ubuntu and executes typecheck, lint, build, package smoke, fast server tests, and web tests. The `runtime-tests` job runs on macOS because the runtime tier is macOS-shaped: production runs on a Mac host, and launchd tests pin Darwin service paths.
+CI lives in `.github/workflows/ci.yml`. The main `test` job runs on Ubuntu and executes typecheck, lint, build, package smoke, fast server tests, and web tests. The two `runtime-tests` jobs run on macOS because the runtime tier is macOS-shaped: production runs on a Mac host, and launchd tests pin Darwin service paths.
