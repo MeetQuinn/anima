@@ -7,6 +7,7 @@ import { agentsDir } from './agent.store.js';
 
 export const ProviderSession = z.object({
   id: z.string(),
+  instructionsHash: z.string().optional(),
   kind: z.string(),
   /**
    * When this id became the current session. An adapter can replace the id
