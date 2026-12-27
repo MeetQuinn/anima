@@ -14,7 +14,7 @@ import {
   type InboxItem,
 } from '../../../shared/inbox.js';
 
-// The wake queue file has two sections:
+// The wake queue file has two sections, and a third when needed:
 // - `items`: active work only — `queued` items and unsettled `running` items (#377).
 // - `seen`: compact dedupe markers for settled item ids, for every item kind.
 //   Settling an item atomically moves its id from `items` to `seen` in one file
@@ -22,6 +22,10 @@ import {
 //   ledger remains history, not dedupe authority). Markers are pruned by age
 //   and count; the retention window comfortably covers transport redelivery
 //   horizons and the memory-coherence per-day id scheme (2-day catchup).
+// - `unreadable`: rows this version can't read, kept as they are. A newer Anima
+//   writes kinds an older one doesn't know, and after a downgrade one such row
+//   would otherwise stop the agent's whole queue. Every read tries them again, so
+//   a version that knows them runs them.
 export interface WakeQueueSeenMarker {
   kind: string;
   settledAt: string;
@@ -30,6 +34,7 @@ export interface WakeQueueSeenMarker {
 export interface WakeQueueFile {
   items: Record<string, InboxItem>;
   seen: Record<string, WakeQueueSeenMarker>;
+  unreadable?: Record<string, unknown>;
 }
 
 export const WAKE_SEEN_RETENTION_MS = 14 * 24 * 60 * 60 * 1000;
@@ -49,8 +54,18 @@ const WakeQueueSeenMarkerSchema = z.object({
 export const WakeQueueFileSchema = z.preprocess(
   migrateWakeQueueFile,
   z.object({
-    items: z.record(z.string(), InboxItemSchema),
+    items: z.record(z.string(), z.unknown()),
     seen: z.record(z.string(), WakeQueueSeenMarkerSchema),
+    unreadable: z.record(z.string(), z.unknown()).optional(),
+  }).transform(({ items: rows, seen, unreadable: kept }): WakeQueueFile => {
+    const items: Record<string, InboxItem> = {};
+    const unreadable: Record<string, unknown> = {};
+    for (const [id, row] of Object.entries({ ...kept, ...rows })) {
+      const item = InboxItemSchema.safeParse(row);
+      if (item.success) items[id] = item.data;
+      else unreadable[id] = row;
+    }
+    return { items, seen, ...(Object.keys(unreadable).length > 0 ? { unreadable } : {}) };
   }),
 );
 
@@ -118,6 +133,18 @@ export const getWakeQueueFileStore = (agentId: string): JsonStore<WakeQueueFile>
     path: () => join(agentsDir(), agentId, 'wake-queue.json'),
   });
 
+const warnedUnreadable = new Set<string>();
+
+function warnAboutUnreadable(agentId: string, unreadable: Record<string, unknown> = {}): void {
+  for (const [id, row] of Object.entries(unreadable)) {
+    const key = `${agentId}/${id}`;
+    if (warnedUnreadable.has(key)) continue;
+    warnedUnreadable.add(key);
+    const kind = (row as { kind?: unknown } | null)?.kind;
+    console.warn(`Agent ${agentId}: this version of Anima can't read queue item ${id} (kind ${String(kind)}). It stays in the queue for a version that can.`);
+  }
+}
+
 interface WakeQueueFilePersistence {
   read(): Promise<WakeQueueFile>;
   update(op: (current: WakeQueueFile) => WakeQueueFile | Promise<WakeQueueFile>): Promise<WakeQueueFile>;
@@ -149,7 +176,7 @@ export class WakeQueueStore {
   /** True when the id is active work or a settled dedupe marker. */
   async has(itemId: string): Promise<boolean> {
     const file = await this.read();
-    return Boolean(file.items[itemId] ?? file.seen[itemId]);
+    return Boolean(file.items[itemId] ?? file.seen[itemId] ?? file.unreadable?.[itemId]);
   }
 
   /**
@@ -166,7 +193,7 @@ export class WakeQueueStore {
         result = { inserted: false, item: existing };
         return current;
       }
-      if (current.seen[parsed.id]) {
+      if (current.seen[parsed.id] || current.unreadable?.[parsed.id]) {
         result = { inserted: false, item: parsed };
         return current;
       }
@@ -327,7 +354,10 @@ export class WakeQueueStore {
     const now = input.now ?? new Date();
     const nowText = now.toISOString();
     const nowMs = now.getTime();
-    if (!hasPotentialRunnableWork(await this.read(), input, nowMs)) return { recovered: [] };
+    const file = await this.read();
+    // Said here and not on every read: `anima` commands read the queue in their own process.
+    warnAboutUnreadable(this.agentId, file.unreadable);
+    if (!hasPotentialRunnableWork(file, input, nowMs)) return { recovered: [] };
 
     await this.update((current) => {
       const next = { ...current.items };
@@ -728,7 +758,11 @@ export class WakeQueueStore {
       const current = normalizedWakeQueueFile(rawCurrent);
       const next = op(current);
       if (next === current) return rawCurrent;
-      return { items: next.items, seen: pruneSeen(next.seen, Date.now()) };
+      // The file schema would set a bad row aside; one we write ourselves is a bug.
+      for (const [id, item] of Object.entries(next.items)) {
+        if (item !== current.items[id]) InboxItemSchema.parse(item);
+      }
+      return { ...current, items: next.items, seen: pruneSeen(next.seen, Date.now()) };
     });
   }
 }
@@ -848,7 +882,7 @@ function normalizedWakeQueueFile(file: WakeQueueFile): WakeQueueFile {
   const items = Object.fromEntries(
     Object.entries(migrated.items ?? {}).filter(([, item]) => isActiveWakeQueueItem(item)),
   );
-  return { items, seen: migrated.seen ?? {} };
+  return { ...migrated, items, seen: migrated.seen ?? {} };
 }
 
 function isActiveWakeQueueItem(item: InboxItem): boolean {

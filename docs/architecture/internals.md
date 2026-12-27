@@ -89,9 +89,12 @@ The wake queue file is v2:
 agents/<agentId>/wake-queue.json
   items: active queued/running work
   seen: settled dedupe markers
+  unreadable: rows this version can't read, only when there are any
 ```
 
 `server/storage/schema/wake-queue.store.ts` reads older flat queue files and migrates them in memory to v2 shape. It does not write a downgrade path back to the flat format.
+
+A row this version can't read, usually a kind that a newer Anima added before a downgrade, doesn't stop the queue. It moves to `unreadable` unchanged, with one warning in the agent log, and still counts as seen. Every read tries it again, so it runs once a version that knows it is installed.
 
 The active statuses come from `shared/inbox.ts`: `queued`, `running`, `completed`, and `failed`. The v2 file keeps only active `queued` and unsettled `running` items in `items`. Settled ids move to `seen`, with retention bounded by `WAKE_SEEN_RETENTION_MS` and `WAKE_SEEN_MAX_ENTRIES`.
 
