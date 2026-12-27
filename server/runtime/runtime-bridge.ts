@@ -29,11 +29,14 @@ import type {
   ProviderSessionRecord,
 } from '../providers/contract.js';
 import { agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';
+import { CompactionNotice } from '../zoom/compaction-notice.js';
 import { activitiesForInboxItemWindow } from './item-activities.js';
 import { restartSubtaskObservations } from './restart-subtasks.js';
 import type { Activity } from '../../shared/activity.js';
 
 export class AgentRuntimeBridge {
+  private readonly compaction = new CompactionNotice();
+
   constructor(private readonly runtime: AgentRuntime) {}
 
   async runInput(input: {
@@ -181,6 +184,7 @@ export class AgentRuntimeBridge {
       },
       recordEvent: (payload) => {
         if (payload['eventType'] !== 'runtime.input.trace') noteActivity();
+        this.compaction.observe(context.agentId, payload);
         return recordRuntimeEvent(target, this.runtime.kind, this.runtime.env, payload);
       },
       recordOutput: (stream, text) => {
