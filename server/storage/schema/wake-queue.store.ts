@@ -129,11 +129,7 @@ function firstString(...values: unknown[]): string | undefined {
 export const getWakeQueueFileStore = (agentId: string): JsonStore<WakeQueueFile> =>
   new JsonStore<WakeQueueFile>({
     empty: () => ({ items: {}, seen: {} }),
-    parse: (value) => {
-      const file = WakeQueueFileSchema.parse(value);
-      warnAboutUnreadable(agentId, file.unreadable);
-      return normalizedWakeQueueFile(file);
-    },
+    parse: (value) => normalizedWakeQueueFile(WakeQueueFileSchema.parse(value)),
     path: () => join(agentsDir(), agentId, 'wake-queue.json'),
   });
 
@@ -358,7 +354,10 @@ export class WakeQueueStore {
     const now = input.now ?? new Date();
     const nowText = now.toISOString();
     const nowMs = now.getTime();
-    if (!hasPotentialRunnableWork(await this.read(), input, nowMs)) return { recovered: [] };
+    const file = await this.read();
+    // Said here and not on every read: `anima` commands read the queue in their own process.
+    warnAboutUnreadable(this.agentId, file.unreadable);
+    if (!hasPotentialRunnableWork(file, input, nowMs)) return { recovered: [] };
 
     await this.update((current) => {
       const next = { ...current.items };
@@ -759,6 +758,10 @@ export class WakeQueueStore {
       const current = normalizedWakeQueueFile(rawCurrent);
       const next = op(current);
       if (next === current) return rawCurrent;
+      // The file schema would set a bad row aside; one we write ourselves is a bug.
+      for (const [id, item] of Object.entries(next.items)) {
+        if (item !== current.items[id]) InboxItemSchema.parse(item);
+      }
       return { ...current, items: next.items, seen: pruneSeen(next.seen, Date.now()) };
     });
   }

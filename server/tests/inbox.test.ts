@@ -492,7 +492,8 @@ test('wake queue migrates v1 files including retained memory coherence markers',
   }
 });
 
-test('a queue item this version cannot read waits aside while the rest of the queue runs', async () => {
+test('a queue item this version cannot read waits aside while the rest of the queue runs', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-wake-unreadable-'));
   try {
     await withAnimaHome(stateDir, async () => {
@@ -510,9 +511,16 @@ test('a queue item this version cannot read waits aside while the rest of the qu
       assert.equal(await queue.hasSeen(newer.id), true);
       assert.equal((await queue.enqueue(message(newer.id, 'a second copy'))).queued, false);
 
+      assert.equal(warn.mock.callCount(), 0, 'an anima command that reads the queue says nothing');
+
       const claimed = await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-1' });
       assert.equal(claimed?.id, known.id);
+      await assert.rejects(queue.requeueDeferred(known.id, { deferrals: 1, notBefore: 5 as unknown as string }), /notBefore/);
+      assert.equal((await queue.list())[0]?.handling.status, 'running', 'a bad row of our own is refused, not set aside');
       await queue.complete(known.id);
+      assert.equal(await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-1' }), undefined);
+      assert.equal(warn.mock.callCount(), 1);
+      assert.match(String(warn.mock.calls[0]?.arguments[0]), /can't read queue item evt-newer \(kind kind_from_a_newer_version\)/);
 
       const saved = JSON.parse(await readFile(queueFile, 'utf8')) as Record<string, Record<string, unknown>>;
       assert.deepEqual(saved['items'], {});
