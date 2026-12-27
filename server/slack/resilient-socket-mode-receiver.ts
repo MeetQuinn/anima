@@ -1,4 +1,4 @@
-import { SocketModeReceiver, type SocketModeReceiverOptions } from '@slack/bolt';
+import { SocketModeReceiver, type App, type ReceiverEvent, type SocketModeReceiverOptions } from '@slack/bolt';
 import { UnrecoverableSocketModeStartError } from '@slack/socket-mode';
 import { ErrorCode as WebApiErrorCode, type AppsConnectionsOpenResponse } from '@slack/web-api';
 
@@ -36,6 +36,8 @@ export class ResilientSocketModeReceiver extends SocketModeReceiver {
   private readonly reconnectMaxDelayMs: number;
   private readonly random: () => number;
   private readonly runtimeLogger: Pick<Console, 'error' | 'log' | 'warn'>;
+  // Events being handled, by Slack event id.
+  private readonly inFlight = new Map<string, Promise<void>>();
   private lastSocketError?: unknown;
   private reconnectLoop?: Promise<void>;
   private retryDelay?: { resolve(): void; timer: NodeJS.Timeout };
@@ -66,6 +68,34 @@ export class ResilientSocketModeReceiver extends SocketModeReceiver {
     this.client.on('disconnected', () => this.onDisconnected());
     this.client.on('error', (error: unknown) => {
       this.lastSocketError = error;
+    });
+  }
+
+  override init(app: App): void {
+    super.init({ processEvent: (event) => this.processThenAck(app, event) } as App);
+  }
+
+  // Bolt acknowledges an event before its handler runs, so a message whose
+  // handler then fails (a full disk, a restart) is gone. Acknowledge it after the
+  // handler instead: Slack sends an unacknowledged event again.
+  private async processThenAck(app: App, event: ReceiverEvent): Promise<void> {
+    const eventId = slackEventId(event.body);
+    // Clicks and shortcuts have no event id, and their handlers acknowledge them.
+    if (!eventId) return app.processEvent(event);
+
+    // Slack also sends an event again when the answer takes more than a few seconds.
+    // That copy waits for the first one instead of running beside it.
+    let handled = this.inFlight.get(eventId);
+    if (!handled) {
+      handled = app.processEvent({ ...event, ack: async () => {} })
+        .finally(() => this.inFlight.delete(eventId));
+      this.inFlight.set(eventId, handled);
+    }
+    await handled;
+    await event.ack().catch((error: unknown) => {
+      // The connection is gone. Slack sends the event again on the next one,
+      // where it is recognized as already handled.
+      this.runtimeLogger.warn(`Slack event ${eventId} was handled but not acknowledged: ${errorMessage(error)}`);
     });
   }
 
@@ -195,6 +225,10 @@ export class ResilientSocketModeReceiver extends SocketModeReceiver {
       this.runtimeLogger.warn(`Slack Socket Mode disconnect failed: ${errorMessage(error)}`);
     });
   }
+}
+
+function slackEventId(body: ReceiverEvent['body']): string | undefined {
+  return body['type'] === 'event_callback' && typeof body['event_id'] === 'string' ? body['event_id'] : undefined;
 }
 
 // The SDK rejects start() with no reason when the WebSocket closes before
