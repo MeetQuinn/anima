@@ -34,6 +34,25 @@ export function joinFailureReason({ code, subCode }: RecallStatus): string {
   }
 }
 
+// Who or what ended the agent's visit to a call, other than Anima itself. A new or
+// unknown reason stays unsaid rather than guessed.
+export function leaveReason({ subCode }: RecallStatus): string | undefined {
+  switch (subCode) {
+    case 'call_ended_by_host':
+      return 'The host ended the meeting.';
+    case 'timeout_exceeded_everyone_left':
+      return 'Everyone else had left.';
+    case 'bot_kicked_from_call':
+      return 'The host removed you from the meeting.';
+    case 'call_ended_by_platform_max_length':
+      return 'Zoom ended the meeting at its time limit.';
+    case 'call_ended_by_platform_idle':
+      return 'Zoom ended the meeting because it was idle.';
+    default:
+      return undefined;
+  }
+}
+
 export function createRecall({ apiKey, region, fetchImpl = fetch }: {
   apiKey: string; region: ZoomRegion; fetchImpl?: typeof fetch;
 }) {

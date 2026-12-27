@@ -317,6 +317,10 @@ export type LinearNotificationInboxItem = z.infer<typeof LinearNotificationInbox
 export const MeetingEndedInboxItem = InboxItemBase.extend({
   kind: z.literal('meeting_ended'),
   meeting: MeetingSummary,
+  // Why the agent is out of the call. Absent when Zoom didn't say.
+  reason: z.string().min(1).max(480).optional(),
+  // It dropped out by itself, so the others may still be talking.
+  cutOff: z.boolean().optional(),
 });
 
 export const MeetingJoinedInboxItem = InboxItemBase.extend({
