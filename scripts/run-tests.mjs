@@ -139,6 +139,7 @@ const groups = {
     'runtime.test.js',
     'runtime-upgrade.test.js',
     'secret-handoff.test.js',
+    'slack-ack.test.js',
     'slack-files.test.js',
     'slack-ingest.test.js',
     'slack-message-previews.test.js',

@@ -29,6 +29,8 @@ The Slack Socket Mode subscriber is `server/inbox/slack-subscriber.ts`.
 
 `SlackInboxSubscriber` constructs a Bolt `App` with `socketMode: true`, registers `app.message`, `app.event('app_mention')`, shortcut handlers, interactive ask handlers, and Slack workspace-directory events, then starts and stops the Bolt app from `start()` and `stop()`.
 
+`server/slack/resilient-socket-mode-receiver.ts` owns the connection and decides when Slack hears that an event arrived. Bolt acknowledges an event before its handler runs; the receiver acknowledges it once the handler has finished, so a message is in the wake queue first. When the handler fails, the event stays unacknowledged and Slack sends it again. Slack also sends another copy when an acknowledgement takes more than a few seconds: a copy that arrives while the first is still being handled waits for it, and a later one is recognized by its item id. Button clicks and shortcuts are acknowledged by their own handlers.
+
 `server/transports/slack-message-transport.ts` wraps `SlackInboxSubscriber` in the transport interface from `server/transports/message-transport.ts`. `server/inbox/subscriber.ts` chooses the Slack transport when an agent has Slack tokens and adds Feishu when that transport is connected.
 
 The runtime host wires the pieces together through `server/runtime/host.ts` and `server/runtime/agent-runner.ts`: runnable agent config becomes an inbox subscriber, wake queue, runtime worker, and provider runtime.
