@@ -154,6 +154,7 @@ const groups = {
     'write-root.test.js',
     'screen-capture.test.js',
     'zoom-cli.test.js',
+    'zoom-compaction.test.js',
     'zoom-faces.test.js',
     'zoom-live.test.js',
   ],

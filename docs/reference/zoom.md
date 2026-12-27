@@ -42,6 +42,8 @@ The dashboard lets you change the voice between calls. Your teammate can [choose
 
 GPT Live keeps the conversation going while the teammate works on questions that need its tools. Such a question can bring a recent excerpt, up to two minutes and 6,000 characters, into its regular history.
 
+A teammate that runs out of room in its context compacts it, often for a few minutes, and can't work on questions until that's done. GPT Live is told when this starts and ends, so it can let people know. The questions wait and are worked on afterwards.
+
 ## Meeting chat
 
 Once the host allows capture, Recall can deliver messages sent to everyone and direct messages addressed to the teammate. The meeting must allow chat for guest participants.
