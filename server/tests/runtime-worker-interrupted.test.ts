@@ -70,8 +70,10 @@ async function joinRun(
   const file = JSON.parse(await readFile(path, 'utf8')) as { items: Record<string, InboxItem> };
   const running = file.items[parent.id];
   assert.equal(running?.handling.status, 'running');
+  // One clock for all, or a message read exactly ten minutes before the last can be a millisecond too old.
+  const now = Date.now();
   for (const { item, readMinutesAgo } of items) {
-    const at = new Date(Date.now() - (readMinutesAgo ?? 0) * 60_000).toISOString();
+    const at = new Date(now - (readMinutesAgo ?? 0) * 60_000).toISOString();
     file.items[item.id] = {
       ...item,
       handling: {
