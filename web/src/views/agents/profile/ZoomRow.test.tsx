@@ -132,6 +132,20 @@ it('lists every voice under its language, best first, and saves the one that is 
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Voices' })).toBeNull());
 });
 
+it('leaves Tab to the voice list, so the keyboard can reach its play buttons', async () => {
+  api.status.mockResolvedValue(enabled);
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
+  fireEvent.click(screen.getByLabelText('Voice'));
+  const chosen = await screen.findByRole('button', { name: /^Bailin/ });
+  await waitFor(() => expect(document.activeElement).toBe(chosen));
+
+  // Not cancelled, so the browser moves to the next control instead of the dialog's first or last.
+  expect(fireEvent.keyDown(chosen, { key: 'Tab', shiftKey: true })).toBe(true);
+  expect(fireEvent.keyDown(chosen, { key: 'Tab' })).toBe(true);
+  expect(document.activeElement).toBe(chosen);
+});
+
 it('plays one voice at a time without choosing it, and stops when the list closes', async () => {
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   const pause = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockReturnValue();
