@@ -21,7 +21,24 @@ export const CLAUDE_DEFAULT_MCP_TOOL_TIMEOUT_MS = 10 * 60 * 1000;
 // 5 MB; resuming restores the same conversation. Only the launch environment can
 // turn it on, not a settings `env` block.
 export const CLAUDE_DEFAULT_TRANSCRIPT_LOCAL_GC = '1';
-export const CLAUDE_FAST_MODE_SETTINGS = JSON.stringify({ fastMode: true });
+// Claude Code writes a summary when it compacts, and the agent can do nothing
+// else meanwhile. Its own instructions set no length and ask for earlier
+// summaries to be carried over, so in a session that lives for weeks the summary
+// only grows, and with it the minutes that people wait at each compaction.
+// Two parts are there because tests on real sessions failed without them:
+// - The number: without it a promise was lost after a few compactions. Summaries
+//   can come out somewhat longer.
+// - What the agent learned, as an item of its own: otherwise most of it went, often
+//   with the claim that it was in the notes.
+export const CLAUDE_COMPACT_INSTRUCTIONS = `Keep this summary under 8,000 tokens; shorter is better. You write it again at every compaction. Nobody can reach you while you write it, and every later step reads all of it.
+
+It replaces every earlier summary. Write it new from where things stand now instead of carrying an earlier one over. Keep:
+
+- What is still open, in full detail: what was asked, by whom and where, what is done, what is next, what you and others promised and by when, and the ids and links it needs.
+- Standing instructions and limits, word for word.
+- What you learned by working, in one line each, from earlier summaries too: how a tool or system behaves, which failures are known, what to leave alone. You can't write notes now, so what is in no file is lost if you leave it out.
+
+Leave out the rest: what is finished, answered, merged or no longer true, how you got there, and user messages that are no longer open. Name a file in place of something only if you have seen it there.`;
 export const CLAUDE_DISALLOWED_TOOLS = [
   'AskUserQuestion',
   'CronCreate',
@@ -57,8 +74,15 @@ export function claudeCommonArgs(
   return args;
 }
 
-export function claudeFastModeArgs(config: ClaudeCodeAgentProviderConfig): string[] {
-  return config.fastMode ? ['--settings', CLAUDE_FAST_MODE_SETTINGS] : [];
+/** One `--settings` source: Claude Code uses only the last one it is given. */
+export function claudeSettingsArgs(config: ClaudeCodeAgentProviderConfig): string[] {
+  // What a PreCompact hook prints is added to Claude Code's instructions for the summary.
+  const command = `printf '%s\\n' ${shellQuote(CLAUDE_COMPACT_INSTRUCTIONS)}`;
+  const settings: Record<string, unknown> = {
+    hooks: { PreCompact: [{ hooks: [{ type: 'command', command }] }] },
+  };
+  if (config.fastMode) settings['fastMode'] = true;
+  return ['--settings', JSON.stringify(settings)];
 }
 
 export function claudeAutoCompactWindowFor(
@@ -81,4 +105,8 @@ export async function writeSystemPromptFile(
   await mkdir(dirname(input.systemPromptFilePath), { recursive: true });
   await writeFile(input.systemPromptFilePath, input.systemPrompt, 'utf8');
   return input.systemPromptFilePath;
+}
+
+function shellQuote(value: string): string {
+  return `'${value.replaceAll("'", "'\\''")}'`;
 }

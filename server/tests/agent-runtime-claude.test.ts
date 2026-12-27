@@ -10,7 +10,7 @@ import { classifyProviderRetry } from '../providers/provider-retry.js';
 import {
   CLAUDE_DISABLE_AUTO_MEMORY,
   CLAUDE_DISALLOWED_TOOLS,
-  CLAUDE_FAST_MODE_SETTINGS,
+  claudeSettingsArgs,
 } from '../providers/claude-launch.js';
 import type { AgentRuntime, AgentRuntimeFollowupInput, AgentRuntimeFollowupResult, AgentRuntimeResult } from '../providers/contract.js';
 import { makeSlackEvent } from './helpers/slack.js';
@@ -21,7 +21,7 @@ import { withAnimaHome } from './anima-home.js';
 import { agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';
 import { runtimeInput, runtimeFollowupInput, assertFollowupPrompt, providerSessionStartedPayload, runtimeTestEnv } from './helpers/agent-runtime.js';
 
-test('claude-code runtime launches an agent fast-mode opt-in before raw argv overrides', async () => {
+test('claude-code runtime leaves `--settings` to Runtime Arguments that set it', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-claude-provider-args-'));
   let runtime: AgentRuntime | undefined;
   try {
@@ -79,15 +79,14 @@ test('claude-code runtime launches an agent fast-mode opt-in before raw argv ove
         'args ok',
       );
       const argv = JSON.parse(await readFile(argvPath, 'utf8')) as string[];
-      assert.deepEqual(argv.slice(0, 7), [
-        '--settings',
-        CLAUDE_FAST_MODE_SETTINGS,
+      assert.deepEqual(argv.slice(0, 5), [
         '--settings',
         '{"fastMode":false,"outputStyle":"Explanatory"}',
         '--chrome',
         '--profile',
         'team one',
       ]);
+      assert.equal(argv.filter((arg) => arg === '--settings').length, 1);
       assert.equal(argv.includes('--output-format'), true);
     });
   } finally {
@@ -374,6 +373,8 @@ test('claude-code runtime streams activity, persists Claude session metadata, an
     assert.equal(calls[0]?.argv.includes('--append-system-prompt'), false);
     assert.equal(calls[0]?.argv.includes('--system-prompt-file'), true);
     assert.equal(calls[0]?.argv.includes('--resume'), false);
+    const [settingsFlag, settings] = claudeSettingsArgs({ kind: 'claude-code' });
+    assert.equal(calls[0]?.argv[calls[0].argv.indexOf(settingsFlag!) + 1], settings);
     const compactStarted = allActivities(stateAfterSecond).find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'claude.compact.started');
     const compactCompleted = allActivities(stateAfterSecond).find((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'claude.compact.completed');
     const stats = allActivities(stateAfterSecond).filter((activity) => activity.type === 'runtime.event' && activity.payload?.['eventType'] === 'claude.session.stats').at(-1);

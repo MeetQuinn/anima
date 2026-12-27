@@ -311,8 +311,18 @@ Current process model:
 - It uses stream-json input/output over stdio.
 - It intentionally does not use `claude -p`.
 - If Anima has a stored Claude session id, startup includes `--resume <session_id>`.
+- Anima passes one `--settings` JSON to every child, unless Runtime Arguments set
+  `--settings` themselves: Claude Code uses only the last one it is given.
+- That JSON has a `PreCompact` hook whose output Claude Code adds to its own
+  instructions for the summary, for automatic compaction and `/compact` alike. It asks
+  for a short summary that is written new each time and keeps what is still open, the
+  standing limits and what the agent has learned (`CLAUDE_COMPACT_INSTRUCTIONS` in
+  `server/providers/claude-launch.ts`). Without it, each summary carries the earlier
+  ones over. In a session that lives for weeks it keeps growing, and the agent can't
+  answer while it is written. `disableAllHooks` in the user's own Claude settings
+  turns this off too.
 - Agent config `provider.fastMode: true` requests Claude Code fast mode for that
-  child with the official per-session `--settings '{"fastMode":true}'` seam.
+  child with `"fastMode":true` in the same JSON.
   It is an opt-in request, not an availability claim: Team and Enterprise owners
   must enable fast mode and usage credits, and Claude can fall back to standard
   speed. Provider result events remain the authority for the observed
@@ -433,7 +443,7 @@ Command shape:
 
 ```text
 claude
-  [--settings '{"fastMode":true}']
+  --settings '{"hooks":{"PreCompact":[…]}[,"fastMode":true]}'
   --output-format stream-json
   --verbose
   --input-format stream-json
@@ -1008,7 +1018,7 @@ Chat tool activities are separate. When the spawned code agent calls `anima mess
 ## Current Boundaries and Tradeoffs
 
 - Codex, Claude, Kimi, Grok, OpenCode, pi, and Antigravity all keep provider continuity through a persisted provider session id and a persistent child process for the lifetime of the worker.
-- Auto-compact is provider-owned. Anima observes compact events and records them; it does not perform compaction itself.
+- Auto-compact is provider-owned. Anima observes compact events and records them; it does not perform compaction itself. For Claude Code it adds instructions for the summary.
 - Active-run follow-up append is best-effort. If a provider rejects a follow-up, the item is requeued and processed after the active item.
 - An accepted follow-up item is considered absorbed by the active item. It will not have a separate provider result.
 - A Claude item can span more than one provider `result` boundary when queued follow-up input is flushed at the boundary; Anima waits for the final provider result before completing the active item.
