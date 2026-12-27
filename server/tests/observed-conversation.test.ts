@@ -21,8 +21,9 @@ import {
   observedConversationFileStem,
   surfaceIdForObservation,
 } from '../storage/schema/observed-conversation.store.js';
-import { writeAgentConfigs, defaultAgentConfig } from './helpers/harness.js';
+import { writeAgentConfigs, defaultAgentConfig, waitFor } from './helpers/harness.js';
 import { observeAcrossClockStep } from './helpers/observed-journal.js';
+import { allActivities, loadState } from './helpers/state.js';
 
 async function withAgentStore<T>(
   body: (store: ObservedConversationStore, agentId: string) => Promise<T>,
@@ -1017,42 +1018,53 @@ test('ingress: a DM forward with no comment is journaled and wakes with the forw
   }
 });
 
-test('ingress: an empty message whose attachment is not a Slack message stays unobserved', async () => {
+test('ingress: an alert whose text and mention sit in a card is journaled and wakes the agent', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-obs-ingress-card-'));
   try {
     await writeAgentConfigs(stateDir, [defaultAgentConfig('anima')]);
     await withAnimaHome(stateDir, async () => {
-      // An alert bot's card: the whole post, a mention included, sits in a legacy
-      // attachment. Agents are not shown such attachments, so it stays out.
-      const card = [{ fallback: 'CPU high <@U-bot>', text: 'CPU high <@U-bot>', title: 'Alert' }];
-      await invokeHandleSlackEvent({
+      const alert = (ts: string, pretext?: string) => invokeHandleSlackEvent({
         agentId: 'anima',
         event: {
           type: 'message',
-          subtype: 'bot_message',
-          attachments: card,
+          attachments: [{ fallback: 'CPU high', ...(pretext ? { pretext } : {}), text: 'web-1 is at 97%', title: 'CPU high' }],
           bot_id: 'B-alerts',
           channel: 'C50',
           text: '',
-          ts: '431.001',
+          ts,
+          user: 'U-alerts',
         },
       });
+      await alert('431.001');
+      await alert('431.002', '<@U-bot>');
+
+      const rows = await new ObservedConversationStore('anima').readJournal('slack:T1:C50');
+      assert.deepEqual(rows.map((row) => row.text), ['CPU high\nweb-1 is at 97%', '<@U-bot>\nCPU high\nweb-1 is at 97%']);
+      // As with any app's post, only the one that mentions the agent wakes it.
+      const queued = await new WakeQueueService('anima').list();
+      assert.deepEqual(queued.map((item) => item.kind === 'slack' && [item.messageTs, item.wakeReason]), [['431.002', 'mention']]);
+      assert.match(queued[0]?.kind === 'slack' ? queued[0].text : '', /CPU high\nweb-1 is at 97%$/);
+      // The mention follows the thread, which is recorded in the background.
+      await waitFor(async () => allActivities(await loadState()).some((activity) => activity.type === 'anima.subscription.add'));
+    });
+  } finally {
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('ingress: a message with nothing readable stays unobserved', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-obs-ingress-empty-'));
+  try {
+    await writeAgentConfigs(stateDir, [defaultAgentConfig('anima')]);
+    await withAnimaHome(stateDir, async () => {
       await invokeHandleSlackEvent({
         agentId: 'anima',
         event: {
-          type: 'message',
-          attachments: card,
-          channel: 'D-owner',
-          channel_type: 'im',
-          text: '',
-          ts: '431.002',
-          user: 'U1',
+          type: 'message', attachments: [{ color: 'D63232', id: 1 }],
+          channel: 'D-owner', channel_type: 'im', text: '', ts: '432.001', user: 'U1',
         },
       });
-
-      const store = new ObservedConversationStore('anima');
-      assert.equal(await store.getIndex('slack:T1:C50'), undefined);
-      assert.equal(await store.getIndex('slack:T1:D-owner'), undefined);
+      assert.equal(await new ObservedConversationStore('anima').getIndex('slack:T1:D-owner'), undefined);
       assert.equal((await new WakeQueueService('anima').list()).length, 0);
     });
   } finally {

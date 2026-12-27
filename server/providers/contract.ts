@@ -24,6 +24,8 @@ export type {
 
 export interface ProviderSessionRecord {
   id: string;
+  /** Hash of the instructions the session was last given, for a provider that keeps them in it. */
+  instructionsHash?: string;
   updatedAt: string;
 }
 

@@ -20,6 +20,7 @@ import {
   buildSystemdUnit,
   parseSystemdRuntime,
   systemdActionInvocation,
+  systemdBackgroundCommand,
   systemdInstallActions,
   systemdServiceName,
   systemdStartActions,
@@ -27,10 +28,10 @@ import {
   systemdUninstallActions,
   systemdUnitNodePath,
 } from '../services/systemd.js';
+import { runCommand } from '../services/run-command.js';
 import { missingDefinitionNode, serviceNodePath } from '../services/service-start.js';
 import { buildServiceEnvironment, buildServicePath, cleanServiceEnv } from '../services/env.js';
 import {
-  servicesRestartDetachedFallbackPlan,
   servicesRestartDetachedSpawnPlan,
 } from '../services/system.service.js';
 import { stopPidFallbackService } from '../services/supervisor.js';
@@ -399,7 +400,7 @@ test('systemd runtime parser reads active, inactive, failed, and missing units',
   });
 });
 
-test('web-requested services restart escapes the web cgroup on Linux via systemd-run', () => {
+test('web-requested services restart leaves the unit of an installed systemd dashboard', () => {
   const plan = servicesRestartDetachedSpawnPlan({
     animaHome: '/home/ubuntu/.anima',
     animactlScript: '/opt/anima/current/node_modules/@meetquinn/animactl/dist/server/cli/animactl.js',
@@ -412,9 +413,9 @@ test('web-requested services restart escapes the web cgroup on Linux via systemd
     logPath: '/home/ubuntu/.anima/logs/services-restart.log',
     nodePath: '/usr/bin/node',
     nowMs: 1787237382000,
-    platform: 'linux',
     projectRoot: '/opt/anima/current/node_modules/@meetquinn/animactl',
     resultPath: '/home/ubuntu/.anima/run/services-restart-result.json',
+    systemd: true,
   });
 
   assert.equal(plan.command, 'systemd-run');
@@ -441,7 +442,7 @@ test('web-requested services restart escapes the web cgroup on Linux via systemd
   ]);
 });
 
-test('web-requested services restart keeps direct detached node spawn off Linux', () => {
+test('web-requested services restart needs no systemd when the dashboard runs without an installed unit', () => {
   const plan = servicesRestartDetachedSpawnPlan({
     animaHome: '/Users/totoday/.anima',
     animactlScript: '/Users/totoday/.anima/runtime/current/node_modules/@meetquinn/animactl/dist/server/cli/animactl.js',
@@ -451,9 +452,9 @@ test('web-requested services restart keeps direct detached node spawn off Linux'
     },
     logPath: '/Users/totoday/.anima/logs/services-restart.log',
     nodePath: '/opt/homebrew/bin/node',
-    platform: 'darwin',
     projectRoot: '/Users/totoday/.anima/runtime/current/node_modules/@meetquinn/animactl',
     resultPath: '/Users/totoday/.anima/run/services-restart-result.json',
+    systemd: false,
   });
 
   assert.equal(plan.command, '/opt/homebrew/bin/node');
@@ -475,34 +476,18 @@ test('web-requested services restart keeps direct detached node spawn off Linux'
   );
 });
 
-test('Linux systemd-run failure falls back to detached node spawn', () => {
-  const input = {
-    animaHome: '/home/ubuntu/.anima',
-    animactlScript: '/opt/anima/current/node_modules/@meetquinn/animactl/dist/server/cli/animactl.js',
-    env: { PATH: '/usr/bin:/bin' },
-    logPath: '/home/ubuntu/.anima/logs/services-restart.log',
-    nodePath: '/usr/bin/node',
-    nowMs: 1787237382000,
-    platform: 'linux' as const,
-    projectRoot: '/opt/anima/current/node_modules/@meetquinn/animactl',
-    resultPath: '/home/ubuntu/.anima/run/services-restart-result.json',
-  };
-  const primary = servicesRestartDetachedSpawnPlan(input);
-  assert.equal(primary.command, 'systemd-run');
-  const fallback = servicesRestartDetachedFallbackPlan(primary, input);
-  assert.ok(fallback);
-  assert.equal(fallback.command, '/usr/bin/node');
-  assert.equal(fallback.stdio, 'log');
-  assert.equal(fallback.waitForExit, false);
-  assert.deepEqual(fallback.args, [
-    input.animactlScript,
-    'services',
-    'restart',
-    '--drain-active',
-    '--resume-running',
-  ]);
-  // Non-systemd-run failures must not invent a second path.
-  assert.equal(servicesRestartDetachedFallbackPlan(fallback, input), undefined);
+test('a background service started by a dashboard upgrade or restart leaves that unit', () => {
+  const command: [string, ...string[]] = ['/usr/bin/node', '/opt/anima/animactl.js', 'server'];
+  const slice = '0::/user.slice/user-1000.slice/user@1000.service/app.slice';
+  for (const unit of ['anima-runtime-upgrade-379-1798309381836', 'anima-services-restart-1008-1798309491826']) {
+    assert.deepEqual(systemdBackgroundCommand(command, `${slice}/${unit}.service\n`), [
+      'systemd-run', '--user', '--scope', '--quiet', '--collect', '--',
+      'sh', '-c', '(loginctl enable-linger &); exec "$@"', 'sh', ...command,
+    ]);
+  }
+  for (const cgroup of ['', '0::/\n', '0::/user.slice/user-1000.slice/session-4.scope\n', `${slice}/run-r2f0a.scope\n`]) {
+    assert.deepEqual(systemdBackgroundCommand(command, cgroup), command);
+  }
 });
 
 test('services status reports stopped agent and web with web URL', async () => {
@@ -1044,6 +1029,12 @@ test('services start rotates oversized logs and keeps five generations', async (
     }
     await rm(tempDir, { force: true, recursive: true });
   }
+});
+
+test('service manager output that arrives after the command exits is still read', async () => {
+  // The child outlives its parent and holds the same pipes.
+  const result = await runCommand('/bin/sh', ['-c', "(sleep 0.3; printf 'pid = 42'; printf 'late' >&2) & exit 3"]);
+  assert.deepEqual(result, { status: 3, stderr: 'late', stdout: 'pid = 42' });
 });
 
 test(

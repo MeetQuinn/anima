@@ -34,7 +34,8 @@ import { withAnimaHome } from './anima-home.js';
 import { agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';
 import { runtimeInput, runtimeFollowupInput, assertFollowupPrompt, providerSessionStartedPayload, runtimeTestEnv } from './helpers/agent-runtime.js';
 import { runtimeSessionServiceForAgent } from '../runtime/runtime-session.service.js';
-import { runtimeEnv } from '../runtime/runtime-bridge.js';
+import { AgentRuntimeBridge, runtimeEnv } from '../runtime/runtime-bridge.js';
+import { buildAnimaRuntimeProfile } from '../runtime/standing-prompt.js';
 import {
   isProviderSessionCorruptionError,
 } from '../providers/session-corruption.js';
@@ -628,6 +629,99 @@ test('codex-cli app-server transport starts a turn and appends subscription foll
   }
 });
 
+test('codex-cli gives a resumed thread the instructions it was not started with, once', async () => {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-codex-instructions-'));
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const callsPath = join(stateDir, 'calls.jsonl');
+      const fakeCodex = join(stateDir, 'codex');
+      await writeFile(fakeCodex, [
+        `#!${process.execPath}`,
+        "const { appendFileSync } = require('node:fs');",
+        "const send = (message) => process.stdout.write(JSON.stringify(message) + '\\n');",
+        "require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {",
+        '  const msg = JSON.parse(line);',
+        "  appendFileSync(process.env.CALLS_PATH, line + '\\n');",
+        "  if (msg.method === 'initialize') send({ id: msg.id, result: { userAgent: 'fake-codex/0.180.0' } });",
+        "  if (msg.method === 'thread/start' || msg.method === 'thread/resume') send({ id: msg.id, result: { thread: { id: 'role-thread' } } });",
+        "  if (msg.method === 'thread/inject_items') {",
+        "    send(process.env.REFUSE ? { id: msg.id, error: { code: -32600, message: 'unknown method' } } : { id: msg.id, result: {} });",
+        '  }',
+        "  if (msg.method !== 'turn/start') return;",
+        "  send({ id: msg.id, result: { turn: { id: 'turn-1', status: 'inProgress' } } });",
+        "  send({ method: 'item/agentMessage/delta', params: { threadId: 'role-thread', turnId: 'turn-1', itemId: 'm1', delta: 'done' } });",
+        "  send({ method: 'turn/completed', params: { threadId: 'role-thread', turn: { id: 'turn-1', status: 'completed', error: null } } });",
+        '});',
+        '',
+      ].join('\n'), 'utf8');
+      await chmod(fakeCodex, 0o755);
+      const ctx = await ingestEvent(makeSlackEvent({
+        channelId: 'D-role', teamId: 'T-role', text: 'who are you?', userId: 'U-role',
+      }), { agentId: 'anima', stateDir });
+
+      /** Runs turns in a new Codex process; returns the calls it made before and between them. */
+      const turns = async (role: string, options: { count?: number; refuse?: boolean } = {}) => {
+        const runtime = createAgentRuntime({
+          env: runtimeTestEnv(stateDir, { CALLS_PATH: callsPath, ...(options.refuse ? { REFUSE: '1' } : {}) }),
+          kind: 'codex-cli',
+        }, { command: fakeCodex });
+        await writeFile(callsPath, '', 'utf8');
+        try {
+          for (let turn = 0; turn < (options.count ?? 1); turn += 1) {
+            const input = await new AgentRuntimeBridge(runtime).runInput({
+              context: ctx,
+              profile: { displayName: 'Anima', role, transports: { feishu: false, slack: true } },
+              session: (await loadState()).sessions.anima,
+            });
+            assert.equal((await withTimeout(runtime.run(input), 5_000)).text, 'done');
+          }
+        } finally {
+          await runtime.close?.();
+        }
+        return (await readFile(callsPath, 'utf8')).trim().split('\n')
+          .map((line) => JSON.parse(line) as { method: string; params?: { items?: unknown; threadId?: string } })
+          .filter((call) => call.method.startsWith('thread/') && !call.method.startsWith('thread/background') || call.method === 'turn/start');
+      };
+      const methods = (calls: Array<{ method: string }>) => calls.map((call) => call.method);
+      const instructions = (role: string) => buildAnimaRuntimeProfile({ displayName: 'Anima', role, transports: { feishu: false, slack: true } });
+
+      assert.deepEqual(methods(await turns('Reviews releases.')), ['thread/start', 'turn/start']);
+      assert.deepEqual(methods(await turns('Reviews releases.')), ['thread/resume', 'turn/start']);
+
+      // A Codex that can't take them still does the work, and is asked again next time.
+      assert.deepEqual(
+        methods(await turns('Plans the launch.', { refuse: true })),
+        ['thread/resume', 'thread/inject_items', 'turn/start'],
+      );
+      const changed = await turns('Plans the launch.', { count: 2 });
+      assert.deepEqual(methods(changed), ['thread/resume', 'thread/inject_items', 'turn/start', 'turn/start']);
+      assert.ok(instructions('Plans the launch.').includes('Plans the launch.'));
+      assert.deepEqual(changed[1]?.params, {
+        items: [{
+          content: [{
+            text: `These are your current instructions. They replace the ones given earlier in this conversation.\n\n${instructions('Plans the launch.')}`,
+            type: 'input_text',
+          }],
+          role: 'developer',
+          type: 'message',
+        }],
+        threadId: 'role-thread',
+      });
+      assert.deepEqual(methods(await turns('Plans the launch.')), ['thread/resume', 'turn/start']);
+
+      // A session saved before Anima kept the hash gets them once.
+      await runtimeSessionServiceForAgent('anima').persistProviderSession('codex-cli', {
+        id: 'role-thread',
+        updatedAt: '2026-07-11T19:22:00.000Z',
+      });
+      assert.deepEqual(methods(await turns('Plans the launch.')), ['thread/resume', 'thread/inject_items', 'turn/start']);
+      assert.deepEqual(methods(await turns('Plans the launch.')), ['thread/resume', 'turn/start']);
+    });
+  } finally {
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
 test('codex-cli exposes running thread terminals as background work until they exit', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-runtime-test-'));
   let runtime: AgentRuntime | undefined;
@@ -825,6 +919,7 @@ test('codex-cli resets app-server when follow-up steer sees a different active t
           "    return;",
           "  }",
           "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/inject_items') return send({ id: msg.id, result: {} });",
           "  if (msg.method === 'thread/resume') {",
           "    if (msg.params.threadId !== 'codex-thread-mismatch') process.exit(45);",
           "    send({ id: msg.id, result: { thread: { id: 'codex-thread-mismatch', cwd: process.cwd(), cliVersion: 'test' } } });",
@@ -909,6 +1004,7 @@ test('codex-cli detects a missing tool output from resumed-session stderr across
           "    return;",
           "  }",
           "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/inject_items') return send({ id: msg.id, result: {} });",
           "  if (msg.method === 'thread/resume') {",
           "    if (msg.params.threadId !== 'codex-thread-corrupt') process.exit(45);",
           "    send({ id: msg.id, result: { thread: { id: 'codex-thread-corrupt', cwd: process.cwd(), cliVersion: 'test' } } });",
@@ -1001,6 +1097,7 @@ async function ledgerAfterCodexRun(order: CodexUsageOrder): Promise<{
           "    return;",
           "  }",
           "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/inject_items') return process.stdout.write(line({ id: msg.id, result: {} }));",
           "  if (msg.method === 'thread/start') {",
           "    process.stdout.write(line({ id: msg.id, result: { thread } }));",
           "    return;",
@@ -1133,6 +1230,7 @@ async function runCodexTurnThatFails(input: {
           "    return;",
           "  }",
           "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/inject_items') return send({ id: msg.id, result: {} });",
           "  if (msg.method === 'thread/resume' || msg.method === 'thread/start') {",
           "    send({ id: msg.id, result: { thread: { id: 'codex-thread-large', cwd: process.cwd(), cliVersion: 'test' } } });",
           "    return;",
@@ -1274,6 +1372,7 @@ async function deliverToOversizeCodexSession(
           "    return;",
           "  }",
           "  if (msg.method === 'initialized') return;",
+          "  if (msg.method === 'thread/inject_items') return send({ id: msg.id, result: {} });",
           "  if (msg.method === 'thread/resume' || msg.method === 'thread/start') {",
           "    if (msg.method === 'thread/resume') note('resumes');",
           "    thread = msg.method === 'thread/resume' ? msg.params.threadId : 'codex-thread-fresh';",

@@ -234,17 +234,24 @@ Current process model:
   Anima also sends `model_auto_compact_token_limit_scope=total`.
 - The process stays alive across Anima items until abort or worker shutdown.
 - Anima sends the runtime standing prompt through Codex `developerInstructions`; each item input contains only the bridge-built delivery prompt.
+- A Codex thread keeps the `developerInstructions` it started with. Resuming it with other ones changes
+  nothing the model sees until the thread compacts. So when the agent's role or Anima's standing prompt has
+  changed since the thread last got them, Anima adds the current ones to the thread as a developer message
+  (`thread/inject_items`) right after it resumes. The stored provider session keeps a hash of the
+  instructions the thread has, so they are added once. If Codex refuses the message, Anima logs a warning,
+  runs the turn anyway, and tries again the next time it resumes the thread.
 - Thread start/resume explicitly sets `approvalPolicy: "never"`, `sandbox: "danger-full-access"`, optional `model`, optional auto-compact config above, and optional `config.model_reasoning_effort`.
 
 Protocol:
 
 1. send JSON-RPC `initialize`;
 2. send `thread/start`, or `thread/resume` with `excludeTurns: true` so Codex leaves the thread's turn history out of the response;
-3. persist the returned thread id as the `codex-cli` provider session;
-4. send `turn/start` with the bridge-built delivery prompt;
-5. collect `item/agentMessage/delta` notifications as internal text;
-6. map provider tool notifications to Anima activities;
-7. resolve when `turn/completed` arrives.
+3. on a resumed thread whose instructions have changed, send `thread/inject_items` with the current ones;
+4. persist the returned thread id as the `codex-cli` provider session;
+5. send `turn/start` with the bridge-built delivery prompt;
+6. collect `item/agentMessage/delta` notifications as internal text;
+7. map provider tool notifications to Anima activities;
+8. resolve when `turn/completed` arrives.
 
 After a command execution item or turn completes, Anima calls Codex's
 `thread/backgroundTerminals/list` for the current thread. The list is paginated; while it remains

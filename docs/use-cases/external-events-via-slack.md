@@ -40,6 +40,6 @@ If the tool gives you an API key, keep it out of Slack. A key that's been in a c
 
 ## If Kai doesn't answer
 
-- **Is Kai mentioned in the alert itself?** Some tools put your text inside a card, where Slack doesn't count it as a mention. Put it in the plain summary text.
+- **Is Kai mentioned in the alert itself?** It can be in the message or in the card below it (up to version 0.1.40, only in the message). Kai's name in plain letters doesn't count.
 - **Did you use an incoming webhook?** Switch to the tool's own Slack app.
 - **Is Kai in the channel?** Type `/invite @Kai`.

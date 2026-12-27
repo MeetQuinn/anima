@@ -10,6 +10,7 @@ import { defaultServerSettingsService, type ServerSettingsService } from '../set
 import { cleanServiceEnv } from '../services/env.js';
 import { listRestartBlockers, restartBlockerInfo, type RestartBlocker } from '../services/restart-gate.js';
 import { readServicesRestartSummary, type ServicesRestartSummary } from '../services/restart-result.js';
+import { systemdServiceInstalled } from '../services/systemd.js';
 import { JsonStore } from '../storage/json-store.js';
 import {
   compareRuntimeVersions,
@@ -101,10 +102,11 @@ export interface RuntimeUpgradeWorkerSpawnPlanInput {
   logPath: string;
   nodePath: string;
   nowMs?: number;
-  platform?: NodeJS.Platform;
   previousStartedAt?: string;
   previousVersion: string;
   releaseTrack: RuntimeReleaseTrack;
+  /** The dashboard runs as an installed systemd service, which kills its children when it stops. */
+  systemd: boolean;
   targetVersion: string;
 }
 
@@ -482,11 +484,13 @@ async function spawnRuntimeUpgradeWorker(input: {
   await mkdir(dirname(input.logPath), { recursive: true });
   const log = await open(input.logPath, 'a');
   await log.write(`\n[${new Date().toISOString()}] scheduling runtime upgrade target=${input.targetVersion}\n`);
+  const animaHome = resolveAnimaHome();
   const plan = runtimeUpgradeWorkerSpawnPlan({
     ...input,
-    animaHome: resolveAnimaHome(),
+    animaHome,
     logPath: input.logPath,
     nodePath: process.execPath,
+    systemd: await systemdServiceInstalled({ animaHome, id: 'web' }),
   });
   const child = spawn(plan.command, plan.args, {
     cwd: plan.cwd,
@@ -516,7 +520,7 @@ export function runtimeUpgradeWorkerSpawnPlan(input: RuntimeUpgradeWorkerSpawnPl
   const workerArgs = runtimeUpgradeWorkerArgs(input);
   const cwd = dirname(dirname(dirname(dirname(input.animactlScript))));
   const env = { ...cleanServiceEnv(input.env), ANIMA_HOME: input.animaHome };
-  if ((input.platform ?? process.platform) === 'linux') {
+  if (input.systemd) {
     return {
       args: [
         '--user',

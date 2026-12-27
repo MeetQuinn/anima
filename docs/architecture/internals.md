@@ -29,6 +29,8 @@ The Slack Socket Mode subscriber is `server/inbox/slack-subscriber.ts`.
 
 `SlackInboxSubscriber` constructs a Bolt `App` with `socketMode: true`, registers `app.message`, `app.event('app_mention')`, shortcut handlers, interactive ask handlers, and Slack workspace-directory events, then starts and stops the Bolt app from `start()` and `stop()`.
 
+`server/slack/resilient-socket-mode-receiver.ts` owns the connection and decides when Slack hears that an event arrived. Bolt acknowledges an event before its handler runs; the receiver acknowledges it once the handler has finished, so a message is in the wake queue first. When the handler fails, the event stays unacknowledged and Slack sends it again. Slack also sends another copy when an acknowledgement takes more than a few seconds: a copy that arrives while the first is still being handled waits for it, and a later one is recognized by its item id. Button clicks and shortcuts are acknowledged by their own handlers.
+
 `server/transports/slack-message-transport.ts` wraps `SlackInboxSubscriber` in the transport interface from `server/transports/message-transport.ts`. `server/inbox/subscriber.ts` chooses the Slack transport when an agent has Slack tokens and adds Feishu when that transport is connected.
 
 The runtime host wires the pieces together through `server/runtime/host.ts` and `server/runtime/agent-runner.ts`: runnable agent config becomes an inbox subscriber, wake queue, runtime worker, and provider runtime.
@@ -38,6 +40,8 @@ The runtime host wires the pieces together through `server/runtime/host.ts` and 
 Slack event filtering and normalization live in `server/inbox/slack-events.ts`.
 
 `server/inbox/slack-subscriber.ts` calls `isRoutableSlackMessage` before doing any queue work. For routable events, it derives a stable item id with `slackMessageEventId` from `server/ids.ts`.
+
+Before that, `withCanonicalSlackVisibleText` in `server/slack/message-text.ts` settles the text everything else uses: the blocks when there are any, otherwise `text`, followed by the cards an app attached. Alert tools often put the whole post in a card, the mention included. Previews that Slack attaches for a link aren't part of the text. `anima message read` uses the same function.
 
 `server/inbox/slack-ingest.ts` turns the Slack event into a `SlackInboxItem` from `shared/inbox.ts`. `buildSlackInboxItem` adds sender profile data, channel profile data, readable mention text, permalink, file metadata, and Slack unfurl previews. Messages containing Slack permalinks wait for preview enrichment before enqueue: an immediate read and retries around 2 and 7 seconds share an 8-second total preview budget. Existing previews and ordinary messages skip that wait. Reads target only the containing message, never the linked channel or DM. The preview client disables SDK retries and rate-limit backoff, bounds each request, and aborts at the budget boundary. If no preview is obtained, the original wake proceeds with `previewStatus=unavailable`; both delivery paths explain that this is not evidence of an absent preview or permission to read the linked target. No post-enqueue callback mutates a claimed item or starts a second wake.
 
@@ -85,9 +89,12 @@ The wake queue file is v2:
 agents/<agentId>/wake-queue.json
   items: active queued/running work
   seen: settled dedupe markers
+  unreadable: rows this version can't read, only when there are any
 ```
 
 `server/storage/schema/wake-queue.store.ts` reads older flat queue files and migrates them in memory to v2 shape. It does not write a downgrade path back to the flat format.
+
+A row this version can't read, usually a kind that a newer Anima added before a downgrade, doesn't stop the queue. It moves to `unreadable` unchanged, with one warning in the agent log, and still counts as seen. Every read tries it again, so it runs once a version that knows it is installed.
 
 The active statuses come from `shared/inbox.ts`: `queued`, `running`, `completed`, and `failed`. The v2 file keeps only active `queued` and unsettled `running` items in `items`. Settled ids move to `seen`, with retention bounded by `WAKE_SEEN_RETENTION_MS` and `WAKE_SEEN_MAX_ENTRIES`.
 
@@ -97,7 +104,9 @@ The active statuses come from `shared/inbox.ts`: `queued`, `running`, `completed
 
 With `cursorDelivery` on, a queued Slack wake receives the newest bounded context of its conversation. The envelope labels the original wake as a trigger, with received, queued, and (when claimed) start timestamps. If newer messages are included, it marks the trigger as earlier and asks the agent to reconcile later completion, cancellation, or reassignment before acting. Nothing decides that an older request is obsolete. Only queued wakes whose messages were actually shown on the same surface are coalesced at provider start: a context cursor alone cannot acknowledge an omitted request, and merged follow-ups leave unshown requests queued. A crash after provider delivery but before queue acknowledgement can repeat a request, never lose it. Wakes from other conversations stay queued.
 
-The wake signal is not the only scheduling mechanism. `server/runtime/runtime-worker.ts` subscribes with `onWake`, but it also has a fallback poll interval. The fallback covers stale-running crash recovery and cross-process enqueue cases.
+`signalWake` wakes a local worker for the same Anima home and agent immediately. If there is no local listener, the writer updates one byte in `run/wake.<agentId>`. The runtime host already watches that directory and forwards the notification to the matching worker. The file contains no message content. Only the queue can hand out work, so repeated notifications are safe.
+
+This works for any transport, including web requests such as owner onboarding, Retry now, and Zoom. Held and staged items wait for release or publication. Deferred and quiet requeues stay silent. The worker still polls every 15 seconds by default to pick up due work, recover from missed notifications, and reclaim stale running items.
 
 ### 6. Runtime worker
 

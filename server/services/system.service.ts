@@ -11,6 +11,7 @@ import { defaultServerSettingsService, type ServerSettingsService } from '../set
 import { cleanServiceEnv } from './env.js';
 import { liveProviderModels } from './provider-model-probes.js';
 import { readLastServicesRestart, servicesRestartLogPath, servicesRestartResultPath } from './restart-result.js';
+import { systemdServiceInstalled } from './systemd.js';
 import type { ProviderModelCatalog } from './model-list-parsers.js';
 import type { ServerInfo, ServicesRestartResponse } from '../../shared/server-info.js';
 import {
@@ -175,34 +176,28 @@ export interface ServicesRestartDetachedSpawnPlanInput {
   logPath: string;
   nodePath?: string;
   nowMs?: number;
-  platform?: NodeJS.Platform;
   projectRoot: string;
   resultPath: string;
+  /** The dashboard runs as an installed systemd service, which kills its children when it stops. */
+  systemd: boolean;
 }
 
 /**
  * Build the spawn plan for a web-requested services restart.
  *
- * On Linux systemd hosts a plain detached child stays in the web unit's
- * cgroup, so `systemctl --user stop` of the web unit SIGKILLs the restarter
- * mid-restart (#693). Prefer a transient `systemd-run --user` unit — same
- * shape as runtime-upgrade workers. Darwin/other keep detached node.
- *
- * Linux hosts without a reachable user systemd (pid-file mode, no linger,
- * containers) fall back to the detached-node plan when systemd-run fails —
- * that fallback is only unsafe where systemd-run would have succeeded.
+ * Stopping an installed systemd web unit kills every process in its cgroup,
+ * a detached restarter included (#693), so there it runs in a transient
+ * `systemd-run --user` unit — same shape as runtime-upgrade workers. Without
+ * an installed unit a detached node is enough, needs no user systemd, and
+ * keeps the services out of a user manager that ends when its user logs out.
  */
 export function servicesRestartDetachedSpawnPlan(
   input: ServicesRestartDetachedSpawnPlanInput,
 ): ServicesRestartDetachedSpawnPlan {
-  if ((input.platform ?? process.platform) === 'linux') {
-    return servicesRestartDetachedSystemdRunPlan(input);
-  }
-  return servicesRestartDetachedNodePlan(input);
+  return input.systemd ? servicesRestartDetachedSystemdRunPlan(input) : servicesRestartDetachedNodePlan(input);
 }
 
-/** Detached node spawn used on non-Linux and as Linux systemd-run fallback. */
-export function servicesRestartDetachedNodePlan(
+function servicesRestartDetachedNodePlan(
   input: ServicesRestartDetachedSpawnPlanInput,
 ): ServicesRestartDetachedSpawnPlan {
   const nodePath = input.nodePath ?? process.execPath;
@@ -223,7 +218,7 @@ export function servicesRestartDetachedNodePlan(
   };
 }
 
-export function servicesRestartDetachedSystemdRunPlan(
+function servicesRestartDetachedSystemdRunPlan(
   input: ServicesRestartDetachedSpawnPlanInput,
 ): ServicesRestartDetachedSpawnPlan {
   const nodePath = input.nodePath ?? process.execPath;
@@ -254,15 +249,6 @@ export function servicesRestartDetachedSystemdRunPlan(
     stdio: 'ignore',
     waitForExit: true,
   };
-}
-
-/** When systemd-run cannot launch, fall back to detached node (Linux only). */
-export function servicesRestartDetachedFallbackPlan(
-  failedPlan: ServicesRestartDetachedSpawnPlan,
-  input: ServicesRestartDetachedSpawnPlanInput,
-): ServicesRestartDetachedSpawnPlan | undefined {
-  if (failedPlan.command !== 'systemd-run') return undefined;
-  return servicesRestartDetachedNodePlan(input);
 }
 
 function servicesRestartDetachedEnv(
@@ -300,44 +286,21 @@ async function restartServicesDetached(input: {
       `Failed to open restart log ${input.logPath}: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
-  const planInput: ServicesRestartDetachedSpawnPlanInput = {
-    animaHome: input.animaHome,
-    animactlScript: input.animactlScript,
-    logPath: input.logPath,
-    nodePath: process.execPath,
-    nowMs: input.now().getTime(),
-    projectRoot: input.projectRoot,
-    resultPath: input.resultPath,
-  };
-  const primary = servicesRestartDetachedSpawnPlan(planInput);
   try {
-    await spawnServicesRestartPlan(primary, log);
+    await spawnServicesRestartPlan(servicesRestartDetachedSpawnPlan({
+      animaHome: input.animaHome,
+      animactlScript: input.animactlScript,
+      logPath: input.logPath,
+      nodePath: process.execPath,
+      nowMs: input.now().getTime(),
+      projectRoot: input.projectRoot,
+      resultPath: input.resultPath,
+      systemd: await systemdServiceInstalled({ animaHome: input.animaHome, id: 'web' }),
+    }), log);
   } catch (error) {
-    const fallback = servicesRestartDetachedFallbackPlan(primary, planInput);
-    if (!fallback) {
-      console.error(
-        `Failed to start services restart: ${error instanceof Error ? error.message : String(error)}`,
-      );
-      await log?.close();
-      return;
-    }
-    const reason = error instanceof Error ? error.message : String(error);
-    const line = `systemd-run unavailable (${reason}); falling back to detached node spawn\n`;
-    console.error(line.trim());
-    try {
-      await log?.write(line);
-    } catch {
-      /* ignore log write failures */
-    }
-    try {
-      await spawnServicesRestartPlan(fallback, log);
-    } catch (fallbackError) {
-      console.error(
-        `Failed to start services restart fallback: ${
-          fallbackError instanceof Error ? fallbackError.message : String(fallbackError)
-        }`,
-      );
-    }
+    const line = `Failed to start services restart: ${error instanceof Error ? error.message : String(error)}`;
+    console.error(line);
+    await log?.write(`${line}\n`).catch(() => undefined);
   } finally {
     await log?.close();
   }
@@ -370,7 +333,7 @@ async function waitForServicesRestartLaunch(
     child.once('exit', (code, signal) => resolveExit({ code, signal }));
   });
   // systemd-run --collect exits once the transient unit is queued; non-zero means
-  // the restarter never escaped the web cgroup (or systemd-run is unavailable).
+  // the restarter never escaped the web cgroup.
   if (result.signal) throw new Error(`${plan.command} exited from signal ${result.signal}`);
   if (result.code !== 0) {
     throw new Error(`${plan.command} exited with code ${result.code ?? 'unknown'}`);

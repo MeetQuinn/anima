@@ -84,7 +84,8 @@ export function registerAgentZoomRoutes(app: FastifyInstance, zoom: ZoomService)
   });
   app.post<MeetingRoute>(path + '/meetings/:meetingId/stop-sharing', async ({ params }) =>
     zoom.shareScreen(params.agentId, { kind: 'stop' }, MeetingId.parse(params.meetingId)));
-  app.post<AgentRoute>(path + '/leave', async ({ params }) => zoom.leave(params.agentId));
+  app.post<AgentRoute>(path + '/leave', async ({ params }) =>
+    zoom.leave(params.agentId, undefined, 'Someone selected Leave in the Anima dashboard.'));
   app.post<AgentRoute>(path + '/preview', async ({ params, body }, reply) => {
     const { voice } = ZoomPreviewRequest.parse(body);
     const audio = await zoom.preview(params.agentId, voice);

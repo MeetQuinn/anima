@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -486,6 +486,52 @@ test('wake queue migrates v1 files including retained memory coherence markers',
       }));
       assert.equal(again.duplicate, true);
       assert.equal(again.queued, false);
+    });
+  } finally {
+    await rm(stateDir, { force: true, recursive: true });
+  }
+});
+
+test('a queue item this version cannot read waits aside while the rest of the queue runs', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-wake-unreadable-'));
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const message = (id: string, text: string) => makeSlackEvent({
+        channelId: 'D-user', eventId: id, teamId: 'T-demo', text, ts: '1770000040.000001', userId: 'U1',
+      });
+      const known = message('evt-known', 'a message this version can read');
+      const newer = { ...message('evt-newer', 'from a newer Anima'), kind: 'kind_from_a_newer_version' };
+      const queueFile = join(stateDir, 'agents', 'iris', 'wake-queue.json');
+      await mkdir(join(stateDir, 'agents', 'iris'), { recursive: true });
+      await writeFile(queueFile, JSON.stringify({ items: { [newer.id]: newer, [known.id]: known }, seen: {} }), 'utf8');
+
+      const queue = new WakeQueueService('iris');
+      assert.deepEqual((await queue.list()).map((item) => item.id), [known.id]);
+      assert.equal(await queue.hasSeen(newer.id), true);
+      assert.equal((await queue.enqueue(message(newer.id, 'a second copy'))).queued, false);
+
+      assert.equal(warn.mock.callCount(), 0, 'an anima command that reads the queue says nothing');
+
+      const claimed = await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-1' });
+      assert.equal(claimed?.id, known.id);
+      await assert.rejects(queue.requeueDeferred(known.id, { deferrals: 1, notBefore: 5 as unknown as string }), /notBefore/);
+      assert.equal((await queue.list())[0]?.handling.status, 'running', 'a bad row of our own is refused, not set aside');
+      await queue.complete(known.id);
+      assert.equal(await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-1' }), undefined);
+      assert.equal(warn.mock.callCount(), 1);
+      assert.match(String(warn.mock.calls[0]?.arguments[0]), /can't read queue item evt-newer \(kind kind_from_a_newer_version\)/);
+
+      const saved = JSON.parse(await readFile(queueFile, 'utf8')) as Record<string, Record<string, unknown>>;
+      assert.deepEqual(saved['items'], {});
+      assert.deepEqual(saved['unreadable'], { [newer.id]: newer });
+
+      // The same row once the kind is known, as after an upgrade.
+      const readable = message(newer.id, 'from a newer Anima');
+      await writeFile(queueFile, JSON.stringify({ ...saved, unreadable: { [newer.id]: readable } }), 'utf8');
+      const upgraded = await queue.takeNextRunnable({ isWorkerAlive: () => true, workerId: 'worker-2' });
+      assert.equal(upgraded?.id, newer.id);
+      assert.equal(JSON.parse(await readFile(queueFile, 'utf8')).unreadable, undefined);
     });
   } finally {
     await rm(stateDir, { force: true, recursive: true });
