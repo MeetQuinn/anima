@@ -49,7 +49,13 @@ jobs:
   # The runtime tier is macOS-shaped on purpose: launchd plist tests pin
   # darwin service PATHs and production runs on a Mac host.
   runtime-tests:
+    name: runtime-tests (${{ matrix.part }})
     runs-on: macos-latest
+    # One half failing says nothing about the other, so let both finish.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [antigravity, others]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -59,4 +65,4 @@ jobs:
       - run: pnpm install --frozen-lockfile
       # The runtime tier loads only dist/server and dist/shared.
       - run: pnpm build:server
-      - run: pnpm test:runtime:dist
+      - run: node scripts/run-tests.mjs runtime-${{ matrix.part }}

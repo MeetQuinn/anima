@@ -106,8 +106,30 @@ test('a file far above its tier allowance adds its own extra suite time', async 
 
   assert.equal(result.code, 0);
   const budgets = JSON.parse(result.stdout.trim()) as Record<string, number>;
-  assert.equal(budgets.runtimePlusAntigravity! - budgets.runtime!, 15_000 + 120_000);
-  assert.equal(budgets.allPlusAntigravity! - budgets.all!, 15_000 + 120_000);
+  assert.equal(budgets.runtimePlusAntigravity! - budgets.runtime!, 15_000 + 300_000);
+  assert.equal(budgets.allPlusAntigravity! - budgets.all!, 15_000 + 300_000);
+});
+
+test('the two halves of the runtime tier cover it, one file at a time, with time for the slow one', async () => {
+  const result = await runWrapper(`
+    import { groups, nodeTestArgs, testTimeoutsFor } from ${JSON.stringify(runnerUrl())};
+    const halves = ['runtime-antigravity', 'runtime-others'];
+    console.log(JSON.stringify({
+      concurrency: halves.map((group) =>
+        nodeTestArgs({ group, perTestMs: 1_000, testPaths: [] }).find((arg) => arg.startsWith('--test-concurrency='))),
+      perTestMs: halves.map((group) => testTimeoutsFor(group, groups[group]).perTestMs),
+      sameFiles: halves.flatMap((group) => groups[group]).sort().join() === [...groups.runtime].sort().join(),
+      slowSuiteMs: testTimeoutsFor('runtime-antigravity', groups['runtime-antigravity']).suiteMs,
+    }));
+  `);
+
+  assert.equal(result.code, 0);
+  assert.deepEqual(JSON.parse(result.stdout.trim()), {
+    concurrency: ['--test-concurrency=1', '--test-concurrency=1'],
+    perTestMs: [60_000, 60_000],
+    sameFiles: true,
+    slowSuiteMs: 375_000,
+  });
 });
 
 test('the runner rejects a suite watchdog that can preempt the per-test timeout', async () => {

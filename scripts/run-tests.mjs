@@ -21,7 +21,7 @@ const quarantine = [
   // No quarantined tests.
 ];
 
-const groups = {
+export const groups = {
   unit: [
     'acp-midturn-followup.test.js',
     'active-item.test.js',
@@ -205,21 +205,29 @@ const groups = {
   quarantine,
 };
 
+// CI runs the runtime tier as two jobs side by side. One file takes about as long
+// as all the others together, so it is a job of its own.
+const antigravityRuntimeFile = 'agent-runtime-antigravity.test.js';
+groups['runtime-antigravity'] = [antigravityRuntimeFile];
+groups['runtime-others'] = groups.runtime.filter((file) => file !== antigravityRuntimeFile);
 groups.fast = [...groups.unit, ...groups.api];
 groups.all = [...groups.unit, ...groups.api, ...groups.runtime].sort();
 
+const runtimeTimeouts = { perTestMs: 60_000, suiteBaseMs: 60_000, suitePerFileMs: 15_000 };
 const timeoutProfiles = {
   unit: { perTestMs: 30_000, suiteBaseMs: 30_000, suitePerFileMs: 2_000 },
   api: { perTestMs: 30_000, suiteBaseMs: 30_000, suitePerFileMs: 5_000 },
   fast: { perTestMs: 45_000, suiteBaseMs: 45_000 },
-  runtime: { perTestMs: 60_000, suiteBaseMs: 60_000, suitePerFileMs: 15_000 },
+  runtime: runtimeTimeouts,
+  'runtime-antigravity': runtimeTimeouts,
+  'runtime-others': runtimeTimeouts,
   all: { perTestMs: 60_000, suiteBaseMs: 60_000 },
 };
 
 // Extra suite time for a file far above its tier's per-file allowance. The
 // Antigravity runtime tests drive scripted agy sessions on real timers to check
-// its background-work tracking; on CI that file alone takes about four minutes.
-const extraSuiteMsByFile = { 'agent-runtime-antigravity.test.js': 120_000 };
+// its background-work tracking; on CI that file alone takes over four minutes.
+const extraSuiteMsByFile = { [antigravityRuntimeFile]: 300_000 };
 
 // Each test file runs in its own process. Unit and api files use temp homes and
 // the per-run provider CLI lock directory below, so four can run at once. Runtime
