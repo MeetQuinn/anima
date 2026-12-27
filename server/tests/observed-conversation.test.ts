@@ -21,8 +21,9 @@ import {
   observedConversationFileStem,
   surfaceIdForObservation,
 } from '../storage/schema/observed-conversation.store.js';
-import { writeAgentConfigs, defaultAgentConfig } from './helpers/harness.js';
+import { writeAgentConfigs, defaultAgentConfig, waitFor } from './helpers/harness.js';
 import { observeAcrossClockStep } from './helpers/observed-journal.js';
+import { allActivities, loadState } from './helpers/state.js';
 
 async function withAgentStore<T>(
   body: (store: ObservedConversationStore, agentId: string) => Promise<T>,
@@ -1021,6 +1022,8 @@ test('ingress: an alert whose text and mention sit in a card is journaled and wa
       const queued = await new WakeQueueService('anima').list();
       assert.deepEqual(queued.map((item) => item.kind === 'slack' && [item.messageTs, item.wakeReason]), [['431.002', 'mention']]);
       assert.match(queued[0]?.kind === 'slack' ? queued[0].text : '', /CPU high\nweb-1 is at 97%$/);
+      // The mention follows the thread, which is recorded in the background.
+      await waitFor(async () => allActivities(await loadState()).some((activity) => activity.type === 'anima.subscription.add'));
     });
   } finally {
     await rm(stateDir, { force: true, recursive: true });

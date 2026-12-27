@@ -19,10 +19,17 @@ export const SLACK_FORWARDED_MESSAGE_TEXT = '[forwarded message]';
 // attachments), which Slack shows below that body.
 export function slackVisibleMessageText(input: SlackMessageTextInput): string | undefined {
   const body = slackMessageTextFromBlocks(input.blocks) ?? input.text;
-  const cards = slackCards(input.attachments).map(renderCard).filter(Boolean).join('\n\n');
+  const cards = renderCards(input.attachments);
   // `text` may already be this function's result, or repeat the card.
   if (!cards || body?.includes(cards)) return body;
   return body?.trim() ? `${body}\n\n${cards}` : cards;
+}
+
+/** The visible text without the cards. Slack previews the links in this part only. */
+export function slackTextWithoutCards(input: SlackMessageTextInput): string | undefined {
+  const cards = renderCards(input.attachments);
+  const text = slackVisibleMessageText(input);
+  return cards ? text?.replace(cards, () => '') : text;
 }
 
 // Slack also attaches its own previews of links and shared messages. They carry
@@ -33,6 +40,10 @@ function slackCards(attachments: unknown): Record<string, unknown>[] {
     !['from_url', 'original_url', 'app_unfurl_url'].some((key) => stringField(attachment, key))
     && attachment['is_msg_unfurl'] !== true
     && attachment['type'] !== 'message_mention');
+}
+
+function renderCards(attachments: unknown): string {
+  return slackCards(attachments).map(renderCard).filter(Boolean).join('\n\n');
 }
 
 function renderCard(card: Record<string, unknown>): string {
