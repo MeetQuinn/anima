@@ -7,7 +7,7 @@ import {
   waitForSlackMessagePreviewAttachments,
 } from '../slack/message-previews.js';
 import { SlackProfileResolver } from '../slack/profiles.js';
-import { slackVisibleMessageText } from '../slack/message-text.js';
+import { slackTextWithoutCards, slackVisibleMessageText } from '../slack/message-text.js';
 import type { SlackInboxItem } from '../../shared/inbox.js';
 import {
   normalizeSlackMessage,
@@ -43,6 +43,7 @@ export async function buildSlackInboxItem(input: SlackIngestInput): Promise<Slac
   const event = visibleText === input.event.text
     ? input.event
     : { ...input.event, text: visibleText };
+  const previewableText = slackTextWithoutCards(event);
   const teamId = slackEventTeamId(input.envelope, event);
 
   const [userProfile, channelProfile, text, permalink, attachments] = await Promise.all([
@@ -59,7 +60,7 @@ export async function buildSlackInboxItem(input: SlackIngestInput): Promise<Slac
         messageTs: event.ts,
         retryDelaysMs: input.previewRetryDelaysMs,
         timeoutMs: input.previewTimeoutMs,
-        text: event.text,
+        text: previewableText,
         warn,
       }),
   ]);
@@ -75,7 +76,7 @@ export async function buildSlackInboxItem(input: SlackIngestInput): Promise<Slac
     ...(userProfile ? { userProfile } : {}),
   });
 
-  if (slackPermalinkMentioned(event.text) && !item.previews?.length) item.previewStatus = 'unavailable';
+  if (slackPermalinkMentioned(previewableText) && !item.previews?.length) item.previewStatus = 'unavailable';
   return item;
 }
 

@@ -1,14 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 
+import { agentConfigSchema } from '../../shared/agent-config.js';
+import type { InboxItem } from '../../shared/inbox.js';
 import { withAnimaHome } from './anima-home.js';
 import { makeSlackEvent } from './helpers/slack.js';
-import { sleep, waitFor } from './helpers/harness.js';
+import { sleep, waitFor, withTempAnimaHome } from './helpers/harness.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
-import { onWake } from '../inbox/wake-signal.js';
+import { onWake, WAKE_FILE_PREFIX } from '../inbox/wake-signal.js';
+import { RuntimeHost } from '../runtime/host.js';
 import { allActivities, loadState } from './helpers/state.js';
 import { AgentRuntimeWorker } from '../runtime/runtime-worker.js';
 import { clearRestartDrain, requestRestartDrain } from '../services/restart-drain.js';
@@ -69,6 +74,176 @@ test('runtime worker wakes on enqueue without waiting for poll interval', async 
     await rm(stateDir, { force: true, recursive: true });
   }
 });
+
+function meetingQuestion(n: number): InboxItem {
+  const now = new Date().toISOString();
+  const requestId = 'req_' + n.toString(16).padStart(32, '0');
+  return {
+    id: 'zoom:' + requestId, kind: 'zoom_consult', requestId, truncated: false,
+    meeting: { id: 'mtg_' + 'a'.repeat(32), title: 'Test call', startedAt: now },
+    segments: [{ speaker: 'room', text: 'Private question ' + n, startMs: 0, endMs: 1 }],
+    receivedAt: now, handling: { status: 'queued', createdAt: now, updatedAt: now },
+  };
+}
+
+// A child process cannot reach the host's EventEmitter. Use the real queue writer
+// so this also fails if the host wakes before the item is committed.
+async function enqueueFromWeb(item: InboxItem) {
+  const module = new URL('../inbox/wake-queue.service.js', import.meta.url).href;
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { WakeQueueService } from ${JSON.stringify(module)};
+    await new WakeQueueService('scout').enqueue(JSON.parse(process.argv[1]));
+  `, JSON.stringify(item)]);
+}
+
+async function retryFromWeb(itemId: string) {
+  const module = new URL('../inbox/deferred-wake-retry.service.js', import.meta.url).href;
+  const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', `
+    import { retryDeferredWakeNow } from ${JSON.stringify(module)};
+    const result = await retryDeferredWakeNow('scout', process.argv[1]);
+    if (result.kind !== 'retried') throw new Error(result.reason);
+    console.log(result.retryItemId);
+  `, itemId]);
+  return stdout.trim();
+}
+
+test('web onboarding and Retry now wake the intended idle worker without Zoom or polling', () =>
+  withTempAnimaHome(async stateDir => {
+    const scout = agentConfigSchema('scout').parse({
+      homePath: stateDir, slack: { appToken: 'xapp-test', botToken: 'xoxb-test', teamId: 'T-demo' },
+    });
+    assert.ok(!scout.zoom?.enabled);
+    const other = agentConfigSchema('other').parse({ enabled: false });
+    // Keep the host runnable without exposing Slack credentials to directory lookups.
+    await ensureTestAgentConfig({ stateDir, agentId: scout.id });
+    const runtime = new ControlledRuntime();
+    let idle = false;
+    let otherWakes = 0;
+    const unsubscribe = onWake('other', () => { otherWakes++; });
+    const host = new RuntimeHost({ pollIntervalMs: 60_000 }, {
+      animaHome: stateDir, loadAgents: async () => [scout, other],
+      ensureDefaultSkills: async () => {}, validateAgent: () => {}, logger: silentLogger,
+      startAgent: async agent => {
+        const worker = new AgentRuntimeWorker({
+          agentId: agent.id, stateDir, queue: queueFor(agent.id), agentRuntime: runtime,
+          pollIntervalMs: 60_000, onIdle: async () => { idle = true; },
+        }, silentLogger);
+        worker.start();
+        return { stop: () => worker.close(), hasPendingItems: () => worker.hasPendingItems() };
+      },
+    });
+    try {
+      await host.start();
+      await waitFor(() => idle);
+      await writeFile(join(stateDir, 'run', WAKE_FILE_PREFIX + 'other'), '1');
+      const now = new Date().toISOString();
+      const onboarding: InboxItem = {
+        id: 'agent-onboarding:scout:U1', kind: 'onboarding', channelId: 'D-user', teamId: 'T-demo',
+        operator: { displayName: 'User', slackUserId: 'U1' }, text: 'Introduce yourself',
+        receivedAt: now, handling: { status: 'queued', createdAt: now, updatedAt: now },
+      };
+      idle = false;
+      await enqueueFromWeb(onboarding);
+      await waitFor(() => runtime.calls.length === 1);
+      assert.equal(runtime.calls[0]?.itemId, onboarding.id);
+      runtime.finishNext();
+      await waitForInboxItemRemoved(scout.id, onboarding.id);
+      await waitFor(() => idle);
+
+      const deferred = makeSlackEvent({
+        channelId: 'D-user', eventId: 'deferred', teamId: 'T-demo', text: 'retry me', userId: 'U1',
+      });
+      deferred.handling.notBefore = new Date(Date.now() + 3_600_000).toISOString();
+      await enqueueFromWeb(deferred);
+      const retryId = await retryFromWeb(deferred.id);
+      await waitFor(() => runtime.calls.length === 2);
+      assert.equal(runtime.calls[1]?.itemId, retryId);
+      runtime.finishNext();
+      await waitForInboxItemRemoved(scout.id, retryId);
+      assert.equal(await queueFor(scout.id).find(deferred.id), undefined);
+      assert.equal(otherWakes, 0);
+      assert.equal(runtime.calls.length, 2);
+      assert.equal(await readFile(join(stateDir, 'run', WAKE_FILE_PREFIX + scout.id), 'utf8'), '1');
+    } finally {
+      unsubscribe();
+      await host.stop();
+    }
+  }));
+
+test('only runnable work without a local worker emits a cross-process hint', () =>
+  withTempAnimaHome(async stateDir => {
+    const run = join(stateDir, 'run');
+    await mkdir(run);
+    const queue = queueFor('error'); // valid agent ID, also a reserved EventEmitter name
+    const off = onWake('error', () => {});
+    try {
+      await queue.enqueue(meetingQuestion(1));
+    } finally {
+      off();
+    }
+    assert.ok((await queue.enqueue(meetingQuestion(1))).duplicate);
+    const held = meetingQuestion(2);
+    const staged = meetingQuestion(3);
+    const deferred = meetingQuestion(4);
+    deferred.handling.notBefore = new Date(Date.now() + 3_600_000).toISOString();
+    assert.ok((await queue.enqueue(held, { holdUntilRun: true })).held);
+    assert.ok((await queue.enqueueStaged(staged)).staged);
+    await queue.enqueue(deferred);
+    await queue.requeueQuiet(meetingQuestion(1).id);
+    await queue.requeueDeferred(deferred.id, { deferrals: 1, notBefore: deferred.handling.notBefore });
+    assert.deepEqual(await readdir(run), []);
+
+    const marker = join(run, WAKE_FILE_PREFIX + 'error');
+    assert.ok(await queue.releaseHeld(held.id));
+    assert.equal(await readFile(marker, 'utf8'), '1');
+    await rm(marker);
+    assert.ok(await queue.publishQueued(staged.id));
+    assert.equal(await readFile(marker, 'utf8'), '1');
+    await rm(marker);
+    await queue.requeue(deferred.id);
+    assert.equal(await readFile(marker, 'utf8'), '1');
+  }));
+
+test('a worker with the same agent ID in another home does not receive or suppress a wake', () =>
+  withTempAnimaHome(async stateDir => {
+    let wakes = 0;
+    const off = onWake('scout', () => { wakes++; });
+    try {
+      const other = join(stateDir, 'other');
+      await mkdir(join(other, 'run'), { recursive: true });
+      await withAnimaHome(other, () => queueFor('scout').enqueue(meetingQuestion(1)));
+      assert.equal(wakes, 0);
+      assert.deepEqual(await readdir(join(other, 'run')), [WAKE_FILE_PREFIX + 'scout']);
+    } finally {
+      off();
+    }
+  }));
+
+test('a failed cross-process hint leaves the question available to the fallback poll', () =>
+  withTempAnimaHome(async stateDir => {
+    const agentId = 'scout';
+    await ensureTestAgentConfig({ stateDir, agentId });
+    // A directory at the marker path makes the write fail even when running as root.
+    await mkdir(join(stateDir, 'run', WAKE_FILE_PREFIX + agentId), { recursive: true });
+    const runtime = new ControlledRuntime();
+    let idle = false;
+    const worker = new AgentRuntimeWorker({
+      agentId, stateDir, agentRuntime: runtime, pollIntervalMs: 150,
+      queue: queueFor(agentId), onIdle: async () => { idle = true; },
+    }, silentLogger);
+    try {
+      worker.start();
+      await waitFor(() => idle);
+      const question = meetingQuestion(1);
+      await enqueueFromWeb(question);
+      await waitFor(() => runtime.calls.length === 1);
+      assert.equal(runtime.calls[0]?.itemId, question.id);
+      runtime.finishNext();
+      await waitForInboxItemRemoved(agentId, question.id);
+    } finally {
+      await worker.close();
+    }
+  }));
 
 test('runtime worker re-drains when a wake arrives before active drain clears', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-pending-redrain-test-'));

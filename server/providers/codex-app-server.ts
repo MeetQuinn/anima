@@ -1,3 +1,6 @@
+import { createHash } from 'node:crypto';
+
+import { errorMessage } from '../ids.js';
 import { asRecord, stringField } from '../json.js';
 import { type RunningChildProcess } from './child-process.js';
 import {
@@ -35,8 +38,11 @@ import { CodexTurnUsageMeter, type CodexUsageOrigin } from './codex-turn-usage.j
 // which initialize requests.
 const RESUME_WITHOUT_HISTORY = { excludeTurns: true } as const;
 
+const CURRENT_INSTRUCTIONS_NOTE = 'These are your current instructions. They replace the ones given earlier in this conversation.';
+
 interface CodexThread {
   id: string;
+  instructionsHash?: string;
 }
 
 interface ActiveCodexTurn {
@@ -106,6 +112,7 @@ export class CodexAppServerController {
   private sessionFilePath?: string;
   private sessionScanOffset = 0;
   threadId = '';
+  private instructionsHash?: string;
   readonly completion: Promise<{ stdout: string; stderr: string }>;
 
   constructor(
@@ -132,12 +139,38 @@ export class CodexAppServerController {
 
   async ensureThread(input: AgentRuntimeInput, params: Record<string, unknown>): Promise<CodexThread> {
     await this.initialize();
-    if (this.threadId) return { id: this.threadId };
+    if (this.threadId) return { id: this.threadId, instructionsHash: this.instructionsHash };
     const thread = input.providerSession
       ? await this.resumeThread(input.providerSession.id, params)
       : await this.startThread(params);
     this.threadId = thread.id;
-    return thread;
+    this.instructionsHash = await this.giveInstructions(thread.id, input);
+    return { ...thread, instructionsHash: this.instructionsHash };
+  }
+
+  /**
+   * Codex keeps the developer instructions a thread started with. Resuming with
+   * other ones changes nothing the model sees until a compaction, so they are added
+   * to the thread. Returns the hash of what the thread has now.
+   */
+  private async giveInstructions(threadId: string, input: AgentRuntimeInput): Promise<string | undefined> {
+    if (!input.systemPrompt) return undefined;
+    const hash = createHash('sha256').update(input.systemPrompt).digest('hex');
+    if (!input.providerSession || input.providerSession.instructionsHash === hash) return hash;
+    try {
+      await this.request('thread/inject_items', {
+        items: [{
+          content: [{ text: `${CURRENT_INSTRUCTIONS_NOTE}\n\n${input.systemPrompt}`, type: 'input_text' }],
+          role: 'developer',
+          type: 'message',
+        }],
+        threadId,
+      });
+      return hash;
+    } catch (error) {
+      console.warn(`Codex did not take the agent's current instructions: ${errorMessage(error)}`);
+      return input.providerSession.instructionsHash;
+    }
   }
 
   attachRun(input: AgentRuntimeInput): void {

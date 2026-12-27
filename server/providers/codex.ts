@@ -79,6 +79,7 @@ export class CodexCliAgentRuntime extends ControllerAgentRuntime<CodexAppServerC
             const thread = await controller.ensureThread(input, this.threadParams(input));
             await input.effects.persistProviderSession({
               id: thread.id,
+              ...(thread.instructionsHash ? { instructionsHash: thread.instructionsHash } : {}),
               updatedAt: nowIso(),
             });
 

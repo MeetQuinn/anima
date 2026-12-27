@@ -189,7 +189,7 @@ export class AgentRuntimeWorker {
   start(): NodeJS.Timeout {
     const intervalMs = this.options.pollIntervalMs ?? 15_000;
     this.unsubscribeWake = onWake(this.options.agentId, () => this.tick());
-    // Fallback covers stale-running crash recovery and cross-process onboarding enqueues.
+    // Fallback covers missed wake notifications and stale-running crash recovery.
     this.pollTimer = setInterval(() => this.tick(), intervalMs);
     // Kick backfill then drain; do not claim until ensureJournalBackfill resolves.
     void this.ensureJournalBackfill().then(() => {

@@ -1,10 +1,10 @@
-import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 import { buildServiceEnvironment } from './env.js';
+import { runCommand } from './run-command.js';
 import { rotateServiceLogIfNeeded, serviceLogDir, serviceLogPath } from './service-log.js';
 import { confirmServiceStayedUp, missingDefinitionNode, serviceNodePath } from './service-start.js';
 import type { ServiceSpec, SupervisorOptions } from './supervisor.js';
@@ -296,32 +296,12 @@ async function launchctl(
   args: string[],
   options: { allowAlreadyLoaded?: boolean; allowFailure?: boolean } = {},
 ): Promise<{ status: number | null; stderr: string; stdout: string }> {
-  const result = await run('launchctl', args);
+  const result = await runCommand('launchctl', args);
   if (result.status === 0) return result;
   const alreadyLoaded = /Bootstrap failed:.*5|Input\/output error|already exists|service already loaded/i.test(result.stderr);
   if (options.allowAlreadyLoaded && alreadyLoaded) return result;
   if (options.allowFailure) return result;
   throw new Error(result.stderr.trim() || `launchctl ${args.join(' ')} exited with ${result.status ?? 'unknown status'}`);
-}
-
-function run(command: string, args: string[]): Promise<{ status: number | null; stderr: string; stdout: string }> {
-  return new Promise((resolveRun, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8');
-    child.stderr.setEncoding('utf8');
-    child.stdout.on('data', (chunk) => {
-      stdout += chunk;
-    });
-    child.stderr.on('data', (chunk) => {
-      stderr += chunk;
-    });
-    child.once('error', reject);
-    child.once('exit', (status) => {
-      resolveRun({ status, stderr, stdout });
-    });
-  });
 }
 
 function assertLaunchdSupported(): void {

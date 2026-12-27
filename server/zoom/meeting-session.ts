@@ -348,7 +348,7 @@ export class MeetingSession {
 // A retry or restart can replay departure. Both outcomes use the same durable
 // key so one visit can never deliver both a failed join and a normal ending.
 export function notifyMeetingOutcome(agentId: string, outcome:
-  | { kind: 'meeting_ended'; meeting: MeetingSummary }
+  | { kind: 'meeting_ended'; meeting: MeetingSummary; reason?: string; cutOff?: boolean }
   | { kind: 'meeting_join_failed'; meeting: MeetingStart; reason: string }
 ) {
   return wakeQueueServiceForAgent(agentId).enqueue({
