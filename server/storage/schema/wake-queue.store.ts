@@ -612,6 +612,68 @@ export class WakeQueueStore {
     });
   }
 
+  /** Remember where the cursors stand before the first prompt of `itemId` moves them. */
+  async recordShownAfter(
+    itemId: string,
+    shownAfter: NonNullable<InboxItem['handling']['shownAfter']>,
+  ): Promise<void> {
+    await this.updateItem(itemId, (item, now) => withHandling(item, { shownAfter }, now));
+  }
+
+  /**
+   * Attach queued items to the run of `parentItemId`, whose first prompt shows them,
+   * unless something else took them in the meantime. They count as handed to the
+   * provider when the run began, as that item itself does.
+   */
+  async attachShown(input: {
+    itemIds: string[];
+    parentItemId: string;
+    workerId: string;
+  }): Promise<InboxItem[]> {
+    const attached: InboxItem[] = [];
+    await this.update((current) => {
+      attached.length = 0;
+      const now = nowIso();
+      const startedAt = current.items[input.parentItemId]?.handling.startedAt ?? now;
+      const items = { ...current.items };
+      for (const itemId of input.itemIds) {
+        const item = items[itemId];
+        if (!item || !isClaimableQueuedInboxItem(item)) continue;
+        items[itemId] = withHandling(item, {
+          appendedAt: startedAt,
+          appendedToItemId: input.parentItemId,
+          startedAt,
+          status: 'running',
+          workerId: input.workerId,
+        }, now);
+        attached.push(items[itemId]);
+      }
+      return attached.length > 0 ? { items, seen: current.seen } : current;
+    });
+    return attached;
+  }
+
+  /** Settle what the first prompt of `itemId` showed besides that item. */
+  async settleShown(itemId: string, shownItemIds: string[]): Promise<void> {
+    await this.update((current) => {
+      const now = nowIso();
+      const items = { ...current.items };
+      let seen = current.seen;
+      for (const shownItemId of shownItemIds) {
+        const shown = items[shownItemId];
+        if (shown?.handling.appendedToItemId !== itemId) continue;
+        delete items[shownItemId];
+        seen = withSeenMarker(seen, shown, now);
+      }
+      const item = items[itemId];
+      if (item?.handling.shownAfter) {
+        const { shownAfter: _, ...handling } = item.handling;
+        items[itemId] = { ...item, handling };
+      }
+      return { items, seen };
+    });
+  }
+
   /** Record that the provider gave these running items to the agent's model. */
   async markRead(itemIds: string[]): Promise<void> {
     await this.update((current) => {

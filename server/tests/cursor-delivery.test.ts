@@ -1803,8 +1803,10 @@ test('a blocked primary delivers old follow work as earlier context and still dr
       assert.ok(prompt.indexOf('HOLD:') < prompt.indexOf('CLEAR:'));
       assert.ok(prompt.indexOf('CLEAR:') < prompt.indexOf('MERGED:'));
       assert.ok(Buffer.byteLength(prompt) <= CURSOR_DELIVERY_MAX_BYTES);
-      assert.equal(await queue.find(clear.id), undefined);
-      assert.equal(await queue.find(merged.id), undefined);
+      // They wait with the run until the agent has read the prompt that shows them.
+      for (const shown of [clear, merged]) assert.equal((await queue.find(shown.id))?.handling.appendedToItemId, hold.id);
+      await runtime.calls[1]!.effects.recordAgentText('Looking at the review');
+      await waitFor(async () => !(await queue.find(clear.id)) && !(await queue.find(merged.id)));
       assert.ok(await queue.find(direct.id));
       runtime.finishNext();
       await waitFor(() => runtime.calls.length === 3);

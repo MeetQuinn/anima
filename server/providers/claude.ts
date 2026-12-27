@@ -141,6 +141,10 @@ export class ClaudeCodeAgentRuntime extends ControllerAgentRuntime<ClaudeStreamJ
     });
   }
 
+  reportsItemsRead(): boolean {
+    return this.slot.get()?.reportsItemsRead() ?? false;
+  }
+
   async appendToActiveRun(input: AgentRuntimeFollowupInput): Promise<AgentRuntimeFollowupResult> {
     const controller = this.slot.get();
     if (!this.activeRun.accepts(input)) return { accepted: false };
@@ -673,19 +677,21 @@ class ClaudeStreamJsonController {
     this.commandLifecycleAvailable = true;
     if (state === 'started' && command.startedAfterResult === undefined) {
       command.startedAfterResult = this.nativeResultCount;
-      this.recordFollowupsRead(command.context);
+      this.recordItemsRead(command.context);
       this.providerTurnActive = true;
       this.providerTurnOwner ??= 'current';
     }
     if (state === 'completed') command.completed = true;
   }
 
+  reportsItemsRead(): boolean {
+    return this.commandLifecycleAvailable;
+  }
+
   /** Claude Code reports an input as started when it puts it into the next request to the model. */
-  private recordFollowupsRead(context: AgentRuntimeInputTraceContext): void {
-    const followups = context.itemIds.filter((itemId) => itemId !== context.activeItemId);
-    if (followups.length === 0) return;
-    void this.currentTurn?.input.effects.recordItemsRead?.(followups).catch((error: unknown) => {
-      console.warn(`Claude Code follow-ups could not be marked as read: ${errorMessage(error)}`);
+  private recordItemsRead(context: AgentRuntimeInputTraceContext): void {
+    void this.currentTurn?.input.effects.recordItemsRead?.(context.itemIds).catch((error: unknown) => {
+      console.warn(`Claude Code input could not be marked as read: ${errorMessage(error)}`);
     });
   }
 

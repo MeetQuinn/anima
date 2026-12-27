@@ -204,6 +204,18 @@ export class WakeQueueService {
     return this.store.clearShownAfter(itemIds);
   }
 
+  recordShownAfter(...args: Parameters<WakeQueueStore['recordShownAfter']>): Promise<void> {
+    return this.store.recordShownAfter(...args);
+  }
+
+  attachShown(input: Parameters<WakeQueueStore['attachShown']>[0]): Promise<InboxItem[]> {
+    return this.store.attachShown(input);
+  }
+
+  settleShown(itemId: string, shownItemIds: string[]): Promise<void> {
+    return this.store.settleShown(itemId, shownItemIds);
+  }
+
   async takeFollowupBatch(input: {
     activeItemId: string;
     excludedItemIds?: Iterable<string>;

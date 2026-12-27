@@ -308,12 +308,16 @@ export async function prepareCursorDelivery(input: {
  * Idempotent only when live cursor is already at/past the plan target
  * (`current >= target`). Any other expectation mismatch is fail-closed —
  * never rewrite the prepared CAS expectation to the live cursor.
+ *
+ * Queued wakes the plan shows are settled, or attached to `run` when this is the
+ * first prompt of a run: the agent hasn't read it yet (see FirstPrompt).
  */
 export async function commitCursorDelivery(input: {
   plan: CursorDeliveryPlan;
   queue: WakeQueueService;
   /** Active/trigger item must not be settled by coalesce. */
   excludeItemIds?: Iterable<string>;
+  run?: { itemId: string; workerId: string };
   store?: ObservedConversationStore;
 }): Promise<{ advanced: string[]; coalescedItemIds: string[] }> {
   const plan = input.plan;
@@ -374,6 +378,7 @@ export async function commitCursorDelivery(input: {
     queue: input.queue,
     surfaces: plan.surfaces,
     excludeItemIds: new Set([plan.triggerItemId, ...(input.excludeItemIds ?? [])]),
+    ...(input.run ? { run: input.run } : {}),
   });
 
   plan.committed = true;
@@ -398,7 +403,7 @@ export function cursorsBefore(
 }
 
 /**
- * Put the cursors back to before the follow-ups a run was given but its agent never
+ * Put the cursors back to before the messages a run was given but its agent never
  * read, so the next delivery shows again what came with them.
  */
 export async function rewindUnreadCursors(input: {
@@ -421,16 +426,18 @@ export async function rewindUnreadCursors(input: {
 
 /**
  * Settle still-queued Slack wakes whose observations actually appear in this
- * accepted context window on the exact same surface. Never touches the active
- * item, other surfaces, unshown rows, staged rows, or non-Slack items.
+ * accepted context window on the exact same surface, or attach them to `run`.
+ * Never touches the active item, other surfaces, unshown rows, staged rows, or
+ * non-Slack items.
  *
- * Candidate selection is read-side; the settle is one atomic queue-store batch
- * so the selected set moves to seen together.
+ * Candidate selection is read-side; the change is one atomic queue-store batch
+ * so the selected set moves together.
  */
 export async function coalesceCoveredWakes(input: {
   queue: WakeQueueService;
   surfaces: SurfaceDeliveryPlan[];
   excludeItemIds: Set<string>;
+  run?: { itemId: string; workerId: string };
 }): Promise<string[]> {
   const shownBySurface = new Map(input.surfaces.map((surface) => [
     surface.surfaceId, new Set(surface.entries.map((entry) => entry.eventId)),
@@ -454,8 +461,10 @@ export async function coalesceCoveredWakes(input: {
     candidateIds.push(item.id);
   }
   if (candidateIds.length === 0) return [];
-  const settled = await input.queue.withdrawQueuedBatch(candidateIds);
-  return settled.map((item) => item.id);
+  const covered = input.run
+    ? await input.queue.attachShown({ itemIds: candidateIds, parentItemId: input.run.itemId, workerId: input.run.workerId })
+    : await input.queue.withdrawQueuedBatch(candidateIds);
+  return covered.map((item) => item.id);
 }
 
 // --- internals ---

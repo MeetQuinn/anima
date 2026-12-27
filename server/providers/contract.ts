@@ -119,6 +119,11 @@ export interface AgentRuntime {
    * Anima item — config reload keeps the previous active-item-only behavior.
    */
   isProviderQuiescent?(): boolean | undefined;
+  /**
+   * Whether the active run calls `recordItemsRead`. Without it, the first answer or
+   * tool call shows that the agent has read its prompt.
+   */
+  reportsItemsRead?(): boolean;
   run(input: AgentRuntimeInput): Promise<AgentRuntimeResult>;
   appendToActiveRun(input: AgentRuntimeFollowupInput): Promise<AgentRuntimeFollowupResult>;
   requestDrain?(input: AgentRuntimeDrainInput): Promise<void>;

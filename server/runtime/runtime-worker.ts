@@ -37,6 +37,7 @@ import {
 } from './provider-runner.js';
 import { classifyProviderRetry } from '../providers/provider-retry.js';
 import { RunInterruptedError, type RuntimeItemFailure } from './failure-notice.js';
+import { FirstPrompt } from './first-prompt.js';
 import { defaultAgentHealthService, isProviderFailureReason } from './agent-health.service.js';
 import { runtimeSessionServiceForAgent } from './runtime-session.service.js';
 import { activitiesTaggedToItem } from './item-activities.js';
@@ -44,7 +45,6 @@ import { isWorkerAlive } from './worker-liveness.js';
 import type { AgentRuntimeHandleSnapshot } from '../../shared/snapshot.js';
 import { TeamRunLimiter } from './team-run-limiter.js';
 import {
-  commitCursorDelivery,
   prepareCursorDelivery,
   rewindUnreadCursors,
 } from './cursor-delivery.js';
@@ -444,6 +444,14 @@ export class AgentRuntimeWorker {
         await this.startNewProviderSessionAtContextLimit(context);
       }
       const runContext = context;
+      const firstPrompt = new FirstPrompt({
+        agentRuntime: this.options.agentRuntime,
+        item: context.item,
+        logger: this.logger,
+        ...(context.cursorDelivery ? { plan: context.cursorDelivery } : {}),
+        queue: this.queue,
+        workerId: this.workerId,
+      });
       let providerProgressHealthClearStarted = false;
       const clearProviderFailureOnProviderProgress = () => {
         if (providerProgressHealthClearStarted) return;
@@ -466,10 +474,7 @@ export class AgentRuntimeWorker {
       const onRuntimeStarted = async () => {
         // Commit cursor + coalesce once at the provider-neutral runtime.started seam.
         if (runContext.cursorDelivery) {
-          await commitCursorDelivery({
-            plan: runContext.cursorDelivery,
-            queue: this.queue,
-          });
+          await firstPrompt.started();
           // Release follow-ups only after cursor commit when gate-on.
           releaseFollowups?.();
         }
@@ -480,7 +485,11 @@ export class AgentRuntimeWorker {
         buildInput: (retryNotice) => this.runtimeBridge.runInput({
           context: runContext,
           onActivity: () => handle.noteActivity(),
-          onProviderProgress: clearProviderFailureOnProviderProgress,
+          onPromptRead: () => firstPrompt.reportedRead(),
+          onProviderProgress: () => {
+            clearProviderFailureOnProviderProgress();
+            firstPrompt.progress();
+          },
           onRuntimeStarted,
           profile: {
             displayName: agentConfig.profile?.displayName ?? this.options.agentId,

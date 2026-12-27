@@ -93,6 +93,8 @@ One run can go on for days and take in hundreds of follow-ups, so most of them a
 - the last one it read, and the ones it read in the ten minutes before that, are delivered once more behind a note that they are repeated, because the agent may not have finished them. One that was already repeated and isn't the last is left out;
 - all others are settled. The session the next run resumes still has them.
 
+The prompt a run begins with can show more than its item: other messages that were waiting, and messages without a wake of their own. The agent may read it minutes later, when it has to compact first. Until it has, the waiting messages stay in the queue as follow-ups of the run, and the item keeps where the conversation cursors stood (`shownAfter`), so a run that ends before that gives all of it back. It counts as read at the agent's first answer or tool call, for Claude Code only after its report. Then those messages are settled.
+
 So a run that fails every time has fewer messages each time. Three cases deliver every follow-up again: a provider that doesn't report reading (all except Claude Code), a session that was replaced because it was corrupt or too large, and a Linear request, which stays open until it is answered.
 
 When a user stop, an agent restart, or a timeout aborts an item, follow-ups handed to the provider after its last activity are requeued rather than failed with the run, since the provider never reached them. A follow-up counts from the moment the worker hands it to the provider, so activity that arrives while the hand-off is still being recorded keeps it with the run. After a `stalled` or idle-timeout stop, the first requeued follow-up carries a note telling the agent its previous run was stopped. A user stop still ends everything appended to the run. A requeued Linear request stays open: the ended run's failure notice does not close it, and the run that picks it up answers it.
@@ -105,7 +107,7 @@ When a user stop, an agent restart, or a timeout aborts an item, follow-ups hand
 - `recordOutput`: raw stdout/stderr chunks;
 - `recordAgentText`: provider assistant text;
 - `recordEvent`: provider lifecycle events such as compact or session stats;
-- `recordItemsRead`: optional, the items the provider has given to the model;
+- `recordItemsRead`: optional, the items the provider has given to the model. An adapter that calls it says so in `reportsItemsRead()`;
 - `recordToolStarted` / `recordToolFailed`: provider-side tool activity;
 - `persistProviderSession`: provider-native session id updates.
 

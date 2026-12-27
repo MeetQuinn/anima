@@ -405,6 +405,205 @@ for (const end of ['a stop', 'a crash'] as const) {
   }
 }
 
+/** Says when it has read its first prompt, like Claude Code, or leaves it to its first answer, like Codex. */
+class FirstPromptRuntime extends StoppableRuntime {
+  constructor(private readonly reports: boolean) {
+    super();
+  }
+
+  reportsItemsRead(): boolean {
+    return this.reports;
+  }
+
+  async start(call: number): Promise<void> {
+    await waitFor(() => this.calls.length === call + 1);
+    await this.calls[call]!.effects.recordRuntime('runtime.started');
+  }
+
+  async readFirstPrompt(call: number): Promise<void> {
+    const { effects, itemId } = this.calls[call]!;
+    if (this.reports) await effects.recordItemsRead?.([itemId!]);
+    await effects.recordAgentText('on it');
+  }
+
+  /** How often it was given `text`, from `call` on. */
+  timesGiven(text: string, call = 0): number {
+    const prompts = [...this.calls.slice(call), ...this.followups].map((input) => input.prompt).join('\n');
+    return prompts.split(text).length - 1;
+  }
+}
+
+interface FirstPromptFixture {
+  /** Start a worker for the queue as it is. */
+  begin(runtime: FirstPromptRuntime, options?: { stallTimeoutMs: number }): void;
+  /** Stop it, or put the queue back to what a process that died would leave. */
+  end(how: 'a stop' | 'a crash'): Promise<void>;
+  finish(runtime: FirstPromptRuntime): Promise<void>;
+  say(ts: string, text: string, options?: { wakes: boolean }): Promise<InboxItem | undefined>;
+}
+
+/** One conversation, delivered with its context as in production. */
+async function withConversation(run: (fixture: FirstPromptFixture) => Promise<void>): Promise<void> {
+  const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-first-prompt-'));
+  const queuePath = join(stateDir, 'agents', 'scout', 'wake-queue.json');
+  let worker: AgentRuntimeWorker | undefined;
+  let drain: Promise<number> | undefined;
+  setCursorDeliveryEnabledForTests(true);
+  try {
+    await withAnimaHome(stateDir, async () => {
+      const store = new ObservedConversationStore('scout');
+      let workers = 0;
+      await run({
+        begin(runtime, options = { stallTimeoutMs: 60_000 }) {
+          workers += 1;
+          worker = new AgentRuntimeWorker({
+            agentId: 'scout', agentRuntime: runtime, pollIntervalMs: 10_000, queue: queueFor('scout'), stateDir,
+            workerId: `worker-${workers}`, workerIsAlive: () => false, ...options,
+          }, silentLogger);
+          drain = worker.drainOnce();
+        },
+        async end(how) {
+          const atCrash = await readFile(queuePath, 'utf8');
+          await worker?.close();
+          await drain;
+          worker = undefined;
+          if (how === 'a crash') await writeFile(queuePath, atCrash, 'utf8');
+        },
+        async finish(runtime) {
+          runtime.finishNext();
+          await drain;
+          assert.deepEqual(await queueFor('scout').list(), []);
+        },
+        async say(ts, text, options = { wakes: true }) {
+          const message = { channelId: 'D-user', teamId: 'T-demo', text, userId: 'U1' };
+          await store.observe({ ...message, messageTs: ts });
+          if (!options.wakes) return undefined;
+          return (await enqueueInbox(makeSlackEvent({ ...message, eventId: `evt-${ts}`, ts }), { agentId: 'scout', stateDir })).ctx.item;
+        },
+      });
+    });
+  } finally {
+    setCursorDeliveryEnabledForTests(undefined);
+    await worker?.close();
+    await rm(stateDir, { force: true, recursive: true });
+  }
+}
+
+for (const provider of ['a provider that reports reading', 'a provider that does not']) {
+  const reports = provider === 'a provider that reports reading';
+  for (const end of ['a stop', 'a crash'] as const) {
+    test(`${provider}: after ${end}, all the first prompt showed is given again until it was read`, async () => {
+      await withConversation(async ({ begin, end: endRun, finish, say }) => {
+        await say('100.000001', 'said between people', { wakes: false });
+        await say('101.000001', 'the order');
+        const second = (await say('102.000001', 'the question'))!;
+
+        // Cut short twice before the agent read anything.
+        for (let round = 0; round < 2; round += 1) {
+          const runtime = new FirstPromptRuntime(reports);
+          begin(runtime);
+          await runtime.start(0);
+          for (const text of ['said between people', 'the order', 'the question']) assert.ok(runtime.timesGiven(text) > 0, `${text}, round ${round}`);
+          await waitFor(async () => Boolean((await queueFor('scout').find(second.id))?.handling.appendedToItemId));
+          await endRun(end);
+          assert.ok(await queueFor('scout').find(second.id));
+        }
+
+        const reading = new FirstPromptRuntime(reports);
+        begin(reading);
+        await reading.start(0);
+        assert.equal(reading.timesGiven('the question'), 1);
+        await reading.readFirstPrompt(0);
+        await waitForInboxItemRemoved('scout', second.id);
+        await endRun(end);
+
+        // Now it is all in the session, so only the order it was working on goes on.
+        const next = new FirstPromptRuntime(reports);
+        begin(next);
+        await next.start(0);
+        for (const text of ['said between people', 'the question']) assert.equal(next.timesGiven(text), 0, text);
+        await finish(next);
+      });
+    });
+  }
+
+  test(`${provider}: an unread follow-up shown in the next first prompt survives a second crash`, async () => {
+    await withConversation(async ({ begin, end, finish, say }) => {
+      await say('100.000001', 'the long job');
+      const first = new FirstPromptRuntime(reports);
+      begin(first);
+      await first.start(0);
+      await first.readFirstPrompt(0);
+      await say('101.000001', 'said between people', { wakes: false });
+      const question = (await say('102.000001', 'the question'))!;
+      await waitFor(async () => Boolean((await queueFor('scout').find(question.id))?.handling.appendedToItemId));
+      await end('a crash');
+
+      const second = new FirstPromptRuntime(reports);
+      begin(second);
+      await second.start(0);
+      assert.equal(second.calls[0]!.prompt.split('the question').length - 1, 1);
+      await waitFor(async () => Boolean((await queueFor('scout').find(question.id))?.handling.appendedToItemId));
+      await end('a crash');
+
+      const third = new FirstPromptRuntime(reports);
+      begin(third);
+      await third.start(0);
+      for (const text of ['said between people', 'the question']) assert.equal(third.timesGiven(text), 1, text);
+      await finish(third);
+    });
+  });
+}
+
+test('background output does not count as reading where the provider reports reading', async () => {
+  await withConversation(async ({ begin, finish, say }) => {
+    await say('101.000001', 'the order');
+    const second = (await say('102.000001', 'the question'))!;
+    const runtime = new FirstPromptRuntime(true);
+    begin(runtime);
+    await runtime.start(0);
+    await runtime.calls[0]!.effects.recordAgentText('a background task is done');
+    await sleep(50);
+    assert.ok(await queueFor('scout').find(second.id));
+    await runtime.readFirstPrompt(0);
+    await waitForInboxItemRemoved('scout', second.id);
+    await finish(runtime);
+  });
+});
+
+test('a quiet start is not taken for a stall because its first prompt shows a second message', async () => {
+  await withConversation(async ({ begin, finish, say }) => {
+    await say('101.000001', 'the order');
+    const second = (await say('102.000001', 'the question'))!;
+    const runtime = new FirstPromptRuntime(true);
+    begin(runtime, { stallTimeoutMs: 200 });
+    await runtime.start(0);
+    await waitFor(async () => Boolean((await queueFor('scout').find(second.id))?.handling.appendedToItemId));
+    await sleep(600);
+    assert.equal(runtime.calls[0]!.signal?.aborted, false);
+    await finish(runtime);
+  });
+});
+
+test('a message shown in a first prompt that fails unread gets its own run', async () => {
+  await withConversation(async ({ begin, finish, say }) => {
+    await say('101.000001', 'the order');
+    const second = (await say('102.000001', 'the question'))!;
+    const runtime = new class extends FirstPromptRuntime {
+      override async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
+        if (this.calls.length > 0) return super.run(input);
+        this.calls.push(input);
+        await input.effects.recordRuntime('runtime.started');
+        throw new Error('the model does not exist');
+      }
+    }(true);
+    begin(runtime);
+    await runtime.start(1);
+    assert.equal(runtime.calls[1]!.itemId, second.id);
+    await finish(runtime);
+  });
+});
+
 test('a run that fails every time has fewer messages each time, until none are left', async () => {
   const stateDir = await mkdtemp(join(tmpdir(), 'anima-worker-fails-again-'));
   const coordinator = { agentId: 'scout', stateDir };
