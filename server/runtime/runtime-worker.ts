@@ -18,9 +18,9 @@ import type {
   RuntimeWorkerConfig,
   RuntimeItemContext,
 } from './types.js';
-import { isHeldInboxItem, type InboxItem } from '../../shared/inbox.js';
+import { isHeldInboxItem, isReadInEndedRun, type InboxItem } from '../../shared/inbox.js';
 import { AgentRuntimeBridge } from './runtime-bridge.js';
-import { runtimeContextForItemId } from './context.js';
+import { runtimeContextForItem, runtimeContextForItemId } from './context.js';
 import { clearActiveRuntimeItem, setActiveRuntimeItem } from './active-item.js';
 import {
   recordRuntimeAborted,
@@ -37,6 +37,7 @@ import {
 } from './provider-runner.js';
 import { classifyProviderRetry } from '../providers/provider-retry.js';
 import { RunInterruptedError, type RuntimeItemFailure } from './failure-notice.js';
+import { FirstPrompt } from './first-prompt.js';
 import { defaultAgentHealthService, isProviderFailureReason } from './agent-health.service.js';
 import { runtimeSessionServiceForAgent } from './runtime-session.service.js';
 import { activitiesTaggedToItem } from './item-activities.js';
@@ -44,8 +45,8 @@ import { isWorkerAlive } from './worker-liveness.js';
 import type { AgentRuntimeHandleSnapshot } from '../../shared/snapshot.js';
 import { TeamRunLimiter } from './team-run-limiter.js';
 import {
-  commitCursorDelivery,
   prepareCursorDelivery,
+  rewindUnreadCursors,
 } from './cursor-delivery.js';
 import { readNamesFor } from './observed-readable-names.js';
 import { backfillActiveSlackWakeJournal } from './cursor-wake-journal-backfill.js';
@@ -104,6 +105,8 @@ export class AgentRuntimeWorker {
   private activeDrain?: Promise<number>;
   private closing = false;
   private intakePaused = false;
+  /** The settled hooks of items that are done without ending a run. */
+  private settling: Promise<void> = Promise.resolve();
   private pendingWake = false;
   private pollTimer?: NodeJS.Timeout;
   private unsubscribeWake?: () => void;
@@ -204,7 +207,8 @@ export class AgentRuntimeWorker {
 
   async hasPendingItems(): Promise<boolean> {
     const items = await this.queue.list();
-    return items.some((item) => (item.handling.status === 'queued' && !isHeldInboxItem(item)) || item.handling.status === 'running');
+    return items.some((item) => item.handling.status === 'running' ||
+      (item.handling.status === 'queued' && !isHeldInboxItem(item) && !isReadInEndedRun(item)));
   }
 
   isProviderQuiescent(): boolean | undefined {
@@ -264,6 +268,7 @@ export class AgentRuntimeWorker {
         this.logger.error(`Runtime worker drain failed for ${this.options.agentId}: ${errorMessage(error)}`);
       });
     }
+    await this.settling;
     if (options.drainActive) {
       await this.options.agentRuntime.close?.(
         options.forceAfterMs === undefined ? undefined : { forceAfterMs: options.forceAfterMs },
@@ -309,10 +314,39 @@ export class AgentRuntimeWorker {
     const result = await this.queue.takeNextRunnable({
       currentWorkerId: this.workerId,
       isWorkerAlive: this.workerIsAlive,
+      onReadSettled: (items) => this.settledWithoutRun(items),
       staleRunningMs: STALE_RUNNING_RECOVERY_MS,
       workerId: this.workerId,
     });
+    // Before the claimed item's context is prepared, so that it shows what was missed.
+    if (result) {
+      await rewindUnreadCursors({ agentId: this.options.agentId, queue: this.queue }).catch((error: unknown) => {
+        this.logger.error(`Runtime worker could not put back the cursors of unread follow-ups: ${errorMessage(error)}`);
+      });
+    }
     return result;
+  }
+
+  /**
+   * Runs the settled hooks of items that are done without ending a run: follow-ups an
+   * ended run had read, and what a prompt showed. A long run can leave hundreds, so
+   * nothing waits for this, and closing waits for one only.
+   */
+  private settledWithoutRun(items: InboxItem[]): void {
+    this.settling = this.settling.then(async () => {
+      for (const item of items) {
+        if (this.closing) return;
+        await this.notifyItemSettled(item);
+      }
+    });
+  }
+
+  private async notifyItemSettled(item: InboxItem): Promise<void> {
+    try {
+      await this.notifySettledItems([await runtimeContextForItem(item, this.options)]);
+    } catch (error) {
+      this.logger.error(`Runtime worker could not settle item ${item.id}: ${errorMessage(error)}`);
+    }
   }
 
   /**
@@ -329,7 +363,8 @@ export class AgentRuntimeWorker {
     const handle = this.registerActiveItem(item.id, itemAbort);
     let followupLoop: Promise<void> | undefined;
     let followupError: unknown;
-    let appendedFollowupsSettled = false;
+    /** What left the queue with the run, besides its item. */
+    let endedWithRun: InboxItem[] = [];
     // Cut (b): follow-up appender starts only after initial cursor commit so it
     // cannot race the snapshot (or coalesce under a half-committed cursor).
     let releaseFollowups: (() => void) | undefined;
@@ -382,10 +417,10 @@ export class AgentRuntimeWorker {
           itemDone: itemAbort.signal,
           logger: this.logger,
           onFollowupAppended: async (followupContext, _text) => {
-            handle.appendedFollowups.push(followupContext);
             await this.notifyItemFollowupAppended(activeContext, followupContext);
           },
           onFollowupSettled: (followupContext) => this.notifySettledItems([followupContext]),
+          onShownSettled: (items) => this.settledWithoutRun(items),
           queue: this.queue,
           runtimeBridge: this.runtimeBridge,
           runtimeConfig: this.options,
@@ -415,6 +450,15 @@ export class AgentRuntimeWorker {
         await this.startNewProviderSessionAtContextLimit(context);
       }
       const runContext = context;
+      const firstPrompt = new FirstPrompt({
+        agentRuntime: this.options.agentRuntime,
+        item: context.item,
+        logger: this.logger,
+        onShownSettled: (items) => this.settledWithoutRun(items),
+        ...(context.cursorDelivery ? { plan: context.cursorDelivery } : {}),
+        queue: this.queue,
+        workerId: this.workerId,
+      });
       let providerProgressHealthClearStarted = false;
       const clearProviderFailureOnProviderProgress = () => {
         if (providerProgressHealthClearStarted) return;
@@ -437,10 +481,7 @@ export class AgentRuntimeWorker {
       const onRuntimeStarted = async () => {
         // Commit cursor + coalesce once at the provider-neutral runtime.started seam.
         if (runContext.cursorDelivery) {
-          await commitCursorDelivery({
-            plan: runContext.cursorDelivery,
-            queue: this.queue,
-          });
+          await firstPrompt.started();
           // Release follow-ups only after cursor commit when gate-on.
           releaseFollowups?.();
         }
@@ -451,7 +492,11 @@ export class AgentRuntimeWorker {
         buildInput: (retryNotice) => this.runtimeBridge.runInput({
           context: runContext,
           onActivity: () => handle.noteActivity(),
-          onProviderProgress: clearProviderFailureOnProviderProgress,
+          onPromptRead: () => firstPrompt.reportedRead(),
+          onProviderProgress: () => {
+            clearProviderFailureOnProviderProgress();
+            firstPrompt.progress();
+          },
           onRuntimeStarted,
           profile: {
             displayName: agentConfig.profile?.displayName ?? this.options.agentId,
@@ -478,7 +523,6 @@ export class AgentRuntimeWorker {
         itemRanBefore: () => this.itemRanBefore(runContext, handle),
         recoverCorruptSession: (error) => this.recoverCorruptProviderSession(
           runContext,
-          handle,
           item.id,
           error,
         ),
@@ -511,8 +555,7 @@ export class AgentRuntimeWorker {
         memoryCoherenceBeforeDigest,
       );
       await this.queue.complete(item.id);
-      await this.queue.completeAppendedTo(item.id);
-      appendedFollowupsSettled = true;
+      endedWithRun = await this.queue.completeAppendedTo(item.id);
       return 'ran';
     } catch (error) {
       releaseFollowups?.();
@@ -524,7 +567,7 @@ export class AgentRuntimeWorker {
       const abortReason = itemAbort.signal.aborted ? abortReasonOf(itemAbort.signal) : undefined;
       let itemSettled = false;
       if (abortReason && context) {
-        appendedFollowupsSettled = await this.settleAbortedItem(context, abortReason, handle);
+        endedWithRun = await this.settleAbortedItem(context, abortReason, handle);
         itemSettled = true;
       } else if (context && isProviderRateLimitedError(error)) {
         const deferrals = (context.item.handling.deferrals ?? 0) + 1;
@@ -593,10 +636,8 @@ export class AgentRuntimeWorker {
       }
       this.releaseActiveItem();
       if (context) {
-        await this.notifySettledItems([
-          context,
-          ...(appendedFollowupsSettled ? handle.appendedFollowups : []),
-        ]);
+        await this.notifySettledItems([context]);
+        for (const ended of endedWithRun) await this.notifyItemSettled(ended);
       }
     }
   }
@@ -688,7 +729,6 @@ export class AgentRuntimeWorker {
 
   private async recoverCorruptProviderSession(
     context: RuntimeItemContext,
-    handle: ActiveRunHandle,
     itemId: string,
     error: ProviderSessionCorruptionError,
   ): Promise<boolean> {
@@ -702,8 +742,7 @@ export class AgentRuntimeWorker {
     if (!recovered) return false;
 
     context.session = recovered.session;
-    await this.queue.requeueAppendedTo(itemId);
-    handle.appendedFollowups.length = 0;
+    await this.queue.requeueAppendedTo(itemId, { sessionLost: true });
     await recordSessionRotationActivity({
       agentId: this.options.agentId,
       itemId,
@@ -819,11 +858,12 @@ export class AgentRuntimeWorker {
     }
   }
 
+  /** @returns the messages that joined the run and ended with it. */
   private async settleAbortedItem(
     context: RuntimeItemContext,
     abortReason: ItemStopReason,
     handle: ActiveRunHandle,
-  ): Promise<boolean> {
+  ): Promise<InboxItem[]> {
     if (continuesAfterStart(abortReason)) {
       await recordRuntimeAborted({ agentId: this.options.agentId, itemId: context.item.id }, abortReason);
       await this.queue.requeue(context.item.id, {
@@ -831,7 +871,7 @@ export class AgentRuntimeWorker {
         resumeReason: 'runtime_restart',
       });
       await this.queue.requeueAppendedTo(context.item.id);
-      return false;
+      return [];
     }
     // Follow-ups appended after the provider's last activity never reached it:
     // requeue them instead of failing them with the run. A user stop is the
@@ -843,9 +883,6 @@ export class AgentRuntimeWorker {
         handle.providerSilentSince(),
         abortReason === 'stalled' || abortReason === 'idle_timeout' ? { resumeReason: 'stalled_run' } : {},
       );
-    const requeuedIds = new Set(requeued.map((item) => item.id));
-    const remaining = handle.appendedFollowups.filter((followup) => !requeuedIds.has(followup.item.id));
-    handle.appendedFollowups.splice(0, handle.appendedFollowups.length, ...remaining);
     const timeoutMs = abortReason === 'idle_timeout'
       ? this.idleTimeoutMs
       : abortReason === 'stalled' ? this.stallTimeoutMs : undefined;
@@ -858,9 +895,9 @@ export class AgentRuntimeWorker {
       },
     );
     await this.queue.fail(context.item.id);
-    await this.queue.failAppendedTo(context.item.id);
+    const failed = await this.queue.failAppendedTo(context.item.id);
     await this.options.onItemAborted?.(context, abortReason, requeued).catch(() => this.logger.error('Runtime worker abort hook failed.'));
-    return true;
+    return failed;
   }
 }
 

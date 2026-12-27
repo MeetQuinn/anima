@@ -308,17 +308,21 @@ export async function prepareCursorDelivery(input: {
  * Idempotent only when live cursor is already at/past the plan target
  * (`current >= target`). Any other expectation mismatch is fail-closed —
  * never rewrite the prepared CAS expectation to the live cursor.
+ *
+ * Queued wakes the plan shows are settled, or attached to `run` when this is the
+ * first prompt of a run: the agent hasn't read it yet (see FirstPrompt).
  */
 export async function commitCursorDelivery(input: {
   plan: CursorDeliveryPlan;
   queue: WakeQueueService;
   /** Active/trigger item must not be settled by coalesce. */
   excludeItemIds?: Iterable<string>;
+  run?: { itemId: string; workerId: string };
   store?: ObservedConversationStore;
-}): Promise<{ advanced: string[]; coalescedItemIds: string[] }> {
+}): Promise<{ advanced: string[]; coalesced: InboxItem[] }> {
   const plan = input.plan;
   if (plan.committed) {
-    return { advanced: [], coalescedItemIds: [] };
+    return { advanced: [], coalesced: [] };
   }
   const store = input.store ?? observedConversationStoreForAgent(plan.agentId);
   const advanced: string[] = [];
@@ -370,29 +374,71 @@ export async function commitCursorDelivery(input: {
     advanced.push(surface.surfaceId);
   }
 
-  const coalescedItemIds = await coalesceCoveredWakes({
+  const coalesced = await coalesceCoveredWakes({
     queue: input.queue,
     surfaces: plan.surfaces,
     excludeItemIds: new Set([plan.triggerItemId, ...(input.excludeItemIds ?? [])]),
+    ...(input.run ? { run: input.run } : {}),
   });
 
   plan.committed = true;
-  return { advanced, coalescedItemIds };
+  return { advanced, coalesced };
+}
+
+/**
+ * Where the cursors stood before `plan`, when it shows messages that no item in
+ * `items` stands for. Only the cursor remembers those, so an agent that never reads
+ * the plan would miss them.
+ */
+export function cursorsBefore(
+  plan: CursorDeliveryPlan,
+  items: InboxItem[],
+): NonNullable<InboxItem['handling']['shownAfter']> | undefined {
+  const own = new Set(items.map((item) => (item.kind === 'slack' ? triggerEventId(item) : '')));
+  const surfaces = plan.surfaces.filter((surface) => surface.entries.length > 0);
+  if (!surfaces.some((surface) => surface.entries.some((entry) => !own.has(entry.eventId)))) return undefined;
+  return Object.fromEntries(surfaces.map(({ surfaceId, cursorExpected }) => (
+    [surfaceId, cursorExpected.status === 'present' ? cursorExpected.deliveredOrdinal : null]
+  )));
+}
+
+/**
+ * Put the cursors back to before the messages a run was given but its agent never
+ * read, so the next delivery shows again what came with them.
+ */
+export async function rewindUnreadCursors(input: {
+  agentId: string;
+  queue: WakeQueueService;
+  store?: ObservedConversationStore;
+}): Promise<void> {
+  const unread = (await input.queue.list()).filter((item) => (
+    item.handling.shownAfter && !item.handling.appendedToItemId
+  ));
+  if (unread.length === 0) return;
+  const store = input.store ?? observedConversationStoreForAgent(input.agentId);
+  for (const item of unread) {
+    for (const [surfaceId, ordinal] of Object.entries(item.handling.shownAfter ?? {})) {
+      await store.rewindCursor(surfaceId, ordinal);
+    }
+  }
+  await input.queue.clearShownAfter(unread.map((item) => item.id));
 }
 
 /**
  * Settle still-queued Slack wakes whose observations actually appear in this
- * accepted context window on the exact same surface. Never touches the active
- * item, other surfaces, unshown rows, staged rows, or non-Slack items.
+ * accepted context window on the exact same surface, or attach them to `run`.
+ * Never touches the active item, other surfaces, unshown rows, staged rows, or
+ * non-Slack items.
  *
- * Candidate selection is read-side; the settle is one atomic queue-store batch
- * so the selected set moves to seen together.
+ * Candidate selection is read-side; the change is one atomic queue-store batch
+ * so the selected set moves together.
  */
 export async function coalesceCoveredWakes(input: {
   queue: WakeQueueService;
   surfaces: SurfaceDeliveryPlan[];
   excludeItemIds: Set<string>;
-}): Promise<string[]> {
+  run?: { itemId: string; workerId: string };
+}): Promise<InboxItem[]> {
   const shownBySurface = new Map(input.surfaces.map((surface) => [
     surface.surfaceId, new Set(surface.entries.map((entry) => entry.eventId)),
   ]));
@@ -415,8 +461,9 @@ export async function coalesceCoveredWakes(input: {
     candidateIds.push(item.id);
   }
   if (candidateIds.length === 0) return [];
-  const settled = await input.queue.withdrawQueuedBatch(candidateIds);
-  return settled.map((item) => item.id);
+  return input.run
+    ? input.queue.attachShown({ itemIds: candidateIds, parentItemId: input.run.itemId, workerId: input.run.workerId })
+    : input.queue.withdrawQueuedBatch(candidateIds);
 }
 
 // --- internals ---

@@ -195,7 +195,25 @@ export class WakeQueueService {
   }
 
   async takeNextRunnable(input: TakeNextRunnableInput): Promise<InboxItem | undefined> {
-    return (await this.store.takeNextRunnable(input)).item;
+    const { item, settled } = await this.store.takeNextRunnable(input);
+    if (settled.length > 0) input.onReadSettled?.(settled);
+    return item;
+  }
+
+  clearShownAfter(itemIds: string[]): Promise<void> {
+    return this.store.clearShownAfter(itemIds);
+  }
+
+  recordShownAfter(...args: Parameters<WakeQueueStore['recordShownAfter']>): Promise<void> {
+    return this.store.recordShownAfter(...args);
+  }
+
+  attachShown(input: Parameters<WakeQueueStore['attachShown']>[0]): Promise<InboxItem[]> {
+    return this.store.attachShown(input);
+  }
+
+  settleShown(itemId: string, shownItemIds: string[]): Promise<InboxItem[]> {
+    return this.store.settleShown(itemId, shownItemIds);
   }
 
   async takeFollowupBatch(input: {
@@ -280,9 +298,13 @@ export class WakeQueueService {
     return items;
   }
 
+  async markRead(itemIds: string[]): Promise<void> {
+    await this.store.markRead(itemIds);
+  }
+
   async requeueAppendedTo(
     parentItemId: string,
-    options: { resumeReason?: 'runtime_restart' } = {},
+    options: { sessionLost?: boolean } = {},
   ): Promise<InboxItem[]> {
     const items = await this.store.requeueAppendedTo(parentItemId, options);
     if (items.length > 0) await signalWake(this.agentId, this.logger);
@@ -330,12 +352,7 @@ export class WakeQueueService {
     return this.store.markAppended(input);
   }
 
-  markAppendedBatch(input: {
-    appendedAt?: string;
-    itemIds: string[];
-    parentItemId: string;
-    workerId: string;
-  }): Promise<InboxItem[]> {
+  markAppendedBatch(input: Parameters<WakeQueueStore['markAppendedBatch']>[0]): Promise<InboxItem[]> {
     return this.store.markAppendedBatch(input);
   }
 

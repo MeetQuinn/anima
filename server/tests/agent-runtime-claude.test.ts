@@ -1597,6 +1597,7 @@ interface ClaudeLifecycleFixture {
   calls(): Promise<Array<{ uuid: string; message: { content: Array<{ text: string }> } }>>;
   completionPersistenceReached: Promise<void>;
   emit(frames: Array<Record<string, unknown>>, final?: boolean): Promise<void>;
+  itemsRead: string[];
   releaseToolPersistence(): void;
   releaseCompletionPersistence(): void;
   traces: Array<Record<string, unknown>>;
@@ -1616,6 +1617,7 @@ async function withClaudeLifecycleFixture(
   const releaseCompletion = deferredSignal();
   const releaseTrace = deferredSignal();
   const traces: Array<Record<string, unknown>> = [];
+  const itemsRead: string[] = [];
   const traceWrites: Array<Promise<unknown>> = [];
   try {
     await withAnimaHome(stateDir, async () => {
@@ -1673,6 +1675,10 @@ async function withClaudeLifecycleFixture(
       const effects = input.effects;
       input.effects = {
         ...effects,
+        async recordItemsRead(itemIds) {
+          itemsRead.push(...itemIds);
+          throw new Error('the queue file is locked');
+        },
         recordEvent(payload) {
           if (payload['eventType'] !== 'runtime.input.trace') return effects.recordEvent(payload);
           traces.push(payload);
@@ -1719,6 +1725,7 @@ async function withClaudeLifecycleFixture(
       try {
         await body({
           traces,
+          itemsRead,
           activeItemId: ctx.item.id,
           completionPersistenceReached: completionPersistence.promise,
           async append(text) {
@@ -1811,6 +1818,26 @@ test('claude-code native lifecycle permits burst input during tools and slow per
     await withTimeout(drain, 5_000);
     assert.equal(fixture.runtime.isProviderQuiescent?.(), true);
   }, { slowToolPersistence: true });
+});
+
+test('claude-code reports its first prompt and a followup as read once they start, not when they are written', async () => {
+  await withClaudeLifecycleFixture(async (fixture) => {
+    const prompt = [fixture.activeItemId];
+    const first = await fixture.prepareAppend('first followup');
+    const second = await fixture.prepareAppend('second followup');
+    await fixture.runtime.appendToActiveRun(first);
+    await fixture.runtime.appendToActiveRun(second);
+    await fixture.emit([nativeCommand(1, 'queued'), nativeCommand(2, 'queued')]);
+    assert.deepEqual(fixture.itemsRead, prompt);
+    assert.equal(fixture.runtime.reportsItemsRead?.(), true);
+    await fixture.emit([nativeToolReturns(), nativeCommand(1, 'started'), nativeCommand(1, 'started')]);
+    assert.deepEqual(fixture.itemsRead, [...prompt, ...first.itemIds]);
+    // A read that can't be recorded doesn't end the run.
+    await fixture.emit([nativeCommand(2, 'started'), nativeCommand(1, 'completed'), nativeCommand(2, 'completed'),
+      { type: 'result', subtype: 'success', result: 'done' }, nativeCommand(0, 'completed')], true);
+    assert.equal((await withTimeout(fixture.runPromise, 2_000)).text, 'done');
+    assert.deepEqual(fixture.itemsRead, [...prompt, ...first.itemIds, ...second.itemIds]);
+  });
 });
 
 test('claude-code keeps a written followup active across old result and requires its own result as well as completed', async () => {

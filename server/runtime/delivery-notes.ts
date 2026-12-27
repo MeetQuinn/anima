@@ -27,6 +27,12 @@ export const STALLED_RUN_NOTE = [
   'Whatever command or tool that run was in did not finish, and its process may still be running. Answer this message first. Before retrying that work, find out why it hung and use a narrower command or run it in the background.',
 ].join('\n');
 
+export const READ_BEFORE_NOTE = [
+  'Anima note: this wake repeats a message you already got, because the run you got it in ended early. Other messages shown with it are new.',
+  'Check what you already did about it before you act; `anima outbox` shows what you sent. Then finish what is still open.',
+  'Messages you got earlier in that run are not repeated. If you left any of them open, finish those too.',
+].join('\n');
+
 export function providerCrashRetryNote(): string {
   return [
     'Anima note: the previous provider process crashed before completing this same item.',

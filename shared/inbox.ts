@@ -37,6 +37,27 @@ export const InboxItemHandling = z.object({
   notBefore: z.string().optional(),
   queuedAt: z.string().optional(),
   /**
+   * When the provider gave this follow-up to the agent's model, in the run it was
+   * appended to. Only Claude Code reports it; without it a follow-up counts as unread.
+   */
+  readAt: z.string().optional(),
+  /**
+   * The agent read this follow-up in a run that ended early, and gets it once more
+   * because it was among the last it read. The delivery says so.
+   */
+  readBefore: z.literal(true).optional(),
+  /**
+   * The agent read this follow-up in a run that ended early, and its session has it.
+   * It is not delivered again: the next claim settles it.
+   */
+  readInEndedRun: z.literal(true).optional(),
+  /**
+   * Where each conversation's delivered cursor stood before this follow-up was given
+   * to a run, when messages without a wake of their own were shown with it. If the run
+   * ends before the agent reads it, the cursor goes back there. `null` is no cursor yet.
+   */
+  shownAfter: z.record(z.string(), z.number().int().nonnegative().nullable()).optional(),
+  /**
    * `runtime_restart` — interrupted primary continues after a runtime restart.
    * `deferred_retry` — operator Retry-now replacement wake after a rate-limit
    * deferral; unique id, same Slack anchors, bypasses cursor already_delivered.
@@ -391,6 +412,7 @@ export function isPrimaryRunningInboxItem(item: InboxItem): boolean {
  */
 export function isClaimableQueuedInboxItem(item: InboxItem, nowMs: number = Date.now()): boolean {
   if (item.handling.status !== 'queued' || item.handling.stagedAt || item.handling.heldAt) return false;
+  if (item.handling.readInEndedRun) return false;
   if (!item.handling.notBefore) return true;
   const notBeforeMs = Date.parse(item.handling.notBefore);
   return !Number.isFinite(notBeforeMs) || notBeforeMs <= nowMs;
@@ -399,6 +421,11 @@ export function isClaimableQueuedInboxItem(item: InboxItem, nowMs: number = Date
 /** Queued context waiting for the agent's next run; not pending work. */
 export function isHeldInboxItem(item: InboxItem): boolean {
   return item.handling.status === 'queued' && Boolean(item.handling.heldAt);
+}
+
+/** Read in an earlier run and waiting for the next claim to settle it; not pending work. */
+export function isReadInEndedRun(item: InboxItem): boolean {
+  return item.handling.status === 'queued' && item.handling.readInEndedRun === true;
 }
 
 /**

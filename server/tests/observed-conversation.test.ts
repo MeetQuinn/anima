@@ -571,6 +571,28 @@ test('file-only observation stores file descriptors (readable delta marker)', as
   });
 });
 
+test('rewindCursor moves the delivered cursor back, never forward', async () => {
+  await withAgentStore(async (store) => {
+    const surfaceId = 'slack:T1:C1';
+    const at = async (): Promise<number | undefined> => {
+      const cursor = await store.getCursor(surfaceId);
+      return cursor.status === 'present' ? cursor.deliveredOrdinal : undefined;
+    };
+    await store.rewindCursor(surfaceId, 3);
+    assert.equal(await at(), undefined);
+    for (const ts of ['1.0', '2.0', '3.0']) {
+      await store.observe({ teamId: 'T1', channelId: 'C1', messageTs: ts, text: ts, userId: 'U1' });
+    }
+    await store.advanceCursor({ surfaceId, expected: { status: 'absent' }, nextDeliveredOrdinal: 3 });
+    await store.rewindCursor(surfaceId, 1);
+    assert.equal(await at(), 1);
+    await store.rewindCursor(surfaceId, 2);
+    assert.equal(await at(), 1);
+    await store.rewindCursor(surfaceId, null);
+    assert.equal(await at(), undefined);
+  });
+});
+
 test('delivered cursor: confirmed-absent vs ordinal-0; CAS + beyond_tail are fail-closed', async () => {
   await withAgentStore(async (store) => {
     const surfaceId = 'slack:T1:C1';

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { resolveAnimaHome } from '../anima-home.js';
 import type { RuntimeItemContext } from './types.js';
 import { runtimeLaunchPath } from './launch-path.js';
+import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { reminderServiceForAgent } from '../reminders/reminder.service.js';
 import {
   recordAgentText,
@@ -39,6 +40,8 @@ export class AgentRuntimeBridge {
   async runInput(input: {
     context: RuntimeItemContext;
     onActivity?: () => void;
+    /** The provider gave the prompt of this input to the model. */
+    onPromptRead?: () => void;
     onProviderProgress?: () => void;
     /** Cut (b): commit cursor delivery once at runtime.started, then release follow-ups. */
     onRuntimeStarted?: () => Promise<void>;
@@ -58,6 +61,7 @@ export class AgentRuntimeBridge {
         input.onActivity,
         input.onProviderProgress,
         input.onRuntimeStarted,
+        input.onPromptRead,
       ),
       env: runtimeEnv(input.context, this.runtime.env),
       onActivity: input.onActivity,
@@ -162,6 +166,7 @@ export class AgentRuntimeBridge {
     onActivity?: () => void,
     onProviderProgress?: () => void,
     onRuntimeStarted?: () => Promise<void>,
+    onPromptRead?: () => void,
   ): AgentRuntimeEffects {
     const runtimeKind = this.runtime.kind;
     const target: RuntimeActivityTarget = {
@@ -182,6 +187,11 @@ export class AgentRuntimeBridge {
       recordEvent: (payload) => {
         if (payload['eventType'] !== 'runtime.input.trace') noteActivity();
         return recordRuntimeEvent(target, this.runtime.kind, this.runtime.env, payload);
+      },
+      async recordItemsRead(itemIds) {
+        if (itemIds.includes(context.item.id)) onPromptRead?.();
+        const followups = itemIds.filter((itemId) => itemId !== context.item.id);
+        if (followups.length > 0) await wakeQueueServiceForAgent(context.agentId).markRead(followups);
       },
       recordOutput: (stream, text) => {
         noteActivity();
