@@ -2,7 +2,9 @@ import type { Activity } from '../../shared/activity.js';
 import { activityServiceForAgent } from '../activities/activity.service.js';
 
 // Provider events sit between the steps, so look back a little.
-const recentRecords = 40;
+const recentRecords = 100;
+// Outside a turn the agent has no step under way.
+const turnEdges = ['runtime.started', 'runtime.completed', 'runtime.failed', 'runtime.aborted'];
 
 // A step in the agent's own words, or the file or page it opened. Raw commands stay out:
 // nobody would say one aloud, and one can hold what isn't meant for a meeting.
@@ -14,12 +16,12 @@ function describe({ type, payload = {} }: Activity) {
   if (type === 'tool.call.started' && typeof target === 'string' && target && target !== command) return target;
 }
 
-/** What the agent has been doing since a moment, or nothing if it has not started a step yet. */
-export async function currentStep(agentId: string, since: string) {
+/** The last step the agent began in its current turn, and when. Activity doesn't record when one ends. */
+export async function currentStep(agentId: string) {
   const records = await activityServiceForAgent(agentId).readLastN(recentRecords);
   for (const record of records.reverse()) {
-    if (record.createdAt < since) return;
-    const step = describe(record);
-    if (step) return step;
+    if (turnEdges.includes(record.type)) return;
+    const text = describe(record);
+    if (text) return { text, startedAt: record.createdAt };
   }
 }

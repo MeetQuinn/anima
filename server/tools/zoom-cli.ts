@@ -253,7 +253,7 @@ function printScreenResult(result: ScreenResult): void {
   }
   const source = result.source === 'url' ? 'webpage' : [result.source ?? 'screen', result.id].filter(Boolean).join(' ');
   if (result.state === 'sharing') {
-    console.log(`Sharing ${source}. Zoom doesn't say whether the room can see it: if only the host may share, nothing shows until the host allows participants to share. Ask the room.`);
+    console.log(`Sharing ${source}. Zoom doesn't say whether the room can see it: if only the host may share, nothing shows until the host allows participants to share. Ask the room. If they see nothing, read “Common problems” in the Zoom guide.`);
     return;
   }
   if (result.state === 'idle') {
