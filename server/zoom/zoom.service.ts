@@ -37,8 +37,8 @@ interface Meeting {
   interruption?: string;
   /** What the agent is told about why it is out of the call. */
   left?: { reason?: string; cutOff?: boolean };
-  /** What was said since the agent's last request. It gets this when the call ends. */
-  unheard?: TranscriptFragment[];
+  /** Words that were waiting in the agent's inbox when the call ended. The notice at the end has them. */
+  unread?: TranscriptFragment[];
   departed?: boolean;
   recall: ReturnType<typeof createRecall>;
   creating?: Promise<string>;
@@ -459,8 +459,8 @@ export class ZoomService {
           console.warn('Could not withdraw stale Zoom notices.');
           return [];
         });
-        // A retry finds nothing left to withdraw.
-        run.unheard ??= [...unread, ...rest];
+        // A retry finds only what is left.
+        run.unread = [...(run.unread ?? []), ...unread];
       }
       const id = run.botId;
       if (id && !ended && !run.departed) {
@@ -488,8 +488,9 @@ export class ZoomService {
           };
           await notifyMeetingOutcome(run.agentId, { kind: 'meeting_join_failed', meeting, reason: run.interruption });
         } else if (record) {
+          const segments = [...(run.unread ?? []), ...rest];
           await notifyMeetingOutcome(run.agentId, {
-            kind: 'meeting_ended', meeting: record, ...run.left, ...(run.unheard?.length && { segments: run.unheard }),
+            kind: 'meeting_ended', meeting: record, ...run.left, ...(segments.length && { segments }),
           });
         }
         if (record?.transcript === 'unavailable' && !run.interruption) {

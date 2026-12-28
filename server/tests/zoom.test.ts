@@ -65,7 +65,7 @@ function mocks() {
   const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0 };
   // How Recall reports a bot that was in the call when it was told to leave, and how many checks late.
   const exit = { subCode: 'bot_received_leave_call', late: 0 };
-  const control = { exit, status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
+  const control = { exit, status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve(), acknowledged: Promise.resolve() };
   const recall = {
     check: async () => { await control.checking; if (control.refused) throw Error('recall-private'); return true; },
     join: async () => {
@@ -110,6 +110,7 @@ function mocks() {
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
           updates.push([kind, text, id]);
+          await control.acknowledged;
         },
       };
     },
@@ -778,7 +779,8 @@ test('The voice learns once that a settled question has no result, including fai
     assert.equal(updates.length, 4);
   }));
 
-test('While a request runs, the voice quietly learns the current step, never a raw command or work on a private message', () =>
+// The voice hands a private message over, or the agent gets it directly when the voice couldn't be told.
+for (const handedOver of [true, false]) test(`The voice quietly learns the current step, but none while a private message ${handedOver ? 'it handed over' : 'it was not told about'} is being worked on`, () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
@@ -789,26 +791,32 @@ test('While a request runs, the voice quietly learns the current step, never a r
     stream.onEvent('peer-ready');
     const step = (payload: Record<string, unknown>) => activityServiceForAgent('nora').record({ type: 'tool.call.started', payload });
     const queue = new WakeQueueService('nora');
-    const requests = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+    const find = async (kind: string) => (await queue.list()).find(item => item.kind === kind);
     const steps = () => updates.filter(([, text]) => text.includes('Right now'));
 
     await step({ target: 'Something from before the call' });
+    control.failUpdate = !handedOver;
     stream.onChat!({ participantId: '41', name: 'Alex', text: 'Keep this private', to: 'only_bot' });
-    sessions[0]!.onDelegate('private');
-    await until(async () => (await requests()).length === 1);
+    if (handedOver) sessions[0]!.onDelegate('private');
+    const kind = handedOver ? 'zoom_consult' : 'zoom_dm';
+    await until(async () => Boolean(await find(kind)));
+    const message = await find(kind);
+    assert.ok(message?.kind === 'zoom_consult' || message?.kind === 'zoom_dm');
+    control.failUpdate = false;
+
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('build', 20);
+    await until(() => Boolean(zoom.activity('nora')?.requests.length));
     await step({ target: 'Look into what Alex wrote' });
     await wait(60);
     assert.deepEqual(steps(), []);
 
-    sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Did the build pass?' });
-    sessions[0]!.onDelegate('build', 20);
-    await until(async () => (await requests()).length === 2);
-    await step({ target: 'Write back to Alex' });
+    const replyId = message.kind === 'zoom_dm' ? message.requestId : message.segments[0]!.replyId!;
+    await zoom.chat('nora', { kind: 'reply', requestId: replyId, text: 'Answered there.' });
+    await step({ target: "Open Alex's contract" });
     await wait(60);
-    assert.deepEqual(steps(), [], 'it may still be busy with the private message');
-    const [asked] = await requests();
-    assert.ok(asked?.kind === 'zoom_consult');
-    await zoom.context('nora', { meetingId: asked.meeting.id, requestId: asked.requestId, kind: 'cancel', text: 'Answered there.' });
+    assert.deepEqual(steps(), [], 'the turn with the private message goes on after the reply');
+    await queue.complete(message.id);
     await wait(60);
     assert.deepEqual(steps(), [], 'the last step was still about the private message');
 
@@ -820,6 +828,64 @@ test('While a request runs, the voice quietly learns the current step, never a r
     await wait(60);
     assert.equal(steps().length, 1, 'not every step');
     assert.equal(zoom.activity('nora')?.requests[0]?.state, 'pending');
+  }));
+
+test('The voice never hears "no result yet" once the result is on its way', () =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('build', 20);
+    const queue = new WakeQueueService('nora');
+    const find = async () => (await queue.list()).find(item => item.kind === 'zoom_consult');
+    await until(async () => Boolean(await find()));
+    const { meeting, requestId } = (await find())!;
+    let acknowledge!: () => void;
+    control.acknowledged = new Promise(resolve => { acknowledge = resolve; });
+    const result = zoom.context('nora', { meetingId: meeting.id, requestId, kind: 'result', text: 'It passed.' });
+    await until(() => updates.length === 1);
+    await activityServiceForAgent('nora').record({ type: 'tool.call.started', payload: { target: 'Send the result' } });
+    await wait(60);
+    acknowledge();
+    await result;
+    await wait(60);
+    assert.deepEqual(updates, [['result', 'It passed.', 'build']]);
+  }));
+
+test('Words waiting in the inbox reach the agent with the end of the call, also when leaving takes two tries', t =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const queue = new WakeQueueService('nora');
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 0, endMs: 1, text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('build', 1);
+    await until(async () => (await queue.list()).some(item => item.kind === 'zoom_consult'));
+    control.failUpdate = true;
+    stream.onChat!({ participantId: '41', name: 'Alex', text: 'Keep this private', to: 'only_bot' });
+    await until(async () => (await queue.list()).some(item => item.kind === 'zoom_dm'));
+    sessions[0]!.onTranscript({ speaker: 'agent', startMs: 90_000, endMs: 90_001, text: "I'll send it later." });
+
+    const withdraw = t.mock.method(WakeQueueService.prototype, 'withdrawQueuedBatch', async () => { throw new Error('disk full'); });
+    control.failLeave = true;
+    await zoom.leave('nora');
+    withdraw.mock.restore();
+    control.failLeave = false;
+    await zoom.leave('nora');
+    const [ended, ...others] = await queue.list();
+    assert.deepEqual(others, []);
+    assert.ok(ended?.kind === 'meeting_ended');
+    assert.deepEqual(ended.segments?.map(turn => [turn.text, turn.speakerName, turn.private]), [
+      ['Did the build pass?', undefined, undefined], ['Keep this private', 'Alex', true], ["I'll send it later.", undefined, undefined],
+    ]);
   }));
 
 test('A meeting turn accepts chat follow-ups and survives leaving the call', () =>

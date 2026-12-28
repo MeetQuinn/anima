@@ -69,6 +69,8 @@ export class MeetingSession {
   private readonly pending = new Map<string, Pending>();
   // Requests that carry a private message, from the moment the voice hands it over.
   private readonly privateRequests = new Set<string>();
+  // Inbox items with a private message. The agent can go on with one after its reply, until its turn ends.
+  private readonly privateItems = new Set<string>();
   private readonly privateReplies = new Map<string, { participantId: string; sending: boolean }>();
   private readonly sentChats = new Set<string>();
   private readonly activities = new Map<string, MeetingActivityRequest>();
@@ -146,23 +148,25 @@ export class MeetingSession {
     // It can hand the message over again, even after the reply. See finish().
     this.voice?.setQuiet(true);
     void this.takeChat({ speaker: 'room', text, private: true, replyId: requestId }, message).then(told => {
-      // Nobody else would tell the agent. Skip it if a request took the message along.
-      const turn = this.unheard.find(part => part.replyId === requestId);
-      if (told || !turn) return;
-      this.unheard = this.unheard.filter(part => part !== turn);
-      this.passOn(requestId, name, text);
+      if (!told) this.passOn(requestId);
     });
   }
 
-  private passOn(requestId: string, name: string | undefined, text: string) {
+  // Nobody else would tell the agent about this private message.
+  private passOn(requestId: string) {
     this.writing = this.writing.then(async () => {
-      if (this.closed || !this.privateReplies.has(requestId)) return;
-      await this.queue.enqueue({
-        ...queued('zoom:' + requestId), kind: 'zoom_dm', meeting: this.meeting, requestId, name, text,
-      });
-    }).catch(() => {
-      this.privateReplies.delete(requestId);
-      console.warn('Could not deliver a private Zoom message.');
+      // A request may have taken it along. If the call or its sender is gone, the rest of the words takes it.
+      const turn = this.unheard.find(part => part.replyId === requestId);
+      if (!turn || this.closed || !this.privateReplies.has(requestId)) return;
+      this.unheard = this.unheard.filter(part => part !== turn);
+      const item = {
+        ...queued('zoom:' + requestId), kind: 'zoom_dm' as const, meeting: this.meeting, requestId, name: turn.speakerName, text: turn.text,
+      };
+      this.privateItems.add(item.id);
+      try { await this.queue.enqueue(item); } catch {
+        this.unheard.unshift(turn);
+        console.warn('Could not deliver a private Zoom message.');
+      }
     });
   }
 
@@ -227,9 +231,7 @@ export class MeetingSession {
     this.pending.delete(requestId);
     // A reply may not settle a private message, and the voice can come back to it at the next
     // pause. Once a request came only from the room, the voice may say again that it checks.
-    const wasPrivate = this.privateRequests.delete(requestId);
-    if (wasPrivate) this.privateUntil = new Date().toISOString();
-    if (wasPrivate || this.privateRequests.size || this.unheard.some(isPrivateMessage)) return;
+    if (this.privateRequests.delete(requestId) || this.privateRequests.size || this.unheard.some(isPrivateMessage)) return;
     this.voice?.setQuiet(false);
   }
 
@@ -264,7 +266,10 @@ export class MeetingSession {
     // cannot become part of the first. Some transcript events lag the delegation.
     const take = () => {
       const taken = this.takeUnheard(offsetMs);
-      if (taken?.some(isPrivateMessage)) this.privateRequests.add(requestId);
+      if (taken?.some(isPrivateMessage)) {
+        this.privateRequests.add(requestId);
+        this.privateItems.add('zoom:' + requestId);
+      }
       return taken;
     };
     let heard = take();
@@ -316,9 +321,14 @@ export class MeetingSession {
   async checkUnanswered() {
     const candidates = this.requests;
     if (!candidates.length || this.closed) return;
+    const privateItems = [...this.privateItems];
     // A request becomes addressable just before its enqueue hits disk.
     await this.writing;
     const active = new Set((await this.queue.list()).map(item => item.id));
+    for (const id of privateItems) if (!active.has(id)) {
+      this.privateItems.delete(id);
+      this.privateUntil = new Date().toISOString();
+    }
     for (const id of candidates) {
       const request = this.pending.get(id);
       if (this.closed || !this.voice) return;
@@ -333,12 +343,13 @@ export class MeetingSession {
 
   // Someone may ask how it's going. The voice would have to guess, or ask the agent, who is busy.
   private async tellStep() {
-    const request = [...this.pending.values()].at(-1);
-    // What it does about a private message stays out of the room.
-    if (!request || this.privateRequests.size || performance.now() - this.toldStep.at < stepEveryMs) return;
+    const [id, request] = [...this.pending].at(-1) ?? [];
+    // What it does about a private message stays out of the room. An answer on its way ends the work.
+    const canTell = () => id && this.pending.has(id) && !request?.sending && !this.privateItems.size && !this.closed;
+    if (!request || !canTell() || performance.now() - this.toldStep.at < stepEveryMs) return;
     const since = request.createdAt > this.privateUntil ? request.createdAt : this.privateUntil;
     const step = await currentStep(this.agentId, since);
-    if (!step || step === this.toldStep.text || this.privateRequests.size || this.closed) return;
+    if (!step || step === this.toldStep.text || !canTell()) return;
     this.toldStep = { text: step, at: performance.now() };
     const text = step.length > maxStepChars ? step.slice(0, maxStepChars) + '…' : step;
     await this.voice?.update('inform', 'Still working on it, no result yet. Right now: ' + text, request.delegationId);
@@ -418,11 +429,16 @@ export function notifyMeetingOutcome(agentId: string, outcome:
 
 // A restart loses the in-memory request map. Match the durable attendance ID
 // and only withdraw queued messages. Running turns may own unrelated work.
-// Returns the words of the requests that the agent never got to see.
+// Returns the words that the agent never got to see.
 export async function withdrawMeetingNotices(agentId: string, meetingId: string) {
   const queue = wakeQueueServiceForAgent(agentId);
   const ids = (await queue.list())
     .filter(event => (event.kind === 'meeting_joined' || event.kind === 'zoom_consult' || event.kind === 'zoom_dm') && event.meeting.id === meetingId)
     .map(event => event.id);
-  return (await queue.withdrawQueuedBatch(ids)).flatMap(event => event.kind === 'zoom_consult' ? event.segments : []);
+  return (await queue.withdrawQueuedBatch(ids)).flatMap((event): TranscriptFragment[] => {
+    if (event.kind === 'zoom_consult') return event.segments;
+    if (event.kind !== 'zoom_dm') return [];
+    const at = Math.max(0, Date.parse(event.receivedAt) - Date.parse(event.meeting.startedAt));
+    return [{ speaker: 'room', speakerName: event.name, medium: 'chat', private: true, startMs: at, endMs: at, text: event.text }];
+  });
 }
