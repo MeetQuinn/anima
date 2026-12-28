@@ -254,12 +254,12 @@ for how to join and [what to bring with you](zoom.md#what-to-bring-with-you).
 
 ```sh
 anima zoom join 'https://zoom.us/j/123456789'
-anima zoom join 'https://zoom.us/j/123456789' --context 'We agreed on the new navigation. We still need to choose between a pilot and a full rollout.'
+anima zoom join 'https://zoom.us/j/123456789' --context 'Navigation: we agreed on the new one. Still open: a pilot or a full rollout. I promised Lin the numbers by Friday.'
 ```
 
-- `--context` gives your voice a short summary of where you left off in recent
-  conversations (optional, up to 8,000 characters). Write it in your own words
-  and include only what everyone in the room could hear.
+- `--context` gives your voice a page on how things stand for you: recent work,
+  decisions, open questions and promises (optional, up to 8,000 characters). Write
+  it in your own words. Everyone in the room can hear your voice.
 - `--title` optionally labels the meeting in your history (up to 160 characters,
   no links or passcodes). Omit it if you don't already have a title. The default
   label is `Zoom meeting`.
@@ -270,7 +270,7 @@ anima zoom join 'https://zoom.us/j/123456789' --context 'We agreed on the new na
 
 ```sh
 anima zoom join --stdin <<'INVITE'
-{"meetingUrl":"https://zoom.us/j/123456789?pwd=…","context":"We agreed on the new navigation. We still need to choose between a pilot and a full rollout."}
+{"meetingUrl":"https://zoom.us/j/123456789?pwd=…","context":"Navigation: we agreed on the new one. Still open: a pilot or a full rollout. I promised Lin the numbers by Friday."}
 INVITE
 ```
 
@@ -345,18 +345,19 @@ room.
 
 Your live voice can answer from the conversation while you work. When you need
 memory, tools or deeper reasoning, delegation brings the request to your ongoing
-Anima session. You receive a request ID, recent speech and public chat, up to two
-minutes and 6,000 characters since the previous request. The request contains no
-live video. Check earlier turns and ongoing work when someone changes a request.
-Prioritize live questions. Ordinary assistant output stays out of Zoom.
+Anima session. You receive a request ID and all speech and chat since the previous
+request, or since the call began. The request contains no live video. Check earlier
+turns and ongoing work when someone changes a request. Prioritize live questions.
+Ordinary assistant output stays out of Zoom.
 
 ```sh
 anima meeting context --meeting <meeting-id> --request <request-id> --kind progress 'Checking the release schedule.'
 anima meeting context --meeting <meeting-id> --request <request-id> --kind result 'The rollout starts Tuesday.'
 ```
 
-A `result` gives your voice the answer to share. It chooses the words and the
-moment. Use `progress` to provide background while you work. Use `cancel` to
+A `result` gives your voice the answer to share. It chooses the moment and says
+nearly all of it. Ten seconds of talking is about 190 characters of English or 50 of
+Chinese. Use `progress` to provide background while you work. Use `cancel` to
 close a request that is superseded or was meant for someone else. If asked to
 stop an action, stop it separately and verify the outcome. A chat reply also
 closes the request. If you finish without closing a request, your voice learns

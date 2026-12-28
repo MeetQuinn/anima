@@ -79,7 +79,7 @@ function meetingQuestion(n: number): InboxItem {
   const now = new Date().toISOString();
   const requestId = 'req_' + n.toString(16).padStart(32, '0');
   return {
-    id: 'zoom:' + requestId, kind: 'zoom_consult', requestId, truncated: false,
+    id: 'zoom:' + requestId, kind: 'zoom_consult', requestId,
     meeting: { id: 'mtg_' + 'a'.repeat(32), title: 'Test call', startedAt: now },
     segments: [{ speaker: 'room', text: 'Private question ' + n, startMs: 0, endMs: 1 }],
     receivedAt: now, handling: { status: 'queued', createdAt: now, updatedAt: now },

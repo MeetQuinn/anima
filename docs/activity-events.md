@@ -45,6 +45,7 @@ sources. There is no third list: edit a table, or the test reds.
 | `server/memory/memory-coherence-scheduler.ts`     | `readNewestUntil` to find work |
 | `server/runtime/item-activities.ts`               | `readAll` to rebuild an item   |
 | `server/web/agent-routes.ts`                      | `listActivityFeed` for the tab |
+| `server/zoom/current-step.ts`                     | `readLastN` for the Zoom voice |
 
 `server/inbox/subscription.service.ts` writes and does not read; its `.list()` call
 belongs to `SubscriptionStore`. Display: `web/src/lib/activities.ts`,

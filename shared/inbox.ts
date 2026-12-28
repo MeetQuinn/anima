@@ -344,6 +344,8 @@ export const MeetingEndedInboxItem = InboxItemBase.extend({
   reason: z.string().min(1).max(480).optional(),
   // It dropped out by itself, so the others may still be talking.
   cutOff: z.boolean().optional(),
+  // What was said and typed that no request had given the agent.
+  segments: z.array(TranscriptFragment).optional(),
 });
 
 export const MeetingJoinedInboxItem = InboxItemBase.extend({
@@ -362,7 +364,6 @@ export const ZoomConsultInboxItem = InboxItemBase.extend({
   meeting: MeetingStart,
   requestId: MeetingRequestId,
   segments: z.array(TranscriptFragment),
-  truncated: z.boolean(),
 });
 
 // A private message the voice could not be told about. Otherwise the voice hands it over.

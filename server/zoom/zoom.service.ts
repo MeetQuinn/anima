@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { agentAvatarUrl } from '../../shared/agent-transports.js';
 import type { ApiKeys, ApiKeysRequest } from '../../shared/api-keys.js';
-import type { LiveQuery, LiveTranscript, MeetingUpdate, ZoomActivity } from '../../shared/meeting.js';
+import type { LiveQuery, LiveTranscript, MeetingUpdate, TranscriptFragment, ZoomActivity } from '../../shared/meeting.js';
 import { defaultZoomVoice } from '../../shared/zoom-voices.js';
 import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
@@ -37,6 +37,8 @@ interface Meeting {
   interruption?: string;
   /** What the agent is told about why it is out of the call. */
   left?: { reason?: string; cutOff?: boolean };
+  /** What was said since the agent's last request. It gets this when the call ends. */
+  unheard?: TranscriptFragment[];
   departed?: boolean;
   recall: ReturnType<typeof createRecall>;
   creating?: Promise<string>;
@@ -451,11 +453,14 @@ export class ZoomService {
     clearTimeout(run.poll);
     if (error) this.errors.set(run.agentId, error);
     run.stopping = (async () => {
-      await Promise.all([closed, run.creating?.catch(() => undefined)]);
+      const [rest = []] = await Promise.all([closed, run.creating?.catch(() => undefined)]);
       if (run.capture && new AgentService(run.agentId).exists()) {
-        await withdrawMeetingNotices(run.agentId, run.meetingId).catch(() => {
+        const unread = await withdrawMeetingNotices(run.agentId, run.meetingId).catch(() => {
           console.warn('Could not withdraw stale Zoom notices.');
+          return [];
         });
+        // A retry finds nothing left to withdraw.
+        run.unheard ??= [...unread, ...rest];
       }
       const id = run.botId;
       if (id && !ended && !run.departed) {
@@ -483,7 +488,9 @@ export class ZoomService {
           };
           await notifyMeetingOutcome(run.agentId, { kind: 'meeting_join_failed', meeting, reason: run.interruption });
         } else if (record) {
-          await notifyMeetingOutcome(run.agentId, { kind: 'meeting_ended', meeting: record, ...run.left });
+          await notifyMeetingOutcome(run.agentId, {
+            kind: 'meeting_ended', meeting: record, ...run.left, ...(run.unheard?.length && { segments: run.unheard }),
+          });
         }
         if (record?.transcript === 'unavailable' && !run.interruption) {
           this.errors.set(run.agentId, 'The meeting ended without any transcript text.');
