@@ -5,7 +5,7 @@ export interface MeetingPageOptions {
 }
 
 // Slack profiles cache a 72px thumbnail, but the camera shows it at about
-// 281px. Try the larger rendition only for unsigned Slack CDN thumbnails.
+// 547px. Try the larger rendition only for unsigned Slack CDN thumbnails.
 function cameraAvatar(url: URL) {
   if (url.origin !== 'https://avatars.slack-edge.com' || url.search || url.hash) return url.href;
   return url.href.replace(/_(?:24|32|48|72|192)(\.(?:png|jpe?g|webp))$/i, '_512$1');
@@ -14,7 +14,6 @@ function cameraAvatar(url: URL) {
 // The Recall camera page and its AudioWorklet ship with the server, independent of the dashboard bundle.
 export function meetingPage({ displayName, avatarUrl, receiveScreen = false }: MeetingPageOptions) {
   const escape = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
-  const name = escape(displayName);
   const initial = escape(Array.from(displayName)[0] ?? 'A');
   const url = avatarUrl && URL.parse(avatarUrl);
   let avatar = '';
@@ -29,14 +28,13 @@ export function meetingPage({ displayName, avatarUrl, receiveScreen = false }: M
 <title>Anima AI</title>
 <style>
   body { margin:0; height:100vh; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 45%,#144650,#092126 74%); color:#faf5eb; text-align:center; font:3.8vh sans-serif }
-  .avatar { display:grid; place-items:center; margin:auto; height:39vh; font:600 20vh Georgia; color:#103740; background:#bde8df; width:39vh; border-radius:50%; border:0.7vh solid #d58a62; box-shadow:0 0 0 2.4vh #fdd1a815; transition:box-shadow .2s }
-  .avatar img { width:39vh; height:39vh; border-radius:50%; object-fit:cover }
+  .avatar { display:grid; place-items:center; margin:auto; height:76vh; font:600 39vh Georgia; color:#103740; background:#bde8df; width:76vh; border-radius:50%; border:0.7vh solid #d58a62; box-shadow:0 0 0 2.4vh #fdd1a815; transition:box-shadow .2s }
+  .avatar img { width:76vh; height:76vh; border-radius:50%; object-fit:cover }
   main[data-speaking] .avatar { box-shadow:0 0 0 2.4vh #ffaf725e,0 0 0 5vh #ffb88422 }
-  h1 { margin:5vh auto 1vh; font:600 8vh Georgia,serif }
-  b { font:500 3.4vh sans-serif; color:#fdb886; vertical-align:middle }
-  small { color:#9ad5cc }
+  small { position:fixed; inset:auto 0 7vh; margin:auto; width:fit-content; padding:1.4vh 3vh; border-radius:5vh; background:#092126e6; color:#9ad5cc; font-size:5vh }
+  small:empty { display:none }
 </style>
-<main><div class="avatar"${avatar}>${initial}</div><h1>${name} <b>AI</b></h1><small>Connecting…</small></main>
+<main><div class="avatar"${avatar}>${initial}</div><small>Connecting…</small></main>
 <audio autoplay></audio>
 <script type="module">
 const main = document.querySelector('main')
@@ -51,11 +49,10 @@ if (avatar.dataset.src) {
   }
   image.src = avatar.dataset.src
 }
+// Zoom shows the name, and the ring who is talking. Words are for when something is missing.
 const label = document.querySelector('small')
 const zh = navigator.language.toLowerCase().startsWith('zh')
 if (zh) document.documentElement.lang = 'zh'
-const listening = zh ? '正在听' : 'Listening'
-const speaking = zh ? '正在发言' : 'Speaking'
 const player = document.querySelector('audio')
 const send = (type, ms) => fetch('event', { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({ type, ms }), keepalive:true }).catch(() => {})
 const pc = new RTCPeerConnection()
@@ -95,7 +92,7 @@ window.addEventListener('pagehide', () => stop())
 events.onmessage = ({data}) => {
   const event = JSON.parse(data)
   if (event.type === 'session.started') {
-    label.textContent = listening
+    label.textContent = ''
     report('peer-ready')
   }
   // The sideband reports the final reason to the controller.
@@ -252,7 +249,6 @@ async function prepareAudio() {
       }
       if (data.voice) { voiced = true; checkPlayback() }
       main.toggleAttribute('data-speaking',data.voice)
-      label.textContent = data.voice ? speaking : listening
     } else send(data.type,data.ms)
   }
 }

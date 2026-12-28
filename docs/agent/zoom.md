@@ -104,8 +104,10 @@ and let your voice decide when to mention it.
 
 Show only what the user intends for everyone in the room. Use
 `anima zoom share-screen list` to find an allowed window on your Mac.
-For a demo, open a dedicated window and share it with
-`anima zoom share-screen window <id>`. Check that the room can see it.
+For a demo, open a dedicated window, keep it open and not minimised, and share it with
+`anima zoom share-screen window <id>`. It returns once the picture is on its way, or
+tells you what went wrong. Ask whether the room sees it: Zoom doesn't say when only the
+host is allowed to share.
 Run `anima zoom share-screen stop` when done. You can also
 [present an embeddable public webpage](reference.md#share-your-screen-in-a-live-meeting).
 

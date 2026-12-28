@@ -66,8 +66,8 @@ function inactive(previous: MeetingSpeakerSignal): MeetingSpeakerSignal {
  * Bridges Recall's private mixed-audio callback to one page in this meeting.
  * It accepts 16 kHz S16LE PCM only, retains no audio, and never queues it.
  */
-export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, onParticipantLeave, onCameraFocus, onScreenShare, mixedPath, getBotId, canSend, origin }: Pick<ZoomMediaOptions,
-  'signal' | 'onEvent' | 'onAudience' | 'onSpeaker' | 'onChat' | 'onParticipantLeave' | 'getBotId' | 'canSend'> & {
+export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, onChat, onParticipantLeave, onCameraFocus, onScreenShare, mixedPath, getBotId, canSend, origin }: Pick<ZoomMediaOptions,
+  'signal' | 'onEvent' | 'onAudience' | 'onPeople' | 'onSpeaker' | 'onChat' | 'onParticipantLeave' | 'getBotId' | 'canSend'> & {
     origin: string; mixedPath: string;
     onCameraFocus?: (id?: string) => void;
     onScreenShare?: (id: string, active: boolean) => void;
@@ -109,6 +109,10 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, on
     onAudience?.(audience, sole)
   }
   onAudience?.(audience)
+
+  function tellPeople() {
+    onPeople?.([...participants.values()].map(name => name ?? 'Unnamed'))
+  }
 
   const cleanup = () => {
     source?.terminate()
@@ -157,6 +161,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, on
               (payload.event === 'participant_events.update' && participants.has(id)))) {
             const name = participantName(data.participant.name) ?? participants.get(id)
             participants.set(id, name)
+            tellPeople()
             const active = activeSpeakers.get(id)
             if (active && active.name !== name && canSend()) {
               const signal = speakerSignal(data, id, true, name)
@@ -182,6 +187,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, on
           if (payload?.event === 'participant_events.leave' && id && id !== botId) {
             onParticipantLeave?.(id)
             participants.delete(id)
+            tellPeople()
             cameraOff.delete(id)
             onScreenShare?.(id, false)
             const active = activeSpeakers.get(id)
@@ -221,7 +227,8 @@ export function mixedBridge({ signal, onEvent, onAudience, onSpeaker, onChat, on
         ws.on('close', () => {
           if (source === ws) {
             source = undefined
-            // Recall reconnects by itself. Nobody has left, so private replies stay open.
+            // Recall reconnects by itself and names everyone again. Nobody has left, so private
+            // replies stay open and the last list of people stands.
             for (const id of participants.keys()) onScreenShare?.(id, false)
             participants.clear()
             for (const signal of activeSpeakers.values()) onSpeaker?.(inactive(signal))

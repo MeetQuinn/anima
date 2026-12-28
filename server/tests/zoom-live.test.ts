@@ -294,6 +294,33 @@ test('Words wait for a name only while more than one other person is there', { t
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
+test('The voice learns who is there once a wave of joins is over, and again only when that changes', { timeout: 10_000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl));
+    const [peer] = await connected as [WebSocket];
+    const heard: Array<{ type: string; content: string; delegation_id: string | null }> = [];
+    peer.on('message', raw => heard.push(JSON.parse(raw.toString())));
+    live.setPeople(['Alice']);
+    live.setPeople(['Alice', 'Bob "B" Lee']);
+    for (let attempt = 0; attempt < 200 && !heard.length; attempt++) await wait(20);
+    live.setPeople(['Alice']);
+    live.setPeople(['Alice', 'Bob "B" Lee']);
+    await wait(1_300);
+    assert.deepEqual(heard.map(({ type, content, delegation_id }) => [type, content, delegation_id]), [
+      ['session.thinking.append', 'In the call now, besides you: ["Alice","Bob \\"B\\" Lee"].', null],
+    ], 'a reconnect that names the same people again says nothing new');
+    live.setPeople(Array.from({ length: 200 }, (_, index) => `参会者 ${index}`));
+    for (let attempt = 0; attempt < 200 && heard.length < 2; attempt++) await wait(20);
+    assert.ok(Buffer.byteLength(heard[1]!.content) < 700);
+    const [, names, more] = heard[1]!.content.match(/besides you: (\[.*\]) and (\d+) more\.$/)!;
+    assert.equal(JSON.parse(names!).length + Number(more), 200);
+    live.setPeople([]);
+    for (let attempt = 0; attempt < 200 && heard.length < 3; attempt++) await wait(20);
+    assert.equal(heard[2]!.content, 'Nobody else is in the call now.');
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
 test('While it is told to be quiet the voice delegates without saying so', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: string[] = [];

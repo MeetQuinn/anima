@@ -28,6 +28,7 @@ interface Meeting {
   title?: string;
   session?: MeetingSession;
   presentation?: MeetingPresentation;
+  people?: string[];
   startedAt: string;
   state: ZoomMeetingState;
   abort: AbortController;
@@ -106,6 +107,7 @@ export class ZoomService {
       meeting: meeting ? {
         state: meeting.state, startedAt: meeting.startedAt, id: meeting.meetingId,
         title: meeting.capture?.start.title ?? meeting.title,
+        people: meeting.people,
         pendingRequests: meeting.session?.requests,
         presentation: meeting.presentation?.snapshot,
       } : null,
@@ -247,6 +249,11 @@ export class ZoomService {
         },
         canSend: () => run.authorized && !signal.aborted,
         getBotId: () => run.botId,
+        onPeople: (names) => {
+          if (signal.aborted) return;
+          run.people = names;
+          voice?.setPeople(names);
+        },
         onAudience: (mode, participant) => {
           if (signal.aborted) return;
           soleParticipant = participant && { ...participant, since: performance.now() };
@@ -257,7 +264,7 @@ export class ZoomService {
         connect: async (offer) => {
           if (!run.authorized || !run.capture || signal.aborted) throw new ZoomError('Waiting for host permission.', 403);
           if (run.session) throw new ZoomError('Voice is already connected.', 409);
-          const session = new MeetingSession(agentId, zoomName(displayName), run.capture);
+          const session = new MeetingSession(agentId, zoomName(displayName), run.capture, () => run.people);
           run.session = session;
           const initialAudience = audience;
           const voiceStart = performance.now();
@@ -278,6 +285,7 @@ export class ZoomService {
           });
           if (!signal.aborted) {
             if (initialAudience !== audience) voice.setAudience(audience);
+            if (run.people) voice.setPeople(run.people);
             for (const event of speakerSignals.splice(0)) voice.setSpeakerSignal(event);
             session.attach(voice);
           }

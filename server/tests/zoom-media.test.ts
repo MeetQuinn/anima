@@ -445,6 +445,41 @@ test('Zoom media derives audience from Recall joins before the audio receiver op
   }
 });
 
+test('Zoom media lists who is in the call, and a reconnect does not empty the list', async () => {
+  const { app, media } = await mediaApp();
+  const controller = new AbortController();
+  const lists: string[][] = [];
+  const stream = media.publish(options({ signal: controller.signal, onPeople: (names) => lists.push(names) }));
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const address = app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const path = `ws://127.0.0.1:${address.port}` + new URL(stream.mixedAudioUrl).pathname;
+  const person = (event: string, id: string, name?: string) =>
+    JSON.stringify({ event: 'participant_events.' + event, data: { bot: { id: 'bot-a' }, data: { participant: { id, name } } } });
+  const sockets: WebSocket[] = [];
+  const connect = async () => { const socket = await open(path); sockets.push(socket); return socket; };
+  const say = async (socket: WebSocket, ...events: string[]) => {
+    for (const event of events) socket.send(event);
+    const pong = once(socket, 'pong'); socket.ping(); await pong;
+  };
+  try {
+    const first = await connect();
+    await say(first, person('join', 'bot-a', 'Nora (AI)'), person('join', '1', 'Alice'), person('join', '2'), person('update', '2', 'Bob'));
+    assert.deepEqual(lists, [['Alice'], ['Alice', 'Unnamed'], ['Alice', 'Bob']]);
+    await say(first, person('leave', '1'));
+    assert.deepEqual(lists.at(-1), ['Bob']);
+    const closed = once(first, 'close'); first.terminate(); await closed;
+    const second = await connect();
+    assert.deepEqual(lists.at(-1), ['Bob']);
+    await say(second, person('join', '2', 'Bob'), person('join', '3', 'Carol'));
+    assert.deepEqual(lists.at(-1), ['Bob', 'Carol']);
+  } finally {
+    controller.abort();
+    for (const socket of sockets) socket.terminate();
+    await app.close();
+  }
+});
+
 test('Zoom media forwards timed participant speaker signals without treating names as identities', async () => {
   const { app, media } = await mediaApp();
   const controller = new AbortController();

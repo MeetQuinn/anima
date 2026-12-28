@@ -55,6 +55,8 @@ export interface ZoomStatus {
     startedAt: string;
     id?: string;
     title?: string;
+    /** Everyone else in the call, as Zoom names them. */
+    people?: string[];
     pendingRequests?: string[];
     presentation?: ScreenStatus;
   } | null;

@@ -62,6 +62,7 @@ function mocks() {
   const sessions: Parameters<typeof import('../zoom/live.js').openLive>[0][] = [];
   const updates: [string, string, string?][] = [];
   const audiences: string[] = [];
+  const people: string[][] = [];
   const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0 };
   // How Recall reports a bot that was in the call when it was told to leave, and how many checks late.
   const exit = { subCode: 'bot_received_leave_call', late: 0 };
@@ -107,6 +108,7 @@ function mocks() {
       return {
         answer: 'answer', close() {}, flush() {}, afterWords: run => run(), setQuiet: on => { if (on !== quiet) updates.push(['quiet', String(quiet = on)]); }, setSpeakerSignal() {},
         setAudience: mode => { audiences.push(mode); },
+        setPeople: names => { people.push(names); },
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
           updates.push([kind, text, id]);
@@ -116,7 +118,7 @@ function mocks() {
     },
     pollMs: 5,
   });
-  return { zoom, media, control, calls, sessions, updates, audiences };
+  return { zoom, media, control, calls, sessions, updates, audiences, people };
 }
 
 async function until(fn: () => boolean | Promise<boolean>) {
@@ -700,6 +702,7 @@ test('Live questions steer a Slack turn and the voice learns which ones it left 
       stream.onAudience?.('team');
       assert.equal(sessions[0]!.audience, 'one-on-one');
       assert.deepEqual(audiences, ['team']);
+      stream.onPeople?.(['Alice', 'Bob']);
       sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: '请查一下' });
       sessions[0]!.onDelegate('live-1', 20);
       await until(() => prompts.some(text => text.includes('请查一下')));
@@ -711,6 +714,8 @@ test('Live questions steer a Slack turn and the voice learns which ones it left 
       assert.ok(request);
       assert.ok(request.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId + ' --kind result --stdin'));
       assert.ok(request.includes('480 characters and 500 GPT-Live tokens'));
+      assert.ok(request.includes('"people":["Alice","Bob"]'));
+      assert.deepEqual((await zoom.status('nora')).meeting?.people, ['Alice', 'Bob']);
       assert.ok(request.includes('anima meeting transcript --meeting ' + meetingId));
       assert.match(request, /--kind progress for background context/);
       assert.match(request, /--kind cancel .*does not stop the underlying work/);
@@ -1632,13 +1637,15 @@ test('Zoom screen access is off until configured and presentation controls never
       stream.onEvent('peer-ready');
       await assert.rejects(zoom.shareScreen('ash', page), /Join a Zoom/);
       await assert.rejects(zoom.shareScreen('nora', { kind: 'window', id: 4 }), /Present from this Mac/);
-      assert.deepEqual(await zoom.shareScreen('nora', page), { state: 'starting', source: 'url' });
+      const cancelled = assert.rejects(zoom.shareScreen('nora', page), /cancelled/);
+      await until(() => calls.presentations.length === 1);
       assert.deepEqual(calls.presentations, ['bot-1']);
       const current = (await zoom.status('nora')).meeting!;
       assert.doesNotMatch(JSON.stringify(current), /example.org|webhooks|bot-1/);
       assert.equal(current.presentation?.source, 'url');
       const stop = '/api/agents/nora/zoom/meetings/' + current.id + '/stop-sharing';
       assert.equal((await app.inject({ method: 'POST', url: stop })).statusCode, 200);
+      await cancelled;
       assert.deepEqual(calls.stops, ['bot-1']);
       assert.equal((await zoom.status('nora')).meeting?.state, 'speaking');
       assert.equal(stream.signal.aborted, false);
@@ -1654,10 +1661,12 @@ test('Zoom screen access is off until configured and presentation controls never
       await until(() => next.canSend());
       await next.connect('offer');
       next.onEvent('peer-ready');
-      await zoom.shareScreen('nora', page);
+      const ended = assert.rejects(zoom.shareScreen('nora', page), /cancelled/);
+      await until(() => calls.presentations.length === 2);
       assert.equal((await app.inject({ method: 'POST', url: stop })).statusCode, 409);
       assert.deepEqual(calls.stops, ['bot-1']);
       await zoom.leave('nora');
+      await ended;
       assert.equal(next.signal.aborted, true);
       await zoom.configure('nora', { ...enabled, receiveScreen: true, receiveCamera: true });
       assert.equal((await zoom.configure('nora', enabled)).receiveCamera, true);

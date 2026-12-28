@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { ZoomError } from './invite.js';
 
 export interface ScreenSources {
-  windows: Array<{ id: number; title: string; app: string }>;
+  windows: Array<{ id: number; title: string; app: string; onScreen: boolean }>;
   displays: Array<{ id: number; width: number; height: number }>;
 }
 
@@ -36,6 +36,7 @@ func printJSON(_ value: Any) {
 
 final class FrameOutput: NSObject, SCStreamOutput {
   private let context = CIContext()
+  private(set) var started = false
   func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of outputType: SCStreamOutputType) {
     guard outputType == .screen,
           CMSampleBufferIsValid(sampleBuffer),
@@ -48,6 +49,7 @@ final class FrameOutput: NSObject, SCStreamOutput {
     guard CGImageDestinationFinalize(destination) else { return }
     FileHandle.standardOutput.write((data as Data).base64EncodedData())
     FileHandle.standardOutput.write(Data("\n".utf8))
+    started = true
   }
 }
 
@@ -73,7 +75,7 @@ func run() async {
         guard let app = window.owningApplication?.applicationName,
               let title = window.title,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
-        return ["id": Int(window.windowID), "title": title, "app": app]
+        return ["id": Int(window.windowID), "title": title, "app": app, "onScreen": window.isOnScreen]
       }
       let displays = content.displays.map { display in
         ["id": Int(display.displayID), "width": Int(display.width), "height": Int(display.height)]
@@ -113,6 +115,9 @@ func run() async {
     let stream = SCStream(filter: filter, configuration: configuration, delegate: delegate)
     try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: DispatchQueue(label: "me.anima.screen-capture"))
     try await stream.startCapture()
+    // A minimised or hidden window is still listed, but macOS never sends a picture of it.
+    try? await Task.sleep(nanoseconds: 5_000_000_000)
+    if !output.started { fail("NO_PICTURE") }
     while true {
       try? await Task.sleep(nanoseconds: 3_600_000_000_000)
       withExtendedLifetime((stream, delegate, output)) {}
@@ -124,6 +129,9 @@ func run() async {
   }
 }
 
+// Capturing one window needs a connection to the window server, which a command-line
+// tool doesn't open by itself. Without it, macOS stops the program.
+_ = CGMainDisplayID()
 Task { @MainActor in await run(); exit(0) }
 dispatchMain()
 `;
@@ -135,11 +143,14 @@ function unsupported(): never {
 function swiftError(stderr: string): ZoomError {
   const code = stderr.trim().split(/\s+/)[0];
   if (code === 'MISSING') return new ZoomError('That window or display is no longer available.', 409);
+  if (code === 'NO_PICTURE') return new ZoomError('macOS sent no picture of it. A window that is minimised or hidden cannot be shared. Open it on this Mac and try again.', 409);
   if (code === 'SOURCE_ENDED') return new ZoomError('The shared window or display closed.', 409);
   if (code === 'PERMISSION') {
     return new ZoomError('This Mac has not allowed Anima to record the screen. Turn it on in System Settings → Privacy & Security → Screen & System Audio Recording, where it may be listed as node or as the terminal that runs it. Then try again, and restart Anima if it still fails.', 403);
   }
-  return new ZoomError('Screen sharing could not start. Check Screen Recording permission and try again.', 502);
+  if (code === 'UNAVAILABLE') return new ZoomError('macOS could not open the screen capture. Try again, or choose another window.', 502);
+  // It never got to say why: Swift is missing, or the program crashed.
+  return new ZoomError("The screen capture program stopped unexpectedly. It needs Apple's command line developer tools (xcode-select --install). If they are installed, this is a fault in Anima.", 502);
 }
 
 async function helperPath(): Promise<{ path: string; dispose: () => Promise<void> }> {
