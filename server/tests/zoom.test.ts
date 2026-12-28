@@ -23,6 +23,7 @@ import { ZoomMedia } from '../zoom/media.js';
 import { ZoomService } from '../zoom/zoom.service.js';
 import { makeSlackEvent } from './helpers/slack.js';
 import { withAnimaHome } from './anima-home.js';
+import { fakeChrome } from './helpers/chrome.js';
 
 const link = 'https://work.zoom.us/j/12345678901?pwd=private';
 const enabled = { enabled: true, voice: 'bailin' } as const;
@@ -109,6 +110,7 @@ function mocks() {
         answer: 'answer', close() {}, flush() {}, afterWords: run => run(), setQuiet: on => { if (on !== quiet) updates.push(['quiet', String(quiet = on)]); }, setSpeakerSignal() {},
         setAudience: mode => { audiences.push(mode); },
         setPeople: names => { people.push(names); },
+        setSharing: (sharing, seen) => { updates.push(['sharing', String(sharing), String(seen)]); },
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
           updates.push([kind, text, id]);
@@ -1656,10 +1658,17 @@ test('The Zoom prompt points to the bundled guide with a fallback for installati
   assert.ok(fallback.includes('https://github.com/MeetQuinn/anima/blob/main/docs/agent/zoom.md'));
 });
 
-test('Zoom screen access is off until configured and presentation controls never switch meetings', () =>
+test('Zoom screen access is off until configured and presentation controls never switch meetings', (t) =>
   fixture(async ({ zoom, calls, control, media }) => {
     const app = buildWebApp(undefined, zoom);
-    const page = { kind: 'url', url: 'https://example.org/demo' } as const;
+    const shown = await fakeChrome(t);
+    const page = { kind: 'browser', address: shown.address } as const;
+    const share = async (tabs: number) => {
+      const started = zoom.shareScreen('nora', page);
+      await until(() => shown.watched().length === tabs);
+      shown.draw('a', 'picture');
+      return started;
+    };
     try {
       const status = await zoom.configure('nora', enabled);
       assert.equal(status.receiveScreen, false);
@@ -1676,12 +1685,12 @@ test('Zoom screen access is off until configured and presentation controls never
       stream.onEvent('peer-ready');
       await assert.rejects(zoom.shareScreen('ash', page), /Join a Zoom/);
       await assert.rejects(zoom.shareScreen('nora', { kind: 'window', id: 4 }), /Present from this Mac/);
-      const cancelled = assert.rejects(zoom.shareScreen('nora', page), /cancelled/);
+      const cancelled = assert.rejects(share(1), /cancelled/);
       await until(() => calls.presentations.length === 1);
       assert.deepEqual(calls.presentations, ['bot-1']);
       const current = (await zoom.status('nora')).meeting!;
-      assert.doesNotMatch(JSON.stringify(current), /example.org|webhooks|bot-1/);
-      assert.equal(current.presentation?.source, 'url');
+      assert.doesNotMatch(JSON.stringify(current), /devtools|webhooks|bot-1/);
+      assert.equal(current.presentation?.source, 'browser');
       const stop = '/api/agents/nora/zoom/meetings/' + current.id + '/stop-sharing';
       assert.equal((await app.inject({ method: 'POST', url: stop })).statusCode, 200);
       await cancelled;
@@ -1700,7 +1709,7 @@ test('Zoom screen access is off until configured and presentation controls never
       await until(() => next.canSend());
       await next.connect('offer');
       next.onEvent('peer-ready');
-      const ended = assert.rejects(zoom.shareScreen('nora', page), /cancelled/);
+      const ended = assert.rejects(share(2), /cancelled/);
       await until(() => calls.presentations.length === 2);
       assert.equal((await app.inject({ method: 'POST', url: stop })).statusCode, 409);
       assert.deepEqual(calls.stops, ['bot-1']);

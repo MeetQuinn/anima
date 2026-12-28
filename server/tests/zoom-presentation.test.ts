@@ -11,7 +11,6 @@ import type { ScreenTarget } from '../zoom/screen-capture.js';
 
 const origin = 'https://meet.example.com';
 const window = { kind: 'window', id: 42 } as const;
-const url = { kind: 'url', url: 'https://example.org/a' } as const;
 const browser = { kind: 'browser', address: 'ws://127.0.0.1:9222/devtools/browser/a1' } as const;
 const firstFrame = Buffer.from('test jpeg');
 
@@ -19,6 +18,8 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   presentation: MeetingPresentation;
   meeting: AbortController;
   calls: string[];
+  pictures: Array<string | undefined>;
+  sharing: boolean[];
   posted: () => Promise<void>;
   page: () => Promise<string>;
   viewer: () => Promise<{ first: Buffer; socket: WebSocket }>;
@@ -30,6 +31,8 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   const host = (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'ws:');
   const meeting = new AbortController();
   const calls: string[] = [];
+  const pictures: Array<string | undefined> = [];
+  const sharing: boolean[] = [];
   const fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void; send?: (data: Buffer) => void } = { stop: false, capture: false };
   let path = '';
   const capture = async (source: string, signal: AbortSignal, send: (data: Buffer) => void) => {
@@ -47,6 +50,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   };
   const presentation = new MeetingPresentation({
     signal: meeting.signal, publicUrl: origin, output: media.output, localPresentation: access, botId: 'bot-a',
+    onPicture: jpeg => pictures.push(jpeg && String(jpeg)), onSharing: on => sharing.push(on),
     recall: {
       async present(bot, page) {
         assert.equal(bot, 'bot-a');
@@ -87,8 +91,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
     assert.equal(response.statusCode, 200);
     assert.equal(response.headers['cache-control'], 'no-store');
     assert.match(String(response.headers['permissions-policy']), /microphone=\(\)/);
-    assert.match(response.body, /sandbox/);
-    assert.doesNotMatch(response.body, /example.org|getUserMedia/);
+    assert.doesNotMatch(response.body, /getUserMedia|iframe/);
     assert.equal((await app.inject({ url: path })).statusCode, 404);
     const listener = response.body.match(/\/webhooks\/zoom\/[\w-]{43}\/frames/)![0];
     const foreign = new WebSocket(host + listener, { origin: 'https://foreign.example.com' });
@@ -99,7 +102,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
     await assert.rejects(once(duplicate, 'open'), /404/);
     return { first, socket };
   };
-  try { await body({ presentation, calls, meeting, posted, page, viewer, fault }); } finally {
+  try { await body({ presentation, calls, pictures, sharing, meeting, posted, page, viewer, fault }); } finally {
     meeting.abort();
     await app.close();
   }
@@ -114,7 +117,7 @@ test('Window-only sharing lists allowed sources, streams a static initial frame,
     const start = presentation.run(window);
     await posted();
     assert.deepEqual(presentation.snapshot, { state: 'starting', source: 'window', id: 42 });
-    await assert.rejects(presentation.run(url), /Stop the current/);
+    await assert.rejects(presentation.run(browser), /Stop the current/);
     const { first, socket } = await viewer();
     assert.deepEqual(await start, { state: 'sharing', source: 'window', id: 42 });
     assert.deepEqual(first, firstFrame);
@@ -125,31 +128,19 @@ test('Window-only sharing lists allowed sources, streams a static initial frame,
     assert.deepEqual(calls, ['list', 'capture-window42', 'post', 'abort', 'delete']);
   }));
 
-test('An isolated public webpage works with Mac access off and viewer loss stops the output', (t) =>
-  fixture('off', async ({ presentation, calls, posted, viewer }) => {
+test('An agent shows its own browser with Mac access off, and a still page keeps its newest picture', () =>
+  fixture('off', async ({ presentation, calls, pictures, sharing, fault, posted, viewer }) => {
     await assert.rejects(presentation.run({ kind: 'list' }), /Present from this Mac/);
     await assert.rejects(presentation.run(window), /Present from this Mac/);
-    const start = presentation.run(url);
-    await posted();
-    const { first, socket } = await viewer();
-    await start;
-    assert.equal(String(first), url.url);
-    assert.deepEqual(presentation.snapshot, { state: 'sharing', source: 'url' });
-    socket.close();
-    await once(socket, 'close');
-    await t.waitFor(() => assert.equal(presentation.snapshot.state, 'failed'), { timeout: 2000 });
-    assert.deepEqual(calls, ['post', 'delete']);
-  }));
-
-test('An agent shows its own browser with Mac access off, and a still page keeps its newest picture', () =>
-  fixture('off', async ({ presentation, calls, fault, posted, viewer }) => {
     const start = presentation.run(browser);
     await posted();
     // Nobody is looking yet. The page moves on, then stands still.
     fault.send!(Buffer.from('older'));
     fault.send!(Buffer.from('newer'));
+    assert.deepEqual(sharing, [], 'the voice hears of it once the picture is on its way');
     const { first, socket } = await viewer();
     assert.deepEqual(await start, { state: 'sharing', source: 'browser' });
+    assert.deepEqual(sharing, [true]);
     assert.equal(String(first), 'newer');
     const last = new Promise<void>(resolve => {
       socket.on('message', (data, binary) => { if (binary && String(data) === 'frame 50') resolve(); });
@@ -158,6 +149,21 @@ test('An agent shows its own browser with Mac access off, and a still page keeps
     await last;
     await presentation.run({ kind: 'stop' });
     assert.deepEqual(calls, ['capture-' + browser.address, 'post', 'abort', 'delete']);
+    assert.deepEqual([pictures[0], pictures.at(-2), pictures.at(-1)], ['test jpeg', 'frame 50', undefined], 'the voice sees what the room sees');
+    assert.deepEqual(sharing, [true, false]);
+  }));
+
+test('Viewer loss stops the output', (t) =>
+  fixture('off', async ({ presentation, calls, sharing, posted, viewer }) => {
+    const start = presentation.run(browser);
+    await posted();
+    const { socket } = await viewer();
+    await start;
+    socket.close();
+    await once(socket, 'close');
+    await t.waitFor(() => assert.equal(presentation.snapshot.state, 'failed'), { timeout: 2000 });
+    assert.deepEqual(calls.slice(1), ['post', 'abort', 'delete']);
+    assert.deepEqual(sharing, [true, false]);
   }));
 
 test('A late start cannot override stop. A failed remote stop is retriable and local capture ends immediately', () =>
@@ -190,7 +196,7 @@ test('Source errors never start output, and leaving cancels a replacement withou
     await assert.rejects(start, /cancelled/);
     assert.equal(await page(), '');
     assert.deepEqual(calls.slice(-3), ['capture-window42', 'post', 'abort']);
-    await assert.rejects(presentation.run(url), /meeting has ended/);
+    await assert.rejects(presentation.run(browser), /meeting has ended/);
   }));
 
 test('Whoever shares learns why the picture never reached Zoom', (t) =>
@@ -204,14 +210,14 @@ test('Whoever shares learns why the picture never reached Zoom', (t) =>
     assert.deepEqual(calls, ['capture-window42', 'post', 'abort', 'delete']);
 
     t.mock.timers.enable({ apis: ['setTimeout'] });
-    const unopened = assert.rejects(presentation.run(url), /did not open the shared screen in time/);
+    const unopened = assert.rejects(presentation.run(browser), /did not open the shared screen in time/);
     await setImmediate();
     assert.equal(calls.length, 4, 'a new share waits until the failed one is gone from Zoom');
     deleted();
-    while (calls.length < 5) await setImmediate();
+    while (calls.length < 6) await setImmediate();
     t.mock.timers.tick(20_000);
     await unopened;
     await setImmediate();
     assert.deepEqual(presentation.snapshot, { state: 'failed', error: 'Recall did not open the shared screen in time. Try again.' });
-    assert.deepEqual(calls.slice(4), ['post', 'delete']);
+    assert.deepEqual(calls.slice(4), ['capture-' + browser.address, 'post', 'abort', 'delete']);
   }));

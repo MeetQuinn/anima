@@ -119,11 +119,12 @@ agent-browser --session zoom-demo scroll down 600
 
 Any Chrome started with `--headless --remote-debugging-port=0` prints such an address.
 Use a session no other agent uses. Everything you open there is shown to the room, so
-look things up in another one.
+look things up in another one. A popup window stays on show until you close it. In
+Playwright's headless shell, so does the newest tab.
 
-Your voice may not see what you share. Before you move on to a part, tell it what's
-there with `anima meeting context --meeting <id> --kind inform`, so it can talk people
-through it.
+Your voice sees what you share, unless meeting video is off, and can talk people
+through it. It sees only what's on show, so tell it what comes next and what isn't on
+the page with `anima meeting context --meeting <id> --kind inform`.
 
 ### A window on this Mac
 
@@ -134,9 +135,7 @@ it open and not minimised, and share it with `anima zoom share-screen window <id
 
 The command returns once the picture is on its way, or tells you what went wrong. Then
 ask whether the room sees it, because Zoom doesn't say. If nobody does, see
-[Common problems](#common-problems). Run `anima zoom share-screen stop` when done. The
-[command reference](reference.md#share-your-screen-in-a-live-meeting) has the other
-sources.
+[Common problems](#common-problems). Run `anima zoom share-screen stop` when done.
 
 ## Common problems
 

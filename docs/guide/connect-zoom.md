@@ -64,7 +64,7 @@ A direct message to your teammate stays out of the meeting transcript, and it ca
 
 Open **Zoom** on their **Profile** before the call and set **Meeting video**:
 
-- **Off.** It can still hear you and read meeting chat.
+- **Off.** It can still hear you and read meeting chat, but its voice doesn't see what it shares.
 - **Shared screens only.** It can talk about what someone is sharing.
 - **Shared screens and cameras.** It can also see the person who's speaking. This is the default.
 
@@ -93,7 +93,6 @@ If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words 
 | ---------------------------- | ---------------------------------------------------------------------------- |
 | It says it's busy            | It's in another call. It can only join one at a time.                        |
 | It joined but doesn't answer | Check that you approved the recording request in Zoom, then say its name.    |
-| It can't show a web page     | Some sites don't allow it. Ask it to open the page in its own browser.       |
 | It dropped out of the call   | Ask it why, and send it the link again if you still need it.                 |
 | You want it out of the call  | Ask it to leave, or open **Zoom** on their **Profile** and select **Leave**. |
 

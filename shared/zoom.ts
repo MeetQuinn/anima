@@ -9,7 +9,7 @@ export type ZoomRegion = z.infer<typeof ZoomRegion>;
 const LocalPresentation = z.enum(['off', 'windows', 'displays']);
 export const ScreenStatus = z.object({
   state: z.enum(['idle', 'starting', 'sharing', 'stopping', 'failed']),
-  source: z.enum(['window', 'display', 'url', 'browser']).optional(),
+  source: z.enum(['window', 'display', 'browser']).optional(),
   id: z.int().positive().optional(),
   error: z.string().optional(),
 }).strict();

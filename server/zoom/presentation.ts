@@ -13,9 +13,12 @@ interface PresentationOptions {
   localPresentation: ZoomStatus['localPresentation'];
   recall: Pick<ReturnType<typeof createRecall>, 'present' | 'stopPresenting'>;
   botId: string;
+  /** What the room is shown, until sharing ends. */
+  onPicture?: (jpeg?: Buffer) => void;
+  onSharing?: (sharing: boolean) => void;
 }
 
-type Source = Extract<ScreenCommand, { kind: 'window' | 'display' | 'url' | 'browser' }>;
+type Source = Extract<ScreenCommand, { kind: 'window' | 'display' | 'browser' }>;
 type Share = {
   cancel: AbortController;
   /** The picture is on its way to Zoom, or sharing has ended. */
@@ -93,7 +96,7 @@ export class MeetingPresentation {
   }
 
   private async presentationPage(target: Source, share: Share, active: AbortSignal) {
-    const { output, publicUrl } = this.options;
+    const { output, publicUrl, onPicture, onSharing } = this.options;
     const fail = (reason: string) => {
       if (!active.aborted) void this.stop(share, reason);
     };
@@ -101,16 +104,22 @@ export class MeetingPresentation {
       clearTimeout(share.timeout);
       this.status = { ...this.status, state: 'sharing' };
       share.settle();
-    }, () => fail('The presentation page disconnected.'), target.kind === 'url' ? target.url : undefined);
+      onSharing?.(true);
+      active.addEventListener('abort', () => onSharing?.(false), { once: true });
+    }, () => fail('The presentation page disconnected.'));
 
-    if (target.kind !== 'url') await this.startCapture(target, active, page.send, fail);
+    active.addEventListener('abort', () => onPicture?.(), { once: true });
+    await this.startCapture(target, active, picture => {
+      page.send(picture);
+      onPicture?.(picture);
+    }, fail);
     active.throwIfAborted();
     share.timeout = setTimeout(() => fail('Recall did not open the shared screen in time. Try again.'), CONNECT_TIMEOUT_MS);
     active.addEventListener('abort', () => clearTimeout(share.timeout), { once: true });
     return page.url;
   }
 
-  private async startCapture(target: Exclude<Source, { kind: 'url' }>, active: AbortSignal,
+  private async startCapture(target: Source, active: AbortSignal,
     send: (frame: Buffer) => void, fail: (reason: string) => void) {
 
     // Fail locally on missing permission or a stale window before changing Zoom output.

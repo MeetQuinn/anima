@@ -5,6 +5,9 @@ import { WebSocket, WebSocketServer } from 'ws';
 
 const MAX_MESSAGE_BYTES = 12_500_000;
 const MAX_FRAME_BYTES = 12_000_000;
+// The voice looks twice a second. Its page blanks a picture that isn't renewed within 2.5 seconds.
+const OWN_SCREEN_MS = 500;
+const OWN_SCREEN_RENEW_MS = 1_500;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function reject(socket: Duplex, status: string) {
@@ -37,7 +40,8 @@ function identifier(id: unknown) {
 
 /**
  * Relay one video source. A shared screen takes precedence over the selected
- * camera. Filter other cameras before decoding and never buffer frames.
+ * camera, and somebody else's over the agent's own. Recall leaves out what the
+ * agent shares, so that comes from here. Filter other cameras before decoding and never buffer frames.
  */
 export function screenInput({ signal, origin, getBotId, canReceive }: {
   signal: AbortSignal;
@@ -51,12 +55,14 @@ export function screenInput({ signal, origin, getBotId, canReceive }: {
   let source: WebSocket | undefined;
   let receiver: WebSocket | undefined;
   let focus: string | undefined;
-  let showing: 'webcam' | 'screenshare' | undefined;
+  let showing: 'webcam' | 'screenshare' | 'own' | undefined;
   const presenters = new Set<string>();
   let screenOwner: string | undefined;
   // Frames and participant events arrive over separate sockets. A screen
   // can appear before its start event, or after a reconnect without one.
   let shareUntil = 0;
+  let own: { picture: Buffer; sentAt?: number } | undefined;
+  let ownTimer: NodeJS.Timeout | undefined;
 
   function clear() {
     if (showing && receiver?.readyState === WebSocket.OPEN) receiver.send('clear');
@@ -82,7 +88,29 @@ export function screenInput({ signal, origin, getBotId, canReceive }: {
     }
   }
 
+  function setOwnScreen(picture?: Buffer) {
+    own = picture && { picture };
+    if (own) {
+      if (showing === 'webcam') clear();
+      ownTimer ??= setInterval(sendOwnScreen, OWN_SCREEN_MS);
+      return;
+    }
+    clearInterval(ownTimer);
+    ownTimer = undefined;
+    if (showing === 'own') clear();
+  }
+
+  function sendOwnScreen() {
+    const now = performance.now();
+    if (!own || !canReceive() || receiver?.readyState !== WebSocket.OPEN || receiver.bufferedAmount || now < shareUntil) return;
+    if (own.sentAt !== undefined && now - own.sentAt < OWN_SCREEN_RENEW_MS) return;
+    own.sentAt = now;
+    showing = 'own';
+    receiver.send(own.picture, { binary: true });
+  }
+
   const cleanup = () => {
+    clearInterval(ownTimer);
     source?.terminate();
     receiver?.terminate();
     source = undefined;
@@ -107,7 +135,7 @@ export function screenInput({ signal, origin, getBotId, canReceive }: {
           if (data?.type !== 'webcam' && data?.type !== 'screenshare') return;
           const id = identifier(data.participant?.id);
           if (id === expected) return;
-          if (data.type === 'webcam' && (!focus || id !== focus || presenters.size || performance.now() < shareUntil)) return;
+          if (data.type === 'webcam' && (!focus || id !== focus || presenters.size || own || performance.now() < shareUntil)) return;
           const png = frame(data.buffer);
           if (!png) return;
           if (data.type === 'screenshare') {
@@ -142,5 +170,5 @@ export function screenInput({ signal, origin, getBotId, canReceive }: {
     return reject(socket, '404 Not Found');
   }
 
-  return { sourcePath, listenerPath, upgrade, setCameraFocus, setScreenShare };
+  return { sourcePath, listenerPath, upgrade, setCameraFocus, setScreenShare, setOwnScreen };
 }

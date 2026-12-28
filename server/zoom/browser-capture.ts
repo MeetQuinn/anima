@@ -13,7 +13,7 @@ interface Message {
   sessionId?: string;
   result?: Record<string, unknown>;
   error?: unknown;
-  params?: { sessionId?: number; data?: string; targetInfo?: { targetId: string; type: string } };
+  params?: { sessionId?: number | string; data?: string; visible?: boolean; targetInfo?: { targetId: string; type: string } };
 }
 
 /** Send what a headless browser shows, for as long as somebody else drives it. This never clicks, types or opens anything. */
@@ -22,22 +22,28 @@ export async function captureBrowser(address: string, signal: AbortSignal, onFra
   const browser = new WebSocket(address, { handshakeTimeout: ANSWER_TIMEOUT_MS, followRedirects: false, perMessageDeflate: false });
   const waiting = new Map<number, (message: Message) => void>();
   let calls = 0;
-  let latest: string | undefined;
+  // The tabs that draw, by session, with the newest picture of each. A popup or a second window
+  // draws beside the one it came from, so only the last to come to the front is shown.
+  const drawing = new Map<string, string | undefined>();
+  let shown: string | undefined;
   let timer: NodeJS.Timeout | undefined;
 
   const call = (method: string, params: object = {}, sessionId?: string) => new Promise<Message>(resolve => {
     waiting.set(++calls, resolve);
     browser.send(JSON.stringify({ id: calls, method, params, sessionId }), () => undefined);
   });
-  const sendLatest = () => {
-    timer = undefined;
-    if (!latest) return;
-    onFrame(Buffer.from(latest, 'base64'));
-    latest = undefined;
-    timer = setTimeout(sendLatest, FRAME_INTERVAL_MS);
+  const show = () => {
+    if (timer) return;
+    const picture = [...drawing.values()].at(-1);
+    if (!picture || picture === shown) return;
+    shown = picture;
+    onFrame(Buffer.from(picture, 'base64'));
+    timer = setTimeout(() => { timer = undefined; show(); }, FRAME_INTERVAL_MS);
   };
-  // Only the tab in front draws, and it draws again when it comes to the front. So every tab
-  // can be watched at once, and the room always sees the one being used.
+  const leave = (sessionId: string) => {
+    drawing.delete(sessionId);
+    show();
+  };
   const watch = async (targetId: string) => {
     const { result } = await call('Target.attachToTarget', { targetId, flatten: true });
     const sessionId = result?.sessionId as string | undefined;
@@ -52,10 +58,17 @@ export async function captureBrowser(address: string, signal: AbortSignal, onFra
       waiting.delete(message.id);
     } else if (message.method === 'Target.targetCreated' && message.params?.targetInfo?.type === 'page') {
       void watch(message.params.targetInfo.targetId);
-    } else if (message.method === 'Page.screencastFrame') {
+    } else if (message.method === 'Target.detachedFromTarget') {
+      leave(String(message.params?.sessionId));
+    } else if (message.method === 'Page.screencastVisibilityChanged' && message.sessionId) {
+      if (!message.params?.visible) leave(message.sessionId);
+      else if (!drawing.has(message.sessionId)) drawing.set(message.sessionId, undefined);
+    } else if (message.method === 'Page.screencastFrame' && message.sessionId) {
       void call('Page.screencastFrameAck', { sessionId: message.params?.sessionId }, message.sessionId);
-      latest = message.params?.data;
-      if (!timer) sendLatest();
+      // A last picture can still come from a tab that has just gone to the back.
+      if (!drawing.has(message.sessionId)) return;
+      drawing.set(message.sessionId, message.params?.data);
+      show();
     }
   };
   browser.on('message', data => {

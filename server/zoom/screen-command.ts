@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { PublicHttpsUrl } from '../../shared/public-url.js';
 import { ScreenStatus } from '../../shared/zoom.js';
 
 /** The debugging address of a browser on this computer, as Chrome prints it. */
@@ -11,7 +10,6 @@ export const ScreenCommand = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('stop') }).strict(),
   z.object({ kind: z.literal('window'), id: sourceId }).strict(),
   z.object({ kind: z.literal('display'), id: sourceId }).strict(),
-  z.object({ kind: z.literal('url'), url: PublicHttpsUrl }).strict(),
   z.object({ kind: z.literal('browser'), address: BrowserAddress }).strict(),
 ]);
 export type ScreenCommand = z.infer<typeof ScreenCommand>;

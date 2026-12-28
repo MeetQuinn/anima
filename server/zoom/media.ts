@@ -90,7 +90,7 @@ export class ZoomMedia {
     return {
       pageUrl: publicUrl + mediaPath + id + '/',
       mixedAudioUrl: publicUrl.replace(/^https:/, 'wss:') + mixedPath,
-      ...(screen ? { screenVideoUrl: publicUrl.replace(/^https:/, 'wss:') + screen.sourcePath } : {}),
+      ...(screen ? { screenVideoUrl: publicUrl.replace(/^https:/, 'wss:') + screen.sourcePath, setOwnScreen: screen.setOwnScreen } : {}),
     };
   }
 

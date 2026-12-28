@@ -281,6 +281,57 @@ test('Zoom media with screen reception does not forward cameras', async () => {
   }
 });
 
+test('The voice sees its own share before a camera, and somebody else\'s share before its own', { timeout: 10_000 }, async () => {
+  const { app, media } = await mediaApp();
+  const controller = new AbortController();
+  const stream = media.publish(options({ signal: controller.signal, receiveScreen: true, receiveCamera: true }));
+  assert.equal(media.publish(options({ signal: controller.signal })).setOwnScreen, undefined);
+  const offerResponse = await app.inject({ method: 'POST', url: pagePath(stream.pageUrl) + 'offer', headers: { 'content-type': 'text/plain' }, payload: offer });
+  const screenListener = String(offerResponse.headers['x-screen-path']);
+  await app.listen({ host: '127.0.0.1', port: 0 });
+  const address = app.server.address();
+  assert.ok(address && typeof address !== 'string');
+  const host = `ws://127.0.0.1:${address.port}`;
+  const mixed = await open(host + new URL(stream.mixedAudioUrl).pathname);
+  const video = await open(host + new URL(stream.screenVideoUrl!).pathname);
+  const viewer = await open(host + screenListener, { origin });
+  const messages: string[] = [];
+  viewer.on('message', data => messages.push(String(data)));
+  const next = async (text: string, from = messages.length) => {
+    for (let attempt = 0; attempt < 400 && !messages.slice(from).includes(text); attempt++) await wait(10);
+    assert.ok(messages.slice(from).includes(text), `expected ${text}`);
+  };
+  try {
+    mixed.send(JSON.stringify(participant('participant_events.join', 'one')));
+    mixed.send(JSON.stringify(participant('participant_events.webcam_on', 'one')));
+    await flush(mixed);
+    video.send(JSON.stringify(screen('bot-a', 'webcam', png('camera'), 'one')));
+    await next(String(png('camera')), 0);
+    stream.setOwnScreen!(Buffer.from('mine 1'));
+    stream.setOwnScreen!(Buffer.from('mine 2'));
+    await next('mine 2', 0);
+    assert.ok(messages.includes('clear') && !messages.includes('mine 1'), 'it looks twice a second, at the newest picture');
+    video.send(JSON.stringify(screen('bot-a', 'webcam', png('camera again'), 'one')));
+    await next('mine 2');
+    assert.ok(!messages.includes(String(png('camera again'))), 'a still page is renewed, and stays');
+    video.send(JSON.stringify(screen('bot-a', 'screenshare', png('theirs'), 'one')));
+    await next(String(png('theirs')), 0);
+    const from = messages.length;
+    await wait(1_700);
+    assert.deepEqual(messages.slice(from), []);
+    const stopped = messages.length;
+    await next('mine 2', stopped);
+    stream.setOwnScreen!();
+    await next('clear', stopped);
+    await wait(600);
+    assert.equal(messages.at(-1), 'clear');
+  } finally {
+    controller.abort();
+    mixed.terminate(); video.terminate(); viewer.terminate();
+    await app.close();
+  }
+});
+
 test('Zoom media forwards a sole participant camera, keeps raw audio flowing, and clears it when it turns off or leaves', async () => {
   const { app, media } = await mediaApp();
   const controller = new AbortController();

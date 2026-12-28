@@ -155,11 +155,10 @@ export function registerZoomCommands(program: Command): void {
     .action(async (requestId: string, text: string | undefined, options: { stdin?: boolean }) => {
       await runZoomChat({ kind: 'reply', requestId, text }, options);
     });
-  zoom.command('share-screen [source] [value]').description('Share a browser, window, display, or public webpage in the current Zoom meeting.')
+  zoom.command('share-screen [source] [value]').description('Share a browser, window, or display in the current Zoom meeting.')
     .addHelpText('after', [
       '', 'Sources and controls:',
       '  browser <address>  Show a headless browser of your own while you use it.',
-      '  url <https-url>    Show an embeddable public webpage.',
       '  list               List allowed Mac windows and displays (default).',
       '  window <id>        Show one window from the list.',
       '  display <id>       Show a whole display, including other apps.',
@@ -220,20 +219,12 @@ function parseScreenCommand(source: string | undefined, value: string | undefine
     if (!Number.isSafeInteger(id) || id < 1 || id > 0xffff_ffff) throw new ZoomError(`Use ${source} followed by a valid numeric ID.`);
     return { kind: source, id };
   }
-  if (source === 'url') {
-    if (!value) throw new ZoomError('Use url followed by an HTTPS webpage address.');
-    const command = { kind: 'url' as const, url: value };
-    if (!ScreenCommand.safeParse(command).success) {
-      throw new ZoomError('Use a public HTTPS webpage address without credentials, query parameters, or fragments.');
-    }
-    return command;
-  }
   if (source === 'browser') {
     const command = ScreenCommand.safeParse({ kind: source, address: value });
     if (!command.success) throw new ZoomError('Use browser followed by its debugging address on this computer, like ws://127.0.0.1:9222/devtools/browser/<id>.');
     return command.data;
   }
-  throw new ZoomError('Use share-screen browser <address>, list, window <id>, display <id>, url <https-url>, status, or stop.');
+  throw new ZoomError('Use share-screen browser <address>, list, window <id>, display <id>, status, or stop.');
 }
 
 async function runShareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult> {
@@ -257,7 +248,7 @@ function printScreenResult(result: ScreenResult): void {
     for (const window of result.windows ?? []) console.log(`window ${window.id} ${JSON.stringify(window.app)} ${JSON.stringify(window.title)}${window.onScreen ? '' : ' (not on the screen now: minimised, hidden or on another desktop)'}`);
     return;
   }
-  const source = result.source === 'url' ? 'webpage' : result.source === 'browser' ? 'your browser' : [result.source ?? 'screen', result.id].filter(Boolean).join(' ');
+  const source = result.source === 'browser' ? 'your browser' : [result.source ?? 'screen', result.id].filter(Boolean).join(' ');
   if (result.state === 'sharing') {
     console.log(`Sharing ${source}. Zoom doesn't say whether the room can see it: if only the host may share, nothing shows until the host allows participants to share. Ask the room. If they see nothing, read “Common problems” in the Zoom guide.`);
     return;
