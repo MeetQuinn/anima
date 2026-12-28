@@ -55,7 +55,8 @@ test('GPT Live starts with the standing identity and delegates to the same agent
       meeting: { title: 'Design review', context: 'We ruled out video. Option B is a guided chat.' },
       fetchImpl: async (_url: unknown, init: RequestInit) => {
         const { session } = JSON.parse(String(init.body));
-        assert.deepEqual(session.delegation, { type: 'client' });
+        assert.deepEqual(session.delegation, { type: 'client', acknowledgement_delay_ms: 800 });
+        assert.equal(session.speech_eagerness, 'low');
         assert.equal(session.audio.output.voice, 'meridian');
         assert.match(session.input[0].content[0].text, /We ruled out video\. Option B is a guided chat\./);
         instructions = session.instructions;
@@ -210,9 +211,9 @@ test('A request that comes before its words still gets them, and the name of who
       ]]);
       const asked = performance.now();
       ask('silent', 9000);
-      for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent'); attempt++) await wait(10);
+      for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent' && event.content); attempt++) await wait(10);
       assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
-      const lost = sent.find(event => event.delegation_id === 'silent')!;
+      const lost = sent.find(event => event.delegation_id === 'silent' && event.content)!;
       assert.equal(lost.type, 'session.thinking.append', 'the voice decides whether to say it');
       assert.match(lost.content, /still working on the last request/);
       const closed = once(peer, 'close'); live.close(); await closed;
@@ -238,7 +239,7 @@ test('Public chat in silence reaches Live as context and a client delegation car
       peer.on('message', raw => {
         const event = JSON.parse(raw.toString());
         if (event.type === 'session.close') return;
-        events.push(event);
+        if (event.content) events.push(event);
         peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
       });
       const queue = new WakeQueueService('nora');
@@ -325,7 +326,7 @@ test('While it is told to be quiet the voice delegates without saying so', { tim
   localSocket(async (WebSocketImpl, server) => {
     const delegated: string[] = [];
     const connected = once(server, 'connection');
-    const live = await openLive(liveOptions(WebSocketImpl, { onDelegate: (id: string) => delegated.push(id) }));
+    const live = await openLive(liveOptions(WebSocketImpl, { audience: 'one-on-one', onDelegate: (id: string) => delegated.push(id) }));
     const [peer] = await connected as [WebSocket];
     const sent: Array<Record<string, unknown>> = [];
     peer.on('message', raw => {
@@ -345,10 +346,23 @@ test('While it is told to be quiet the voice delegates without saying so', { tim
     await ask('private-again');
     live.setQuiet(false);
     await ask('spoken-again');
-    await until(() => sent.length === 4);
+    // Somebody joins. The next question may be theirs, so only the voice's own words are heard.
+    live.setAudience('team');
+    await ask('in-company');
+    live.setQuiet(true);
+    await ask('private-in-company');
+    live.setQuiet(false);
+    await ask('in-company-again');
+    live.setAudience('one-on-one');
+    await ask('alone-again');
+    await until(() => sent.length === 11);
     await wait(20);
     const told = (delegation_id: string) => ({ type: 'session.thinking.append', delegation_id, content: 'Your backend has this now and answers it where it was asked.' });
-    assert.deepEqual(sent, [delay(800), told('private'), told('private-again'), delay(0)]);
+    const held = (delegation_id: string) => ({ type: 'session.thinking.append', delegation_id, content: '' });
+    const audience = (content: string) => ({ type: 'session.instructions.append', delegation_id: null, content });
+    assert.deepEqual(sent, [delay(800), told('private'), told('private-again'), delay(0),
+      delay(800), audience('There may be several people in the room.'), held('in-company'), told('private-in-company'), held('in-company-again'),
+      delay(0), audience('This is currently a one-on-one conversation.')]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
@@ -356,7 +370,7 @@ test('GPT Live forwards independent duplicate delegations without backend narrat
   localSocket(async (WebSocketImpl, server) => {
     const delegated: Array<[string, number | undefined]> = [];
     const connected = once(server, 'connection');
-    const live = await openLive(liveOptions(WebSocketImpl, { onDelegate: (id: string, offsetMs?: number) => delegated.push([id, offsetMs]) }));
+    const live = await openLive(liveOptions(WebSocketImpl, { audience: 'one-on-one', onDelegate: (id: string, offsetMs?: number) => delegated.push([id, offsetMs]) }));
     const [peer] = await connected as [WebSocket];
     const sent: unknown[] = [];
     peer.on('message', (raw) => sent.push(JSON.parse(raw.toString())));
@@ -401,7 +415,7 @@ test('GPT Live confirms typed updates, rejects provider errors, and updates audi
     assert.equal(audience?.delegation_id, null);
     assert.equal(audience?.content, 'This is currently a one-on-one conversation.');
     // A result is context too. Commentary would ask the voice to say it.
-    assert.deepEqual(received.filter((event) => event.type !== 'session.instructions.append').map((event) => [event.type, event.content]),
+    assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => [event.type, event.content]),
       ['fact', 'Progress: halfway', 'Cancelled: superseded', 'Result: done', 'Result: nope', 'Result: ' + boundary].map(content => ['session.thinking.append', content]));
     const closed = once(peer, 'close'); live.close(); await closed;
     await assert.rejects(() => live.update('inform', 'later'), /session closed/);

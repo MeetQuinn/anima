@@ -27,8 +27,9 @@ interface LiveOptions {
 const LIVE_URL = "https://api.openai.com/v1/live/sessions";
 const MODEL = "gpt-live-1.2";
 const UPDATE_ACK_TIMEOUT_MS = 8_000;
-// How long Live can hold back the "let me check" it says when it delegates. This is the maximum.
-const QUIET_DELEGATION_MS = 800;
+// Live is made to say something like "let me check" as soon as it delegates. Held back, the next
+// context cancels that, and it speaks only if it wants to. This is the longest it can be held back.
+const HELD_BACK_MS = 800;
 const QUIET_NOTE = "Your backend has this now and answers it where it was asked.";
 // Words can arrive before Recall's notice of who said them. They wait this long
 // for it, and longer once a notice has been seen to take longer.
@@ -69,12 +70,17 @@ function audienceContext(mode: ZoomAudience) {
     ? "This is currently a one-on-one conversation."
     : "There may be several people in the room.";
 }
+function delegation(heldBack: boolean) {
+  return { type: "client", acknowledgement_delay_ms: heldBack ? HELD_BACK_MS : 0 };
+}
 function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "role" | "meeting" | "audience">) {
   const { name, role } = promptIdentity(options);
   const { voice, meeting, audience = "team" } = options;
   const background = meeting?.context || meeting?.title ? JSON.stringify({ title: meeting.title, background: meeting.context }) : "";
   return {
     model: MODEL,
+    // People pause to find words. The default starts to answer there.
+    speech_eagerness: "low",
     instructions: [
       `You are ${name}, ${role}.`,
       "",
@@ -84,10 +90,10 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "The background says how things stood for you when you joined. Talk from it as things you know, when they come up. Your backend knows the rest.",
       "",
       "Backchannel policy",
-      "Keep acknowledgments brief and occasional. Sometimes listening is enough.",
+      "While others talk, keep acknowledgments brief and occasional. Sometimes listening is enough. When someone asks you for something, acknowledge it and briefly say what you are checking.",
       "",
       "Interruption policy",
-      "Stop speaking and listen when interrupted. An interruption alone does not cancel work.",
+      "Stop speaking and listen when interrupted. Let people finish: if they pause, don't start answering early. An interruption alone does not cancel work.",
       "",
       "Delegation policy",
       "Your backend is your own ongoing Anima session with your memory, tools and work in progress.",
@@ -100,7 +106,7 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "Delegate changes and cancellations, too. If someone asks you to leave or objects to your presence, delegate a request to leave the meeting.",
       "If someone refers to an earlier exchange you can't place, delegate before asking them to repeat it.",
       "Do not delegate for an oral answer you already know, or when only the speaker can clarify their intent.",
-      "People in the room mostly talk to each other. Work they hand out is theirs to take, even when nobody is named. It is yours when someone asks you, by name or because you were just talking. Otherwise listen without a word.",
+      "People in the room mostly talk to each other. Often they name someone once and carry on with that person without the name. You judge from the conversation who something is for. When it's for you, answer. Otherwise listen without a word, unless you know something they need.",
       "You can keep talking while work runs. Use progress as context. Something is done only when a result from your backend says so. Then share it in your own words, once: leave out what you already said.",
       "",
       "Meeting boundaries",
@@ -113,7 +119,7 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "A greeting is optional.",
       background,
     ].filter(Boolean).join("\n") }] }],
-    delegation: { type: "client" },
+    delegation: delegation(audience !== "one-on-one"),
     audio: { output: { voice } },
   };
 }
@@ -165,6 +171,7 @@ export async function openLive({
   let nameWaitMs = NAME_WAIT_MS;
   // With one other person in the call there is only one name, and nothing to wait for.
   let oneOnOne = audience === "one-on-one";
+  let heldBack = !oneOnOne;
   const waiting: { endMs: number; until: number; run: () => void }[] = [];
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
   let peopleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -213,15 +220,21 @@ export async function openLive({
       }
     });
   }
-  // Live is asked to say something as soon as it delegates. With a delay, context
-  // that arrives first cancels that.
+  // With several people, it delegates questions that others have and sentences that go on.
+  // "Let me check" would talk over them.
+  function holdBack() {
+    const next = quiet || !oneOnOne;
+    if (heldBack === next) return;
+    heldBack = next;
+    send({ type: "session.update", event_id: eventId(), session: { delegation: delegation(next) } });
+  }
   function setQuiet(next: boolean) {
-    if (quiet === next) return;
     quiet = next;
-    send({ type: "session.update", event_id: eventId(), session: { delegation: { type: "client", acknowledgement_delay_ms: next ? QUIET_DELEGATION_MS : 0 } } });
+    holdBack();
   }
   function setAudience(mode: ZoomAudience) {
     oneOnOne = mode === "one-on-one";
+    holdBack();
     send({ type: "session.instructions.append", event_id: eventId(), delegation_id: null, content: audienceContext(mode) });
   }
   function setPeople(names: string[]) {
@@ -338,7 +351,7 @@ export async function openLive({
     if (event.type === "session.delegation.created" && event.delegation?.target === "client" && typeof event.delegation.id === "string") {
       const candidateOffset = event.offset_ms ?? event.delegation.offset_ms;
       const offsetMs = Number.isFinite(candidateOffset) && candidateOffset >= 0 ? candidateOffset : undefined;
-      if (quiet) send({ type: "session.thinking.append", event_id: eventId(), delegation_id: event.delegation.id, content: QUIET_NOTE });
+      if (heldBack) send({ type: "session.thinking.append", event_id: eventId(), delegation_id: event.delegation.id, content: quiet ? QUIET_NOTE : "" });
       hold(() => {
         try { onDelegate(event.delegation.id, offsetMs); } catch { logger(log, "delegate-handler-error", started); }
       });
