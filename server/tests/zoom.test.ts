@@ -1132,16 +1132,28 @@ test('A private Zoom message goes through the voice and is answered only by its 
     await assert.rejects(zoom.chat('nora', { kind: 'reply', requestId: replyId, text: 'again' }), /no longer pending/);
     await assert.rejects(zoom.context('nora', { kind: 'result', requestId: first.requestId, text: 'no', meetingId }), /no longer pending/);
     assert.deepEqual(calls.chat, [['bot-1', 'private response', '41']]);
-    // Answered, so the voice is free again. It knows the answer too, on the request it made.
-    assert.deepEqual(updates[2], ['quiet', 'false']);
-    assert.deepEqual([updates[3]![0], updates[3]![2]], ['inform', 'private']);
-    assert.match(updates[3]![1], /You sent this in private Zoom chat.*private response/);
+    // The voice knows the answer too, on the request it made.
+    assert.deepEqual([updates[2]![0], updates[2]![2]], ['inform', 'private']);
+    assert.match(updates[2]![1], /You sent this in private Zoom chat.*private response/);
+
+    // If the answer doesn't settle it, the voice hands it over again with nothing new said. It could still name it aloud.
+    const quiet = () => updates.filter(([kind]) => kind === 'quiet').at(-1)![1];
+    voice.onDelegate('unsettled', 0);
+    await until(() => updates.length === 4);
+    assert.deepEqual([updates[3]![0], updates[3]![2]], ['inform', 'unsettled']);
+    // Or it waits for a pause, and hands over what the room said meanwhile.
+    voice.onTranscript({ speaker: 'room', startMs: 2000, endMs: 2800, text: 'Next topic.' });
+    voice.onDelegate('later', 3000);
+    await until(async () => (await requests()).length === 2);
+    assert.equal(quiet(), 'true');
+    await zoom.context('nora', { kind: 'cancel', requestId: (await requests())[1]!.requestId, text: 'Nothing was asked.', meetingId });
+    assert.equal(quiet(), 'false', 'the room has moved on');
 
     // Its own request ID stays private as well, and never falls back to everyone.
     dm('42');
     voice.onDelegate('gone', 0);
-    await until(async () => (await requests()).length === 2);
-    const second = (await requests())[1]!;
+    await until(async () => (await requests()).length === 3);
+    const second = (await requests())[2]!;
     stream.onParticipantLeave!('42');
     await assert.rejects(zoom.chat('nora', { kind: 'reply', requestId: second.requestId, text: 'secret' }), /no longer pending/);
     assert.equal(calls.chat.length, 1);
@@ -1151,18 +1163,16 @@ test('A private Zoom message goes through the voice and is answered only by its 
     voice.onTranscript({ speaker: 'room', startMs: 5000, endMs: 5800, text: 'Did you see my message?' });
     dm('43');
     voice.onDelegate('spoken', 6000);
-    await until(async () => (await requests()).length === 3);
-    const third = (await requests())[2]!;
+    await until(async () => (await requests()).length === 4);
+    const third = (await requests())[3]!;
     const mixed = buildCodeAgentDeliveryPrompt(third);
     const later = third.segments.find(part => part.replyId)!.replyId!;
     assert.ok(mixed.includes(later) && mixed.includes('zoom chat reply ' + third.requestId));
     assert.match(mixed, /That does not finish this request/);
     await zoom.chat('nora', { kind: 'reply', requestId: later, text: 'Got it' });
     assert.deepEqual(calls.chat.at(-1), ['bot-1', 'Got it', '43']);
-    const quiet = () => updates.filter(([kind]) => kind === 'quiet').at(-1)![1];
-    assert.equal(quiet(), 'true', 'the request is still open, and the voice could name the message');
     await zoom.context('nora', { kind: 'result', requestId: third.requestId, text: 'Yes, I answered there.', meetingId });
-    assert.equal(quiet(), 'false');
+    assert.equal(quiet(), 'true', 'the voice could still name the message');
 
     // The room's records and the dashboard show only what the room heard.
     const shown = JSON.stringify([zoom.activity('nora'), zoom.liveConversation('nora', meetingId)]);

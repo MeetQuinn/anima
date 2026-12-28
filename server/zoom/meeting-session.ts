@@ -11,10 +11,11 @@ import type { openLive } from './live.js';
 
 type Voice = Awaited<ReturnType<typeof openLive>>;
 // With `replyId`, the request was about a private message, and so is its chat reply.
-type Pending = { delegationId: string; replyId?: string; private: boolean; sending: boolean };
+type Pending = { delegationId: string; replyId?: string; sending: boolean };
 const windowMs = 120_000;
 const maxChars = 6000;
 const maxHeardChars = 1200;
+const isPrivateMessage = (part: TranscriptFragment) => Boolean(part.private) && part.speaker === 'room';
 
 function newRequestId() {
   return 'req_' + randomUUID().replaceAll('-', '');
@@ -64,6 +65,8 @@ export class MeetingSession {
   private readonly queue;
   private readonly seen = new Set<string>();
   private readonly pending = new Map<string, Pending>();
+  // Requests that carry a private message, from the moment the voice hands it over.
+  private readonly privateRequests = new Set<string>();
   private readonly privateReplies = new Map<string, { participantId: string; sending: boolean }>();
   private readonly sentChats = new Set<string>();
   private readonly activities = new Map<string, MeetingActivityRequest>();
@@ -147,7 +150,7 @@ export class MeetingSession {
     const requestId = newRequestId();
     this.privateReplies.set(requestId, { participantId, sending: false });
     // "Let me check your notice period" would tell the room what the message said.
-    // The voice can hand the same message over twice, so it stays quiet until that is answered.
+    // It can hand the message over again, even after the reply. See finish().
     this.voice?.setQuiet(true);
     void this.takeChat({ speaker: 'room', text, private: true, replyId: requestId }, message).then(told => {
       // Nobody else would tell the agent. Skip it if a request took the message along.
@@ -230,8 +233,10 @@ export class MeetingSession {
 
   private finish(requestId: string) {
     this.pending.delete(requestId);
-    const waiting = this.recent.some(part => part.private && part.speaker === 'room') || [...this.pending.values()].some(item => item.private);
-    if (!waiting) this.voice?.setQuiet(false);
+    // A reply may not settle a private message, and the voice can come back to it at the next
+    // pause. Once a request came only from the room, the voice may say again that it checks.
+    if (this.privateRequests.delete(requestId) || this.privateRequests.size || this.recent.some(isPrivateMessage)) return;
+    this.voice?.setQuiet(false);
   }
 
   get requests() {
@@ -267,7 +272,12 @@ export class MeetingSession {
     const requestId = newRequestId();
     // Take the snapshot now so a second question arriving during a slow disk write
     // cannot become part of the first. Some transcript events lag the delegation.
-    let excerpt = this.takeExcerpt(offsetMs);
+    const take = () => {
+      const taken = this.takeExcerpt(offsetMs);
+      if (taken?.segments.some(isPrivateMessage)) this.privateRequests.add(requestId);
+      return taken;
+    };
+    let excerpt = take();
     this.writing = this.writing.then(async () => {
       if (this.closed) return;
       if (!excerpt) {
@@ -275,15 +285,15 @@ export class MeetingSession {
         if (this.closed) return;
         // By now the words are here, but they can still be waiting for a name.
         await new Promise<void>(taken => {
-          const take = () => { excerpt = this.takeExcerpt(offsetMs); taken(); };
-          if (this.voice) this.voice.afterWords(take);
-          else take();
+          const retake = () => { excerpt = take(); taken(); };
+          if (this.voice) this.voice.afterWords(retake);
+          else retake();
         });
         if (this.closed) return;
       }
       if (!excerpt) throw new Error('No recent room input');
       const replyId = privateRequest(excerpt.segments);
-      this.pending.set(requestId, { delegationId, replyId, private: excerpt.segments.some(part => part.private), sending: false });
+      this.pending.set(requestId, { delegationId, replyId, sending: false });
       // The dashboard shows what the room said, not what someone wrote privately.
       if (!replyId) this.activities.set(requestId, {
         id: requestId, createdAt: new Date().toISOString(), state: 'pending',
@@ -293,7 +303,7 @@ export class MeetingSession {
         ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, ...excerpt,
       });
     }).catch(() => {
-      this.finish(requestId);
+      if (this.pending.has(requestId)) this.finish(requestId);
       const activity = this.activities.get(requestId);
       if (activity) activity.state = 'unanswered';
       if (this.closed) return;
