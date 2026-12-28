@@ -28,9 +28,10 @@ export function meetingPage({ displayName, avatarUrl, receiveScreen = false }: M
 <title>Anima AI</title>
 <style>
   body { margin:0; height:100vh; display:grid; place-items:center; background:radial-gradient(ellipse at 50% 45%,#144650,#092126 74%); color:#faf5eb; text-align:center; font:3.8vh sans-serif }
-  .avatar { display:grid; place-items:center; margin:auto; height:76vh; font:600 39vh Georgia; color:#103740; background:#bde8df; width:76vh; border-radius:50%; border:0.7vh solid #d58a62; box-shadow:0 0 0 2.4vh #fdd1a815; transition:box-shadow .2s }
+  .avatar { display:grid; place-items:center; margin:auto; height:76vh; font:600 39vh Georgia; color:#103740; background:#bde8df; width:76vh; border-radius:50%; border:0.7vh solid transparent; background-clip:padding-box; transition:box-shadow .2s }
   .avatar img { width:76vh; height:76vh; border-radius:50%; object-fit:cover }
-  main[data-speaking] .avatar { box-shadow:0 0 0 2.4vh #ffaf725e,0 0 0 5vh #ffb88422 }
+  main[data-speaking] .avatar { border-color:#ffaf72; box-shadow:0 0 0 1.6vh #ffaf72,0 0 0 5vh #ffaf7240 }
+  main:has(small:not(:empty)) .avatar { filter:grayscale(1) brightness(.55) }
   small { position:fixed; inset:auto 0 7vh; margin:auto; width:fit-content; padding:1.4vh 3vh; border-radius:5vh; background:#092126e6; color:#9ad5cc; font-size:5vh }
   small:empty { display:none }
 </style>
@@ -50,6 +51,7 @@ if (avatar.dataset.src) {
   image.src = avatar.dataset.src
 }
 // Zoom shows the name, and the ring who is talking. Words are for when something is missing.
+// They are too small to read in a gallery, so the picture turns grey with them.
 const label = document.querySelector('small')
 const zh = navigator.language.toLowerCase().startsWith('zh')
 if (zh) document.documentElement.lang = 'zh'
@@ -74,6 +76,7 @@ function stop(type) {
   if (failed) return
   failed = true
   label.textContent = zh ? '语音已断开' : 'Voice disconnected'
+  main.removeAttribute('data-speaking')
   if (type) send(type)
   clearTimeout(statsTimer)
   clearTimeout(retry)

@@ -449,13 +449,14 @@ test('Zoom media lists who is in the call, and a reconnect does not empty the li
   const { app, media } = await mediaApp();
   const controller = new AbortController();
   const lists: string[][] = [];
-  const stream = media.publish(options({ signal: controller.signal, onPeople: (names) => lists.push(names) }));
+  const audiences: string[] = [];
+  const stream = media.publish(options({ signal: controller.signal, onPeople: (names) => lists.push(names), onAudience: (mode) => audiences.push(mode) }));
   await app.listen({ host: '127.0.0.1', port: 0 });
   const address = app.server.address();
   assert.ok(address && typeof address !== 'string');
   const path = `ws://127.0.0.1:${address.port}` + new URL(stream.mixedAudioUrl).pathname;
   const person = (event: string, id: string, name?: string) =>
-    JSON.stringify({ event: 'participant_events.' + event, data: { bot: { id: 'bot-a' }, data: { participant: { id, name } } } });
+    JSON.stringify({ event: 'participant_events.' + event, data: { bot: { id: 'bot-a' }, data: { participant: { id, name }, timestamp: { relative: 1 } } } });
   const sockets: WebSocket[] = [];
   const connect = async () => { const socket = await open(path); sockets.push(socket); return socket; };
   const say = async (socket: WebSocket, ...events: string[]) => {
@@ -466,13 +467,17 @@ test('Zoom media lists who is in the call, and a reconnect does not empty the li
     const first = await connect();
     await say(first, person('join', 'bot-a', 'Nora (AI)'), person('join', '1', 'Alice'), person('join', '2'), person('update', '2', 'Bob'));
     assert.deepEqual(lists, [['Alice'], ['Alice', 'Unnamed'], ['Alice', 'Bob']]);
-    await say(first, person('leave', '1'));
-    assert.deepEqual(lists.at(-1), ['Bob']);
+    await say(first, person('leave', '1'), person('speech_on', '2', 'Bobby'), person('speech_off', '2', 'Bobby'));
+    assert.deepEqual(lists.slice(3), [['Bob'], ['Bobby']]);
+    assert.equal(audiences.at(-1), 'one-on-one');
     const closed = once(first, 'close'); first.terminate(); await closed;
     const second = await connect();
-    assert.deepEqual(lists.at(-1), ['Bob']);
-    await say(second, person('join', '2', 'Bob'), person('join', '3', 'Carol'));
-    assert.deepEqual(lists.at(-1), ['Bob', 'Carol']);
+    assert.equal(audiences.at(-1), 'team', 'somebody may have come unseen');
+    await say(second, person('join', '3', 'Carol'));
+    assert.deepEqual(lists.at(-1), ['Bobby', 'Carol'], 'Recall names only the newcomer');
+    await say(second, person('join', '2', 'Bobby'), person('leave', '3'));
+    assert.deepEqual(lists.at(-1), ['Bobby'], 'or everyone again');
+    assert.equal(audiences.at(-1), 'one-on-one');
   } finally {
     controller.abort();
     for (const socket of sockets) socket.terminate();

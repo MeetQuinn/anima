@@ -21,7 +21,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   posted: () => Promise<void>;
   page: () => Promise<string>;
   viewer: () => Promise<{ first: Buffer; socket: WebSocket }>;
-  fault: { stop: boolean; capture: boolean; post?: Promise<void>; endCapture?: () => void };
+  fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void };
 }) => Promise<void>) {
   const media = new ZoomMedia();
   const app = Fastify();
@@ -29,7 +29,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   const host = (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'ws:');
   const meeting = new AbortController();
   const calls: string[] = [];
-  const fault: { stop: boolean; capture: boolean; post?: Promise<void>; endCapture?: () => void } = { stop: false, capture: false };
+  const fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void } = { stop: false, capture: false };
   let path = '';
   const presentation = new MeetingPresentation({
     signal: meeting.signal, publicUrl: origin, output: media.output, localPresentation: access, botId: 'bot-a',
@@ -44,6 +44,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
       async stopPresenting(bot) {
         assert.equal(bot, 'bot-a');
         calls.push('delete');
+        await fault.delete;
         if (fault.stop) throw Error('secret');
       },
     },
@@ -169,16 +170,21 @@ test('Whoever shares learns why the picture never reached Zoom', (t) =>
   fixture('windows', async ({ presentation, fault, posted, calls }) => {
     const closed = assert.rejects(presentation.run(window), /window or display closed/);
     await posted();
+    let deleted!: () => void;
+    fault.delete = new Promise(resolve => { deleted = resolve; });
     fault.endCapture!();
     await closed;
-    assert.deepEqual(presentation.snapshot, { state: 'failed', error: 'The shared window or display closed.' });
     assert.deepEqual(calls, ['capture-window42', 'post', 'abort', 'delete']);
 
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const unopened = assert.rejects(presentation.run(url), /did not open the shared screen in time/);
+    await setImmediate();
+    assert.equal(calls.length, 4, 'a new share waits until the failed one is gone from Zoom');
+    deleted();
     while (calls.length < 5) await setImmediate();
     t.mock.timers.tick(20_000);
     await unopened;
-    assert.equal(presentation.snapshot.state, 'failed');
+    await setImmediate();
+    assert.deepEqual(presentation.snapshot, { state: 'failed', error: 'Recall did not open the shared screen in time. Try again.' });
     assert.deepEqual(calls.slice(4), ['post', 'delete']);
   }));

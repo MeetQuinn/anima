@@ -84,6 +84,8 @@ export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, 
   const activeSpeakers = new Map<string, MeetingSpeakerSignal>()
   const cameraOff = new Set<string>()
   const seenChats = new Set<string>()
+  // After a dropped connection somebody may have come unseen.
+  let certain = true
   let audience: ZoomAudience = 'team'
   let soleParticipant: { id: string; name: string } | undefined
 
@@ -95,8 +97,9 @@ export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, 
   }
 
   function updateAudience() {
-    const next: ZoomAudience = participants.size === 1 ? 'one-on-one' : 'team'
-    const id = participants.size === 1 ? participants.keys().next().value : undefined
+    const alone = certain && participants.size === 1
+    const next: ZoomAudience = alone ? 'one-on-one' : 'team'
+    const id = alone ? participants.keys().next().value : undefined
     const name = id && participants.get(id)
     // Speaker events can precede the corresponding join. Never assign another
     // participant's audio to the one person currently visible in the roster.
@@ -161,6 +164,7 @@ export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, 
               (payload.event === 'participant_events.update' && participants.has(id)))) {
             const name = participantName(data.participant.name) ?? participants.get(id)
             participants.set(id, name)
+            if (payload.event === 'participant_events.join') certain = true
             tellPeople()
             const active = activeSpeakers.get(id)
             if (active && active.name !== name && canSend()) {
@@ -205,7 +209,10 @@ export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, 
             const name = participantName(data.participant.name) ?? participants.get(id)
             const signal = speakerSignal(data, id, payload.event === 'participant_events.speech_on', name)
             if (signal && signal.id !== botId) {
-              if (name && participants.has(id)) participants.set(id, name)
+              if (name && participants.has(id) && participants.get(id) !== name) {
+                participants.set(id, name)
+                tellPeople()
+              }
               if (signal.active) activeSpeakers.set(signal.id, signal)
               else activeSpeakers.delete(signal.id)
               onSpeaker?.(signal)
@@ -227,13 +234,12 @@ export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, 
         ws.on('close', () => {
           if (source === ws) {
             source = undefined
-            // Recall reconnects by itself and names everyone again. Nobody has left, so private
-            // replies stay open and the last list of people stands.
+            // Recall reconnects by itself. Nobody has left, so private replies stay open and
+            // everyone stays on the list: we don't know that Recall names them all again.
             for (const id of participants.keys()) onScreenShare?.(id, false)
-            participants.clear()
+            certain = false
             for (const signal of activeSpeakers.values()) onSpeaker?.(inactive(signal))
             activeSpeakers.clear()
-            cameraOff.clear()
             updateCamera()
             updateAudience()
           }

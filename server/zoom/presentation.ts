@@ -60,6 +60,8 @@ export class MeetingPresentation {
       if (signal.aborted) throw new ZoomError('This meeting has ended.', 409);
       return { ...this.status, windows: sources.windows, displays: access === 'displays' ? sources.displays : [] };
     }
+    // A share that just failed may still be taking its page back from Zoom.
+    await this.current?.stopping;
     if (this.current) throw new ZoomError('Stop the current presentation before starting another.', 409);
     let settle!: () => void;
     const settled = new Promise<void>(resolve => { settle = resolve; });
