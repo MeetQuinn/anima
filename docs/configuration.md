@@ -99,9 +99,9 @@ DM and thread sends return an error rather than posting unheld.
 
 ## Concurrency (`runtime`)
 
-| Key                              | Type              | Default | What it does                                                                                                                                                                                         |
-| -------------------------------- | ----------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runtime.maxConcurrentAgentRuns` | integer, 1 to 100 | `10`    | Most agent turns running at once across all agents in this home. Each agent takes a slot before it claims its next inbox item; the rest wait queued. A higher limit admits waiting turns right away. |
+| Key                              | Type              | Default | What it does                                                                                                                                                                                                                                      |
+| -------------------------------- | ----------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runtime.maxConcurrentAgentRuns` | integer, 1 to 100 | `10`    | Most agent turns running at once across all agents in this home. An agent with work takes a slot before it claims its next inbox item. When none is free, agents get one in the order they asked. A higher limit admits waiting turns right away. |
 
 ## Providers (`providerCommands`, `providerArgs`, `providerContextLimits`)
 

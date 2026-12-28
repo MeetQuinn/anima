@@ -51,6 +51,7 @@ import {
 import { readNamesFor } from './observed-readable-names.js';
 import { backfillActiveSlackWakeJournal } from './cursor-wake-journal-backfill.js';
 import { LinearStore } from '../storage/schema/linear.store.js';
+import type { TakeNextRunnableInput } from '../storage/schema/wake-queue.store.js';
 
 // Executor for one agent: claims queued inbox items, runs the provider runtime,
 // appends follow-up items into the active run, and settles item lifecycle state.
@@ -282,6 +283,9 @@ export class AgentRuntimeWorker {
       const drainActive = await this.readDrainActive();
       if (this.closing || this.intakePaused || drainActive) return false;
     }
+    // Slots go out in the order they are asked for. An idle agent that asked would hold a place
+    // from before its next message arrived, ahead of agents whose messages came first.
+    if (!await this.queue.hasRunnable(this.claimInput())) return false;
     const releaseRunSlot = await this.runLimiter.acquire();
     try {
       {
@@ -310,14 +314,18 @@ export class AgentRuntimeWorker {
     return readRestartDrainActive(this.options.isRestartDrainActive);
   }
 
-  private async takeNextRunnable(): Promise<InboxItem | undefined> {
-    const result = await this.queue.takeNextRunnable({
+  private claimInput(): TakeNextRunnableInput {
+    return {
       currentWorkerId: this.workerId,
       isWorkerAlive: this.workerIsAlive,
       onReadSettled: (items) => this.settledWithoutRun(items),
       staleRunningMs: STALE_RUNNING_RECOVERY_MS,
       workerId: this.workerId,
-    });
+    };
+  }
+
+  private async takeNextRunnable(): Promise<InboxItem | undefined> {
+    const result = await this.queue.takeNextRunnable(this.claimInput());
     // Before the claimed item's context is prepared, so that it shows what was missed.
     if (result) {
       await rewindUnreadCursors({ agentId: this.options.agentId, queue: this.queue }).catch((error: unknown) => {

@@ -360,15 +360,20 @@ export class WakeQueueStore {
       .sort((a, b) => itemSortAt(a).localeCompare(itemSortAt(b)));
   }
 
+  /** Whether takeNextRunnable has anything to do. Claims and changes nothing. */
+  async hasRunnable(input: TakeNextRunnableInput): Promise<boolean> {
+    const file = await this.read();
+    // Said here and not on every read: `anima` commands read the queue in their own process.
+    warnAboutUnreadable(this.agentId, file.unreadable);
+    return hasPotentialRunnableWork(file, input, (input.now ?? new Date()).getTime());
+  }
+
   async takeNextRunnable(input: TakeNextRunnableInput): Promise<TakeNextRunnableResult> {
     let result: TakeNextRunnableResult | undefined;
     const now = input.now ?? new Date();
     const nowText = now.toISOString();
     const nowMs = now.getTime();
-    const file = await this.read();
-    // Said here and not on every read: `anima` commands read the queue in their own process.
-    warnAboutUnreadable(this.agentId, file.unreadable);
-    if (!hasPotentialRunnableWork(file, input, nowMs)) return { recovered: [], settled: [] };
+    if (!await this.hasRunnable({ ...input, now })) return { recovered: [], settled: [] };
 
     await this.update((current) => {
       const next = { ...current.items };

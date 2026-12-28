@@ -194,6 +194,10 @@ export class WakeQueueService {
     return this.store.list();
   }
 
+  hasRunnable(input: TakeNextRunnableInput): Promise<boolean> {
+    return this.store.hasRunnable(input);
+  }
+
   async takeNextRunnable(input: TakeNextRunnableInput): Promise<InboxItem | undefined> {
     const { item, settled } = await this.store.takeNextRunnable(input);
     if (settled.length > 0) input.onReadSettled?.(settled);

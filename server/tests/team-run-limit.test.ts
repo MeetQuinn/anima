@@ -194,6 +194,51 @@ test('runtime workers keep an eleventh provider run queued and release a slot af
   });
 });
 
+test('waiting agents run in the order their work arrived, even if one was idle in between', async () => {
+  await withTempAnimaHome(async (stateDir) => {
+    const limiter = new TeamRunLimiter(1);
+    const order: string[] = [];
+    const agent = (agentId: string) => {
+      const runtime = new ControlledRuntime();
+      const worker = new AgentRuntimeWorker({
+        agentId, agentRuntime: runtime, onItemStarted: async () => { order.push(agentId); },
+        pollIntervalMs: 10_000, queue: queueFor(agentId), stateDir, workerId: `${agentId}-worker`,
+      }, silentLogger, limiter);
+      const message = (ts: string) => enqueueInbox(makeSlackEvent({
+        channelId: `D-${agentId}`, eventId: `evt-${agentId}`, teamId: 'T-demo', text: 'work', ts, userId: 'U1',
+      }), { agentId, stateDir });
+      return { runtime, worker, message };
+    };
+    const [busy, first, idle] = [agent('busy'), agent('first'), agent('idle')];
+    const drains: Promise<number>[] = [];
+    try {
+      await busy.message('1770000200.000001');
+      drains.push(busy.worker.drainOnce());
+      await waitFor(() => busy.runtime.calls.length === 1, { description: 'the only slot to be taken' });
+
+      // The regular poll of an agent without work.
+      const poll = idle.worker.drainOnce();
+      assert.equal(await Promise.race([poll, sleep(1_000).then(() => 'still waiting for a slot')]), 0);
+
+      await first.message('1770000201.000001');
+      drains.push(first.worker.drainOnce());
+      await sleep(50);
+      await idle.message('1770000202.000001');
+      drains.push(idle.worker.drainOnce());
+      await sleep(50);
+
+      for (const { runtime } of [busy, first, idle]) {
+        await waitFor(() => runtime.calls.length === 1, { description: 'the next agent to start' });
+        runtime.finishNext();
+      }
+      await Promise.all(drains);
+      assert.deepEqual(order, ['busy', 'first', 'idle']);
+    } finally {
+      await Promise.all([busy, first, idle].map(({ worker }) => worker.close()));
+    }
+  });
+});
+
 test('an active run appends follow-ups without consuming another team slot', async () => {
   await withTempAnimaHome(async (stateDir) => {
     const limiter = new TeamRunLimiter();
