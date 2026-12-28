@@ -374,7 +374,7 @@ function PresentationControl({ agentId, meetingId, presentation }: {
     onSettled: () => client.invalidateQueries({ queryKey: zoomStatusKey(agentId) }),
   });
   const stopping = presentation.state === 'stopping' || stop.isPending;
-  const target = presentation.source === 'url' ? 'webpage' : `${presentation.source} ${presentation.id}`;
+  const target = presentation.source === 'url' ? 'webpage' : presentation.source === 'browser' ? 'its own browser' : `${presentation.source} ${presentation.id}`;
   const label = stopping ? 'Stopping…' : presentation.state === 'starting' ? 'Starting…'
     : presentation.state === 'failed' ? 'Screen sharing' : 'Sharing';
   return (

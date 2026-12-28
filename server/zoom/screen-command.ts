@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { PublicHttpsUrl } from '../../shared/public-url.js';
 import { ScreenStatus } from '../../shared/zoom.js';
 
+/** The debugging address of a browser on this computer, as Chrome prints it. */
+const BrowserAddress = z.string().max(300).regex(/^ws:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}\/devtools\/browser\/[\w-]+$/);
 const sourceId = z.int().positive().max(0xffff_ffff);
 export const ScreenCommand = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('list') }).strict(),
@@ -10,6 +12,7 @@ export const ScreenCommand = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('window'), id: sourceId }).strict(),
   z.object({ kind: z.literal('display'), id: sourceId }).strict(),
   z.object({ kind: z.literal('url'), url: PublicHttpsUrl }).strict(),
+  z.object({ kind: z.literal('browser'), address: BrowserAddress }).strict(),
 ]);
 export type ScreenCommand = z.infer<typeof ScreenCommand>;
 

@@ -72,12 +72,14 @@ Anima doesn't save video or sound.
 
 ## Let it share its screen
 
-It can show a public web page in the call without any setup. To let it show windows from the computer that runs Anima, turn on **Present from this Mac**.
+It can open a browser of its own and show a web page, a document, or something it made, without any setup. Ask: "Show us your draft and walk us through it." You see the page while it scrolls and clicks. It can't see or show your own browser this way.
+
+To let it show windows from the computer that runs Anima, turn on **Present from this Mac**.
 
 - **Windows only** lets it show one window at a time, and see the names of the others.
 - **Windows and displays** also lets it show a whole screen, including your notifications.
 
-Then ask: "Share the browser window with our prototype." Someone in the call has to allow it to share. To stop, ask it, or select **Stop sharing** in the dashboard.
+Then ask: "Share the Figma window." Someone in the call has to allow it to share. To stop, ask it, or select **Stop sharing** in the dashboard.
 
 ## After the call
 
@@ -91,7 +93,7 @@ If Anima can't tell who spoke, you'll see **Room**. A transcript can miss words 
 | ---------------------------- | ---------------------------------------------------------------------------- |
 | It says it's busy            | It's in another call. It can only join one at a time.                        |
 | It joined but doesn't answer | Check that you approved the recording request in Zoom, then say its name.    |
-| It can't show a web page     | Some sites don't allow it. Ask it to share the browser window instead.       |
+| It can't show a web page     | Some sites don't allow it. Ask it to open the page in its own browser.       |
 | It dropped out of the call   | Ask it why, and send it the link again if you still need it.                 |
 | You want it out of the call  | Ask it to leave, or open **Zoom** on their **Profile** and select **Leave**. |
 

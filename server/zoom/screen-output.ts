@@ -15,7 +15,8 @@ function viewer(socketPath: string) {
 const screenImage = document.querySelector('img');
 const socket = new WebSocket('wss://' + location.host + '${socketPath}');
 let webpage;
-let pending = false;
+let drawing = false;
+let next;
 let timer;
 function clearFrame() {
   clearTimeout(timer);
@@ -36,19 +37,25 @@ socket.onmessage = async ({data}) => {
     timer = setTimeout(clearFrame, 6000);
     return;
   }
-  if (pending || webpage) return;
-  pending = true;
-  const url = URL.createObjectURL(data);
-  try {
-    const image = new Image();
-    image.src = url;
-    await image.decode();
-    if (socket.readyState !== WebSocket.OPEN) { URL.revokeObjectURL(url); return; }
-    clearFrame();
-    screenImage.src = url;
-    timer = setTimeout(clearFrame, 6000);
-  } catch { URL.revokeObjectURL(url); }
-  finally { pending = false; }
+  if (webpage) return;
+  // Skip pictures it has no time for, but never the last: a still page sends no other.
+  next = data;
+  if (drawing) return;
+  drawing = true;
+  while (next) {
+    const url = URL.createObjectURL(next);
+    next = undefined;
+    try {
+      const image = new Image();
+      image.src = url;
+      await image.decode();
+      if (socket.readyState !== WebSocket.OPEN) { URL.revokeObjectURL(url); break; }
+      clearFrame();
+      screenImage.src = url;
+      timer = setTimeout(clearFrame, 6000);
+    } catch { URL.revokeObjectURL(url); }
+  }
+  drawing = false;
 };
 socket.onclose = clearFrame;
 </script>`;
@@ -87,8 +94,16 @@ export class ScreenOutput {
     const path = '/webhooks/zoom/' + token() + '/frames';
     const server = new WebSocketServer({ noServer: true, clientTracking: false, maxPayload: 256 });
     let viewer: WebSocket | undefined;
-    // ScreenCaptureKit may not emit another frame while the selected window is static.
-    let initialFrame: Buffer | undefined;
+    // A still window or page sends no other frame, so the newest one always gets through.
+    let newest: Buffer | undefined;
+    let sending = false;
+    const sendNewest = () => {
+      if (!newest || sending || viewer?.readyState !== WebSocket.OPEN) return;
+      const frame = newest;
+      newest = undefined;
+      sending = true;
+      viewer.send(frame, () => { sending = false; sendNewest(); });
+    };
     let heartbeat: NodeJS.Timeout | undefined;
     this.pages.set(key, path);
     this.sockets.set(path, (req, socket, head) => {
@@ -101,8 +116,7 @@ export class ScreenOutput {
         viewer = ws;
         // Recall grants meeting audio to top-level pages. Never navigate one to an arbitrary URL.
         if (webpage) ws.send(new URL(webpage).href);
-        else if (initialFrame) ws.send(initialFrame);
-        initialFrame = undefined;
+        else sendNewest();
         connected();
         let alive = true;
         ws.on('pong', () => { alive = true; });
@@ -119,7 +133,7 @@ export class ScreenOutput {
     signal.addEventListener('abort', () => {
       this.pages.delete(key);
       this.sockets.delete(path);
-      initialFrame = undefined;
+      newest = undefined;
       clearInterval(heartbeat);
       viewer?.terminate();
       server.close();
@@ -128,8 +142,8 @@ export class ScreenOutput {
       url: origin + '/webhooks/zoom/' + key + '/present',
       send(jpeg: Buffer) {
         if (signal.aborted) return;
-        if (!viewer) initialFrame = jpeg;
-        else if (viewer.readyState === WebSocket.OPEN && !viewer.bufferedAmount) viewer.send(jpeg);
+        newest = jpeg;
+        sendNewest();
       },
     };
   }

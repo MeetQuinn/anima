@@ -1,4 +1,5 @@
 import type { ScreenStatus, ZoomStatus } from '../../shared/zoom.js';
+import { captureBrowser } from './browser-capture.js';
 import { ZoomError } from './invite.js';
 import type { createRecall } from './recall.js';
 import { captureScreen, listScreenSources } from './screen-capture.js';
@@ -14,6 +15,7 @@ interface PresentationOptions {
   botId: string;
 }
 
+type Source = Extract<ScreenCommand, { kind: 'window' | 'display' | 'url' | 'browser' }>;
 type Share = {
   cancel: AbortController;
   /** The picture is on its way to Zoom, or sharing has ended. */
@@ -28,7 +30,7 @@ type Share = {
 // With the wait for a first frame, this stays under the local bridge's 40 seconds.
 const CONNECT_TIMEOUT_MS = 20_000;
 
-const local = { captureScreen, listScreenSources };
+const local = { captureScreen, listScreenSources, captureBrowser };
 
 // Each instance owns exactly one meeting. Never look up a new bot during an async start or stop.
 export class MeetingPresentation {
@@ -49,7 +51,8 @@ export class MeetingPresentation {
       if (this.status.error) throw new ZoomError(this.status.error, 502);
       return this.status;
     }
-    if (command.kind !== 'url' && (!access || access === 'off')) {
+    const showsThisMac = command.kind === 'list' || 'id' in command;
+    if (showsThisMac && (!access || access === 'off')) {
       throw new ZoomError('Enable “Present from this Mac” in Zoom settings before the meeting to use local windows or displays.', 403);
     }
     if (command.kind === 'display' && access !== 'displays') {
@@ -68,7 +71,7 @@ export class MeetingPresentation {
     const share: Share = { cancel: new AbortController(), settled, settle };
     this.current = share;
     this.status = { state: 'starting', source: command.kind };
-    if (command.kind !== 'url') this.status.id = command.id;
+    if ('id' in command) this.status.id = command.id;
     const active = AbortSignal.any([signal, share.cancel.signal]);
     active.addEventListener('abort', share.settle, { once: true });
     const { botId, recall } = this.options;
@@ -89,7 +92,7 @@ export class MeetingPresentation {
     }
   }
 
-  private async presentationPage(target: Extract<ScreenCommand, { id: number } | { url: string }>, share: Share, active: AbortSignal) {
+  private async presentationPage(target: Source, share: Share, active: AbortSignal) {
     const { output, publicUrl } = this.options;
     const fail = (reason: string) => {
       if (!active.aborted) void this.stop(share, reason);
@@ -107,7 +110,7 @@ export class MeetingPresentation {
     return page.url;
   }
 
-  private async startCapture(target: Extract<ScreenCommand, { id: number }>, active: AbortSignal,
+  private async startCapture(target: Exclude<Source, { kind: 'url' }>, active: AbortSignal,
     send: (frame: Buffer) => void, fail: (reason: string) => void) {
 
     // Fail locally on missing permission or a stale window before changing Zoom output.
@@ -119,7 +122,7 @@ export class MeetingPresentation {
       };
       active.addEventListener('abort', cancelled, { once: true });
       let started = false;
-      void this.host.captureScreen(target, active, frame => {
+      const show = (frame: Buffer) => {
         if (active.aborted) return;
         if (!started) {
           started = true;
@@ -128,7 +131,10 @@ export class MeetingPresentation {
           resolve();
         }
         send(frame);
-      }).then(() => { if (!active.aborted) throw new ZoomError('Screen capture ended.'); }).catch(error => {
+      };
+      const capture = target.kind === 'browser' ? this.host.captureBrowser(target.address, active, show)
+        : this.host.captureScreen(target, active, show);
+      void capture.then(() => { if (!active.aborted) throw new ZoomError('Screen capture ended.'); }).catch(error => {
         const message = error instanceof ZoomError ? error.message : 'Screen capture failed.';
         if (started) fail(message);
         else reject(new ZoomError(message));

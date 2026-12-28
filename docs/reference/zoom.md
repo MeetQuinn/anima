@@ -64,6 +64,8 @@ Recall sends the video to Anima. Anima forwards only the selected view and disca
 
 ## Sharing a screen
 
+A teammate can show a headless browser of its own, from Anima's computer. The call sees the tab it's using, up to ten pictures a second, including any page it's signed in to there. This needs no setting, works on Linux, and works while a Mac is locked. Anima reads the picture from the browser's debugging address on the same computer. It refuses a browser with a window, because that can be somebody's own.
+
 A public HTTPS page that allows embedding opens in an isolated frame, without your browser session. It needs no access to the Mac.
 
 **Present from this Mac** needs the Swift toolchain and macOS Screen Recording permission. In **System Settings → Privacy & Security → Screen & System Audio Recording**, Anima may be listed as `node` or as the terminal that runs it.

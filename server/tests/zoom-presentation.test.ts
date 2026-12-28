@@ -12,6 +12,7 @@ import type { ScreenTarget } from '../zoom/screen-capture.js';
 const origin = 'https://meet.example.com';
 const window = { kind: 'window', id: 42 } as const;
 const url = { kind: 'url', url: 'https://example.org/a' } as const;
+const browser = { kind: 'browser', address: 'ws://127.0.0.1:9222/devtools/browser/a1' } as const;
 const firstFrame = Buffer.from('test jpeg');
 
 async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
@@ -21,7 +22,7 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   posted: () => Promise<void>;
   page: () => Promise<string>;
   viewer: () => Promise<{ first: Buffer; socket: WebSocket }>;
-  fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void };
+  fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void; send?: (data: Buffer) => void };
 }) => Promise<void>) {
   const media = new ZoomMedia();
   const app = Fastify();
@@ -29,8 +30,21 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
   const host = (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http:', 'ws:');
   const meeting = new AbortController();
   const calls: string[] = [];
-  const fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void } = { stop: false, capture: false };
+  const fault: { stop: boolean; capture: boolean; post?: Promise<void>; delete?: Promise<void>; endCapture?: () => void; send?: (data: Buffer) => void } = { stop: false, capture: false };
   let path = '';
+  const capture = async (source: string, signal: AbortSignal, send: (data: Buffer) => void) => {
+    calls.push('capture-' + source);
+    if (fault.capture) throw new ZoomError('Window unavailable');
+    fault.send = send;
+    send(firstFrame);
+    await new Promise<void>((resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        calls.push('abort');
+        resolve();
+      });
+      fault.endCapture = () => reject(new ZoomError('The shared window or display closed.'));
+    });
+  };
   const presentation = new MeetingPresentation({
     signal: meeting.signal, publicUrl: origin, output: media.output, localPresentation: access, botId: 'bot-a',
     recall: {
@@ -53,17 +67,11 @@ async function fixture(access: 'off' | 'windows' | 'displays', body: (context: {
       calls.push('list');
       return { windows: [{ id: 42, title: 'demo', app: 'Browser', onScreen: true }], displays: [{ id: 1, width: 1920, height: 1080 }] };
     },
-    async captureScreen(target: ScreenTarget, signal: AbortSignal, send: (data: Buffer) => void) {
-      calls.push('capture-' + target.kind + target.id);
-      if (fault.capture) throw new ZoomError('Window unavailable');
-      send(firstFrame);
-      await new Promise<void>((resolve, reject) => {
-        signal.addEventListener('abort', () => {
-          calls.push('abort');
-          resolve();
-        });
-        fault.endCapture = () => reject(new ZoomError('The shared window or display closed.'));
-      });
+    captureScreen(target: ScreenTarget, signal: AbortSignal, send: (data: Buffer) => void) {
+      return capture(target.kind + target.id, signal, send);
+    },
+    captureBrowser(address: string, signal: AbortSignal, send: (data: Buffer) => void) {
+      return capture(address, signal, send);
     },
   });
   // Recall has the request, and has not opened the page yet.
@@ -131,6 +139,25 @@ test('An isolated public webpage works with Mac access off and viewer loss stops
     await once(socket, 'close');
     await t.waitFor(() => assert.equal(presentation.snapshot.state, 'failed'), { timeout: 2000 });
     assert.deepEqual(calls, ['post', 'delete']);
+  }));
+
+test('An agent shows its own browser with Mac access off, and a still page keeps its newest picture', () =>
+  fixture('off', async ({ presentation, calls, fault, posted, viewer }) => {
+    const start = presentation.run(browser);
+    await posted();
+    // Nobody is looking yet. The page moves on, then stands still.
+    fault.send!(Buffer.from('older'));
+    fault.send!(Buffer.from('newer'));
+    const { first, socket } = await viewer();
+    assert.deepEqual(await start, { state: 'sharing', source: 'browser' });
+    assert.equal(String(first), 'newer');
+    const last = new Promise<void>(resolve => {
+      socket.on('message', (data, binary) => { if (binary && String(data) === 'frame 50') resolve(); });
+    });
+    for (let i = 1; i <= 50; i++) fault.send!(Buffer.from('frame ' + i));
+    await last;
+    await presentation.run({ kind: 'stop' });
+    assert.deepEqual(calls, ['capture-' + browser.address, 'post', 'abort', 'delete']);
   }));
 
 test('A late start cannot override stop. A failed remote stop is retriable and local capture ends immediately', () =>

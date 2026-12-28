@@ -154,6 +154,7 @@ export const groups = {
     'url-routes.test.js',
     'write-root.test.js',
     'screen-capture.test.js',
+    'zoom-browser-capture.test.js',
     'zoom-cli.test.js',
     'zoom-faces.test.js',
     'zoom-live.test.js',
