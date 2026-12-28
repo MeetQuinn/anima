@@ -2055,6 +2055,9 @@ test('automatic rate-limit retry delivers the request after its context cursor h
   await withEnabledStore(async (store, agentId, _queue, stateDir) => {
     let claimAt: Date | undefined;
     const queue = new class extends WakeQueueService {
+      override async hasRunnable(input: Parameters<WakeQueueService['hasRunnable']>[0]) {
+        return super.hasRunnable({ ...input, now: claimAt ?? input.now });
+      }
       override async takeNextRunnable(input: Parameters<WakeQueueService['takeNextRunnable']>[0]) {
         return super.takeNextRunnable({ ...input, now: claimAt ?? input.now });
       }
