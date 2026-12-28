@@ -35,9 +35,10 @@ export const TranscriptFragment = z.object({
 });
 export type TranscriptFragment = z.infer<typeof TranscriptFragment>;
 
-/** The private message a request is about, when that was the last thing anyone said. */
+/** The private message a request is about, when nobody said anything to the room. */
 export function privateRequest(excerpt: TranscriptFragment[]) {
-  return excerpt.filter(part => part.speaker === 'room' && part.text.trim()).at(-1)?.replyId;
+  const asked = excerpt.filter(part => part.speaker === 'room' && part.text.trim());
+  return asked.every(part => part.private) ? asked.at(-1)?.replyId : undefined;
 }
 
 export const MeetingActivityRequest = z.object({

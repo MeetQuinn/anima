@@ -75,7 +75,7 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(instructions, /Do not delegate/);
     assert.match(instructions, /changes and cancellations/);
     assert.match(instructions, /delegate instead of saying you can't/);
-    assert.match(instructions, /private message only while its sender is the only other person here/);
+    assert.match(instructions, /private chat, which only you and one person can see/);
     assert.doesNotMatch(instructions, /You cannot control/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
@@ -291,6 +291,33 @@ test('Words wait for a name only while more than one other person is there', { t
     assert.equal(transcript.length, 1);
     live.flush();
     assert.equal(transcript.length, 2);
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
+test('Only the delegation after a private message goes without the voice saying so', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    const delegated: string[] = [];
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl, { onDelegate: (id: string) => delegated.push(id) }));
+    const [peer] = await connected as [WebSocket];
+    const sent: Array<Record<string, unknown>> = [];
+    peer.on('message', raw => {
+      const { event_id, ...event } = JSON.parse(raw.toString());
+      assert.ok(event_id);
+      sent.push(event);
+    });
+    const ask = async (id: string) => {
+      peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id } }));
+      await until(() => delegated.includes(id));
+    };
+    const delay = (acknowledgement_delay_ms: number) => ({ type: 'session.update', session: { delegation: { type: 'client', acknowledgement_delay_ms } } });
+    await ask('spoken');
+    live.delegateQuietly();
+    await ask('private');
+    await ask('spoken-again');
+    await until(() => sent.length === 3);
+    await wait(20);
+    assert.deepEqual(sent, [delay(800), { type: 'session.thinking.append', delegation_id: 'private', content: '' }, delay(0)]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 

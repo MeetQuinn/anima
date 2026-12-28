@@ -73,11 +73,12 @@ REPLY
 
 A direct Zoom message to you reaches your voice too, like everything else in the
 call, and your voice hands it over when it needs a reply. It stays out of the
-public meeting transcript. Your voice doesn't mention it while others are there,
-so keep it out of the updates you send to the room. Reply with its `replyId` so
-only its sender sees the answer. Zoom meeting chat can be disabled by
-the host or unavailable to an anonymous participant. If chat delivery fails,
-do not repeat private text aloud or post it publicly.
+public meeting transcript. Everyone in the call hears what you send to your
+voice. Reply with its `replyId` so only its sender sees the answer. If the
+request also has something said to the room, finish the request as well. Zoom
+meeting chat can be disabled by the host or unavailable to an anonymous
+participant. If chat delivery fails, do not repeat private text aloud or post it
+publicly.
 
 Ordinary output stays out of Zoom. Use the command in the request to send a
 verified result or ask a question. Write it as you would say it to the people in

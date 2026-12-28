@@ -103,7 +103,7 @@ function mocks() {
       assert.equal(role, 'Engineer');
       calls.connects++;
       return {
-        answer: 'answer', close() {}, flush() {}, afterWords: run => run(), setSpeakerSignal() {},
+        answer: 'answer', close() {}, flush() {}, afterWords: run => run(), delegateQuietly: () => { updates.push(['quiet', '']); }, setSpeakerSignal() {},
         setAudience: mode => { audiences.push(mode); },
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
@@ -1083,6 +1083,7 @@ test('The agent does not mistake its own chat for someone else, or someone with 
     stream.onChat!({ participantId: '1', name: 'Alice', to: 'everyone', text });
     stream.onChat!({ participantId: '2', name: 'nora (AI)', to: 'everyone', text: 'Which build?' });
     assert.equal(updates.length, 3);
+    assert.ok(!updates.some(([kind]) => kind === 'quiet'), 'public chat is handed over as usual');
     const { id } = (await zoom.status('nora')).meeting!;
     assert.deepEqual(zoom.liveConversation('nora', id!)?.segments.map(line => [line.speaker, line.speakerName, line.text]), [
       ['agent', undefined, text], ['room', 'Alice', text], ['room', 'nora (AI)', 'Which build?'],
@@ -1107,8 +1108,9 @@ test('A private Zoom message goes through the voice and is answered only by its 
 
     // The voice hears of it and decides. Nothing reaches the agent before that.
     dm('41');
-    await until(() => updates.length === 1);
-    assert.match(updates[0]![1], /private Zoom chat.*Keep this private/);
+    await until(() => updates.length === 2);
+    assert.equal(updates[0]![0], 'quiet', 'the voice will not say aloud that it hands this over');
+    assert.match(updates[1]![1], /private Zoom chat.*Keep this private/);
     await wait(20);
     assert.deepEqual(await queue.list().then(items => items.filter(item => item.kind !== 'meeting_joined')), []);
     voice.onDelegate('private', 0);
@@ -1130,8 +1132,8 @@ test('A private Zoom message goes through the voice and is answered only by its 
     await assert.rejects(zoom.context('nora', { kind: 'result', requestId: first.requestId, text: 'no', meetingId }), /no longer pending/);
     assert.deepEqual(calls.chat, [['bot-1', 'private response', '41']]);
     // The voice knows the answer too, on the request it made.
-    assert.deepEqual([updates[1]![0], updates[1]![2]], ['inform', 'private']);
-    assert.match(updates[1]![1], /You sent this in private Zoom chat.*private response/);
+    assert.deepEqual([updates[2]![0], updates[2]![2]], ['inform', 'private']);
+    assert.match(updates[2]![1], /You sent this in private Zoom chat.*private response/);
 
     // Its own request ID stays private as well, and never falls back to everyone.
     dm('42');
@@ -1143,15 +1145,16 @@ test('A private Zoom message goes through the voice and is answered only by its 
     assert.equal(calls.chat.length, 1);
     await zoom.context('nora', { kind: 'cancel', requestId: second.requestId, text: 'They left.', meetingId });
 
-    // Words said after a private message make it a request for the room.
-    dm('43');
+    // Anything said to the room, before or after a private message, keeps its own answer.
     voice.onTranscript({ speaker: 'room', startMs: 5000, endMs: 5800, text: 'Did you see my message?' });
+    dm('43');
     voice.onDelegate('spoken', 6000);
     await until(async () => (await requests()).length === 3);
     const third = (await requests())[2]!;
     const mixed = buildCodeAgentDeliveryPrompt(third);
     const later = third.segments.find(part => part.replyId)!.replyId!;
     assert.ok(mixed.includes(later) && mixed.includes('zoom chat reply ' + third.requestId));
+    assert.match(mixed, /That does not finish this request/);
     await zoom.chat('nora', { kind: 'reply', requestId: later, text: 'Got it' });
     assert.deepEqual(calls.chat.at(-1), ['bot-1', 'Got it', '43']);
     await zoom.context('nora', { kind: 'result', requestId: third.requestId, text: 'Yes, I answered there.', meetingId });

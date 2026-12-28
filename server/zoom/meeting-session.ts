@@ -23,10 +23,10 @@ function newRequestId() {
 // The full message goes to the backend. Bound this context update in UTF-8
 // bytes so even unusual pasted text fits Live's token limit.
 function chatContext(line: TranscriptFragment) {
-  const where = line.private ? 'private' : 'public';
-  const prefix = line.speaker === 'agent' ? `You sent this in ${where} Zoom chat. No need to repeat it aloud. `
-    : line.private ? 'Someone wrote to you alone in private Zoom chat. Delegate if it needs a reply. '
-      : 'Someone typed in public Zoom chat. Decide whether to respond or delegate. ';
+  const where = line.private ? 'private Zoom chat, which only one other person can see' : 'public Zoom chat';
+  const prefix = line.speaker === 'agent' ? `You sent this in ${where}. No need to repeat it aloud. `
+    : line.private ? `Someone typed in ${where}. Delegate if it needs a reply. `
+      : `Someone typed in ${where}. Decide whether to respond or delegate. `;
   const text = prefix + JSON.stringify({ name: line.speakerName?.slice(0, 64), text: line.text });
   if (Buffer.byteLength(text) <= 480) return text;
   let preview = '';
@@ -146,6 +146,8 @@ export class MeetingSession {
     }
     const requestId = newRequestId();
     this.privateReplies.set(requestId, { participantId, sending: false });
+    // "Let me check your notice period" would tell the room what the message said.
+    this.voice?.delegateQuietly();
     void this.takeChat({ speaker: 'room', text, private: true, replyId: requestId }, message).then(told => {
       // Nobody else would tell the agent. Skip it if a request took the message along.
       const turn = this.recent.find(part => part.replyId === requestId);
