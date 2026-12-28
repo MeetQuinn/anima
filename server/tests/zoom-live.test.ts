@@ -74,6 +74,9 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(instructions, /Delegate to the backend/);
     assert.match(instructions, /Do not delegate/);
     assert.match(instructions, /changes and cancellations/);
+    assert.match(instructions, /delegate instead of saying you can't/);
+    assert.match(instructions, /private chat, which only you and one person can see/);
+    assert.doesNotMatch(instructions, /You cannot control/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
     assert.doesNotMatch(instructions, /Design review|guided chat/);
@@ -291,6 +294,37 @@ test('Words wait for a name only while more than one other person is there', { t
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
+test('While it is told to be quiet the voice delegates without saying so', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    const delegated: string[] = [];
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl, { onDelegate: (id: string) => delegated.push(id) }));
+    const [peer] = await connected as [WebSocket];
+    const sent: Array<Record<string, unknown>> = [];
+    peer.on('message', raw => {
+      const { event_id, ...event } = JSON.parse(raw.toString());
+      assert.ok(event_id);
+      sent.push(event);
+    });
+    const ask = async (id: string) => {
+      peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id } }));
+      await until(() => delegated.includes(id));
+    };
+    const delay = (acknowledgement_delay_ms: number) => ({ type: 'session.update', session: { delegation: { type: 'client', acknowledgement_delay_ms } } });
+    await ask('spoken');
+    live.setQuiet(true);
+    live.setQuiet(true);
+    await ask('private');
+    await ask('private-again');
+    live.setQuiet(false);
+    await ask('spoken-again');
+    await until(() => sent.length === 4);
+    await wait(20);
+    const told = (delegation_id: string) => ({ type: 'session.thinking.append', delegation_id, content: 'Your backend has this now and answers it where it was asked.' });
+    assert.deepEqual(sent, [delay(800), told('private'), told('private-again'), delay(0)]);
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
 test('GPT Live forwards independent duplicate delegations without backend narration', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: Array<[string, number | undefined]> = [];
@@ -316,11 +350,10 @@ test('GPT Live confirms typed updates, rejects provider errors, and updates audi
     const received: Array<Record<string, unknown>> = [];
     peer.on('message', (raw) => {
       const event = JSON.parse(raw.toString()); received.push(event);
-      if (event.type === 'session.thinking.append') peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
-      if (event.type === 'session.commentary.append' && event.content === 'nope') {
+      if (event.content === 'Result: nope') {
         peer.send(JSON.stringify({ type: 'error', client_event_id: event.event_id, error: { code: 'invalid', message: 'bad update' } }));
-      } else if (event.type === 'session.commentary.append') {
-        peer.send(JSON.stringify({ type: 'session.commentary.appended', client_event_id: event.event_id }));
+      } else if (event.type === 'session.thinking.append') {
+        peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
       }
     });
     await live.update('inform', 'fact', 'one');
@@ -340,8 +373,9 @@ test('GPT Live confirms typed updates, rejects provider errors, and updates audi
     const audience = received.find(event => event.type === 'session.instructions.append');
     assert.equal(audience?.delegation_id, null);
     assert.equal(audience?.content, 'This is currently a one-on-one conversation.');
-    assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => event.content), ['fact', 'Progress: halfway', 'Cancelled: superseded']);
-    assert.deepEqual(received.filter((event) => event.type === 'session.commentary.append').map((event) => event.content), ['done', 'nope', boundary]);
+    // A result is context too. Commentary would ask the voice to say it.
+    assert.deepEqual(received.filter((event) => event.type !== 'session.instructions.append').map((event) => [event.type, event.content]),
+      ['fact', 'Progress: halfway', 'Cancelled: superseded', 'Result: done', 'Result: nope', 'Result: ' + boundary].map(content => ['session.thinking.append', content]));
     const closed = once(peer, 'close'); live.close(); await closed;
     await assert.rejects(() => live.update('inform', 'later'), /session closed/);
   }));

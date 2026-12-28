@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import type { LiveQuery, LiveTranscript, MeetingActivityRequest, MeetingStart, MeetingSummary, MeetingUpdate, TranscriptFragment } from '../../shared/meeting.js';
+import { privateRequest, type LiveQuery, type LiveTranscript, type MeetingActivityRequest, type MeetingStart, type MeetingSummary, type MeetingUpdate, type TranscriptFragment } from '../../shared/meeting.js';
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { segments, type MeetingCapture } from '../meetings/meeting.service.js';
 import type { ChatCommand } from './chat-command.js';
@@ -10,20 +10,24 @@ import { ZoomError } from './invite.js';
 import type { openLive } from './live.js';
 
 type Voice = Awaited<ReturnType<typeof openLive>>;
-type Pending = { delegationId: string; sending: boolean };
+// With `replyId`, the request was about a private message, and so is its chat reply.
+type Pending = { delegationId: string; replyId?: string; sending: boolean };
 const windowMs = 120_000;
 const maxChars = 6000;
 const maxHeardChars = 1200;
+const isPrivateMessage = (part: TranscriptFragment) => Boolean(part.private) && part.speaker === 'room';
 
 function newRequestId() {
   return 'req_' + randomUUID().replaceAll('-', '');
 }
 
-// The full message goes to the transcript and the backend. Bound this context
-// update in UTF-8 bytes so even unusual pasted text fits Live's token limit.
+// The full message goes to the backend. Bound this context update in UTF-8
+// bytes so even unusual pasted text fits Live's token limit.
 function chatContext(line: TranscriptFragment) {
-  const prefix = line.speaker === 'agent' ? 'You sent this in public Zoom chat. No need to repeat it aloud. '
-    : 'Someone typed in public Zoom chat. Decide whether to respond or delegate. ';
+  const where = line.private ? 'private Zoom chat, which only one other person can see' : 'public Zoom chat';
+  const prefix = line.speaker === 'agent' ? `You sent this in ${where}. No need to repeat it aloud. `
+    : line.private ? `Someone typed in ${where}. Delegate if it needs a reply. `
+      : `Someone typed in ${where}. Decide whether to respond or delegate. `;
   const text = prefix + JSON.stringify({ name: line.speakerName?.slice(0, 64), text: line.text });
   if (Buffer.byteLength(text) <= 480) return text;
   let preview = '';
@@ -31,7 +35,7 @@ function chatContext(line: TranscriptFragment) {
     if (Buffer.byteLength(preview) + Buffer.byteLength(char) > 440) break;
     preview += char;
   }
-  return preview + '… [full message in meeting history]';
+  return preview + '… [your backend gets the full message]';
 }
 
 // Zoom clients differ in how they send line breaks.
@@ -61,6 +65,8 @@ export class MeetingSession {
   private readonly queue;
   private readonly seen = new Set<string>();
   private readonly pending = new Map<string, Pending>();
+  // Requests that carry a private message, from the moment the voice hands it over.
+  private readonly privateRequests = new Set<string>();
   private readonly privateReplies = new Map<string, { participantId: string; sending: boolean }>();
   private readonly sentChats = new Set<string>();
   private readonly activities = new Map<string, MeetingActivityRequest>();
@@ -113,8 +119,11 @@ export class MeetingSession {
     if (this.closed || !fragment.text) return;
     // Speech can arrive before the page reports peer-ready.
     this.joined();
-    this.capture.receive(fragment);
-    this.archive.push(fragment);
+    // The room's record is for everyone who was there. A private message is not.
+    if (!fragment.private) {
+      this.capture.receive(fragment);
+      this.archive.push(fragment);
+    }
     this.recent.push(fragment);
     this.chars += fragment.text.length;
     while (this.recent.length > 1 && (this.chars > maxChars || this.recent[0]!.endMs < fragment.endMs - windowMs)) {
@@ -135,11 +144,25 @@ export class MeetingSession {
     // participant ID. Someone else can use the same name, so match the text too.
     if (name === this.zoomName && this.sentChats.has(chatKey(text))) return;
     if (to === 'everyone') {
-      this.publicChat(text, message);
+      void this.takeChat({ speaker: 'room', text }, message);
       return;
     }
     const requestId = newRequestId();
     this.privateReplies.set(requestId, { participantId, sending: false });
+    // "Let me check your notice period" would tell the room what the message said.
+    // It can hand the message over again, even after the reply. See finish().
+    this.voice?.setQuiet(true);
+    void this.takeChat({ speaker: 'room', text, private: true, replyId: requestId }, message).then(told => {
+      // Nobody else would tell the agent. Skip it if a request took the message along.
+      const turn = this.recent.find(part => part.replyId === requestId);
+      if (told || !turn) return;
+      this.recent = this.recent.filter(part => part !== turn);
+      this.chars -= turn.text.length;
+      this.passOn(requestId, name, text);
+    });
+  }
+
+  private passOn(requestId: string, name: string | undefined, text: string) {
     this.writing = this.writing.then(async () => {
       if (this.closed || !this.privateReplies.has(requestId)) return;
       await this.queue.enqueue({
@@ -157,46 +180,63 @@ export class MeetingSession {
     }
   }
 
-  private publicChat(text: string, sender?: ZoomChatMessage, delegationId?: string) {
+  // Everything said or typed in the call reaches the voice first, and the voice
+  // decides what to hand over. Resolves to whether the voice was told.
+  private async takeChat(chat: Pick<TranscriptFragment, 'speaker' | 'text' | 'private' | 'replyId'>, sender?: ZoomChatMessage, delegationId?: string) {
     const at = Math.max(Math.round(performance.now() - this.started), this.archive.at(-1)?.endMs ?? 0);
-    const turn: TranscriptFragment = {
-      speaker: sender ? 'room' : 'agent', medium: 'chat', startMs: at, endMs: at, text,
-    };
+    const turn: TranscriptFragment = { ...chat, medium: 'chat', startMs: at, endMs: at };
     if (sender) {
       turn.speakerId = sender.participantId;
       if (sender.name) turn.speakerName = sender.name;
     }
     this.hear(turn);
     // A failed context acknowledgment must never cause a second send to Zoom.
-    void this.voice?.update('inform', chatContext(turn), delegationId)
-      .catch(() => { console.warn('Could not update Zoom voice with public chat.'); });
+    try {
+      if (!this.voice) return false;
+      await this.voice.update('inform', chatContext(turn), delegationId);
+      return true;
+    } catch {
+      console.warn('Could not update Zoom voice with chat.');
+      return false;
+    }
   }
 
   async chat(command: ChatCommand, send: (recipient: string) => Promise<void>) {
     const id = command.kind === 'reply' ? command.requestId : undefined;
-    const direct = id ? this.privateReplies.get(id) : undefined;
-    const room = id ? this.pending.get(id) : undefined;
-    const request = direct ?? room;
-    if (id && !request) throw new ZoomError('This Zoom request is no longer pending.', 409);
-    if (request?.sending) throw new ZoomError('An update is in progress for this request.', 409);
-    if (request) request.sending = true;
+    const asked = id ? this.pending.get(id) : undefined;
+    const replyId = asked ? asked.replyId : id;
+    const direct = replyId ? this.privateReplies.get(replyId) : undefined;
+    // Answering a private message also answers the request that was about it.
+    const requestId = asked ? id : [...this.pending].find(([, item]) => replyId && item.replyId === replyId)?.[0];
+    const room = requestId ? this.pending.get(requestId) : undefined;
+    // Never fall back to everyone when the private route is gone.
+    if (id && !(replyId ? direct : room)) throw new ZoomError('This Zoom request is no longer pending.', 409);
+    if (direct?.sending || room?.sending) throw new ZoomError('An update is in progress for this request.', 409);
+    if (direct) direct.sending = true;
+    if (room) room.sending = true;
     this.sentChats.add(chatKey(command.text));
     try {
       await send(direct?.participantId ?? 'everyone');
       if (this.closed) return;
-      if (id && direct) {
-        this.privateReplies.delete(id);
-        return;
-      }
-      if (id && room) {
-        this.pending.delete(id);
-        const activity = this.activities.get(id);
+      if (replyId) this.privateReplies.delete(replyId);
+      if (requestId) {
+        this.finish(requestId);
+        const activity = this.activities.get(requestId);
         if (activity) Object.assign(activity, { state: 'result', reply: command.text, replyMedium: 'chat', repliedAt: new Date().toISOString() });
       }
-      this.publicChat(command.text, undefined, room?.delegationId);
+      void this.takeChat({ speaker: 'agent', text: command.text, ...(direct ? { private: true } : {}) }, undefined, room?.delegationId);
     } finally {
-      if (request) request.sending = false;
+      if (direct) direct.sending = false;
+      if (room) room.sending = false;
     }
+  }
+
+  private finish(requestId: string) {
+    this.pending.delete(requestId);
+    // A reply may not settle a private message, and the voice can come back to it at the next
+    // pause. Once a request came only from the room, the voice may say again that it checks.
+    if (this.privateRequests.delete(requestId) || this.privateRequests.size || this.recent.some(isPrivateMessage)) return;
+    this.voice?.setQuiet(false);
   }
 
   get requests() {
@@ -232,7 +272,12 @@ export class MeetingSession {
     const requestId = newRequestId();
     // Take the snapshot now so a second question arriving during a slow disk write
     // cannot become part of the first. Some transcript events lag the delegation.
-    let excerpt = this.takeExcerpt(offsetMs);
+    const take = () => {
+      const taken = this.takeExcerpt(offsetMs);
+      if (taken?.segments.some(isPrivateMessage)) this.privateRequests.add(requestId);
+      return taken;
+    };
+    let excerpt = take();
     this.writing = this.writing.then(async () => {
       if (this.closed) return;
       if (!excerpt) {
@@ -240,22 +285,25 @@ export class MeetingSession {
         if (this.closed) return;
         // By now the words are here, but they can still be waiting for a name.
         await new Promise<void>(taken => {
-          const take = () => { excerpt = this.takeExcerpt(offsetMs); taken(); };
-          if (this.voice) this.voice.afterWords(take);
-          else take();
+          const retake = () => { excerpt = take(); taken(); };
+          if (this.voice) this.voice.afterWords(retake);
+          else retake();
         });
         if (this.closed) return;
       }
       if (!excerpt) throw new Error('No recent room input');
-      this.pending.set(requestId, { delegationId, sending: false });
-      this.activities.set(requestId, {
-        id: requestId, createdAt: new Date().toISOString(), state: 'pending', heard: lastTurns(excerpt.segments),
+      const replyId = privateRequest(excerpt.segments);
+      this.pending.set(requestId, { delegationId, replyId, sending: false });
+      // The dashboard shows what the room said, not what someone wrote privately.
+      if (!replyId) this.activities.set(requestId, {
+        id: requestId, createdAt: new Date().toISOString(), state: 'pending',
+        heard: lastTurns(excerpt.segments.filter(part => !part.private)),
       });
       await this.queue.enqueue({
         ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, ...excerpt,
       });
     }).catch(() => {
-      this.pending.delete(requestId);
+      if (this.pending.has(requestId)) this.finish(requestId);
       const activity = this.activities.get(requestId);
       if (activity) activity.state = 'unanswered';
       if (this.closed) return;
@@ -278,7 +326,7 @@ export class MeetingSession {
       const request = this.pending.get(id);
       if (this.closed || !this.voice) return;
       if (!request || request.sending || active.has('zoom:' + id)) continue;
-      this.pending.delete(id);
+      this.finish(id);
       const activity = this.activities.get(id);
       if (activity) activity.state = 'unanswered';
       this.reportUnanswered("Your backend ended this request without a result. It can't take it again until someone says or types something new.", request.delegationId);
@@ -286,7 +334,7 @@ export class MeetingSession {
   }
 
   // The voice followed the whole conversation, so it gets the fact and decides
-  // whether anyone needs to hear it. A result would always be read aloud.
+  // whether anyone needs to hear it.
   private reportUnanswered(fact: string, delegationId: string) {
     void this.voice?.update('inform', fact, delegationId)
       .catch(() => { console.warn('Could not tell Zoom voice that a request went unanswered.'); });
@@ -306,7 +354,7 @@ export class MeetingSession {
         activity.state = kind;
         if (kind === 'result') Object.assign(activity, { reply: text.trim(), repliedAt: new Date().toISOString() });
       }
-      if (kind !== 'progress') this.pending.delete(requestId);
+      if (kind !== 'progress') this.finish(requestId);
     } finally {
       request.sending = false;
     }

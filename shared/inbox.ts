@@ -365,7 +365,7 @@ export const ZoomConsultInboxItem = InboxItemBase.extend({
   truncated: z.boolean(),
 });
 
-// A private message never enters the room transcript or a voice delegation.
+// A private message the voice could not be told about. Otherwise the voice hands it over.
 const ZoomDirectMessage = InboxItemBase.extend({
   kind: z.literal('zoom_dm'),
   meeting: MeetingStart,

@@ -330,8 +330,10 @@ The failure comes from the cache key. I opened a fix.
 REPLY
 ```
 
-`send` posts to everyone in the current meeting. `reply` is the only way to
-answer a direct Zoom message, and it keeps that text private. Never turn a
+`send` posts to everyone in the current meeting. A direct Zoom message reaches
+your voice first, like public chat. In a request it is marked `private` and has a
+`replyId`. `reply <replyId>` is the only way to answer it, and it keeps that text
+private. Never turn a
 direct message into public speech or a public chat post. Zoom display names are
 meeting-local labels, so do not use them to infer a Slack or Feishu identity.
 Meeting hosts can restrict chat, and Zoom may not expose chat to anonymous
@@ -353,16 +355,16 @@ anima meeting context --meeting <meeting-id> --request <request-id> --kind progr
 anima meeting context --meeting <meeting-id> --request <request-id> --kind result 'The rollout starts Tuesday.'
 ```
 
-A `result` gives your voice an answer to say aloud. Use `progress` to provide
-background while you work. Use `cancel` to close a request that is superseded or
-was meant for someone else. If asked to stop an action, stop it separately and
-verify the outcome. A chat reply also closes the request. If you finish without
-closing a request, your voice learns that there is no result and decides whether
-to say so. To share a relevant fact without requesting speech, omit `--request`
-and use `--kind inform`.
+A `result` gives your voice the answer to share. It chooses the words and the
+moment. Use `progress` to provide background while you work. Use `cancel` to
+close a request that is superseded or was meant for someone else. If asked to
+stop an action, stop it separately and verify the outcome. A chat reply also
+closes the request. If you finish without closing a request, your voice learns
+that there is no result and decides whether to say so. To share a relevant fact
+without requesting speech, omit `--request` and use `--kind inform`.
 
 Keep each update within 480 characters (Unicode code points). GPT-Live also limits
-the full text, including any progress or cancellation prefix, to 500 tokens.
+the full text, including the short label Anima puts in front, to 500 tokens.
 If an update is too long, shorten it and retry with the same request ID.
 Use `--stdin` to keep text out of shell arguments. Every update must be safe for
 the entire room.

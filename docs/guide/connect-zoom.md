@@ -58,7 +58,7 @@ Anima saves what people say and the messages they send to everyone in the call o
 
 Say “Kai, can you check the link I'm about to share?” and paste the link into Zoom chat. You can also type a question without speaking or using an @ mention. Ask for a link or an exact number in chat so you can copy it.
 
-A direct message to your teammate goes to its regular work session and stays out of the meeting transcript. It can reply privately while you're both in the call. The host's chat settings may restrict who can send or receive messages.
+A direct message to your teammate stays out of the meeting transcript, and it can reply privately while you're both in the call. Its voice knows about the message too. The host's chat settings may restrict who can send or receive messages.
 
 ## Choose what it can see
 
