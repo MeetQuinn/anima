@@ -240,6 +240,8 @@ export function mixedBridge({ signal, onEvent, onAudience, onPeople, onSpeaker, 
             certain = false
             for (const signal of activeSpeakers.values()) onSpeaker?.(inactive(signal))
             activeSpeakers.clear()
+            // A camera that is really off just sends no pictures.
+            cameraOff.clear()
             updateCamera()
             updateAudience()
           }
