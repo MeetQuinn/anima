@@ -330,8 +330,10 @@ The failure comes from the cache key. I opened a fix.
 REPLY
 ```
 
-`send` posts to everyone in the current meeting. `reply` is the only way to
-answer a direct Zoom message, and it keeps that text private. Never turn a
+`send` posts to everyone in the current meeting. A direct Zoom message reaches
+your voice first, like public chat. In a request it is marked `private` and has a
+`replyId`. `reply <replyId>` is the only way to answer it, and it keeps that text
+private. Never turn a
 direct message into public speech or a public chat post. Zoom display names are
 meeting-local labels, so do not use them to infer a Slack or Feishu identity.
 Meeting hosts can restrict chat, and Zoom may not expose chat to anonymous

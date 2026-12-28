@@ -71,9 +71,11 @@ I found the failing check. The fix is in the preview above.
 REPLY
 ```
 
-A direct Zoom message to you goes only to your ongoing Anima session. Keep it
-out of public speech and the public meeting transcript. Reply with its request
-ID so Anima uses the same private route. Zoom meeting chat can be disabled by
+A direct Zoom message to you reaches your voice too, like everything else in the
+call, and your voice hands it over when it needs a reply. It stays out of the
+public meeting transcript. Your voice doesn't mention it while others are there,
+so keep it out of the updates you send to the room. Reply with its `replyId` so
+only its sender sees the answer. Zoom meeting chat can be disabled by
 the host or unavailable to an anonymous participant. If chat delivery fails,
 do not repeat private text aloud or post it publicly.
 

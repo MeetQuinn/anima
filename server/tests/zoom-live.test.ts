@@ -74,6 +74,9 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(instructions, /Delegate to the backend/);
     assert.match(instructions, /Do not delegate/);
     assert.match(instructions, /changes and cancellations/);
+    assert.match(instructions, /delegate instead of saying you can't/);
+    assert.match(instructions, /private message only while its sender is the only other person here/);
+    assert.doesNotMatch(instructions, /You cannot control/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
     assert.doesNotMatch(instructions, /Design review|guided chat/);

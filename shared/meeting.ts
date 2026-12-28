@@ -16,10 +16,16 @@ export const MeetingSummary = MeetingStart.extend({
 });
 export type MeetingSummary = z.infer<typeof MeetingSummary>;
 
+export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/, 'Use a pending request ID from anima zoom status.');
+
 export const TranscriptFragment = z.object({
   speaker: z.enum(['room', 'agent']),
-  // Speech is made of deltas. Each public chat message is already a complete turn.
+  // Speech is made of deltas. Each chat message is already a complete turn.
   medium: z.literal('chat').optional(),
+  // Between the agent and one person. Never saved with the meeting.
+  private: z.literal(true).optional(),
+  // Answers this private message, where only its sender sees it.
+  replyId: MeetingRequestId.optional(),
   // Zoom display names are meeting-local labels, never verified identities.
   speakerId: z.string().min(1).max(160).optional(),
   speakerName: z.string().min(1).max(160).optional(),
@@ -29,7 +35,11 @@ export const TranscriptFragment = z.object({
 });
 export type TranscriptFragment = z.infer<typeof TranscriptFragment>;
 
-export const MeetingRequestId = z.string().regex(/^req_[a-f0-9]{32}$/, 'Use a pending request ID from anima zoom status.');
+/** The private message a request is about, when that was the last thing anyone said. */
+export function privateRequest(excerpt: TranscriptFragment[]) {
+  return excerpt.filter(part => part.speaker === 'room' && part.text.trim()).at(-1)?.replyId;
+}
+
 export const MeetingActivityRequest = z.object({
   id: MeetingRequestId,
   createdAt: z.iso.datetime(),
