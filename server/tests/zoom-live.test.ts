@@ -44,6 +44,9 @@ function liveOptions(WebSocketImpl: typeof WebSocket, overrides: Record<string, 
   } as Parameters<typeof openLive>[0];
 }
 
+const NOTE = "Your backend has this now and it takes a moment. If it was for you: they only hear you, and until you say something, they don't know whether you heard them. If it was for someone else, they're waiting for them, not for you.";
+const HANDOVER = /^Your backend has this now/;
+
 test('GPT Live starts with the standing identity and delegates to the same agent’s work session', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let instructions = '';
@@ -67,27 +70,21 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.equal(live.answer, 'answer');
     assert.deepEqual(instructions.split('\n\n').slice(0, 2), [
       'You are Ada, Designer.',
-      'You are joining the Zoom meeting.',
+      "You're in a Zoom meeting. Talk the way you do with colleagues, in the language of the room.",
     ]);
-    assert.deepEqual(instructions.match(/^\w+ policy$/gm), ['Backchannel policy', 'Interruption policy', 'Delegation policy']);
-    assert.match(instructions, /your own ongoing Anima session/);
-    assert.match(instructions, /recent speech as text/);
-    assert.match(instructions, /Delegate to the backend/);
-    assert.match(instructions, /Do not delegate/);
-    assert.match(instructions, /changes and cancellations/);
-    assert.match(instructions, /delegate instead of saying you can't/);
-    assert.match(instructions, /private chat, which only you and one person can see/);
-    assert.doesNotMatch(instructions, /You cannot control/);
+    // Short on purpose: facts it can't know by itself. How to talk is up to the voice.
+    assert.ok(instructions.split(/\s+/).length < 200);
+    assert.match(instructions, /Anything beyond it you haven't checked\. Your backend can\./);
+    assert.match(instructions, /your own Anima session\. It's you as well/);
+    assert.match(instructions, /Ask it before you say you can't do something/);
+    assert.match(instructions, /They can't see that you're on it/);
+    assert.match(instructions, /done only when it says so/);
+    assert.match(instructions, /You judge what's for you/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
     assert.doesNotMatch(instructions, /Design review|guided chat/);
-    assert.match(instructions, /The background says how things stood for you/);
-    assert.match(instructions, /delegate before asking them to repeat it/);
-    assert.match(instructions, /first person/);
-    assert.match(instructions, /language of the meeting/);
     assert.match(startup, /may be several people/);
     assert.match(startup, /A greeting is optional/);
-    assert.match(instructions, /delegate a request to leave the meeting/);
     assert.doesNotMatch(startup, /one or two short sentences|only when directly addressed|handoff|anima meeting context/i);
     assert.doesNotMatch(startup, /transcri|consent|recording notice/i);
     assert.doesNotMatch(startup, /你好|Chinese|Claude Code|Nora|test-private/);
@@ -109,7 +106,6 @@ test('A one-on-one call uses the standing role fallback and leaves the greeting 
     assert.match(startup, /You are Ada, general-purpose Anima agent\./);
     assert.match(startup, /one-on-one conversation/);
     assert.match(startup, /A greeting is optional/);
-    assert.match(startup, /delegate a request to leave the meeting/);
     assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|transcri|consent|recording notice/i);
     const [peer] = await connected as [WebSocket];
     const closed = once(peer, 'close'); live.close(); await closed;
@@ -211,9 +207,9 @@ test('A request that comes before its words still gets them, and the name of who
       ]]);
       const asked = performance.now();
       ask('silent', 9000);
-      for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent' && event.content); attempt++) await wait(10);
+      for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent' && !HANDOVER.test(event.content)); attempt++) await wait(10);
       assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
-      const lost = sent.find(event => event.delegation_id === 'silent' && event.content)!;
+      const lost = sent.find(event => event.delegation_id === 'silent' && !HANDOVER.test(event.content))!;
       assert.equal(lost.type, 'session.thinking.append', 'the voice decides whether to say it');
       assert.match(lost.content, /still working on the last request/);
       const closed = once(peer, 'close'); live.close(); await closed;
@@ -239,7 +235,7 @@ test('Public chat in silence reaches Live as context and a client delegation car
       peer.on('message', raw => {
         const event = JSON.parse(raw.toString());
         if (event.type === 'session.close') return;
-        if (event.content) events.push(event);
+        if (event.content && !HANDOVER.test(event.content)) events.push(event);
         peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
       });
       const queue = new WakeQueueService('nora');
@@ -339,11 +335,16 @@ test('The voice learns when its screen is shared, and whether it sees it too', {
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('While it is told to be quiet the voice delegates without saying so', { timeout: 5000 }, () =>
+test('Each time it delegates, the voice hears that nobody can tell yet, or that this one stays quiet', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: string[] = [];
     const connected = once(server, 'connection');
-    const live = await openLive(liveOptions(WebSocketImpl, { audience: 'one-on-one', onDelegate: (id: string) => delegated.push(id) }));
+    const live = await openLive(liveOptions(WebSocketImpl, { audience: 'one-on-one', onDelegate: (id: string) => delegated.push(id),
+      fetchImpl: async (_url: unknown, init: RequestInit) => {
+        // The same alone and in company: nothing makes it say "let me check".
+        assert.deepEqual(JSON.parse(String(init.body)).session.delegation, { type: 'client', acknowledgement_delay_ms: 800 });
+        return Response.json({ session: { id: 'live-alone' }, transport: { sdp: 'answer' } });
+      } }));
     const [peer] = await connected as [WebSocket];
     const sent: Array<Record<string, unknown>> = [];
     peer.on('message', raw => {
@@ -355,48 +356,33 @@ test('While it is told to be quiet the voice delegates without saying so', { tim
       peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id } }));
       await until(() => delegated.includes(id));
     };
-    const delay = (acknowledgement_delay_ms: number) => ({ type: 'session.update', session: { delegation: { type: 'client', acknowledgement_delay_ms } } });
     await ask('spoken');
-    live.setQuiet(true);
     live.setQuiet(true);
     await ask('private');
     await ask('private-again');
     live.setQuiet(false);
-    await ask('spoken-again');
-    // Somebody joins. The next question may be theirs, so only the voice's own words are heard.
     live.setAudience('team');
     await ask('in-company');
-    live.setQuiet(true);
-    await ask('private-in-company');
-    live.setQuiet(false);
-    await ask('in-company-again');
-    live.setAudience('one-on-one');
-    await ask('alone-again');
-    await until(() => sent.length === 11);
+    await until(() => sent.length === 5);
     await wait(20);
-    const told = (delegation_id: string) => ({ type: 'session.thinking.append', delegation_id, content: 'Your backend has this now and answers it where it was asked.' });
-    const held = (delegation_id: string) => ({ type: 'session.thinking.append', delegation_id, content: '' });
-    const audience = (content: string) => ({ type: 'session.instructions.append', delegation_id: null, content });
-    assert.deepEqual(sent, [delay(800), told('private'), told('private-again'), delay(0),
-      delay(800), audience('There may be several people in the room.'), held('in-company'), told('private-in-company'), held('in-company-again'),
-      delay(0), audience('This is currently a one-on-one conversation.')]);
+    const thinking = (delegation_id: string, content: string) => ({ type: 'session.thinking.append', delegation_id, content });
+    const quiet = 'Your backend has this now and answers it where it was asked.';
+    assert.deepEqual(sent, [thinking('spoken', NOTE), thinking('private', quiet), thinking('private-again', quiet),
+      { type: 'session.instructions.append', delegation_id: null, content: 'There may be several people in the room.' }, thinking('in-company', NOTE)]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('GPT Live forwards independent duplicate delegations without backend narration', { timeout: 5000 }, () =>
+test('GPT Live forwards independent duplicate delegations', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: Array<[string, number | undefined]> = [];
     const connected = once(server, 'connection');
     const live = await openLive(liveOptions(WebSocketImpl, { audience: 'one-on-one', onDelegate: (id: string, offsetMs?: number) => delegated.push([id, offsetMs]) }));
     const [peer] = await connected as [WebSocket];
-    const sent: unknown[] = [];
-    peer.on('message', (raw) => sent.push(JSON.parse(raw.toString())));
     peer.send(JSON.stringify({ type: 'session.delegation.created', offset_ms: 8, delegation: { target: 'client', id: 'same' } }));
     peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'client', id: 'same' } }));
     peer.send(JSON.stringify({ type: 'session.delegation.created', delegation: { target: 'other', id: 'ignored' } }));
     await until(() => delegated.length === 2);
     assert.deepEqual(delegated, [['same', 8], ['same', undefined]]);
-    assert.deepEqual(sent, []);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
