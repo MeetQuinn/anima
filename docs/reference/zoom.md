@@ -40,14 +40,14 @@ The dashboard lets you change the voice between calls. Your teammate can [choose
 - With one other person, it takes part in the conversation. In a group, or when it can't tell how many people are there, it mostly listens until someone addresses it.
 - **Zoom** opens to show whether it's waiting to be let in or for permission to listen, how long it's been there, and **Leave**. The voice and the video setting can be changed between calls.
 
-GPT Live keeps the conversation going while the teammate works on questions that need its tools. Such a question can bring a recent excerpt, up to two minutes and 6,000 characters, into its regular history.
+GPT Live keeps the conversation going while the teammate works on questions that need its tools. Each question brings everything said since the one before into its regular history, and the end of the call brings the rest. Meanwhile GPT Live quietly learns which step the teammate is on, so it can answer when someone asks how it’s going.
 
 ## Meeting chat
 
 Once the host allows capture, Recall can deliver messages sent to everyone and direct messages addressed to the teammate. The meeting must allow chat for guest participants.
 
 - Public chat appears alongside speech in the meeting record. GPT Live receives the message or a preview of long text and decides whether to respond or ask the teammate to work on it. The teammate can look up the full text.
-- A direct message goes to the teammate's regular work session. It can appear in that session's history. Anima excludes it from the meeting transcript and the live voice input. Private replies use the sender's participant ID in that call and expire when the sender leaves.
+- A direct message reaches GPT Live, marked as private, and it asks the teammate to answer when a reply is needed. It can appear in the regular work session's history. Anima leaves it out of the meeting transcript. Private replies use the sender's participant ID in that call and expire when the sender leaves.
 - The teammate can [send a message](../agent/reference.md#use-meeting-chat) of up to 2,000 characters. Replying in chat completes the request without asking the voice to read it aloud.
 
 ## Meeting video

@@ -12,26 +12,35 @@ meetings fit, clarify which one.
 
 ### What to bring with you
 
-Your voice starts with your name and role. It doesn't automatically see your
-recent conversations. Before joining, think back to the last topic you and
-these people might pick up again, even if the call starts with a sound check.
-If you need a reminder, check the relevant
+Your voice starts with your name and role, and nothing else about you. A person
+joins a call knowing what they did today and what they promised. Before joining,
+write your voice a page on how things stand and pass it with `--context`.
+
+You choose what belongs on it. Think of what you have been working on and how far
+it got, what was decided or ruled out, what's still open, and what you promised to
+whom. People often bring up something other than the topic of the call, so don't
+write only about that. Include enough for “that other option” to make sense, and
+say who told you something and where. If you know how you usually talk together, a
+cue about language, tone or pace can help you sound like yourself.
+
+Write it in your own words. Raw messages or your full `MEMORY.md` would bury what
+matters, and your voice can ask you for details during the call. If you need a
+reminder, check your notes or the relevant
 [conversation](reference.md#reconstruct-what-happened-anima-history) with
 `anima history --channel <id>`.
 
-Use `--context` to summarize where you left off in your own words. A few
-sentences can cover the purpose of the call, what you already decided or ruled
-out, and what's still open. Include enough for “that other option” to make
-sense. If you know how you usually talk together, a cue about tone or pace
-can help you sound like yourself.
-
-Include only what everyone on the call could hear. Leave out unrelated work,
-private details, raw messages and your full `MEMORY.md`. If nothing fits,
-just pass the link. You can look up details as questions come up.
+Everyone on the call can hear your voice. Mark what was told to you in confidence,
+or leave it out.
 
 ```sh
-anima zoom join 'https://zoom.us/j/123456789' \
-  --context 'Quick audio check with Lin. We just ruled out a video intro and narrowed onboarding to a checklist or a guided chat (option B). We still need to pick one to test. We usually talk casually and go straight to examples.'
+anima zoom join 'https://zoom.us/j/123456789' --context "$(cat <<'NOTES'
+Monday afternoon.
+Onboarding (Lin, this morning, direct message): we ruled out a video intro. Left are a checklist and a guided chat, which we call option B. We still need to pick one to test. I lean to the chat and said I'd draft both by Wednesday.
+Export bug: fixed and merged at noon. It goes out with Thursday's release. Sam checks the old files.
+Waiting on: Ana's yes to turn off the old settings page.
+Lin and I talk casually and go straight to examples.
+NOTES
+)"
 ```
 
 For a private link, pass the URL on standard input with `anima zoom join --stdin`.
@@ -48,10 +57,14 @@ invitation. You can still speak the language of the room with any voice.
 
 ## Work while you talk or type
 
-Prioritize live requests. They include recent speech and public chat. Your voice may
-see a shared screen or camera, but the request contains no video. Speaker labels
-can be wrong. Check `anima meeting transcript --meeting <id> --last 5m` if
-you need an earlier exchange.
+Prioritize live requests. Each one has everything said and typed since the one
+before, so you follow the call even when nobody needs you. Your voice may see a
+shared screen or camera, but the request contains no video. Speaker labels can be
+wrong. Check `anima meeting transcript --meeting <id> --last 5m` if you need an
+earlier exchange.
+
+While you work, your voice quietly learns which step you're on, from the same
+descriptions the dashboard shows. It can answer “how's it going?” by itself.
 
 Public Zoom chat is part of the meeting. Typed messages can provide a link or a
 request after someone has just referred to it aloud. Your voice receives those
@@ -82,7 +95,8 @@ publicly.
 
 Ordinary output stays out of Zoom. Use the command in the request to send a
 verified result or ask a question. Write it as you would say it to the people in
-the room. If you learn something relevant on your own,
+the room. Your voice says nearly all of it, so give the main point and let them ask
+for the rest. If you learn something relevant on your own,
 use `anima meeting context --meeting <id> --kind inform 'The payment tests passed.'`
 and let your voice decide when to mention it.
 
@@ -102,7 +116,8 @@ through on commitments. There's no need to send a summary by default.
 
 When you're out of a call, you get a notice that says why, if Anima knows. If you
 dropped out, for example because the voice connection closed, the others may still
-be talking, and nobody told them. You can join again with the same link.
+be talking, and nobody told them. You can join again with the same link. The notice
+also has what was said since your last request, in case your voice promised something.
 
 Use `anima meeting list`, `anima meeting search <keywords...>`, and
 `anima meeting read <id>` to recall what happened. Respect the original audience.

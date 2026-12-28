@@ -13,7 +13,7 @@ import { ScreenCommand, ScreenResult } from './screen-command.js';
 
 const SOCKET_NAME = 'zoom.sock';
 const MAX_SOCKET_PATH_BYTES = 100;
-// Includes a UTF-8 meeting brief and JSON escaping.
+// Includes the UTF-8 meeting background and JSON escaping.
 const MAX_REQUEST_BYTES = 80 * 1024;
 
 const agentId = z.string().regex(PATH_SAFE_ID);

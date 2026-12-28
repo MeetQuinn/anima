@@ -80,7 +80,7 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
     assert.doesNotMatch(instructions, /Design review|guided chat/);
-    assert.match(instructions, /Use the brief to follow references to earlier conversations/);
+    assert.match(instructions, /The background says how things stood for you/);
     assert.match(instructions, /delegate before asking them to repeat it/);
     assert.match(instructions, /first person/);
     assert.match(instructions, /language of the meeting/);

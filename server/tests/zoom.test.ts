@@ -8,6 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { agentConfigSchema } from '../../shared/agent-config.js';
 import { zoomVoices } from '../../shared/zoom-voices.js';
 import { ZoomSettingsRequest } from '../../shared/zoom.js';
+import { activityServiceForAgent } from '../activities/activity.service.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
 import { MeetingCapture, MeetingHistory } from '../meetings/meeting.service.js';
 import { buildCodeAgentDeliveryPrompt } from '../runtime/delivery-prompt.js';
@@ -64,7 +65,7 @@ function mocks() {
   const calls = { chat: [] as string[][], presentations: [] as string[], stops: [] as string[], joins: 0, leaves: [] as string[], connects: 0 };
   // How Recall reports a bot that was in the call when it was told to leave, and how many checks late.
   const exit = { subCode: 'bot_received_leave_call', late: 0 };
-  const control = { exit, status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve() };
+  const control = { exit, status: 'in_waiting_room', subCode: undefined as string | undefined, brokenRoute: false, failLeave: false, failUpdate: false, refused: false, checking: Promise.resolve(), paused: Promise.resolve(), acknowledged: Promise.resolve() };
   const recall = {
     check: async () => { await control.checking; if (control.refused) throw Error('recall-private'); return true; },
     join: async () => {
@@ -109,6 +110,7 @@ function mocks() {
         update: async (kind, text, id) => {
           if (control.failUpdate) throw Error('voice unavailable');
           updates.push([kind, text, id]);
+          await control.acknowledged;
         },
       };
     },
@@ -777,6 +779,115 @@ test('The voice learns once that a settled question has no result, including fai
     assert.equal(updates.length, 4);
   }));
 
+// The voice hands a private message over, or the agent gets it directly when the voice couldn't be told.
+for (const handedOver of [true, false]) test(`The voice quietly learns the current step, but none while a private message ${handedOver ? 'it handed over' : 'it was not told about'} is being worked on`, () =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const step = (payload: Record<string, unknown>) => activityServiceForAgent('nora').record({ type: 'tool.call.started', payload });
+    const queue = new WakeQueueService('nora');
+    const find = async (kind: string) => (await queue.list()).find(item => item.kind === kind);
+    const steps = () => updates.filter(([, text]) => text.includes('Right now'));
+
+    await step({ target: 'Something from before the call' });
+    control.failUpdate = !handedOver;
+    stream.onChat!({ participantId: '41', name: 'Alex', text: 'Keep this private', to: 'only_bot' });
+    if (handedOver) sessions[0]!.onDelegate('private');
+    const kind = handedOver ? 'zoom_consult' : 'zoom_dm';
+    await until(async () => Boolean(await find(kind)));
+    const message = await find(kind);
+    assert.ok(message?.kind === 'zoom_consult' || message?.kind === 'zoom_dm');
+    control.failUpdate = false;
+
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('build', 20);
+    await until(() => Boolean(zoom.activity('nora')?.requests.length));
+    await step({ target: 'Look into what Alex wrote' });
+    await wait(60);
+    assert.deepEqual(steps(), []);
+
+    const replyId = message.kind === 'zoom_dm' ? message.requestId : message.segments[0]!.replyId!;
+    await zoom.chat('nora', { kind: 'reply', requestId: replyId, text: 'Answered there.' });
+    await step({ target: "Open Alex's contract" });
+    await wait(60);
+    assert.deepEqual(steps(), [], 'the turn with the private message goes on after the reply');
+    await queue.complete(message.id);
+    await wait(60);
+    assert.deepEqual(steps(), [], 'the last step was still about the private message');
+
+    await step({ target: 'Read the log of the failed test', command: 'cat build.log' });
+    await step({ target: 'curl -H key', command: 'curl -H key' });
+    await until(() => steps().length === 1);
+    assert.deepEqual(steps(), [['inform', 'Still working on it, no result yet. Right now: Read the log of the failed test', 'build']]);
+    await step({ target: 'Run the test again' });
+    await wait(60);
+    assert.equal(steps().length, 1, 'not every step');
+    assert.equal(zoom.activity('nora')?.requests[0]?.state, 'pending');
+  }));
+
+test('The voice never hears "no result yet" once the result is on its way', () =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('build', 20);
+    const queue = new WakeQueueService('nora');
+    const find = async () => (await queue.list()).find(item => item.kind === 'zoom_consult');
+    await until(async () => Boolean(await find()));
+    const { meeting, requestId } = (await find())!;
+    let acknowledge!: () => void;
+    control.acknowledged = new Promise(resolve => { acknowledge = resolve; });
+    const result = zoom.context('nora', { meetingId: meeting.id, requestId, kind: 'result', text: 'It passed.' });
+    await until(() => updates.length === 1);
+    await activityServiceForAgent('nora').record({ type: 'tool.call.started', payload: { target: 'Send the result' } });
+    await wait(60);
+    acknowledge();
+    await result;
+    await wait(60);
+    assert.deepEqual(updates, [['result', 'It passed.', 'build']]);
+  }));
+
+test('Words waiting in the inbox reach the agent with the end of the call, also when leaving takes two tries', t =>
+  fixture(async ({ zoom, media, sessions, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const queue = new WakeQueueService('nora');
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 0, endMs: 1, text: 'Did the build pass?' });
+    sessions[0]!.onDelegate('build', 1);
+    await until(async () => (await queue.list()).some(item => item.kind === 'zoom_consult'));
+    control.failUpdate = true;
+    stream.onChat!({ participantId: '41', name: 'Alex', text: 'Keep this private', to: 'only_bot' });
+    await until(async () => (await queue.list()).some(item => item.kind === 'zoom_dm'));
+    sessions[0]!.onTranscript({ speaker: 'agent', startMs: 90_000, endMs: 90_001, text: "I'll send it later." });
+
+    const withdraw = t.mock.method(WakeQueueService.prototype, 'withdrawQueuedBatch', async () => { throw new Error('disk full'); });
+    control.failLeave = true;
+    await zoom.leave('nora');
+    withdraw.mock.restore();
+    control.failLeave = false;
+    await zoom.leave('nora');
+    const [ended, ...others] = await queue.list();
+    assert.deepEqual(others, []);
+    assert.ok(ended?.kind === 'meeting_ended');
+    assert.deepEqual(ended.segments?.map(turn => [turn.text, turn.speakerName, turn.private]), [
+      ['Did the build pass?', undefined, undefined], ['Keep this private', 'Alex', true], ["I'll send it later.", undefined, undefined],
+    ]);
+  }));
+
 test('A meeting turn accepts chat follow-ups and survives leaving the call', () =>
   fixture(async ({ zoom, media, sessions, control }) => {
     await zoom.configure('nora', enabled);
@@ -797,8 +908,8 @@ test('A meeting turn accepts chat follow-ups and survives leaving the call', () 
     const active = await queue.takeNextRunnable({
       currentWorkerId: workerId, workerId, staleRunningMs: 60000, isWorkerAlive: () => true,
     });
-    assert.ok(active?.kind === 'zoom_consult' && active.truncated);
-    assert.equal(active.segments[0]?.text.length, 6000);
+    assert.ok(active?.kind === 'zoom_consult');
+    assert.equal(active.segments[0]?.text.length, 8000);
     await queue.enqueue(makeSlackEvent({
       channelId: 'D-user', eventId: 'chat', teamId: 'T-demo', text: 'another task', ts: '1770000200.000001', userId: 'U1',
     }));
@@ -809,7 +920,7 @@ test('A meeting turn accepts chat follow-ups and survives leaving the call', () 
     assert.ok((await queue.list()).some(item => item.kind === 'meeting_ended'));
   }));
 
-test('Independent requests carry bounded deltas and reject duplicates, stale replies and cross-agent access', () =>
+test('Each request carries everything since the last one, and the end of the call the rest. Duplicates, stale replies and cross-agent access are rejected', () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
@@ -827,8 +938,8 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
     session.onDelegate('second', 130100);
     await until(async () => (await questions()).length === 2);
     const [one, two] = await questions();
-    assert.ok(one && two && one.truncated);
-    assert.deepEqual(one.segments.map(line => line.text), ['new question']);
+    assert.ok(one && two);
+    assert.deepEqual(one.segments.map(line => line.text), ['old information', 'new question']);
     assert.deepEqual(two.segments.map(line => line.text), ['second question']);
     const meetingId = one.meeting.id;
     assert.throws(() => zoom.transcript('ash', { meetingId }), /not active/);
@@ -844,8 +955,15 @@ test('Independent requests carry bounded deltas and reject duplicates, stale rep
     await zoom.context('nora', { meetingId, requestId: one.requestId, kind: 'cancel', text: 'obsolete' });
     assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
     assert.deepEqual(updates.map(([kind, , id]) => [kind, id]), [['result', 'second'], ['cancel', 'first']]);
+    // The agent read the first request. The second was still queued when the call ended.
+    await queue.complete(one.id);
+    session.onTranscript({ speaker: 'agent', startMs: 131000, endMs: 131100, text: "I'll send it after the call" });
     await zoom.leave('nora', meetingId);
-    assert.deepEqual((await queue.list()).map(item => item.kind), ['meeting_ended']);
+    const [ended, ...others] = await queue.list();
+    assert.deepEqual(others, []);
+    assert.ok(ended?.kind === 'meeting_ended');
+    assert.deepEqual(ended.segments?.map(line => line.text), ['second question', "I'll send it after the call"]);
+    assert.match(buildCodeAgentDeliveryPrompt(ended), /not seen these last turns yet.*\n.*I'll send it after the call/);
     await zoom.join('nora', link);
     await until(() => media.published[1]!.canSend());
     await media.published[1]!.connect('offer');
@@ -1035,6 +1153,9 @@ test('A request that brings nothing new tells the voice whether its backend is s
     type('Try once more');
     voice.onDelegate('works', 0);
     await until(async () => (await questions()).length === 1);
+    const [next] = await questions();
+    assert.ok(next?.kind === 'zoom_consult');
+    assert.deepEqual(next.segments.map(turn => turn.text), ['And the next one?', 'Try once more'], 'the lost words come along');
     await zoom.leave('nora');
   }));
 
@@ -1388,7 +1509,9 @@ test('Only admitted calls create records and rejoining the same Zoom link saves 
     const prompt = buildCodeAgentDeliveryPrompt(notice);
     assert.match(prompt, /No summary/);
     assert.match(prompt, /设计周会/);
-    assert.doesNotMatch(JSON.stringify(events), /确认日期|查一下|late|brief only|private|12345678901/);
+    // Nobody asked during the call, so the notice has all of it. Never the notes, the link or words after the call.
+    assert.deepEqual(notice.segments?.map(turn => turn.text), ['确认日期了吗？', '我查一下。']);
+    assert.doesNotMatch(JSON.stringify(events), /late|brief only|private|12345678901/);
     assert.equal(notice.meeting.transcript, 'saved');
     const { id } = notice.meeting;
     const record = await history.read(id);
@@ -1428,7 +1551,7 @@ test('Restart publishes only recovered speech as partial, with one notification 
     const now = new Date().toISOString();
     await new WakeQueueService('nora').enqueue({
       id: 'zoom:orphan', kind: 'zoom_consult', meeting: start, requestId: 'req_' + 'a'.repeat(32),
-      segments: [], truncated: false, receivedAt: now,
+      segments: [{ speaker: 'room', startMs: 0, endMs: 1, text: 'Did the build pass?' }], receivedAt: now,
       handling: { createdAt: now, updatedAt: now, status: 'queued' },
     });
     await store.append(start.id, [{ speaker: 'agent', startMs: 1, endMs: 2, text: 'already saved' }]);
@@ -1443,7 +1566,8 @@ test('Restart publishes only recovered speech as partial, with one notification 
     const result = await new MeetingHistory('nora').read(start.id);
     assert.equal(result?.meeting.transcript, 'partial');
     assert.equal(result?.segments[0]?.text, 'already saved');
-    assert.deepEqual((await new WakeQueueService('nora').list()).map(item => item.kind), ['meeting_ended']);
+    const notices = await new WakeQueueService('nora').list();
+    assert.deepEqual(notices.map(item => item.kind === 'meeting_ended' && item.segments?.map(line => line.text)), [['Did the build pass?']]);
   }));
 
 test('Only enabled agents get the Zoom guide, independent of the other transports', () => {
@@ -1461,7 +1585,7 @@ test('Only enabled agents get the Zoom guide, independent of the other transport
         const zoomSection = enabled.split('### Zoom')[1]?.split('### ')[0];
         assert.ok(zoomSection);
         assert.match(zoomSection, /choose your voice/);
-        assert.match(zoomSection, /brief your voice/);
+        assert.match(zoomSection, /write it a page on how things stand/);
         assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
         assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);
@@ -1479,9 +1603,9 @@ test('The Zoom prompt points to the bundled guide with a fallback for installati
   assert.match(guide, /anima zoom join/);
   assert.match(guide, /anima zoom voice set/);
   assert.match(guide, /--context/);
-  assert.match(guide, /summarize where you left off in your own words/);
+  assert.match(guide, /a page on how things stand/);
   assert.match(guide, /anima history --channel/);
-  assert.match(guide, /only what everyone on the call could hear/);
+  assert.match(guide, /[Ee]veryone on the call can hear your voice/);
   assert.match(guide, /sound like yourself/);
   assert.doesNotMatch(guide, /--title|meetingUrl/);
   const fallback = buildAnimaRuntimeProfile({ ...profile, referencePaths: {} });
