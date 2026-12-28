@@ -1087,6 +1087,9 @@ test('A request that brings nothing new tells the voice whether its backend is s
     type('Try once more');
     voice.onDelegate('works', 0);
     await until(async () => (await questions()).length === 1);
+    const [next] = await questions();
+    assert.ok(next?.kind === 'zoom_consult');
+    assert.deepEqual(next.segments.map(turn => turn.text), ['And the next one?', 'Try once more'], 'the lost words come along');
     await zoom.leave('nora');
   }));
 
