@@ -407,9 +407,10 @@ a specific browser window.
 anima zoom share-screen url https://example.com/demo
 ```
 
-Starting a presentation can take a few seconds. Check its status and ask whether
-the room can see the content. Stop sharing when you finish and before switching
-sources.
+Starting a presentation can take up to half a minute. The command returns when the
+picture is on its way to Zoom, or tells you what went wrong. Zoom doesn't say
+whether the room can see it, so ask. If they can't, the host may have to allow
+participants to share. Stop sharing when you finish and before switching sources.
 
 ### Find a previous meeting
 

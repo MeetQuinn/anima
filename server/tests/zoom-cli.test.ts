@@ -24,7 +24,7 @@ import { registerZoomCommands } from '../tools/zoom-cli.js';
 
 const agentId = 'nora';
 
-test('share-screen defaults to listing sources and only reports an accepted presentation request', async (t) => {
+test('share-screen defaults to listing sources and says that the room may not see it', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-share-cli-'));
   const previousHome = process.env.ANIMA_HOME;
   const previousAgent = process.env.ANIMA_AGENT_ID;
@@ -45,7 +45,8 @@ test('share-screen defaults to listing sources and only reports an accepted pres
       shareScreen: async (_agentId, command) => {
         calls.push(command);
         if (command.kind === 'list') return {
-          state: 'idle', windows: [{ id: 42, app: 'Chrome', title: 'Anima dashboard' }], displays: [],
+          state: 'idle', displays: [],
+          windows: [{ id: 42, app: 'Chrome', title: 'Anima dashboard', onScreen: true }, { id: 43, app: 'Notes', title: 'Plan', onScreen: false }],
         };
         if (command.kind === 'status') return { state: 'sharing', source: 'url' };
         if (command.kind === 'window' || command.kind === 'display') return { state: 'sharing', source: command.kind, id: command.id };
@@ -61,14 +62,15 @@ test('share-screen defaults to listing sources and only reports an accepted pres
     try {
       await run();
       assert.deepEqual(calls, [{ kind: 'list' }]);
-      assert.match(output.at(-1)!, /window 42 "Chrome" "Anima dashboard"/);
+      assert.equal(output.at(-2), 'window 42 "Chrome" "Anima dashboard"');
+      assert.match(output.at(-1)!, /^window 43 "Notes" "Plan" \(not on the screen now/);
 
       await run('status');
-      assert.match(output.at(-1)!, /accepted the request to share webpage/);
+      assert.match(output.at(-1)!, /Sharing webpage\. .*only the host may share/);
 
       await run('window', '42');
       assert.deepEqual(calls.at(-1), { kind: 'window', id: 42 });
-      assert.match(output.at(-1)!, /accepted the request to share window/);
+      assert.match(output.at(-1)!, /Sharing window 42\./);
 
       await assert.rejects(() => run('window', 'nope'), /numeric ID/);
       await assert.rejects(() => run('url', 'http://example.com'), /public HTTPS webpage/);

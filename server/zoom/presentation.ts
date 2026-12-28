@@ -16,10 +16,17 @@ interface PresentationOptions {
 
 type Share = {
   cancel: AbortController;
+  /** The picture is on its way to Zoom, or sharing has ended. */
+  settled: Promise<void>;
+  settle: () => void;
+  error?: string;
   post?: Promise<void>;
   stopping?: Promise<void>;
   timeout?: NodeJS.Timeout;
 };
+
+// With the wait for a first frame, this stays under the local bridge's 40 seconds.
+const CONNECT_TIMEOUT_MS = 20_000;
 
 const local = { captureScreen, listScreenSources };
 
@@ -53,22 +60,29 @@ export class MeetingPresentation {
       if (signal.aborted) throw new ZoomError('This meeting has ended.', 409);
       return { ...this.status, windows: sources.windows, displays: access === 'displays' ? sources.displays : [] };
     }
+    // A share that just failed may still be taking its page back from Zoom.
+    await this.current?.stopping;
     if (this.current) throw new ZoomError('Stop the current presentation before starting another.', 409);
-    const share: Share = { cancel: new AbortController() };
+    let settle!: () => void;
+    const settled = new Promise<void>(resolve => { settle = resolve; });
+    const share: Share = { cancel: new AbortController(), settled, settle };
     this.current = share;
     this.status = { state: 'starting', source: command.kind };
     if (command.kind !== 'url') this.status.id = command.id;
     const active = AbortSignal.any([signal, share.cancel.signal]);
+    active.addEventListener('abort', share.settle, { once: true });
     const { botId, recall } = this.options;
     try {
       const url = await this.presentationPage(command, share, active);
       active.throwIfAborted();
       share.post = recall.present(botId, url);
       await share.post;
+      // Recall takes the request before it opens the page. Whoever shares wants to know how it went.
+      await share.settled;
       active.throwIfAborted();
       return this.status;
     } catch (error) {
-      if (active.aborted) throw new ZoomError('Screen sharing was cancelled.', 409);
+      if (active.aborted) throw share.error ? new ZoomError(share.error, 502) : new ZoomError('Screen sharing was cancelled.', 409);
       const reason = error instanceof ZoomError ? error.message : 'Could not start screen sharing. Check Zoom host permissions.';
       await this.stop(share, reason);
       throw new ZoomError(this.status.error ?? reason, 502);
@@ -83,11 +97,12 @@ export class MeetingPresentation {
     const page = output.publish(publicUrl, active, () => {
       clearTimeout(share.timeout);
       this.status = { ...this.status, state: 'sharing' };
+      share.settle();
     }, () => fail('The presentation page disconnected.'), target.kind === 'url' ? target.url : undefined);
 
     if (target.kind !== 'url') await this.startCapture(target, active, page.send, fail);
     active.throwIfAborted();
-    share.timeout = setTimeout(() => fail('Recall did not connect to the shared screen. Check host permissions.'), 30_000);
+    share.timeout = setTimeout(() => fail('Recall did not open the shared screen in time. Try again.'), CONNECT_TIMEOUT_MS);
     active.addEventListener('abort', () => clearTimeout(share.timeout), { once: true });
     return page.url;
   }
@@ -126,6 +141,7 @@ export class MeetingPresentation {
     this.status = { ...this.status, state: 'stopping' };
     // Revoke local media immediately. Serialize DELETE after an in-flight POST so
     // a late start cannot override the user's stop.
+    share.error = error;
     share.cancel.abort();
     const { recall, botId } = this.options;
     share.stopping = (async () => {

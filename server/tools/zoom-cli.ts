@@ -71,6 +71,7 @@ export function registerZoomCommands(program: Command): void {
           `meeting ${meeting.state}`,
           ...(meeting.id ? [`ID ${meeting.id}`] : []),
           ...(meeting.title ? [`title ${JSON.stringify(meeting.title)}`] : []),
+          ...(meeting.people?.length ? [`in the call with ${meeting.people.map(name => JSON.stringify(name)).join(', ')}`] : []),
           ...(meeting.pendingRequests?.length ? [`pending ${meeting.pendingRequests.join(', ')}`] : []),
         ];
         console.log(`Zoom ${status.enabled ? 'enabled' : 'disabled'}; ${details.join('; ')}.`);
@@ -247,12 +248,12 @@ function printScreenResult(result: ScreenResult): void {
       return;
     }
     for (const display of result.displays ?? []) console.log(`display ${display.id} ${display.width}×${display.height}`);
-    for (const window of result.windows ?? []) console.log(`window ${window.id} ${JSON.stringify(window.app)} ${JSON.stringify(window.title)}`);
+    for (const window of result.windows ?? []) console.log(`window ${window.id} ${JSON.stringify(window.app)} ${JSON.stringify(window.title)}${window.onScreen ? '' : ' (not on the screen now: minimised, hidden or on another desktop)'}`);
     return;
   }
   const source = result.source === 'url' ? 'webpage' : [result.source ?? 'screen', result.id].filter(Boolean).join(' ');
   if (result.state === 'sharing') {
-    console.log(`Zoom accepted the request to share ${source}. Check with the room that the content is visible.`);
+    console.log(`Sharing ${source}. Zoom doesn't say whether the room can see it: if only the host may share, nothing shows until the host allows participants to share. Ask the room.`);
     return;
   }
   if (result.state === 'idle') {

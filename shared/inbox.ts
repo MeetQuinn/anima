@@ -363,6 +363,8 @@ export const ZoomConsultInboxItem = InboxItemBase.extend({
   kind: z.literal('zoom_consult'),
   meeting: MeetingStart,
   requestId: MeetingRequestId,
+  // Who else was in the call then, as Zoom names them.
+  people: z.array(z.string()).optional(),
   segments: z.array(TranscriptFragment),
 });
 

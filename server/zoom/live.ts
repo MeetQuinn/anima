@@ -36,6 +36,9 @@ const NAME_WAIT_MS = 1_500;
 const MAX_NAME_WAIT_MS = 3_000;
 // Marks and words never line up exactly. Words in a silence belong to whoever is nearest.
 const NAME_SLACK_MS = [0, 300, 1_000];
+// Everyone already there is announced one by one, and a reconnect names them all again.
+const PEOPLE_SETTLE_MS = 1_000;
+const MAX_PEOPLE_BYTES = 600;
 const CLOSE_REASONS = new Set(["close_requested", "expired", "content", "remote_hangup", "connection_lost"]);
 
 function fail(message: string): never { throw new Error(`Live session: ${message}`); }
@@ -49,6 +52,17 @@ function logger(log: LiveOptions["log"], name: string, started: number, details:
 }
 function readEvent(data: WebSocket.RawData) {
   try { return JSON.parse(Buffer.isBuffer(data) ? data.toString("utf8") : String(data)); } catch { return null; }
+}
+/** Who else is there. Names are what people typed into Zoom, so they stay a plain observation. */
+function peopleContext(names: string[]) {
+  if (!names.length) return "Nobody else is in the call now.";
+  const shown: string[] = [];
+  for (const name of names) {
+    if (Buffer.byteLength(JSON.stringify([...shown, name])) > MAX_PEOPLE_BYTES) break;
+    shown.push(name);
+  }
+  const more = names.length - shown.length;
+  return `In the call now, besides you: ${JSON.stringify(shown)}${more ? ` and ${more} more` : ""}.`;
 }
 function audienceContext(mode: ZoomAudience) {
   return mode === "one-on-one"
@@ -153,6 +167,8 @@ export async function openLive({
   let oneOnOne = audience === "one-on-one";
   const waiting: { endMs: number; until: number; run: () => void }[] = [];
   let releaseTimer: ReturnType<typeof setTimeout> | undefined;
+  let peopleTimer: ReturnType<typeof setTimeout> | undefined;
+  let toldPeople = "";
   const activeSpeakers = new Map<string, MeetingSpeakerSignal>();
   const seenFragments = new Set<string>();
   const pending = new Map<string, { resolve: () => void; reject: (reason: Error) => void; timeout: ReturnType<typeof setTimeout> }>();
@@ -207,6 +223,13 @@ export async function openLive({
   function setAudience(mode: ZoomAudience) {
     oneOnOne = mode === "one-on-one";
     send({ type: "session.instructions.append", event_id: eventId(), delegation_id: null, content: audienceContext(mode) });
+  }
+  function setPeople(names: string[]) {
+    clearTimeout(peopleTimer);
+    peopleTimer = setTimeout(() => {
+      const content = peopleContext(names);
+      if (content !== toldPeople && send({ type: "session.thinking.append", event_id: eventId(), delegation_id: null, content })) toldPeople = content;
+    }, PEOPLE_SETTLE_MS);
   }
   function setSpeakerSignal(signal: MeetingSpeakerSignal) {
     const receivedAtMs = signal.receivedAtMs ?? performance.now();
@@ -336,7 +359,7 @@ export async function openLive({
   sideband.on("close", () => {
     if (closed) return;
     release(true);
-    closed = true; signal.removeEventListener("abort", cancel); rejectPending(abortError()); logger(log, "sideband-closed", started);
+    closed = true; clearTimeout(peopleTimer); signal.removeEventListener("abort", cancel); rejectPending(abortError()); logger(log, "sideband-closed", started);
   });
   function reportSessionClosed(code?: string) {
     if (sessionClosedLogged) return;
@@ -346,8 +369,8 @@ export async function openLive({
     if (closed) return;
     release(true);
     if (sendClose && isOpen()) sideband.send(JSON.stringify({ type: "session.close", event_id: eventId() }));
-    closed = true; signal.removeEventListener("abort", cancel); rejectPending(abortError()); sideband.close?.();
+    closed = true; clearTimeout(peopleTimer); signal.removeEventListener("abort", cancel); rejectPending(abortError()); sideband.close?.();
     if (report) reportSessionClosed();
   }
-  return { answer, close: () => close(), flush: () => release(true), afterWords: (run: () => void) => hold(run), update, setQuiet, setAudience, setSpeakerSignal };
+  return { answer, close: () => close(), flush: () => release(true), afterWords: (run: () => void) => hold(run), update, setQuiet, setAudience, setPeople, setSpeakerSignal };
 }

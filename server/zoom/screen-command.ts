@@ -14,7 +14,7 @@ export const ScreenCommand = z.discriminatedUnion('kind', [
 export type ScreenCommand = z.infer<typeof ScreenCommand>;
 
 export const ScreenResult = ScreenStatus.extend({
-  windows: z.array(z.object({ id: sourceId, app: z.string(), title: z.string() }).strict()).optional(),
+  windows: z.array(z.object({ id: sourceId, app: z.string(), title: z.string(), onScreen: z.boolean() }).strict()).optional(),
   displays: z.array(z.object({ id: sourceId, width: z.number(), height: z.number() }).strict()).optional(),
 });
 export type ScreenResult = z.infer<typeof ScreenResult>;

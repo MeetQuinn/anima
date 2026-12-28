@@ -34,6 +34,8 @@ export interface ZoomMediaOptions extends MeetingPageOptions {
   canSend: () => boolean;
   onEvent: (key: string, details?: { ms?: number }) => void;
   onAudience?: (mode: ZoomAudience, soleParticipant?: { id: string; name: string }) => void;
+  /** Who else is in the call, as Zoom names them. */
+  onPeople?: (names: string[]) => void;
   onSpeaker?: (signal: MeetingSpeakerSignal) => void;
   onChat?: (message: ZoomChatMessage) => void;
   onParticipantLeave?: (id: string) => void;

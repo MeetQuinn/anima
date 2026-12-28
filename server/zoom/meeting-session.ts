@@ -86,7 +86,8 @@ export class MeetingSession {
   private voice?: Voice;
   private voiceConnectedAt?: string;
 
-  constructor(private readonly agentId: string, private readonly zoomName: string, private readonly capture: Pick<MeetingCapture, 'start' | 'receive'>) {
+  constructor(private readonly agentId: string, private readonly zoomName: string, private readonly capture: Pick<MeetingCapture, 'start' | 'receive'>,
+    private readonly people: () => string[] | undefined = () => undefined) {
     this.queue = wakeQueueServiceForAgent(agentId);
   }
 
@@ -298,7 +299,7 @@ export class MeetingSession {
         heard: lastTurns(turns.filter(part => !part.private)),
       });
       await this.queue.enqueue({
-        ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, segments: turns,
+        ...queued('zoom:' + requestId), kind: 'zoom_consult', meeting: this.meeting, requestId, people: this.people(), segments: turns,
       });
       delivered = true;
     }).catch(() => {
