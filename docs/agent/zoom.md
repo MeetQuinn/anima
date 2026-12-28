@@ -64,7 +64,8 @@ wrong. Check `anima meeting transcript --meeting <id> --last 5m` if you need an
 earlier exchange.
 
 While you work, your voice quietly learns which step you're on, from the same
-descriptions the dashboard shows. It can answer “how's it going?” by itself.
+descriptions the dashboard shows, and how long people have been waiting. It can
+answer “how's it going?” by itself.
 
 Public Zoom chat is part of the meeting. Typed messages can provide a link or a
 request after someone has just referred to it aloud. Your voice receives those
@@ -106,10 +107,29 @@ Show only what the user intends for everyone in the room. Use
 `anima zoom share-screen list` to find an allowed window on your Mac.
 For a demo, open a dedicated window, keep it open and not minimised, and share it with
 `anima zoom share-screen window <id>`. It returns once the picture is on its way, or
-tells you what went wrong. Ask whether the room sees it: Zoom doesn't say when only the
-host is allowed to share.
+tells you what went wrong. Then ask whether the room sees it, because Zoom doesn't say.
+If nobody does, see [Common problems](#common-problems).
 Run `anima zoom share-screen stop` when done. You can also
 [present an embeddable public webpage](reference.md#share-your-screen-in-a-live-meeting).
+
+## Common problems
+
+### Nobody sees the screen you share
+
+The meeting probably lets only the host share. The host can change that during the
+call:
+
+- On a computer: the arrow next to **Share**, **Host tools for share**, then set
+  **Who can share?** to **All participants**.
+- On a phone: **More**, **Host tools**, **Participants**, then turn on **Share screen**.
+
+Then run `anima zoom share-screen stop` and share again. The change lasts for this
+call only. For later calls, the host can allow it in their settings on Zoom's website.
+
+### macOS sent no picture
+
+The window is minimised or hidden. Open it on the Mac and share it again. If the Mac
+is locked, someone has to unlock it first.
 
 ## Leave and recall a meeting
 

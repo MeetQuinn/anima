@@ -828,11 +828,50 @@ for (const handedOver of [true, false]) test(`The voice quietly learns the curre
     await step({ target: 'Read the log of the failed test', command: 'cat build.log' });
     await step({ target: 'curl -H key', command: 'curl -H key' });
     await until(() => steps().length === 1);
-    assert.deepEqual(steps(), [['inform', 'Still working on it, no result yet. Right now: Read the log of the failed test', 'build']]);
+    assert.deepEqual(steps(), [['inform', 'Still working on it, no result yet after 0 seconds. Right now: Read the log of the failed test', 'build']]);
     await step({ target: 'Run the test again' });
     await wait(60);
     assert.equal(steps().length, 1, 'not every step');
     assert.equal(zoom.activity('nora')?.requests[0]?.state, 'pending');
+  }));
+
+test('While people wait, the voice hears for how long and what the agent is still busy with', t =>
+  fixture(async ({ zoom, media, sessions, updates, control }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    await stream.connect('offer');
+    const record = (type: 'runtime.started' | 'tool.call.started', payload = {}) => activityServiceForAgent('nora').record({ type, payload });
+    const told = async (seconds: number) => {
+      const before = updates.length;
+      t.mock.timers.tick(seconds * 1000);
+      await wait(60);
+      return updates.slice(before).map(([, text]) => text);
+    };
+
+    await record('tool.call.started', { target: 'Work from an earlier turn' });
+    await record('runtime.started');
+    await record('tool.call.started', { target: 'Check that the page scrolls' });
+    t.mock.timers.tick(1);
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Can you share the page?' });
+    sessions[0]!.onDelegate('share', 20);
+    await until(() => Boolean(zoom.activity('nora')?.requests.length));
+    assert.deepEqual(await told(10), []);
+    sessions[0]!.onTranscript({ speaker: 'room', startMs: 8_000, endMs: 9_000, text: 'Does it take this long?' });
+    sessions[0]!.onDelegate('long', 9_000);
+    await until(() => zoom.activity('nora')?.requests.length === 2);
+    const busy = (waited: number) => `Not started on this yet, ${waited} seconds so far: still busy with something from before. Right now: Check that the page scrolls`;
+    assert.deepEqual(await told(5), [busy(15)], 'asking again does not start the clock again');
+    assert.deepEqual(await told(15), [busy(30)], 'and again while nothing changes');
+
+    await record('tool.call.started', { target: 'Share the page' });
+    assert.deepEqual(await told(8), ['Still working on it, no result yet after 38 seconds. Right now: Share the page']);
+    await record('runtime.started');
+    assert.deepEqual(await told(15), ['Still working on it, no result yet after 53 seconds.'], 'a step from an earlier turn is over');
+    assert.equal(updates.at(-1)?.[2], 'share');
   }));
 
 test('The voice never hears "no result yet" once the result is on its way', () =>

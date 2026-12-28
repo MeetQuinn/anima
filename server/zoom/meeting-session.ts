@@ -16,6 +16,8 @@ type Pending = { delegationId: string; replyId?: string; sending: boolean; creat
 const maxHeardChars = 1200;
 // Often enough to answer "how's it going?", without filling the voice's context.
 const stepEveryMs = 8_000;
+// With no new step to tell, people still wait.
+const waitEveryMs = 15_000;
 const maxStepChars = 200;
 const isPrivateMessage = (part: TranscriptFragment) => Boolean(part.private) && part.speaker === 'room';
 
@@ -78,7 +80,7 @@ export class MeetingSession {
   private started = performance.now();
   // What the agent hasn't been given yet. Each request takes all of it, and the end of the call the rest.
   private unheard: TranscriptFragment[] = [];
-  private toldStep = { text: '', at: -Infinity };
+  private toldStep = { text: '', at: 0 };
   // Steps up to here may have been about a private message.
   private privateUntil = '';
   private closed = false;
@@ -342,18 +344,27 @@ export class MeetingSession {
     await this.tellStep();
   }
 
-  // Someone may ask how it's going. The voice would have to guess, or ask the agent, who is busy.
+  // People wait for an answer, and someone may ask how it's going. Without this the voice
+  // hears nothing while the agent is busy, and has nothing to tell them. They have waited
+  // since the oldest open request: "Does it take this long?" doesn't start the clock again.
   private async tellStep() {
-    const [id, request] = [...this.pending].at(-1) ?? [];
+    const [[id, request] = []] = this.pending;
     // What it does about a private message stays out of the room. An answer on its way ends the work.
     const canTell = () => id && this.pending.has(id) && !request?.sending && !this.privateItems.size && !this.closed;
-    if (!request || !canTell() || performance.now() - this.toldStep.at < stepEveryMs) return;
-    const since = request.createdAt > this.privateUntil ? request.createdAt : this.privateUntil;
-    const step = await currentStep(this.agentId, since);
-    if (!step || step === this.toldStep.text || !canTell()) return;
-    this.toldStep = { text: step, at: performance.now() };
-    const text = step.length > maxStepChars ? step.slice(0, maxStepChars) + '…' : step;
-    await this.voice?.update('inform', 'Still working on it, no result yet. Right now: ' + text, request.delegationId);
+    if (!request || !canTell() || Date.now() - this.toldStep.at < stepEveryMs) return;
+    const step = await currentStep(this.agentId);
+    if (!canTell()) return;
+    const begun = step && step.startedAt >= request.createdAt;
+    const text = step && step.startedAt > this.privateUntil ? step.text : undefined;
+    const isNews = begun && text && text !== this.toldStep.text;
+    const asked = Date.parse(request.createdAt);
+    if (!isNews && Date.now() - Math.max(asked, this.toldStep.at) < waitEveryMs) return;
+    this.toldStep = { text: begun && text || this.toldStep.text, at: Date.now() };
+    const waited = Math.round((Date.now() - asked) / 1000);
+    const status = begun || !step ? `Still working on it, no result yet after ${waited} seconds.`
+      : `Not started on this yet, ${waited} seconds so far: still busy with something from before.`;
+    const short = text && text.length > maxStepChars ? text.slice(0, maxStepChars) + '…' : text;
+    await this.voice?.update('inform', short ? `${status} Right now: ${short}` : status, request.delegationId);
   }
 
   // The voice followed the whole conversation, so it gets the fact and decides

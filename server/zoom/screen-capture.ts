@@ -117,7 +117,10 @@ func run() async {
     try await stream.startCapture()
     // A minimised or hidden window is still listed, but macOS never sends a picture of it.
     try? await Task.sleep(nanoseconds: 5_000_000_000)
-    if !output.started { fail("NO_PICTURE") }
+    if !output.started {
+      let session = CGSessionCopyCurrentDictionary() as? [String: Any]
+      fail(session?["CGSSessionScreenIsLocked"] as? Bool == true ? "LOCKED" : "NO_PICTURE")
+    }
     while true {
       try? await Task.sleep(nanoseconds: 3_600_000_000_000)
       withExtendedLifetime((stream, delegate, output)) {}
@@ -143,6 +146,7 @@ function unsupported(): never {
 function swiftError(stderr: string): ZoomError {
   const code = stderr.trim().split(/\s+/)[0];
   if (code === 'MISSING') return new ZoomError('That window or display is no longer available.', 409);
+  if (code === 'LOCKED') return new ZoomError('This Mac is locked, so macOS sent no picture. Ask someone to unlock it, then try again.', 409);
   if (code === 'NO_PICTURE') return new ZoomError('macOS sent no picture of it. A window that is minimised or hidden cannot be shared. Open it on this Mac and try again.', 409);
   if (code === 'SOURCE_ENDED') return new ZoomError('The shared window or display closed.', 409);
   if (code === 'PERMISSION') {
