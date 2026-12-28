@@ -244,6 +244,11 @@ export async function openLive({
       if (content !== toldPeople && send({ type: "session.thinking.append", event_id: eventId(), delegation_id: null, content })) toldPeople = content;
     }, PEOPLE_SETTLE_MS);
   }
+  function setSharing(sharing: boolean, seen: boolean) {
+    const content = !sharing ? "You're no longer sharing your screen."
+      : `You're sharing your screen now.${seen ? " You see what you share." : ""} Zoom doesn't say whether the room can see it.`;
+    send({ type: "session.thinking.append", event_id: eventId(), delegation_id: null, content });
+  }
   function setSpeakerSignal(signal: MeetingSpeakerSignal) {
     const receivedAtMs = signal.receivedAtMs ?? performance.now();
     recallOriginMs = Math.min(recallOriginMs, (signal.occurredAtMs ?? receivedAtMs) - signal.atMs);
@@ -385,5 +390,5 @@ export async function openLive({
     closed = true; clearTimeout(peopleTimer); signal.removeEventListener("abort", cancel); rejectPending(abortError()); sideband.close?.();
     if (report) reportSessionClosed();
   }
-  return { answer, close: () => close(), flush: () => release(true), afterWords: (run: () => void) => hold(run), update, setQuiet, setAudience, setPeople, setSpeakerSignal };
+  return { answer, close: () => close(), flush: () => release(true), afterWords: (run: () => void) => hold(run), update, setQuiet, setAudience, setPeople, setSharing, setSpeakerSignal };
 }

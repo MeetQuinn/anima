@@ -103,14 +103,39 @@ and let your voice decide when to mention it.
 
 ## Share a screen
 
-Show only what the user intends for everyone in the room. Use
-`anima zoom share-screen list` to find an allowed window on your Mac.
-For a demo, open a dedicated window, keep it open and not minimised, and share it with
-`anima zoom share-screen window <id>`. It returns once the picture is on its way, or
-tells you what went wrong. Then ask whether the room sees it, because Zoom doesn't say.
-If nobody does, see [Common problems](#common-problems).
-Run `anima zoom share-screen stop` when done. You can also
-[present an embeddable public webpage](reference.md#share-your-screen-in-a-live-meeting).
+Show only what the user intends for everyone in the room.
+
+### Your own browser
+
+To show something you made, a document or a website, use a headless browser of your
+own. The room sees the tab you're using while you scroll, click and open pages. This
+works on Linux and on a locked Mac. Pass the browser's debugging address, for example:
+
+```sh
+agent-browser --session zoom-demo open file:///tmp/plan.html
+anima zoom share-screen browser "$(agent-browser --session zoom-demo get cdp-url)"
+agent-browser --session zoom-demo scroll down 600
+```
+
+Any Chrome started with `--headless --remote-debugging-port=0` prints such an address.
+Use a session no other agent uses. Everything you open there is shown to the room, so
+look things up in another one. A popup window stays on show until you close it. In
+Playwright's headless shell, so does the newest tab.
+
+Your voice sees what you share, unless meeting video is off, and can talk people
+through it. It sees only what's on show, so tell it what comes next and what isn't on
+the page with `anima meeting context --meeting <id> --kind inform`.
+
+### A window on this Mac
+
+For any other app, use `anima zoom share-screen list` to find an allowed window. Keep
+it open and not minimised, and share it with `anima zoom share-screen window <id>`.
+
+### While you share
+
+The command returns once the picture is on its way, or tells you what went wrong. Then
+ask whether the room sees it, because Zoom doesn't say. If nobody does, see
+[Common problems](#common-problems). Run `anima zoom share-screen stop` when done.
 
 ## Common problems
 

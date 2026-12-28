@@ -224,7 +224,7 @@ export class ZoomService {
     };
     run.deadline = setTimeout(() => void this.stop(run, 'The 60-minute meeting limit was reached.'), MINUTES * 60_000);
     try {
-      const { pageUrl, mixedAudioUrl, screenVideoUrl } = this.media.publish({
+      const { pageUrl, mixedAudioUrl, screenVideoUrl, setOwnScreen } = this.media.publish({
         signal, displayName, avatarUrl: agentAvatarUrl(agent), onEvent, publicUrl,
         receiveScreen: settings.receiveScreen, receiveCamera: settings.receiveCamera,
         onChat: (message) => {
@@ -307,6 +307,7 @@ export class ZoomService {
       signal.throwIfAborted();
       run.presentation = new MeetingPresentation({
         signal, botId: id, recall: run.recall, publicUrl, output: this.media.output, localPresentation: settings.localPresentation,
+        onPicture: setOwnScreen, onSharing: sharing => voice?.setSharing(sharing, Boolean(setOwnScreen)),
       });
       run.joinAccepted = true;
       void this.watch(run, id);

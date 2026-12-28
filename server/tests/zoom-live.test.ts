@@ -322,6 +322,23 @@ test('The voice learns who is there once a wave of joins is over, and again only
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
+test('The voice learns when its screen is shared, and whether it sees it too', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl, server) => {
+    const connected = once(server, 'connection');
+    const live = await openLive(liveOptions(WebSocketImpl));
+    const [peer] = await connected as [WebSocket];
+    const heard: string[] = [];
+    peer.on('message', raw => heard.push(JSON.parse(raw.toString()).content));
+    live.setSharing(true, true);
+    live.setSharing(true, false);
+    live.setSharing(false, true);
+    for (let attempt = 0; attempt < 200 && heard.length < 3; attempt++) await wait(20);
+    assert.match(heard[0]!, /sharing your screen now\. You see what you share\. Zoom doesn't say/);
+    assert.doesNotMatch(heard[1]!, /You see/);
+    assert.equal(heard[2], "You're no longer sharing your screen.");
+    const closed = once(peer, 'close'); live.close(); await closed;
+  }));
+
 test('While it is told to be quiet the voice delegates without saying so', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: string[] = [];

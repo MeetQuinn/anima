@@ -48,9 +48,9 @@ test('share-screen defaults to listing sources and says that the room may not se
           state: 'idle', displays: [],
           windows: [{ id: 42, app: 'Chrome', title: 'Anima dashboard', onScreen: true }, { id: 43, app: 'Notes', title: 'Plan', onScreen: false }],
         };
-        if (command.kind === 'status') return { state: 'sharing', source: 'url' };
+        if (command.kind === 'status') return { state: 'sharing', source: 'browser' };
         if (command.kind === 'window' || command.kind === 'display') return { state: 'sharing', source: command.kind, id: command.id };
-        if (command.kind === 'url') return { state: 'sharing', source: 'url' };
+        if (command.kind === 'browser') return { state: 'sharing', source: 'browser' };
         return { state: 'idle' };
       },
     });
@@ -66,14 +66,23 @@ test('share-screen defaults to listing sources and says that the room may not se
       assert.match(output.at(-1)!, /^window 43 "Notes" "Plan" \(not on the screen now/);
 
       await run('status');
-      assert.match(output.at(-1)!, /Sharing webpage\. .*only the host may share/);
+      assert.match(output.at(-1)!, /Sharing your browser\. .*only the host may share/);
 
       await run('window', '42');
       assert.deepEqual(calls.at(-1), { kind: 'window', id: 42 });
       assert.match(output.at(-1)!, /Sharing window 42\./);
 
+      const address = 'ws://127.0.0.1:9222/devtools/browser/d5c21fd2-7836';
+      await run('browser', address);
+      assert.deepEqual(calls.at(-1), { kind: 'browser', address });
+      assert.match(output.at(-1)!, /Sharing your browser\./);
+      for (const elsewhere of ['ws://192.168.1.4:9222/devtools/browser/a1', 'ws://127.0.0.1:9222/devtools/page/a1', 'http://127.0.0.1:9222']) {
+        await assert.rejects(() => run('browser', elsewhere), /debugging address on this computer/);
+      }
+      calls.pop();
+
       await assert.rejects(() => run('window', 'nope'), /numeric ID/);
-      await assert.rejects(() => run('url', 'http://example.com'), /public HTTPS webpage/);
+      await assert.rejects(() => run('url', 'https://example.com'), /Use share-screen browser <address>/);
       assert.equal(calls.length, 3);
     } finally {
       await stop();
