@@ -70,18 +70,17 @@ export class NullReadEnqueueQueue extends WakeQueueService {
     super(agentId);
   }
 
-  override async takeNextRunnable(
-    input: Parameters<WakeQueueService['takeNextRunnable']>[0],
-  ): Promise<InboxItem | undefined> {
-    const item = await super.takeNextRunnable(input);
-    if (item) return item;
+  override async hasRunnable(
+    input: Parameters<WakeQueueService['hasRunnable']>[0],
+  ): Promise<boolean> {
+    if (await super.hasRunnable(input)) return true;
     if (!this.injected && this.shouldInject()) {
       this.injected = true;
       await this.enqueue(this.injectedItem);
-      return undefined;
+      return false;
     }
     if (this.injected) this.redrainEmptyChecks += 1;
-    return undefined;
+    return false;
   }
 }
 
