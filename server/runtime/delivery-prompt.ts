@@ -139,7 +139,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
       ] : []),
       direct ? `Replying to the last private message with ${direct} also finishes this request.`
         : `To answer in public chat, use anima zoom chat reply ${requestId} --stdin. This finishes the request without a spoken reply. Prefer chat for typed questions, links and exact text.`,
-      `To answer aloud, use ${reply} --kind result --stdin. Speak in the room’s language, first person, the answer first, a sentence or two. Say what you confirmed and what is still uncertain.`,
+      `To answer aloud, use ${reply} --kind result --stdin. Your voice picks the moment to say it. Speak in the room’s language, first person, the answer first, a sentence or two. Say what you confirmed and what is still uncertain.`,
       'Use --kind progress for background context. Use --kind cancel to close a request that is superseded or was meant for someone else. This does not stop the underlying work.',
       'Keep each voice update within 480 characters and 500 GPT-Live tokens. If too long, shorten it and retry with the same request ID.',
       'If delayed, check anima zoom status first. Finish a pending request once with a chat reply, result or cancel. Ask for clarification if needed.',
