@@ -9,19 +9,15 @@ import { Turn } from '@/components/ui/disclosure';
 import { Empty, InlineError, Working } from '@/components/ui/notice';
 import { SideRow } from '@/components/ui/side';
 
-import { folderLabel, words } from './DocTree';
 import type { DocSource } from './doc-source';
 import { splitAtQuery, type FoundText } from './lib/found-text';
 import { errorText } from '@/lib/error-text';
 import { cn } from '@/lib/utils';
 
-/** What a file or folder is called outside the list: the same words as in it. */
-export function nameOf(node: Pick<KbTreeNode, 'name' | 'title'> & { type?: KbTreeNode['type'] }): string {
-  if (node.type === 'dir') return folderLabel(node);
-  return node.title ?? (/\.(md|markdown)$/i.test(node.name) ? words(node.name) : node.name);
-}
+/** What a document is called outside the list: its title, or its name when it has none. */
+const nameOf = (node: Pick<KbTreeNode, 'name' | 'title'>) => node.title ?? node.name;
 
-const trailText = (trail: KbTreeNode[] | undefined) => (trail ?? []).map(nameOf).join(' / ');
+const trailText = (trail: KbTreeNode[] | undefined) => (trail ?? []).map((node) => node.name).join(' / ');
 
 function Marked({ text, query }: { text: string; query: string }) {
   return splitAtQuery(text, query).map((piece, index) =>
@@ -195,15 +191,13 @@ function RecentGroup({
 }) {
   const [open, setOpen] = useState(false);
   const trail = item.documents[0]!.trail;
-  // A folder without a page of its own is named by the page above it.
-  const name = trail.slice(item.folder.title ? -1 : -2).map(nameOf).join(' / ');
-  const where = trailText(trail.slice(0, item.folder.title ? -1 : -2));
+  const where = trailText(trail.slice(0, -1));
   return (
     <>
       <Pressable onClick={() => setOpen(!open)} aria-expanded={open} className={recentRow}>
         <span className="min-w-0 flex-1 md:flex md:items-baseline md:gap-3">
           <span className="flex min-w-0 items-center gap-1.5 type-body text-text">
-            <span className="truncate">{name}</span>
+            <span className="truncate">{item.folder.name}</span>
             <span className="shrink-0 text-text-muted">· {item.documents.length} documents</span>
             <Turn open={open} />
           </span>

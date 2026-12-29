@@ -5,8 +5,6 @@ import type { AgentHomeFile } from '@shared/kb';
 import { IconButton, Pressable } from '@/components/ui/button';
 import { dateTimeFull, formatRelativeShort } from '@/lib/format';
 
-import { nameOf } from './DocLists';
-
 /** Where the open document is, when it was last written, and what can be done with it. */
 export function DocTopBar({
   file,
@@ -33,16 +31,16 @@ export function DocTopBar({
                 onClick={() => onOpen(node.page!)}
                 className="min-w-0 max-w-60 truncate rounded-md px-1.5 py-1 transition-colors hover:bg-surface-hover hover:text-text"
               >
-                {nameOf(node)}
+                {node.name}
               </Pressable>
             ) : (
-              <span className="min-w-0 max-w-60 truncate px-1.5 py-1 text-text-subtle">{nameOf(node)}</span>
+              <span className="min-w-0 max-w-60 truncate px-1.5 py-1 text-text-subtle">{node.name}</span>
             )}
             <ChevronRight className="size-3.5 shrink-0 text-text-subtle" />
           </span>
         ))}
         {file && (
-          <span title={file.path} className="min-w-0 truncate px-1.5 py-1 font-medium text-text md:font-normal">{nameOf(file)}</span>
+          <span title={file.path} className="min-w-0 truncate px-1.5 py-1 font-medium text-text md:font-normal">{file.name}</span>
         )}
       </nav>
       {file?.mtime && (

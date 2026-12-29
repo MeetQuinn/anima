@@ -5,7 +5,6 @@ import type { DocumentFolderPage, DocumentSearch, KbDocument, KbTreeNode } from 
 import { agentFolders } from './agent-folders.js';
 import {
   arrange,
-  describeEntry,
   documentTitle,
   folderPage,
   isAsideFolder,
@@ -51,41 +50,37 @@ export async function listFolder(
   const inside = (name: string) => (path ? `${path}/${name}` : name);
   const dirEntries = await readdir(dirPath, { withFileTypes: true });
   const hasHome = !path && dirEntries.some((entry) => entry.isFile() && entry.name === home);
-  const pageName = hasHome ? home : (await folderPage(dirPath))?.name;
-  const agents = await agentFolders(root);
+  const pageName = hasHome ? home : await folderPage(dirPath);
 
   const nodes = await Promise.all(dirEntries.map(async (entry): Promise<KbTreeNode | undefined> => {
-    if (entry.name === pageName) return undefined;
     const isLink = entry.isSymbolicLink();
     if (!isLink && !entry.isDirectory() && !entry.isFile()) return undefined;
     const node = { name: entry.name, path: inside(entry.name) };
     if (!isVisible(node.path)) return undefined;
     // A link can lead outside the root, so nothing is read through it here.
     if (isLink && linkedFolders && (await stat(join(dirPath, entry.name)).catch(() => undefined))?.isDirectory()) {
-      return { ...node, type: 'dir', other: true };
+      return { ...node, type: 'dir' };
     }
     if (entry.isDirectory()) {
-      return {
-        ...node,
-        type: 'dir',
-        ...(await describeEntry(root, { ...node, type: 'dir' })),
-        ...(agents.has(join(root, node.path)) ? { agents: true } : {}),
-      };
+      const page = await folderPage(join(root, node.path));
+      return { ...node, type: 'dir', ...(page ? { page: `${node.path}/${page}` } : {}) };
     }
     const info = await lstat(join(dirPath, entry.name)).catch(() => undefined);
+    const title = info && !isLink && isDocument(entry.name)
+      ? await documentTitle(join(root, node.path), info.mtimeMs)
+      : undefined;
     return {
       ...node,
       type: 'file',
       ...(info ? { mtime: new Date(info.mtimeMs).toISOString() } : {}),
-      ...(await describeEntry(root, { ...node, type: 'file' }, isLink ? undefined : info?.mtimeMs)),
+      ...(title ? { title } : {}),
     };
   }));
-  const { entries, byDate } = arrange(nodes.filter((node) => node !== undefined));
+  const entries = arrange(nodes.filter((node) => node !== undefined));
   const next = offset + PAGE_SIZE;
   return {
     path,
     ...(pageName ? { page: inside(pageName) } : {}),
-    ...(byDate ? { byDate } : {}),
     entries: entries.slice(offset, next),
     ...(next < entries.length ? { nextCursor: Buffer.from(String(next)).toString('base64url') } : {}),
   };
@@ -201,7 +196,7 @@ export async function searchFolder(
         truncated = true;
         break;
       }
-      matches.push({ ...file, ...(isDocument(file.name) ? {} : { other: true }), trail: await trailOf(root, file.path) });
+      matches.push({ ...file, trail: await trailOf(root, file.path) });
     }
   };
   if (typedPath) await addFiles(files);

@@ -109,8 +109,8 @@ describe('mobile KB list after returning from a file', () => {
     renderKb('team-a');
 
     // Open docs/guide.md from the list, then go back to the list.
-    fireEvent.click(await screen.findByText('Docs'));
-    fireEvent.click(await screen.findByText('Guide'));
+    fireEvent.click(await screen.findByText('docs'));
+    fireEvent.click(await screen.findByText('guide.md'));
     fireEvent.click(await screen.findByRole('button', { name: 'Back to all documents' }));
 
     // Positive control: the return itself restores the row.
@@ -121,29 +121,29 @@ describe('mobile KB list after returning from a file', () => {
     fireEvent.change(filter, { target: { value: 'g' } });
     await settle();
     fireEvent.change(filter, { target: { value: '' } });
-    await screen.findByText('Guide');
+    await screen.findByText('guide.md');
     await settle();
     expect(treeScrolls).toEqual(['docs/guide.md']);
 
     // Expanding another folder must not pull the list back to that row.
-    fireEvent.click(await screen.findByText('Other'));
-    await screen.findByText('More');
+    fireEvent.click(await screen.findByText('other'));
+    await screen.findByText('more.md');
     await settle();
     expect(treeScrolls).toEqual(['docs/guide.md']);
 
     // Nor collapsing and re-expanding the folder that holds it.
-    fireEvent.click(screen.getByText('Docs'));
+    fireEvent.click(screen.getByText('docs'));
     await settle();
-    fireEvent.click(screen.getByText('Docs'));
-    await screen.findByText('Guide');
+    fireEvent.click(screen.getByText('docs'));
+    await screen.findByText('guide.md');
     await settle();
     expect(treeScrolls).toEqual(['docs/guide.md']);
   });
 
   it('gives up the restore once the user toggles a folder, even if the row appears later', async () => {
     const first = renderKb('team-c');
-    fireEvent.click(await screen.findByText('Docs'));
-    fireEvent.click(await screen.findByText('Guide'));
+    fireEvent.click(await screen.findByText('docs'));
+    fireEvent.click(await screen.findByText('guide.md'));
     await screen.findByRole('button', { name: 'Back to all documents' });
     first.unmount();
 
@@ -152,11 +152,11 @@ describe('mobile KB list after returning from a file', () => {
     let release = () => {};
     h.gate.docs = new Promise<void>((resolve) => { release = resolve; });
     renderKb('team-c');
-    fireEvent.click(await screen.findByText('Other'));
-    await screen.findByText('More');
+    fireEvent.click(await screen.findByText('other'));
+    await screen.findByText('more.md');
     release();
-    await screen.findByText('Guide');
-    fireEvent.click(screen.getByText('Other'));
+    await screen.findByText('guide.md');
+    fireEvent.click(screen.getByText('other'));
     await settle();
     expect(treeScrolls).toEqual([]);
   });
@@ -164,13 +164,13 @@ describe('mobile KB list after returning from a file', () => {
   it('restores again on the next return from a file', async () => {
     renderKb('team-b');
 
-    fireEvent.click(await screen.findByText('Docs'));
-    fireEvent.click(await screen.findByText('Guide'));
+    fireEvent.click(await screen.findByText('docs'));
+    fireEvent.click(await screen.findByText('guide.md'));
     fireEvent.click(await screen.findByRole('button', { name: 'Back to all documents' }));
     await waitFor(() => expect(treeScrolls).toEqual(['docs/guide.md']));
 
-    fireEvent.click(await screen.findByText('Other'));
-    fireEvent.click(await screen.findByText('More'));
+    fireEvent.click(await screen.findByText('other'));
+    fireEvent.click(await screen.findByText('more.md'));
     fireEvent.click(await screen.findByRole('button', { name: 'Back to all documents' }));
     await waitFor(() => expect(treeScrolls).toEqual(['docs/guide.md', 'other/more.md']));
   });

@@ -5,12 +5,12 @@ import { basename, dirname, join } from 'node:path';
 import test from 'node:test';
 
 import { listFolder, recentDocuments, searchFolder } from '../kb/document-folder.js';
-import { dateIn, titleIn, walkDocuments } from '../kb/documents.js';
+import { dateOf, titleIn, walkDocuments } from '../kb/documents.js';
 import { searchText, snippetAt, textBlocks } from '../kb/text-search.js';
 import { defaultAgentConfig, withTempAnimaHome, writeAgentConfigs } from './helpers/harness.js';
 
-// A folder of files read as documents. The order comes from what is in a
-// folder, and agents' own folders from the agents, never from what they are called.
+// A folder of files read as documents. The list is the folder as it is on disk;
+// agents' own folders are known from the agents, never from what they are called.
 
 async function withFolder(files: string[], body: (root: string) => Promise<void>): Promise<void> {
   const root = await mkdtemp(join(tmpdir(), 'anima-documents-'));
@@ -31,14 +31,14 @@ async function withFolder(files: string[], body: (root: string) => Promise<void>
 
 const names = async (root: string, path: string) => (await listFolder(root, path, undefined)).entries.map((entry) => entry.name);
 
-test('a date is read anywhere in a name, and only when it is one', () => {
-  assert.equal(dateIn('2026-12-24-standup'), '2026-12-24');
-  assert.equal(dateIn('pump-views-2026-12-14.md'), '2026-12-14');
-  assert.equal(dateIn('export_20261224.md'), '2026-12-24');
-  assert.equal(dateIn('2026-11.md'), '2026-11');
-  assert.equal(dateIn('build-20264512.md'), undefined);
-  assert.equal(dateIn('run-1794737091.md'), undefined);
-  assert.equal(dateIn('2026-06-31.md'), undefined);
+test('a name starts with a date only when that is one', () => {
+  assert.equal(dateOf('2026-12-24-standup'), '2026-12-24');
+  assert.equal(dateOf('20261224_export.md'), '2026-12-24');
+  assert.equal(dateOf('2026-11.md'), '2026-11');
+  assert.equal(dateOf('pump-views-2026-12-14.md'), undefined);
+  assert.equal(dateOf('20264512.md'), undefined);
+  assert.equal(dateOf('1794737091.md'), undefined);
+  assert.equal(dateOf('2026-06-31.md'), undefined);
 });
 
 test('a title comes from the front matter or the first top heading outside code', () => {
@@ -47,26 +47,46 @@ test('a title comes from the front matter or the first top heading outside code'
   assert.equal(titleIn('no heading'), undefined);
 });
 
-test('a folder of mostly dated documents is newest first; any other is by title', async () => {
+test('a folder is listed as it is on disk: folders, then files, by name, and hidden ones last', async () => {
   await withFolder(
-    [
-      'log/about.md', 'log/2026-12-01.md', 'log/2026-12-03-review.md', 'log/plan-2026-12-02.md',
-      'plans/b.md', 'plans/a.md', 'plans/c-2026-12-02.md', 'plans/chart.png',
-    ],
-    async (root) => {
-      assert.equal((await listFolder(root, 'log', undefined)).byDate, true);
-      assert.deepEqual(await names(root, 'log'), ['about.md', '2026-12-03-review.md', 'plan-2026-12-02.md', '2026-12-01.md']);
-      assert.equal((await listFolder(root, 'plans', undefined)).byDate, undefined);
-      assert.deepEqual(await names(root, 'plans'), ['a.md', 'b.md', 'c-2026-12-02.md', 'chart.png']);
+    ['b.md', 'A.pdf', 'README.md', 'c10.md', 'c9.md', '.env', '.git/config', 'zeta/data.json', 'rfcs/README.md', 'rfcs/only.md', 'one/plan.md'].map((path) => `kb/${path}`),
+    async (parent) => {
+      const root = join(parent, 'kb');
+      const { entries, page } = await listFolder(root, '', undefined);
+      assert.deepEqual(entries.map(({ name }) => name), ['one', 'rfcs', 'zeta', 'A.pdf', 'b.md', 'c9.md', 'c10.md', 'README.md', '.git', '.env']);
+      assert.equal(page, 'README.md');
+      // A folder opens its README, and no other document stands for it.
+      assert.deepEqual(entries.slice(0, 2), [
+        { name: 'one', path: 'one', type: 'dir' },
+        { name: 'rfcs', path: 'rfcs', type: 'dir', page: 'rfcs/README.md' },
+      ]);
+      assert.deepEqual(await names(root, 'rfcs'), ['only.md', 'README.md']);
     },
   );
 });
 
-test('the folders agents live in come last, wherever they are and whatever they are called', async () => {
+test('where most names start with a date the newest is first', async () => {
+  await withFolder(
+    [
+      'log/about.md', 'log/2026-12-01.md', 'log/2026-12-03-review.md', 'log/2026-12-03-plan.md',
+      'rfcs/README.md', 'rfcs/2026-11-13-first.md', 'rfcs/2026-11-18-second.md',
+      'meetings/2026-12-02/a.md', 'meetings/2026-12-04/a.md', 'meetings/b.md', 'meetings/a.md',
+      'plans/b-2026-12-02.md', 'plans/a-2026-12-01.md', 'plans/2026-12-03.md',
+    ],
+    async (root) => {
+      assert.deepEqual(await names(root, 'log'), ['about.md', '2026-12-03-plan.md', '2026-12-03-review.md', '2026-12-01.md']);
+      assert.deepEqual(await names(root, 'rfcs'), ['README.md', '2026-11-18-second.md', '2026-11-13-first.md']);
+      assert.deepEqual(await names(root, 'meetings'), ['2026-12-04', '2026-12-02', 'a.md', 'b.md']);
+      assert.deepEqual(await names(root, 'plans'), ['2026-12-03.md', 'a-2026-12-01.md', 'b-2026-12-02.md']);
+    },
+  );
+});
+
+test('what agents keep in their own folders is not in what changed, and comes last in a search', async () => {
   await withFolder(
     ['agents/roadmap.md', 'agents/team.md', 'people/kim/roadmap.md', 'people/kim/notes/x.md', 'roles/roadmap.md', 'roles/x.md'],
     async (root) => {
-      assert.deepEqual(await names(root, ''), ['agents', 'roles', 'people']);
+      assert.deepEqual(await names(root, ''), ['agents', 'people', 'roles']);
       assert.ok((await recentDocuments(root)).every((doc) => !doc.path.startsWith('people/')));
       const { matches } = await searchFolder(root, 'roadmap');
       assert.equal(matches.length, 3);
@@ -124,7 +144,7 @@ test('a link is listed without reading what it leads to', async () => {
     const page = await listFolder(join(root, 'in'), '', undefined, { linkedFolders: true });
     assert.equal(page.page, undefined);
     assert.equal(page.entries.find((entry) => entry.name === 'README.md')?.title, undefined);
-    assert.deepEqual(page.entries.find((entry) => entry.name === 'folder'), { name: 'folder', path: 'folder', type: 'dir', other: true });
+    assert.deepEqual(page.entries.find((entry) => entry.name === 'folder'), { name: 'folder', path: 'folder', type: 'dir' });
   });
 });
 

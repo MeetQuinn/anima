@@ -155,8 +155,9 @@ test('kb roots can be added and removed without restarting the web app', async (
       // immediately without a serve bounce.
       const entries = await fetch(`${base}/api/kbs/second/entries`);
       assert.equal(entries.status, 200);
-      const entriesBody = (await entries.json()) as { page?: string };
-      assert.equal(entriesBody.page, 'SECOND.md', 'the only document is what the folder opens');
+      const entriesBody = (await entries.json()) as { page?: string; entries: Array<{ name: string }> };
+      assert.deepEqual(entriesBody.entries.map((entry) => entry.name), ['SECOND.md']);
+      assert.equal(entriesBody.page, undefined, 'only a README is what a folder opens');
 
       const duplicate = await fetch(`${base}/api/kbs`, {
         body: JSON.stringify({ id: 'second', label: 'Duplicate', path: secondRepo, teamId: 'content' }),
@@ -428,7 +429,8 @@ test('kb directory entries expose every file, gitignored or not', async () => {
       assert.equal(body.kb.id, 'test');
       const topNames = body.entries.map((n) => n.name);
       assert.ok(topNames.includes('docs'), 'docs dir present');
-      assert.equal(body.page, 'README.md', 'the README is the folder’s own page, not one of its entries');
+      assert.equal(body.page, 'README.md', 'the README is what the folder opens');
+      assert.ok(topNames.includes('README.md'), 'and one of its entries');
       assert.ok(topNames.includes('.gitignore'), '.gitignore is itself content');
       assert.ok(topNames.includes('untracked.txt'), 'untracked/uncommitted file present');
       assert.ok(topNames.includes('keep.env'));
@@ -440,9 +442,8 @@ test('kb directory entries expose every file, gitignored or not', async () => {
       assert.equal(body.entries.find((n) => n.name === 'docs')?.type, 'dir');
       const docs = await fetch(`${base}/api/kbs/test/entries?path=docs`);
       assert.equal(docs.status, 200);
-      const docsBody = (await docs.json()) as { page?: string; entries: Array<{ name: string }> };
-      assert.equal(docsBody.page, 'docs/untracked-target.md');
-      assert.deepEqual(docsBody.entries.map((entry) => entry.name), ['app.ts', 'data.json', 'report.html']);
+      const docsBody = (await docs.json()) as { entries: Array<{ name: string }> };
+      assert.deepEqual(docsBody.entries.map((entry) => entry.name), ['app.ts', 'data.json', 'report.html', 'untracked-target.md']);
     });
   } finally {
     await rm(homeDir, { force: true, recursive: true });
@@ -643,9 +644,9 @@ test('kb without root gitignore exposes all files except git metadata (unchanged
     await withServer(homeDir, async (base) => {
       const res = await fetch(`${base}/api/kbs/plain/entries`);
       assert.equal(res.status, 200);
-      const body = (await res.json()) as { page?: string; entries: Array<{ name: string }> };
+      const body = (await res.json()) as { entries: Array<{ name: string }> };
       const topNames = body.entries.map((entry) => entry.name);
-      assert.equal(body.page, 'notes.md');
+      assert.ok(topNames.includes('notes.md'));
       assert.ok(topNames.includes('.env'), 'without .gitignore, dot/env files are content');
       assert.ok(topNames.includes('nested'));
       assert.ok(!topNames.includes('.git'), '.git metadata is never content');
