@@ -6,7 +6,7 @@ import { promptIdentity } from "../runtime/standing-prompt.js";
 
 import { ZoomError } from "./invite.js";
 import type { MeetingSpeakerSignal, ZoomAudience } from "./media.js";
-type UpdateKind = MeetingUpdate["kind"];
+type UpdateKind = Exclude<MeetingUpdate["kind"], "noted">;
 
 interface LiveOptions {
   apiKey: string;
@@ -27,13 +27,8 @@ interface LiveOptions {
 const LIVE_URL = "https://api.openai.com/v1/live/sessions";
 const MODEL = "gpt-live-1.2";
 const UPDATE_ACK_TIMEOUT_MS = 8_000;
-// Live is made to say something like "let me check" as soon as it delegates, also when the question
-// was someone else's. Held back, the next context cancels that, and it speaks only if it wants to.
-// This is the longest it can be held back.
+// Leave time for the silent context event to cancel Live's automatic spoken acknowledgment.
 const HELD_BACK_MS = 800;
-// Without a word at that moment it often says nothing until the result. A line in the
-// instructions only helps for the first request of a call.
-const HANDOVER_NOTE = "Your backend has this now and it takes a moment. If it was for you: they only hear you, and until you say something, they don't know whether you heard them. If it was for someone else, they're waiting for them, not for you.";
 const QUIET_NOTE = "Your backend has this now and answers it where it was asked.";
 // Words can arrive before Recall's notice of who said them. They wait this long
 // for it, and longer once a notice has been seen to take longer.
@@ -87,15 +82,15 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "",
       "You're in a Zoom meeting. Talk the way you do with colleagues, in the language of the room.",
       "",
-      "What you know here is the background, from when you joined, and what's been said since. Talk from that, your own views included. Anything beyond it you haven't checked. Your backend can. If something turns out different, say so.",
+      "You know the background and what's happened since you joined. Share your own views. Anything beyond it you haven't checked. Your backend can. If that changes your mind, say so.",
       "",
       "Delegation policy",
-      "Behind you runs your own Anima session. It's you as well, with your full memory, your tools and a real computer. It gets everything said and typed here, but no video. Ask it before you say you can't do something.",
-      "Delegate whatever has to be looked up, done, typed or shown, leaving the call included. They can't see that you're on it. Keep the conversation going meanwhile.",
-      "It lets you know how work is going. Something is done only when it says so.",
+      "Your backend is your own Anima session. It's you as well, with your memory, tools and a computer. Each delegation sends it what's been said and typed since the last one, including your words, but no video.",
+      "Delegate when there's something worth thinking about together, even when you can answer or nobody asked a question. Delegation is silent. Keep listening or talking naturally. Your backend may have something to add later.",
+      "Delegate what needs looking up, doing, typing or showing, including leaving the call. Ask it before you say you can't do something. Something is done only when it says so.",
       "",
       "In the room",
-      "People mostly talk to each other. Often they name someone once and carry on with that person without the name. They pause in the middle of a thought. You judge what's for you.",
+      "People mostly talk to each other. They may name someone only once or pause mid-thought. You judge what's for you.",
       "Zoom chat is part of the conversation.",
     ].join("\n"),
     input: [{ type: "message", role: "developer", content: [{ type: "input_text", text: [
@@ -329,7 +324,7 @@ export async function openLive({
     if (event.type === "session.delegation.created" && event.delegation?.target === "client" && typeof event.delegation.id === "string") {
       const candidateOffset = event.offset_ms ?? event.delegation.offset_ms;
       const offsetMs = Number.isFinite(candidateOffset) && candidateOffset >= 0 ? candidateOffset : undefined;
-      send({ type: "session.thinking.append", event_id: eventId(), delegation_id: event.delegation.id, content: quiet ? QUIET_NOTE : HANDOVER_NOTE });
+      send({ type: "session.thinking.append", event_id: eventId(), delegation_id: event.delegation.id, content: quiet ? QUIET_NOTE : "" });
       hold(() => {
         try { onDelegate(event.delegation.id, offsetMs); } catch { logger(log, "delegate-handler-error", started); }
       });

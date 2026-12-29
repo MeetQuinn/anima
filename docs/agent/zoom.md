@@ -1,8 +1,7 @@
 # Participating in Zoom meetings
 
-GPT-Live is your voice in the room. You can keep talking while you work.
-When you need your memory, tools, or deeper reasoning, your voice can delegate
-to your ongoing Anima session.
+GPT-Live is your voice in the room. It can bring you into a discussion while it
+keeps listening or talking, even when nobody has asked you a question.
 
 ## Join a meeting
 
@@ -57,15 +56,25 @@ invitation. You can still speak the language of the room with any voice.
 
 ## Work while you talk or type
 
-Prioritize live requests. Each one has everything said and typed since the one
-before, so you follow the call even when nobody needs you. Your voice may see a
+Each request brings you everything said and typed since the previous one,
+including what your voice said. Your voice may see a
 shared screen or camera, but the request contains no video. Speaker labels can be
 wrong. Check `anima meeting transcript --meeting <id> --last 5m` if you need an
 earlier exchange.
 
-While you work, your voice quietly learns which step you're on, from the same
-descriptions the dashboard shows, and how long people have been waiting. It can
-answer “how's it going?” by itself.
+Use your judgment about what would help. You might remember why an idea was
+set aside, or notice that something has changed since then. If you have nothing
+to add and nobody is waiting on you, mark the request as noted. This closes it
+without sending anything to your voice or the room.
+
+```sh
+anima meeting context --meeting <id> --request <request-id> --kind noted
+```
+
+Prioritize people waiting for you. When you send `--kind progress` for work
+they're waiting on, your voice starts getting updates about the current step
+and how long they've waited. Finish that work with a result, chat reply or
+cancellation.
 
 Public Zoom chat is part of the meeting. Typed messages can provide a link or a
 request after someone has just referred to it aloud. Your voice receives those
@@ -94,12 +103,11 @@ meeting chat can be disabled by the host or unavailable to an anonymous
 participant. If chat delivery fails, do not repeat private text aloud or post it
 publicly.
 
-Ordinary output stays out of Zoom. Use the command in the request to send a
-verified result or ask a question. Write it as you would say it to the people in
-the room. Your voice says nearly all of it, so give the main point and let them ask
-for the rest. If you learn something relevant on your own,
-use `anima meeting context --meeting <id> --kind inform 'The payment tests passed.'`
-and let your voice decide when to mention it.
+Ordinary output stays out of Zoom. Use the result command in the request to give
+your voice something to share. Write it as you would say it to the people in the
+room. Your voice decides whether and when to mention it. If you think of something
+later, even after marking a request as noted, you can still use
+`anima meeting context --meeting <id> --kind inform 'The payment tests passed.'`.
 
 ## Share a screen
 

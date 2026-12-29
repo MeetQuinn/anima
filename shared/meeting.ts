@@ -44,7 +44,7 @@ export function privateRequest(excerpt: TranscriptFragment[]) {
 export const MeetingActivityRequest = z.object({
   id: MeetingRequestId,
   createdAt: z.iso.datetime(),
-  state: z.enum(['pending', 'progress', 'result', 'cancel', 'unanswered']),
+  state: z.enum(['pending', 'progress', 'result', 'noted', 'cancel', 'unanswered']),
   // What the room had said when it was handed over. Older meetings kept only
   // the end of it, without names.
   heard: z.array(TranscriptFragment).optional(),
@@ -83,15 +83,20 @@ export const MeetingUpdateText = z.string().trim().min(1, 'Provide non-empty upd
     });
   }
 });
-export const MeetingUpdate = z.object({
+const VoiceUpdate = z.object({
   meetingId: MeetingId,
   kind: z.enum(['inform', 'progress', 'result', 'cancel']),
   requestId: MeetingRequestId.optional(),
   text: MeetingUpdateText,
 }).strict().refine(
   update => update.kind === 'inform' ? !update.requestId : !!update.requestId,
-  'Use --request for progress, result and cancel only.',
+  'Use --request for progress, result, noted and cancel. Omit it for inform.',
 );
+export const MeetingUpdate = z.discriminatedUnion('kind', [
+  VoiceUpdate,
+  // Acknowledging a discussion closes the request locally. There is nothing to send to Live.
+  z.object({ meetingId: MeetingId, kind: z.literal('noted'), requestId: MeetingRequestId }).strict(),
+]);
 export type MeetingUpdate = z.infer<typeof MeetingUpdate>;
 
 export const LiveQuery = z.object({
