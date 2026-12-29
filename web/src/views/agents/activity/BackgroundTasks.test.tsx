@@ -51,30 +51,52 @@ const tasks: ProviderBackgroundTask[] = [
   },
   {
     description: 'pnpm test',
-    endedAt: '2026-12-10T19:29:00.000Z',
     id: 'shell-1',
+    itemId,
+    kind: 'shell',
+    startedAt: '2026-12-10T19:28:15.000Z',
+    status: 'running',
+    toolCallId: 'toolu_shell',
+  },
+  {
+    description: 'pnpm lint',
+    endedAt: '2026-12-10T19:29:00.000Z',
+    id: 'shell-2',
     kind: 'shell',
     startedAt: '2026-12-10T19:28:15.000Z',
     status: 'failed',
   },
+  {
+    description: 'Check the copy',
+    endedAt: '2026-12-10T19:27:00.000Z',
+    id: 'agent-2',
+    kind: 'subagent',
+    startedAt: '2026-12-10T19:20:00.000Z',
+    status: 'completed',
+  },
 ];
 
+const step = (
+  activityId: string, createdAt: string, subRunId: string, payload: Record<string, unknown>, type = 'tool.call.started',
+): Activity => ({
+  activityId,
+  createdAt,
+  payload: { itemId, provider: 'claude-code', subRunId, ...payload },
+  type,
+});
+const bash = { providerToolName: 'Bash', tool: 'claude.Bash' };
+
 const activities: Activity[] = [
-  {
-    activityId: 'a1',
-    createdAt: '2026-12-10T19:20:00.000Z',
-    payload: {
-      itemId,
-      parentToolCallId: 'toolu_parent',
-      subRunId: 'agent-1',
-      provider: 'claude-code',
-      providerToolId: 'toolu_child',
-      providerToolName: 'Read',
-      target: '/repo/web/src/lib/agent-work-state.ts',
-      tool: 'claude.Read',
-    },
-    type: 'tool.call.started',
-  },
+  step('a1', '2026-12-10T19:15:00.000Z', 'agent-1', {
+    ...bash, command: 'pnpm test --run', providerToolId: 'toolu_shell', target: 'pnpm test',
+  }),
+  step('a2', '2026-12-10T19:20:00.000Z', 'agent-1', {
+    ...bash, command: 'cat agent-work-state.ts', providerToolId: 'toolu_child', target: 'Read the work state',
+  }),
+  step('b1', '2026-12-10T19:25:00.000Z', 'agent-2', {
+    ...bash, command: 'open /design', providerToolId: 'toolu_other', target: 'Open the page',
+  }),
+  step('b2', '2026-12-10T19:27:00.000Z', 'agent-2', { text: 'Two words were wrong.' }, 'agent.text'),
 ];
 
 const messages: AgentMessageRecord[] = [
@@ -98,7 +120,7 @@ describe('ActivityStatusSummary background work', () => {
     expect(screen.queryByRole('button', { name: /Background/ })).toBeNull();
   });
 
-  it('opens the task list from the background label and shows a task in read-only detail', () => {
+  it('lists running work by who started it, with the latest step, and opens a task in place', () => {
     render(
       <ActivityStatusSummary
         backgroundTaskSources={{ activities, messages }}
@@ -114,25 +136,41 @@ describe('ActivityStatusSummary background work', () => {
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const panel = screen.getByRole('region', { name: 'Background work' });
-    expect(within(panel).getByText('1 running · 1 ended')).toBeTruthy();
-    expect(within(panel).getByText('Subagent')).toBeTruthy();
-    // The start time renders on the viewer's local clock.
-    const started = clockHM(tasks[0]!.startedAt!);
-    expect(within(panel).getByText(`general-purpose · Running · started ${started} · running 23m`, { exact: false })).toBeTruthy();
-    expect(within(panel).getByText('Shell')).toBeTruthy();
-    expect(within(panel).getByText(/Failed · started .* · ran 45s/)).toBeTruthy();
-
+    // The command the subagent started stands under it, inside its list item.
     const subagent = within(panel).getByRole('button', { name: /Review the console diff/ });
+    const command = within(panel).getByRole('button', { name: /pnpm test/ });
+    expect(subagent.closest('li')!.contains(command)).toBe(true);
+    expect(subagent.textContent).toContain('Read the work state · 10 min ago');
+    expect(subagent.textContent).toContain('23m');
+
     fireEvent.click(subagent);
     expect(subagent.getAttribute('aria-expanded')).toBe('true');
     expect(within(panel).getByText('@andrew')).toBeTruthy();
     expect(within(panel).getByText(/Inspect the subagents/)).toBeTruthy();
-    expect(within(panel).getByText('agent-1')).toBeTruthy();
-    expect(within(panel).getByText(/agent-work-state\.ts/)).toBeTruthy();
+    expect(within(panel).getByText('Read the work state')).toBeTruthy();
 
-    fireEvent.click(within(panel).getByRole('button', { name: /pnpm test/ }));
-    expect(within(panel).getByText('No steps for this task in the loaded activity.')).toBeTruthy();
-    expect(within(panel).getByText('Unknown')).toBeTruthy();
+    fireEvent.click(command);
+    expect(within(panel).getByText('pnpm test --run')).toBeTruthy();
+  });
+
+  it('folds what has ended, names a failure on the fold, and opens a subagent on its report', () => {
+    render(
+      <ActivityStatusSummary
+        backgroundTaskSources={{ activities, messages }}
+        latestActivity={undefined}
+        now={now}
+        status={statusWith(tasks)}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Background \(2\)/ }));
+    const panel = screen.getByRole('region', { name: 'Background work' });
+    expect(within(panel).queryByText('pnpm lint')).toBeNull();
+    fireEvent.click(within(panel).getByRole('button', { name: /2 ended.*1 failed/ }));
+    expect(within(panel).getByRole('button', { name: /pnpm lint/ }).textContent)
+      .toContain(`Failed ${clockHM('2026-12-10T19:29:00.000Z')}`);
+    fireEvent.click(within(panel).getByRole('button', { name: /Check the copy/ }));
+    expect(within(panel).getByText('Two words were wrong.')).toBeTruthy();
+    expect(within(panel).queryByText('Open the page')).toBeNull();
   });
 
   it('says how many running tasks the list leaves out', () => {
@@ -144,6 +182,6 @@ describe('ActivityStatusSummary background work', () => {
     };
     render(<ActivityStatusSummary latestActivity={undefined} now={now} status={status} />);
     fireEvent.click(screen.getByRole('button', { name: /Background \(40\)/ }));
-    expect(screen.getByText('1 of 40 running shown')).toBeTruthy();
+    expect(screen.getByText('39 more running')).toBeTruthy();
   });
 });

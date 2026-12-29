@@ -11,13 +11,6 @@ export const BACKGROUND_TASK_KIND_LABELS: Record<ProviderBackgroundTaskKind, str
   workflow: 'Workflow',
 };
 
-export const BACKGROUND_TASK_STATUS_LABELS: Record<ProviderBackgroundTask['status'], string> = {
-  completed: 'Completed',
-  failed: 'Failed',
-  running: 'Running',
-  stopped: 'Stopped',
-};
-
 /**
  * The task's own steps from the activity already loaded in the view: a
  * subagent's stream (its `subRunId`), otherwise the tool call that started it.
@@ -59,4 +52,34 @@ export function backgroundTaskElapsed(task: ProviderBackgroundTask, now: Date): 
   const hr = Math.floor(min / 60);
   if (hr < 24) return `${hr}h ${min % 60}m`;
   return `${Math.floor(hr / 24)}d ${hr % 24}h`;
+}
+
+export interface RunningTask {
+  task: ProviderBackgroundTask;
+  /** What this subagent started itself and is still running. */
+  children: RunningTask[];
+}
+
+/**
+ * The running tasks by who started them. A command a subagent started stands
+ * under that subagent: the call that started it carries the subagent's
+ * `subRunId`. It stands on its own when the subagent has ended, or when that
+ * call isn't in the loaded activity.
+ */
+export function runningTaskTree(tasks: ProviderBackgroundTask[], activities: Activity[]): RunningTask[] {
+  const nodes = new Map<string, RunningTask>();
+  for (const task of tasks) if (task.status === 'running') nodes.set(task.id, { children: [], task });
+  const calls = new Set([...nodes.values()].map(({ task }) => task.toolCallId).filter(Boolean));
+  const startedBy = new Map<unknown, unknown>();
+  for (const { payload } of activities) {
+    if (payload?.['subRunId'] && calls.has(payload['providerToolId'] as string)) {
+      startedBy.set(payload['providerToolId'], payload['subRunId']);
+    }
+  }
+  const roots: RunningTask[] = [];
+  for (const node of nodes.values()) {
+    const parent = node.task.toolCallId ? nodes.get(startedBy.get(node.task.toolCallId) as string) : undefined;
+    (parent && parent !== node ? parent.children : roots).push(node);
+  }
+  return roots;
 }
