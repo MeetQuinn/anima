@@ -7,6 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { AGENT_ID, agentsDir } from './agent.store.js';
 import { currentWriteRoot, ensureParentDirectory } from '../write-root.js';
+import type { ProviderSessionTotals } from '../../../shared/agent-token-usage.js';
 
 export type StoredProviderUsageStatus = 'reported' | 'unavailable';
 
@@ -86,42 +87,70 @@ export class AgentTokenUsageStore {
   }
 
   async insert(record: StoredProviderUsage): Promise<{ inserted: boolean }> {
+    return this.withDatabase((db) => ({ inserted: this.insertInto(db, record) }));
+  }
+
+  /**
+   * Inserts the records `toRecords` makes from the totals stored last for this
+   * session, and stores the new totals with them: both or neither.
+   */
+  async insertSince(
+    totals: ProviderSessionTotals,
+    toRecords: (previous: ProviderSessionTotals['models'] | undefined) => StoredProviderUsage[],
+  ): Promise<{ inserted: boolean }> {
+    const key = `session_totals:${totals.sessionId}`;
     return this.withDatabase((db) => {
-      const result = db.prepare(`
-        INSERT INTO provider_usage (
-          event_id, occurred_at, item_id, runtime_kind, model, account_id, status,
-          input_tokens, cache_read_input_tokens, cache_creation_input_tokens,
-          output_tokens, reasoning_output_tokens, total_tokens
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(event_id) DO UPDATE SET
-          occurred_at = excluded.occurred_at,
-          model = COALESCE(excluded.model, provider_usage.model),
-          account_id = COALESCE(excluded.account_id, provider_usage.account_id),
-          status = excluded.status,
-          input_tokens = excluded.input_tokens,
-          cache_read_input_tokens = excluded.cache_read_input_tokens,
-          cache_creation_input_tokens = excluded.cache_creation_input_tokens,
-          output_tokens = excluded.output_tokens,
-          reasoning_output_tokens = excluded.reasoning_output_tokens,
-          total_tokens = excluded.total_tokens
-        WHERE provider_usage.status = 'unavailable' AND excluded.status = 'reported'
-      `).run(
-        record.eventId,
-        record.occurredAt,
-        record.itemId,
-        record.runtimeKind,
-        record.model ?? null,
-        record.accountId ?? null,
-        record.status,
-        record.inputTokens ?? null,
-        record.cacheReadInputTokens ?? null,
-        record.cacheCreationInputTokens ?? null,
-        record.outputTokens ?? null,
-        record.reasoningOutputTokens ?? null,
-        record.totalTokens ?? null,
-      );
-      return { inserted: result.changes > 0 };
+      db.exec('BEGIN IMMEDIATE;');
+      try {
+        const row = db.prepare('SELECT value FROM usage_meta WHERE key = ?').get(key) as { value: string } | undefined;
+        const previous = row ? JSON.parse(row.value) as ProviderSessionTotals['models'] : undefined;
+        const inserted = toRecords(previous).map((record) => this.insertInto(db, record));
+        db.prepare('INSERT INTO usage_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .run(key, JSON.stringify(totals.models));
+        db.exec('COMMIT;');
+        return { inserted: inserted.some(Boolean) };
+      } catch (error) {
+        db.exec('ROLLBACK;');
+        throw error;
+      }
     });
+  }
+
+  private insertInto(db: DatabaseSync, record: StoredProviderUsage): boolean {
+    const result = db.prepare(`
+      INSERT INTO provider_usage (
+        event_id, occurred_at, item_id, runtime_kind, model, account_id, status,
+        input_tokens, cache_read_input_tokens, cache_creation_input_tokens,
+        output_tokens, reasoning_output_tokens, total_tokens
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(event_id) DO UPDATE SET
+        occurred_at = excluded.occurred_at,
+        model = COALESCE(excluded.model, provider_usage.model),
+        account_id = COALESCE(excluded.account_id, provider_usage.account_id),
+        status = excluded.status,
+        input_tokens = excluded.input_tokens,
+        cache_read_input_tokens = excluded.cache_read_input_tokens,
+        cache_creation_input_tokens = excluded.cache_creation_input_tokens,
+        output_tokens = excluded.output_tokens,
+        reasoning_output_tokens = excluded.reasoning_output_tokens,
+        total_tokens = excluded.total_tokens
+      WHERE provider_usage.status = 'unavailable' AND excluded.status = 'reported'
+    `).run(
+      record.eventId,
+      record.occurredAt,
+      record.itemId,
+      record.runtimeKind,
+      record.model ?? null,
+      record.accountId ?? null,
+      record.status,
+      record.inputTokens ?? null,
+      record.cacheReadInputTokens ?? null,
+      record.cacheCreationInputTokens ?? null,
+      record.outputTokens ?? null,
+      record.reasoningOutputTokens ?? null,
+      record.totalTokens ?? null,
+    );
+    return result.changes > 0;
   }
 
   /**

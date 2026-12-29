@@ -7,6 +7,8 @@ import {
   type AgentTokenUsageDay,
   type AgentTokenUsageReport,
   type AgentTokenUsageSummary,
+  type ProviderModelTotals,
+  type ProviderSessionTotals,
   type ProviderUsageInput,
   type TokenUsageTotals,
 } from '../../shared/agent-token-usage.js';
@@ -32,20 +34,25 @@ export class AgentTokenUsageService {
   async record(itemId: string, runtimeKind: string, usage: ProviderUsageInput): Promise<{ inserted: boolean }> {
     const occurredAt = validIso(usage.occurredAt) ?? nowIso();
     await this.store.initialize(occurredAt);
-    const normalized = normalizedUsage(usage);
-    const eventId = createHash('sha256')
-      .update(`${this.agentId}\0${itemId}\0${runtimeKind}\0${usage.sourceId}`)
-      .digest('hex');
-    return this.store.insert({
-      ...normalized,
-      ...(usage.accountId ? { accountId: usage.accountId } : {}),
-      eventId,
-      itemId,
-      ...(usage.model ? { model: usage.model } : {}),
-      occurredAt,
-      runtimeKind,
-      status: hasReportedUsage(normalized) ? 'reported' : 'unavailable',
-    });
+    const toRecord = (part: ProviderUsageInput): StoredProviderUsage => {
+      const normalized = normalizedUsage(part);
+      const eventId = createHash('sha256')
+        .update(`${this.agentId}\0${itemId}\0${runtimeKind}\0${part.sourceId}`)
+        .digest('hex');
+      return {
+        ...normalized,
+        ...(usage.accountId ? { accountId: usage.accountId } : {}),
+        eventId,
+        itemId,
+        ...(part.model ? { model: part.model } : {}),
+        occurredAt,
+        runtimeKind,
+        status: hasReportedUsage(normalized) ? 'reported' : 'unavailable',
+      };
+    };
+    const totals = usage.sessionTotals;
+    if (!totals) return this.store.insert(toRecord(usage));
+    return this.store.insertSince(totals, (previous) => usageSinceLastTotals(usage, totals, previous).map(toRecord));
   }
 
   async summary(input: {
@@ -125,6 +132,51 @@ function normalizedUsage(usage: ProviderUsageInput): Omit<StoredProviderUsage,
   };
 }
 
+/**
+ * A run's usage as how far the session's totals moved since the ledger last saw
+ * them, one part per model. A run's own counts leave out its subagents, its
+ * compactions, and a run before it that was cut short; the totals have them all.
+ *
+ * The run's own counts stand in when the totals can't say what is new: the first
+ * time a session with earlier runs is seen, and when the provider was killed and
+ * came back with older totals. The totals then moved by less than the run used.
+ */
+function usageSinceLastTotals(
+  usage: ProviderUsageInput,
+  totals: ProviderSessionTotals,
+  previous: ProviderSessionTotals['models'] | undefined,
+): ProviderUsageInput[] {
+  if (!previous && totals.resumed) return [usage];
+  const moved = Object.entries(totals.models).map(([model, total]) => ({
+    model,
+    ...mapTotals((field) => total[field] - (previous?.[model]?.[field] ?? 0)),
+  }));
+  const used = moved.filter((part) => MODEL_TOTAL_FIELDS.some((field) => part[field] !== 0));
+  if (used.length === 0) {
+    // Every model call moves the totals, so a run with counts of its own was
+    // recorded before. One without failed before its first call: still a run.
+    return MODEL_TOTAL_FIELDS.some((field) => usage[field]) ? [] : [usage];
+  }
+  const fellBack = MODEL_TOTAL_FIELDS.some((field) =>
+    used.some((part) => part[field] < 0)
+    || used.reduce((sum, part) => sum + part[field], 0) < (usage[field] ?? 0));
+  if (fellBack) return [usage];
+  return used.map((part) => ({ ...part, sourceId: `${usage.sourceId}:${part.model}` }));
+}
+
+const MODEL_TOTAL_FIELDS = [
+  'inputTokens', 'cacheReadInputTokens', 'cacheCreationInputTokens', 'outputTokens',
+] as const satisfies ReadonlyArray<keyof ProviderModelTotals>;
+
+function mapTotals(value: (field: keyof ProviderModelTotals) => number): ProviderModelTotals {
+  return {
+    cacheCreationInputTokens: value('cacheCreationInputTokens'),
+    cacheReadInputTokens: value('cacheReadInputTokens'),
+    inputTokens: value('inputTokens'),
+    outputTokens: value('outputTokens'),
+  };
+}
+
 function summarizeAgent(
   agentId: string,
   agentName: string,
@@ -134,6 +186,8 @@ function summarizeAgent(
 ): AgentTokenUsageSummary {
   const localDate = localDateReader(timezone);
   const days = new Map<string, AgentTokenUsageDay>();
+  // A run has a record per model it used, all with the run's time.
+  const runs = new Set<string>();
   for (const record of records) {
     const date = localDate(record.occurredAt);
     if (!date) continue;
@@ -143,8 +197,11 @@ function summarizeAgent(
       reportedRuns: 0,
       unknownRuns: 0,
     };
-    if (record.status === 'reported') day.reportedRuns += 1;
-    else day.unknownRuns += 1;
+    if (!runs.has(record.occurredAt)) {
+      runs.add(record.occurredAt);
+      if (record.status === 'reported') day.reportedRuns += 1;
+      else day.unknownRuns += 1;
+    }
     addRecord(day, record);
     days.set(date, day);
   }

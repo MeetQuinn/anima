@@ -15,7 +15,8 @@ import {
 import { forEachFileLine } from '../file-lines.js';
 import { nowIso } from '../ids.js';
 import { providerUsageFromStats } from './provider-usage.js';
-import { isNonEmptyString, isRecord, singleLine, singleLineForActivity, stringField } from '../json.js';
+import { asRecord, isNonEmptyString, isRecord, numberField, singleLine, singleLineForActivity, stringField } from '../json.js';
+import type { ProviderSessionTotals } from '../../shared/agent-token-usage.js';
 import {
   claudeSubagentLinkage,
   claudeSubagentModelFromContents,
@@ -46,6 +47,13 @@ interface ClaudeUsageState {
   initModel?: string;
 }
 
+interface ClaudeUsageContext {
+  accountId?: string;
+  model?: string;
+  /** The provider session the run was started with; none when it starts its own. */
+  resumedSessionId?: string;
+}
+
 /** What tells a result's `modelUsage` entries apart (see claudeModelStats). */
 interface ClaudeTurnModels {
   /** The model the process runs on, as named to or by Claude Code (`opus[1m]`). */
@@ -57,7 +65,7 @@ interface ClaudeTurnModels {
 export function createClaudeJsonlActivityMapper(
   effects: AgentRuntimeEffects,
   runtimeKind: string,
-  usageContext: { accountId?: string; model?: string } = {},
+  usageContext: ClaudeUsageContext = {},
 ): {
   accept(chunk: string): Promise<void>;
   flush(): Promise<void>;
@@ -91,7 +99,7 @@ export function parseClaudeRuntimeOutput(stdout: string) {
 function createJsonlActivityMapper(
   effects: AgentRuntimeEffects,
   runtimeKind: string,
-  usageContext: { accountId?: string; model?: string },
+  usageContext: ClaudeUsageContext,
 ): {
   accept(chunk: string): Promise<void>;
   flush(): Promise<void>;
@@ -161,7 +169,7 @@ async function recordJsonlLine(
   line: string,
   state: ClaudeJsonlMapperState,
   usageState: ClaudeUsageState,
-  usageContext: { accountId?: string; model?: string },
+  usageContext: ClaudeUsageContext,
 ): Promise<boolean> {
   const trimmed = line.trim();
   if (!trimmed) return false;
@@ -207,11 +215,15 @@ async function recordJsonlLine(
     usageState.resultSequence += 1;
     const stats = runtimeEvents.find((event) => event['eventType'] === 'claude.session.stats');
     const sessionId = stringField(parsed, 'session_id') ?? 'session';
-    await effects.recordUsage(providerUsageFromStats(
-      `${sessionId}:${usageState.captureId}:result:${usageState.resultSequence}`,
-      stats,
-      usageContext,
-    ));
+    const sessionTotals = claudeSessionTotals(parsed, sessionId, usageContext.resumedSessionId);
+    await effects.recordUsage({
+      ...providerUsageFromStats(
+        `${sessionId}:${usageState.captureId}:result:${usageState.resultSequence}`,
+        stats,
+        usageContext,
+      ),
+      ...(sessionTotals ? { sessionTotals } : {}),
+    });
   }
   const providerSession = claudeSessionMetaFromJson(parsed);
   if (providerSession) {
@@ -646,6 +658,33 @@ function claudeModelStats(
       ?? entries.find(([model]) => model.slice(0, model.length - modelVariant(model).length) === turnModel)
     : (processModel ? keyed(processModel) : undefined) ?? (entries.length === 1 ? entries[0] : undefined);
   return match ? { ...match[1], model: match[0] } : undefined;
+}
+
+/**
+ * A result's `usage` has only the turn's own loop. `modelUsage` has everything the
+ * session used, subagents and compaction too, and Claude Code carries it on when it
+ * resumes the session.
+ */
+function claudeSessionTotals(
+  value: Record<string, unknown>,
+  sessionId: string,
+  resumedSessionId: string | undefined,
+): ProviderSessionTotals | undefined {
+  if (!isRecord(value['modelUsage'])) return undefined;
+  const models: ProviderSessionTotals['models'] = {};
+  for (const [model, counts] of Object.entries(value['modelUsage'])) {
+    const entry = asRecord(counts);
+    const inputTokens = numberField(entry, 'inputTokens');
+    const outputTokens = numberField(entry, 'outputTokens');
+    if (inputTokens === undefined || outputTokens === undefined) return undefined;
+    models[model] = {
+      cacheCreationInputTokens: numberField(entry, 'cacheCreationInputTokens') ?? 0,
+      cacheReadInputTokens: numberField(entry, 'cacheReadInputTokens') ?? 0,
+      inputTokens,
+      outputTokens,
+    };
+  }
+  return Object.keys(models).length > 0 ? { models, resumed: sessionId === resumedSessionId, sessionId } : undefined;
 }
 
 /** A model id's variant suffix (`[1m]`), or ''. */

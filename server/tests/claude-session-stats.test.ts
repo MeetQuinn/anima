@@ -14,7 +14,7 @@ async function isolated(body: () => Promise<void>): Promise<void> {
   finally { await rm(home, { recursive: true, force: true }); }
 }
 
-function mapper(model = 'fable') {
+function mapper(model = 'fable', resumedSessionId?: string) {
   const stats: Record<string, unknown>[] = [];
   const usage: ProviderUsageInput[] = [];
   const m = createClaudeJsonlActivityMapper({
@@ -26,7 +26,7 @@ function mapper(model = 'fable') {
     async recordRuntime() {},
     async recordToolFailed() {},
     async recordToolStarted() {},
-  }, 'claude-code', { model });
+  }, 'claude-code', { model, ...(resumedSessionId ? { resumedSessionId } : {}) });
   const send = (...events: unknown[]) => m.accept(events.map((event) => JSON.stringify(event) + '\n').join(''));
   return { send, stats, usage };
 }
@@ -137,4 +137,34 @@ test("the variant the process's init names picks between a model's entries", asy
     ['claude-opus-4-6[1m]', 1_000_000],
     ['claude-fable-5-2', 400_000],
   ]);
+}));
+
+test("a result hands on what the whole session used, next to the turn's own usage", async () => isolated(async () => {
+  const totals = {
+    'claude-haiku-5-5': { inputTokens: 8, cacheReadInputTokens: 37_042, cacheCreationInputTokens: 19_023, outputTokens: 198, costUSD: 0.01 },
+    'claude-opus-5-6': { inputTokens: 4, cacheReadInputTokens: 12_864, cacheCreationInputTokens: 13_512, outputTokens: 91, costUSD: 0.07 },
+  };
+  const started = mapper('haiku');
+  await started.send(assistant('claude-haiku-5-5'), result(totals));
+  assert.equal(started.usage[0]?.inputTokens, 10);
+  assert.deepEqual(started.usage[0]?.sessionTotals, {
+    models: {
+      'claude-haiku-5-5': { inputTokens: 8, cacheReadInputTokens: 37_042, cacheCreationInputTokens: 19_023, outputTokens: 198 },
+      'claude-opus-5-6': { inputTokens: 4, cacheReadInputTokens: 12_864, cacheCreationInputTokens: 13_512, outputTokens: 91 },
+    },
+    resumed: false,
+    sessionId: 's',
+  });
+
+  const resumed = mapper('haiku', 's');
+  await resumed.send(result(totals));
+  assert.equal(resumed.usage[0]?.sessionTotals?.resumed, true);
+  // The session to resume was gone, and Claude Code started another.
+  const replaced = mapper('haiku', 'gone');
+  await replaced.send(result(totals));
+  assert.equal(replaced.usage[0]?.sessionTotals?.resumed, false);
+
+  // A list without token counts says nothing about the session.
+  await started.send(result(sessionUsage));
+  assert.equal(started.usage[1]?.sessionTotals, undefined);
 }));

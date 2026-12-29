@@ -16,6 +16,23 @@ export interface ProviderUsageInput {
   reasoningOutputTokens?: number;
   /** Provider-authoritative total when available. */
   totalTokens?: number;
+  /** When present, the ledger counts from it instead, per model (see `usageSinceLastTotals`). */
+  sessionTotals?: ProviderSessionTotals;
+}
+
+/** What a provider session has used so far, by all its models: subagents and compaction included. */
+export interface ProviderSessionTotals {
+  sessionId: string;
+  /** The session began before this run, so totals may hold usage of earlier runs. */
+  resumed: boolean;
+  models: Record<string, ProviderModelTotals>;
+}
+
+export interface ProviderModelTotals {
+  inputTokens: number;
+  cacheReadInputTokens: number;
+  cacheCreationInputTokens: number;
+  outputTokens: number;
 }
 
 export interface TokenUsageTotals {
