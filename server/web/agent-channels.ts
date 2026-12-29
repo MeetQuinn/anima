@@ -12,9 +12,9 @@ import {
 } from '../inbox/subscription.service.js';
 import { messageServiceForAgent } from '../messages/message.service.js';
 import {
-  resolveAvatarsForUsers,
+  resolveSlackUsers,
   SLACK_USER_ID,
-  type AvatarEnrichmentDeps,
+  type MessageProfileDeps,
 } from './message-profiles.js';
 import { LinearIdentityService } from '../linear/identity.service.js';
 import type {
@@ -354,7 +354,7 @@ export function composeChannelList(input: {
 // deps stay injectable so both boundaries are testable without real Slack IO.
 export async function buildAgentChannelList(
   agentId: string,
-  deps?: AvatarEnrichmentDeps,
+  deps?: MessageProfileDeps,
   channelNameDeps: ChannelNameEnrichmentDeps = defaultChannelNameDeps,
 ): Promise<AgentChannelListResponse> {
   const [subscriptions, folds] = await Promise.all([
@@ -363,8 +363,8 @@ export async function buildAgentChannelList(
   ]);
   const conversations = joinFolds(folds);
   const facts = [...conversations.values()];
-  const [avatarByUser, memberChannelsResult, linearSignals] = await Promise.all([
-    resolveAvatarsForUsers(agentId, facts.flatMap(({ counterpart }) => counterpart ?? []), deps),
+  const [profileByUser, memberChannelsResult, linearSignals] = await Promise.all([
+    resolveSlackUsers(agentId, facts.flatMap(({ counterpart }) => counterpart ?? []), deps),
     channelNameDeps.listMemberChannelsResult(agentId).catch(() => ({
       channels: [],
       degraded: true,
@@ -382,11 +382,11 @@ export async function buildAgentChannelList(
     linearSignals,
   });
   if (memberChannelsResult.degraded) list.slackMembershipDegraded = true;
-  if (avatarByUser.size > 0) {
+  if (profileByUser.size > 0) {
     for (const channel of list.channels) {
       if (channel.kind !== 'dm' || channel.avatarUrl) continue;
       const counterpart = conversations.get(channel.id)?.counterpart;
-      const avatarUrl = counterpart ? avatarByUser.get(counterpart) : undefined;
+      const avatarUrl = counterpart ? profileByUser.get(counterpart)?.avatarUrl : undefined;
       if (avatarUrl) channel.avatarUrl = avatarUrl;
     }
   }

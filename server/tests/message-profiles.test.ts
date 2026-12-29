@@ -1,17 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { enrichInboundAvatars, type AvatarEnrichmentDeps } from '../web/message-profiles.js';
+import { enrichMessageProfiles, type MessageProfileDeps } from '../web/message-profiles.js';
 import type {
   AgentMessageHistoryPage,
   AgentMessageRecord,
 } from '../../shared/messages.js';
 
-// Read-time avatar enrichment is a decorative, best-effort decoration on the
+// Read-time profile enrichment is a decorative, best-effort decoration on the
 // /messages route. These tests pin the backend contract Milo gated on:
-//   • enriches inbound Slack rows
-//   • dedupes one resolver call per unique sender
-//   • skips outbound / Feishu / non-Slack ids
+//   • gives inbound Slack rows an avatar and mentions a name
+//   • dedupes one resolver call per unique person
+//   • skips outbound authors / Feishu / non-Slack ids
 //   • Linear rows use the Linear user directory, never Slack
 //   • missing token OR missing team id returns the page with no Slack calls
 //   • resolver failure returns the original page unchanged
@@ -37,17 +37,18 @@ function page(entries: AgentMessageRecord[]): AgentMessageHistoryPage {
 // A deps double that records every external call so the test can assert both
 // behaviour (what got enriched) and cost (how many resolver calls fired).
 function makeDeps(
-  over: Partial<AvatarEnrichmentDeps> & {
+  over: Partial<MessageProfileDeps> & {
     botToken?: string | undefined;
     teamId?: string | undefined;
     avatarFor?: (userId: string) => string | undefined;
+    nameFor?: (userId: string) => string | undefined;
   } = {},
 ) {
   const calls = { loadAgent: 0, getWebClient: 0, resolvedUsers: [] as string[] };
   const botToken = 'botToken' in over ? over.botToken : 'xoxb-test';
   const teamId = 'teamId' in over ? over.teamId : 'T-team';
   const avatarFor = over.avatarFor ?? ((u: string) => `https://avatars.test/${u}.png`);
-  const deps: AvatarEnrichmentDeps = {
+  const deps: MessageProfileDeps = {
     loadAgent: over.loadAgent
       ? over.loadAgent
       : async (agentId) => {
@@ -60,11 +61,11 @@ function makeDeps(
           calls.getWebClient += 1;
           return { fake: 'client' };
         },
-    resolveAvatar: over.resolveAvatar
-      ? over.resolveAvatar
+    resolveUser: over.resolveUser
+      ? over.resolveUser
       : async ({ userId }) => {
           calls.resolvedUsers.push(userId);
-          return avatarFor(userId);
+          return { avatarUrl: avatarFor(userId), displayName: over.nameFor?.(userId) };
         },
   };
   return { deps, calls };
@@ -72,7 +73,7 @@ function makeDeps(
 
 test('enriches inbound Slack rows with the resolved avatar url', async () => {
   const { deps } = makeDeps();
-  const result = await enrichInboundAvatars(
+  const result = await enrichMessageProfiles(
     'scout',
     page([makeRecord({ messageId: 'm-1', actorUserId: 'U0ALICE001' })]),
     deps,
@@ -82,7 +83,7 @@ test('enriches inbound Slack rows with the resolved avatar url', async () => {
 
 test('dedupes to one resolver call per unique sender', async () => {
   const { deps, calls } = makeDeps();
-  const result = await enrichInboundAvatars(
+  const result = await enrichMessageProfiles(
     'scout',
     page([
       makeRecord({ messageId: 'm-1', actorUserId: 'U0ALICE001' }),
@@ -108,7 +109,7 @@ test('skips outbound, Feishu, and non-Slack ids (no Slack calls, page unchanged)
     makeRecord({ messageId: 'm-open', actorUserId: 'ou_abc123' }), // feishu open id
     makeRecord({ messageId: 'm-none' }), // no actorUserId at all
   ]);
-  const result = await enrichInboundAvatars('scout', input, deps);
+  const result = await enrichMessageProfiles('scout', input, deps);
   // No eligible sender → short-circuit before any external touchpoint.
   assert.equal(calls.loadAgent, 0);
   assert.equal(calls.getWebClient, 0);
@@ -119,7 +120,7 @@ test('skips outbound, Feishu, and non-Slack ids (no Slack calls, page unchanged)
 test('missing bot token returns the original page with no Slack calls', async () => {
   const { deps, calls } = makeDeps({ botToken: undefined });
   const input = page([makeRecord({ messageId: 'm-1', actorUserId: 'U0ALICE001' })]);
-  const result = await enrichInboundAvatars('scout', input, deps);
+  const result = await enrichMessageProfiles('scout', input, deps);
   assert.equal(calls.getWebClient, 0);
   assert.equal(calls.resolvedUsers.length, 0);
   assert.equal(result, input);
@@ -129,7 +130,7 @@ test('missing team id returns the original page without resolving (disk cache gu
   for (const teamId of [undefined, '']) {
     const { deps, calls } = makeDeps({ teamId });
     const input = page([makeRecord({ messageId: 'm-1', actorUserId: 'U0ALICE001' })]);
-    const result = await enrichInboundAvatars('scout', input, deps);
+    const result = await enrichMessageProfiles('scout', input, deps);
     assert.equal(calls.getWebClient, 0, `teamId=${JSON.stringify(teamId)}`);
     assert.equal(calls.resolvedUsers.length, 0, `teamId=${JSON.stringify(teamId)}`);
     assert.equal(result, input, `teamId=${JSON.stringify(teamId)}`);
@@ -138,19 +139,19 @@ test('missing team id returns the original page without resolving (disk cache gu
 
 test('resolver failure returns the original page unchanged', async () => {
   const { deps } = makeDeps({
-    resolveAvatar: async () => {
+    resolveUser: async () => {
       throw new Error('slack users.info exploded');
     },
   });
   const input = page([makeRecord({ messageId: 'm-1', actorUserId: 'U0ALICE001' })]);
-  const result = await enrichInboundAvatars('scout', input, deps);
+  const result = await enrichMessageProfiles('scout', input, deps);
   assert.equal(result, input);
   assert.equal(result.entries[0]!.actorAvatarUrl, undefined);
 });
 
 test('a sender with no photo leaves that row on the initials fallback', async () => {
   const { deps } = makeDeps({ avatarFor: (u) => (u === 'U0BOB0002' ? undefined : `https://avatars.test/${u}.png`) });
-  const result = await enrichInboundAvatars(
+  const result = await enrichMessageProfiles(
     'scout',
     page([
       makeRecord({ messageId: 'm-1', actorUserId: 'U0ALICE001' }),
@@ -162,6 +163,28 @@ test('a sender with no photo leaves that row on the initials fallback', async ()
   assert.equal(result.entries[1]!.actorAvatarUrl, undefined); // honest degrade
 });
 
+test('a mention gets the display name, once per person, and code stays as written', async () => {
+  const { deps, calls } = makeDeps({
+    nameFor: (u) => ({ U0ALICE001: 'Alice (Ops)', U0BOB0002: 'Bob <b|b>' })[u],
+  });
+  const result = await enrichMessageProfiles('scout', page([
+    makeRecord({ messageId: 'm-1', direction: 'out', text: 'Hi <@U0ALICE001>, type `<@U0CODE005>`' }),
+    makeRecord({
+      messageId: 'm-2',
+      actorUserId: 'U0ALICE001',
+      text: 'cc <@U0BOB0002> <@U0KNOWN006|kim> <@U0GONE0007>',
+      previews: [{ platform: 'slack', type: 'message_unfurl', text: '<@U0ALICE001> said so' }],
+    }),
+    makeRecord({ messageId: 'm-3', direction: 'out', platform: 'linear', text: '<@U0LINEAR08>' }),
+  ]), deps);
+  assert.deepEqual([...calls.resolvedUsers].sort(), ['U0ALICE001', 'U0BOB0002', 'U0GONE0007']);
+  assert.equal(result.entries[0]!.text, 'Hi <@U0ALICE001|Alice (Ops)>, type `<@U0CODE005>`');
+  assert.equal(result.entries[1]!.text, 'cc <@U0BOB0002|Bob bb> <@U0KNOWN006|kim> <@U0GONE0007>');
+  assert.equal(result.entries[1]!.previews![0]!.text, '<@U0ALICE001|Alice (Ops)> said so');
+  assert.equal(result.entries[1]!.actorAvatarUrl, 'https://avatars.test/U0ALICE001.png');
+  assert.equal(result.entries[2]!.text, '<@U0LINEAR08>');
+});
+
 test('Linear rows take name and avatar from the Linear directory, never from Slack', async () => {
   const { deps, calls } = makeDeps();
   const asked: string[][] = [];
@@ -169,7 +192,7 @@ test('Linear rows take name and avatar from the Linear directory, never from Sla
     asked.push(ids);
     return new Map([['linear-user-1', { name: 'Current name', avatarUrl: 'https://public.linear.app/a.png' }]]);
   };
-  const result = await enrichInboundAvatars('scout', page([
+  const result = await enrichMessageProfiles('scout', page([
     makeRecord({ messageId: 'l-1', platform: 'linear', actor: 'Old name', actorUserId: 'linear-user-1' }),
     makeRecord({ messageId: 'l-2', platform: 'linear', actorUserId: 'linear-user-1' }),
     makeRecord({ messageId: 'l-3', platform: 'linear', actor: 'Unknown', actorUserId: 'linear-user-2' }),
@@ -189,7 +212,7 @@ test('a failed Linear directory read leaves Linear rows unchanged', async () => 
   const { deps, calls } = makeDeps();
   deps.linearUsers = async () => { throw new Error('synthetic directory failure'); };
   const input = page([makeRecord({ messageId: 'l-1', platform: 'linear', actorUserId: 'linear-user-1' })]);
-  const result = await enrichInboundAvatars('scout', input, deps);
+  const result = await enrichMessageProfiles('scout', input, deps);
   assert.equal(calls.loadAgent, 0);
   assert.equal(result, input);
 });

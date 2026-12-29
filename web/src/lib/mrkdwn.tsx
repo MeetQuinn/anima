@@ -7,9 +7,10 @@
 // [label](url) links, Slack links/channels/users/usergroups/date/special
 // mentions, Unicode emoji shortcodes, and bare http(s) URLs in plain text
 // (outbound agent text never went through Slack's linkifier, so it carries no
-// <url> entities). Inline patterns are matched in one pass; overlapping markup
-// is not supported (same as Slack). Lists stay plain text: their markers read
-// fine, and real list layout would fight the pre-wrap wrapper for no gain.
+// <url> entities). Inline patterns are matched in one pass; only bold text is
+// read again for markup inside it (a mention, `code`). Lists stay plain text:
+// their markers read fine, and real list layout would fight the pre-wrap
+// wrapper for no gain.
 
 import type { ReactNode } from 'react';
 import { emojiGlyph } from './emoji';
@@ -26,6 +27,8 @@ const FENCE_RE = /^\s*```/;
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s{0,3}>\s?(.*)$/;
 const TABLE_ROW_RE = /^\s*\|.*\|\s*$/;
+// The `|` inside a labelled Slack token (`<@U…|name>`, `<https://…|label>`) is not a cell edge.
+const CELL_BREAK_RE = /(?<!<(?:[@#!]|https?:)[^\s<>|]*)\|/;
 const TABLE_SEPARATOR_RE = /^\s*\|(?:\s*:?-+:?\s*\|)+\s*$/;
 
 export function renderMrkdwn(text: string): ReactNode {
@@ -180,7 +183,7 @@ function tableCells(row: string): string[] {
     .trim()
     .replace(/^\|/, '')
     .replace(/\|$/, '')
-    .split('|')
+    .split(CELL_BREAK_RE)
     .map((cell) => cell.trim());
 }
 
@@ -212,13 +215,13 @@ function renderInline(nodes: ReactNode[], mrkdwn: string, keyPrefix: string): vo
     } else if (m[2]) {
       nodes.push(
         <strong key={nextKey()} className="font-semibold">
-          {m[2]}
+          {renderInlineNode(m[2], 'b')}
         </strong>,
       );
     } else if (m[3]) {
       nodes.push(
         <strong key={nextKey()} className="font-semibold">
-          {m[3]}
+          {renderInlineNode(m[3], 'b')}
         </strong>,
       );
     } else if (m[4]) {

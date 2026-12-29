@@ -10,7 +10,7 @@ import { retryDeferredWakeNow } from '../inbox/deferred-wake-retry.service.js';
 import { defaultRuntimeService } from '../runtime/runtime.service.js';
 import { messageServiceForAgent } from '../messages/message.service.js';
 import { buildAgentChannelList } from './agent-channels.js';
-import { enrichInboundAvatars } from './message-profiles.js';
+import { enrichMessageProfiles } from './message-profiles.js';
 import { reminderServiceForAgent } from '../reminders/reminder.service.js';
 import { AGENT_ID } from '../storage/schema/agent.store.js';
 import {
@@ -202,7 +202,7 @@ export function registerAgentRoutes(fastify: FastifyInstance): void {
         const afterPage = await messageServiceForAgent(request.params.agentId).listAfter({
           after, before, cursor, channel, direction, limit, since,
         });
-        return enrichInboundAvatars(request.params.agentId, afterPage);
+        return enrichMessageProfiles(request.params.agentId, afterPage);
       }
       const page = await messageServiceForAgent(request.params.agentId).list({
         before,
@@ -212,9 +212,9 @@ export function registerAgentRoutes(fastify: FastifyInstance): void {
         limit,
         since,
       });
-      // Best-effort: decorate inbound rows with sender avatars. Never blocks or
-      // fails the history response (see enrichInboundAvatars).
-      return enrichInboundAvatars(request.params.agentId, page);
+      // Best-effort: sender avatars and the names of mentioned people. Never
+      // fails the history response (see enrichMessageProfiles).
+      return enrichMessageProfiles(request.params.agentId, page);
     },
   );
   // Channels tab: Slack channels + DMs with local message history plus active

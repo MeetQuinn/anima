@@ -40,6 +40,7 @@ describe('threadSnippet', () => {
     expect(threadSnippet('- list item')).toBe('list item');
     expect(threadSnippet('see `code` and _emph_')).toBe('see code and emph');
     expect(threadSnippet('read the [docs](https://x.io) now')).toBe('read the docs now');
+    expect(threadSnippet('<@U0ALICE001|Alice (Ops)> look')).toBe('@Alice (Ops) look');
   });
 });
 

@@ -11,7 +11,7 @@ import {
   foldConversations,
   type ChannelNameEnrichmentDeps,
 } from '../web/agent-channels.js';
-import type { AvatarEnrichmentDeps } from '../web/message-profiles.js';
+import type { MessageProfileDeps } from '../web/message-profiles.js';
 import { memberChannelsResultForAgent } from '../inbox/member-channels.js';
 import { messageServiceForAgent } from '../messages/message.service.js';
 import { WakeQueueService } from '../inbox/wake-queue.service.js';
@@ -400,14 +400,14 @@ test('buildAgentChannelList decorates DM rows with the inbound sender avatar', a
 
       // Stub the avatar resolver so no real Slack IO happens; it stands in for
       // the cache-first workspace-directory lookup the /messages feed shares.
-      const deps: AvatarEnrichmentDeps = {
+      const deps: MessageProfileDeps = {
         loadAgent: async () => ({
           id: 'scout',
           slack: { botToken: 'xoxb-test', teamId: 'T-demo' },
         }),
         getWebClient: async () => ({}),
-        resolveAvatar: async ({ userId }) =>
-          userId === 'UBOB1' ? 'https://avatars.example/bob.png' : undefined,
+        resolveUser: async ({ userId }) =>
+          userId === 'UBOB1' ? { avatarUrl: 'https://avatars.example/bob.png' } : undefined,
       };
 
       const res = await buildAgentChannelList('scout', deps);
@@ -437,14 +437,14 @@ test('buildAgentChannelList leaves DM avatar unset when resolution finds no phot
         }),
       );
 
-      const deps: AvatarEnrichmentDeps = {
+      const deps: MessageProfileDeps = {
         loadAgent: async () => ({
           id: 'scout',
           slack: { botToken: 'xoxb-test', teamId: 'T-demo' },
         }),
         getWebClient: async () => ({}),
         // No photo on file: row degrades to the initial-letter fallback.
-        resolveAvatar: async () => undefined,
+        resolveUser: async () => undefined,
       };
 
       const res = await buildAgentChannelList('scout', deps);
@@ -482,14 +482,14 @@ test('buildAgentChannelList decorates an outbound-only DM via its dmUserId count
       };
       await messageServiceForAgent('scout').recordOutboxActivity(outboundDm);
 
-      const deps: AvatarEnrichmentDeps = {
+      const deps: MessageProfileDeps = {
         loadAgent: async () => ({
           id: 'scout',
           slack: { botToken: 'xoxb-test', teamId: 'T-demo' },
         }),
         getWebClient: async () => ({}),
-        resolveAvatar: async ({ userId }) =>
-          userId === 'UCAROL1' ? 'https://avatars.example/carol.png' : undefined,
+        resolveUser: async ({ userId }) =>
+          userId === 'UCAROL1' ? { avatarUrl: 'https://avatars.example/carol.png' } : undefined,
       };
 
       const res = await buildAgentChannelList('scout', deps);
@@ -525,15 +525,15 @@ test('buildAgentChannelList resolves zero avatars for a channel-only history', a
       }
 
       let resolverCalls = 0;
-      const deps: AvatarEnrichmentDeps = {
+      const deps: MessageProfileDeps = {
         loadAgent: async () => ({
           id: 'scout',
           slack: { botToken: 'xoxb-test', teamId: 'T-demo' },
         }),
         getWebClient: async () => ({}),
-        resolveAvatar: async () => {
+        resolveUser: async () => {
           resolverCalls += 1;
-          return 'https://avatars.example/should-not-be-called.png';
+          return { avatarUrl: 'https://avatars.example/should-not-be-called.png' };
         },
       };
 

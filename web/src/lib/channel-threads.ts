@@ -28,6 +28,7 @@ function stripInlineMarkdown(text: string): string {
   return text
     .replace(/^\s*(?:[#>]+\s*|[-*+]\s+|\d+[.)]\s+)/, '') // leading heading/quote/list marker
     .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') // [label](url) → label
+    .replace(/<@[A-Z0-9]+\|([^>]+)>/g, '@$1') // <@U…|name> → @name
     .replace(/(\*\*|__|~~|\*|_|`)/g, ''); // emphasis / code / strikethrough markers
 }
 

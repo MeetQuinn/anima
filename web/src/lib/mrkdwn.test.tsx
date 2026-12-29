@@ -105,6 +105,18 @@ describe('renderMrkdwn GFM constructs', () => {
     expect(table?.querySelector('td strong')?.textContent).toBe('ok');
   });
 
+  it('shows a mention inside bold text by name', () => {
+    const { container } = renderNodes('**<@U0ALICE001|Alice (Ops)> next**');
+    expect(container.querySelector('strong')?.textContent).toBe('@Alice (Ops) next');
+  });
+
+  it('keeps a labelled mention or link in one table cell', () => {
+    const { container } = renderNodes(
+      '| Who | Where |\n| --- | --- |\n| <@U0ALICE001|Alice (Ops)> | <https://example.com/a|the doc> |',
+    );
+    expect([...container.querySelectorAll('td')].map((cell) => cell.textContent)).toEqual(['@Alice (Ops)', 'the doc']);
+  });
+
   it('keeps multi-line fenced code as one block, untouched by other rules', () => {
     const { container } = renderNodes('```\n# not a heading\n| a | b |\nhttps://example.com/raw\n```');
     const pre = container.querySelector('pre');
