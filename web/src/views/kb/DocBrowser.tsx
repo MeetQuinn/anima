@@ -10,7 +10,7 @@ import { SearchField } from '@/components/ui/field';
 import { Empty, InlineError } from '@/components/ui/notice';
 import { SideRow } from '@/components/ui/side';
 
-import { DocRows, useDocDirectory } from './DocTree';
+import { DocRows, hiddenOf, useDocDirectory } from './DocTree';
 import { DocSearchResults, RecentDocuments } from './DocLists';
 import { DocTopBar } from './DocTopBar';
 import type { DocSource } from './doc-source';
@@ -33,7 +33,8 @@ const expandedDirsBySource = new Map<string, string[]>();
 const lastViewedFileBySource = new Map<string, string>();
 // How far down each document was, for coming back to it.
 const scrollByDocument = new Map<string, number>();
-const DEFAULT_TREE_WIDTH = 288;
+// Room for a dated file name three folders down.
+const DEFAULT_TREE_WIDTH = 360;
 
 function restoredExpandedDirs(sourceId: string, filePath: string | null, firstOpen: string[]): Set<string> {
   const expanded = new Set(expandedDirsBySource.get(sourceId) ?? firstOpen);
@@ -51,11 +52,8 @@ function foldersAbove(filePath: string): string[] {
 function opensFor(filePath: string | null): string[] {
   if (!filePath) return [];
   const above = foldersAbove(filePath);
-  const aside = [...above, filePath].filter((path) => {
-    const name = path.slice(path.lastIndexOf('/') + 1);
-    return /^[._]|^(node_modules|tmp)$/.test(name) || (path === filePath && !/\.(md|markdown)$/i.test(name));
-  });
-  return [...above, ...aside.map((path) => `${path.slice(0, Math.max(0, path.lastIndexOf('/')))}//others`)];
+  const hidden = [...above, filePath].filter((path) => path.slice(path.lastIndexOf('/') + 1).startsWith('.'));
+  return [...above, ...hidden.map((path) => hiddenOf(path.slice(0, Math.max(0, path.lastIndexOf('/')))))];
 }
 
 function cacheExpandedDirs(sourceId: string, expanded: Set<string>): void {
@@ -236,9 +234,9 @@ export function DocBrowser({
     if (filterQuery.trim() || rootQuery.isPending || !rowToRestore || !restorePendingRef.current) return;
     const t = setTimeout(() => {
       const rows = Array.from(
-        treeRef.current?.querySelectorAll<HTMLElement>('[data-tree-row][data-target]') ?? [],
+        treeRef.current?.querySelectorAll<HTMLElement>('[data-tree-row][data-type="file"]') ?? [],
       );
-      const row = rows.find((candidate) => candidate.dataset.target === rowToRestore);
+      const row = rows.find((candidate) => candidate.dataset.path === rowToRestore);
       if (!row) return;
       restorePendingRef.current = false;
       row.scrollIntoView({ block: 'center' });
@@ -313,14 +311,26 @@ export function DocBrowser({
     [source, queryClient],
   );
 
-  // A document opened from a link or a search is shown in the list too.
+  // A document opened from a link or a search is shown in the list too. One opened
+  // in the list is there already: a folder's page can be far below the folder, and
+  // going to it would take away what was just opened.
+  const openedInListRef = useRef<string | null>(null);
+  const openInList = useCallback(
+    (path: string) => {
+      openedInListRef.current = path;
+      selectFile(path);
+    },
+    [selectFile],
+  );
   useEffect(() => {
-    if (!filePath || filterQuery) return;
+    const openedInList = openedInListRef.current === filePath;
+    openedInListRef.current = null;
+    if (!filePath || filterQuery || openedInList) return;
     let tries = 0;
     const timer = window.setInterval(() => {
       const list = treeRef.current;
-      const row = Array.from(list?.querySelectorAll<HTMLElement>('[data-target]') ?? []).find(
-        (candidate) => candidate.dataset.target === filePath,
+      const row = Array.from(list?.querySelectorAll<HTMLElement>('[data-tree-row][data-type="file"]') ?? []).find(
+        (candidate) => candidate.dataset.path === filePath,
       );
       if (list && row) {
         const box = list.getBoundingClientRect();
@@ -435,9 +445,12 @@ export function DocBrowser({
                   tree={{
                     source,
                     expanded,
-                    selectedPath: showingRecent ? null : selectedPath,
+                    // The page it opens with is marked once, above.
+                    selectedPath: showingRecent || selectedPath === readmePath ? null : selectedPath,
                     onToggle: toggleDir,
-                    onOpen: selectFile,
+                    onOpen: openInList,
+                    // On a phone the page would take the list's place.
+                    onOpenFolder: isMobile ? undefined : openInList,
                     onPoint: prefetch,
                   }}
                 />

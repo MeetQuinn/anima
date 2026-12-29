@@ -84,15 +84,14 @@ A run without a report shows as unknown, not zero. Days before Anima began count
 
 ## Files and knowledge bases
 
-You read the same files your agents read. A Markdown file is a document, listed by its title. **View source** in its menu shows the file as written, with links to lines such as `#L24`. The dashboard doesn't edit or keep versions.
+You read the same files your agents read. A Markdown file is shown as a document. **View source** in its menu shows the file as written, with links to lines such as `#L24`. The dashboard doesn't edit or keep versions.
 
-A folder's `README.md` is the page the folder opens. In an agent's **Files**, `MEMORY.md` comes first. When you return in the same tab, the last document you read opens.
+The list is the folder as it is on disk, under the real names: folders first, then files, from A to Z. Point at a file to see its title. Two things differ:
 
-What is in a folder decides its order, and there is nothing to set:
+- Where most names start with a date, the newest is first.
+- Hidden files and folders, whose names start with a dot, are at the end, under **hidden**.
 
-- When most of its documents have a date in their name, they are listed by date, newest first. Otherwise they are listed by title.
-- Agents' own folders come after the other documents.
-- Files that aren't documents, hidden folders, and scratch folders such as `tmp` are at the end, under **other files**.
+Opening a folder shows its `README.md`, if it has one. In an agent's **Files**, **Memory** at the top is its `MEMORY.md`. When you return in the same tab, the last document you read opens.
 
 **Recently updated** lists the documents changed in the last two weeks. In a knowledge base it leaves out what agents keep in their own folders. Search finds a document by its title or its file name, and any other file by its name. A path works too, as an agent would write it: `~/kb/plans/launch/README.md`, or only a part of it.
 

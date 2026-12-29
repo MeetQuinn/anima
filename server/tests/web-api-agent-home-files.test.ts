@@ -90,12 +90,13 @@ test('agent home files listing is shallow: root and ?dir= children only', async 
       assert.equal(root.status, 200);
       assert.equal(root.body.path, '');
       assert.equal(root.body.page, 'MEMORY.md', 'an agent’s memory is what its home opens');
-      // One level, documents first; what holds no document comes after them.
+      // One level, as it is on disk; its memory is in its place too.
       assert.deepEqual(root.body.entries, [
-        { name: 'notes', path: 'notes', type: 'dir', page: 'notes/topic.md' },
-        { name: 'empty', path: 'empty', type: 'dir', other: true },
-        { name: 'scratch', path: 'scratch', type: 'dir', other: true },
-        { ...root.body.entries[3], name: '.hidden', path: '.hidden', type: 'file', other: true },
+        { name: 'empty', path: 'empty', type: 'dir' },
+        { name: 'notes', path: 'notes', type: 'dir' },
+        { name: 'scratch', path: 'scratch', type: 'dir' },
+        { ...root.body.entries[3], name: 'MEMORY.md', path: 'MEMORY.md', type: 'file', title: 'Memory' },
+        { ...root.body.entries[4], name: '.hidden', path: '.hidden', type: 'file' },
       ]);
 
       const notes = await getJson<DocumentFolderPage>(
@@ -103,7 +104,7 @@ test('agent home files listing is shallow: root and ?dir= children only', async 
       );
       assert.equal(notes.status, 200);
       assert.equal(notes.body.path, 'notes');
-      assert.equal(notes.body.page, 'notes/topic.md');
+      assert.deepEqual(notes.body.entries.map((entry) => entry.name), ['topic.md']);
 
       const scratch = await getJson<DocumentFolderPage>(
         `${base}/api/agents/anima/home/files?dir=scratch`,

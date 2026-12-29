@@ -40,11 +40,8 @@ export interface KbTreeNode {
   type: 'dir' | 'file';
   // Last modification, ISO 8601 UTC. Paged directory entries omit directory mtimes.
   mtime?: string;
-  title?: string; // written in the document, or in the folder's own page
+  title?: string; // written in the document
   page?: string; // path of a folder's README, the page the folder opens
-  date?: string; // the date in its name, YYYY-MM-DD or YYYY-MM
-  agents?: true; // an agent's own folder, or the folder that holds them
-  other?: true; // neither a document nor a folder holding one
   children?: KbTreeNode[];
 }
 
@@ -64,9 +61,8 @@ export interface KbRecent extends RecentDocuments {
 // One folder of documents: in a Knowledge base, or in an agent's home.
 export interface DocumentFolderPage {
   path: string; // root-relative POSIX; empty string is the root
-  page?: string; // the folder's own page, left out of `entries`
-  byDate?: true; // mostly dated documents, newest first
-  entries: KbTreeNode[]; // immediate children only
+  page?: string; // the page the folder opens
+  entries: KbTreeNode[]; // immediate children only, in the order they are listed
   nextCursor?: string;
 }
 
