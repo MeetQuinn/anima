@@ -800,6 +800,47 @@ test('A discussion can end silently while a later request makes progress in the 
     assert.equal(saved?.requests?.[0]?.repliedAt, undefined);
   }));
 
+test('A lookup returns to the original delegation after the group moves on', () =>
+  fixture(async ({ zoom, media, sessions, updates, control, calls }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const live = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    const consults = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+
+    live.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'Nora, can you check last month’s conversion rate?' });
+    live.onDelegate('lookup', 10);
+    await until(async () => (await consults()).length === 1);
+    const [lookup] = await consults();
+    assert.ok(lookup);
+    assert.match(buildCodeAgentDeliveryPrompt(lookup), /follow through on the original request even if the conversation moves on/);
+    const meetingId = lookup.meeting.id;
+    await zoom.context('nora', { meetingId, requestId: lookup.requestId, kind: 'progress', text: 'Checking the report.' });
+
+    live.onTranscript({ speaker: 'room', startMs: 20, endMs: 30, text: 'Lin, let’s schedule the design review for Wednesday.' });
+    live.onDelegate('schedule', 30);
+    await until(async () => (await consults()).length === 2);
+    const discussion = (await consults()).find(item => item.id !== lookup.id);
+    assert.ok(discussion);
+    await zoom.context('nora', { meetingId, requestId: discussion.requestId, kind: 'noted' });
+    await queue.complete(discussion.id);
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [lookup.requestId]);
+
+    const result = { meetingId, requestId: lookup.requestId, kind: 'result' as const, text: 'Last month’s conversion rate was 5%.' };
+    await zoom.context('nora', result);
+    await queue.complete(lookup.id);
+    await assert.rejects(zoom.context('nora', result), /no longer pending/);
+    assert.deepEqual(updates, [['progress', 'Checking the report.', 'lookup'], ['result', result.text, 'lookup']]);
+    assert.deepEqual(calls.chat, []);
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
+    await zoom.leave('nora', meetingId);
+  }));
+
 test('The voice learns once that a settled question has no result, including failed turns', () =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
@@ -1351,6 +1392,7 @@ test('A private Zoom message goes through the voice and is answered only by its 
     assert.match(prompt, /Keep this private/);
     assert.ok(prompt.includes(replyId));
     assert.ok(!prompt.includes('zoom chat reply ' + first.requestId), 'no public route is offered for it');
+    assert.doesNotMatch(prompt, /work for the group/);
     const meetingId = first.meeting.id;
 
     control.refused = true;

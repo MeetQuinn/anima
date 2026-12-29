@@ -144,6 +144,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
       ] : []),
       direct ? `Replying to the last private message with ${direct} also finishes this request.`
         : `To answer in public chat, use anima zoom chat reply ${requestId} --stdin. This finishes the request without a spoken reply. Prefer chat for typed questions, links and exact text.`,
+      ...(direct ? [] : ['When you take on work for the group, follow through on the original request even if the conversation moves on. Briefly remind people what you checked.']),
       `To give your voice something to share, use ${reply} --kind result --stdin. It decides whether and when to say it. Write the way you speak in the room’s language.`,
       `If you have nothing to add and nobody is waiting on you, ${reply} --kind noted closes this silently. You can still send anything useful later with anima meeting context --meeting ${meeting.id} --stdin.`,
       'When someone is waiting for work, --kind progress tells your voice what you are doing and starts automatic progress updates. Finish with a result, chat reply or --kind cancel if superseded. This does not stop the underlying work.',

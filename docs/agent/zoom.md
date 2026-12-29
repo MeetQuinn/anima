@@ -80,7 +80,9 @@ anima meeting context --meeting <id> --request <request-id> --kind noted
 Prioritize people waiting for you. When you send `--kind progress` for work
 they're waiting on, your voice starts getting updates about the current step
 and how long they've waited. Finish that work with a result, chat reply or
-cancellation.
+cancellation. If the group moves on while you work, return the result on
+the original request. Briefly say what you checked so people can pick up
+the thread without having to ask again.
 
 Public Zoom chat is part of the meeting. Typed messages can provide a link or a
 request after someone has just referred to it aloud. Your voice receives those

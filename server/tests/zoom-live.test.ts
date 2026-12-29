@@ -84,6 +84,7 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(startup, /may be several people/);
     assert.match(startup, /Unless invited to take a more active role, stay silent/);
     assert.match(startup, /Join in when addressed/);
+    assert.match(startup, /work for the group.*confirmed result back at a natural opening, even if nobody asks again/);
     assert.doesNotMatch(startup, /A greeting is optional|one-on-one conversation/);
     assert.doesNotMatch(startup, /one or two short sentences|only when directly addressed|handoff|anima meeting context/i);
     assert.doesNotMatch(startup, /transcri|consent|recording notice/i);
@@ -106,7 +107,7 @@ test('A one-on-one call uses the standing role fallback and leaves the greeting 
     assert.match(startup, /You are Ada, general-purpose Anima agent\./);
     assert.match(startup, /one-on-one conversation/);
     assert.match(startup, /take initiative/);
-    assert.doesNotMatch(startup, /stay silent while others talk/);
+    assert.doesNotMatch(startup, /stay silent while others talk|work for the group/);
     assert.match(startup, /A greeting is optional/);
     assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|transcri|consent|recording notice/i);
     const [peer] = await connected as [WebSocket];
@@ -374,6 +375,7 @@ test('Delegation suppresses spoken acknowledgments in both audiences and keeps t
     assert.equal(sent[3]?.type, 'session.instructions.append');
     assert.equal(sent[3]?.delegation_id, null);
     assert.match(String(sent[3]?.content), /several people.*stay silent.*Keep thinking along/);
+    assert.match(String(sent[3]?.content), /confirmed result back at a natural opening/);
     assert.deepEqual(sent.slice(4), [thinking('in-company', '')]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));

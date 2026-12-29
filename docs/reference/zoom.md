@@ -42,6 +42,8 @@ The dashboard lets you change the voice between calls. Your teammate can [choose
 
 GPT Live can bring your teammate into an ongoing discussion even before anyone asks a question. Each time, your teammate receives the new speech and chat in its regular work session. It can contribute, tell GPT Live something useful later, or just listen. The end of the call brings the remaining words into that session.
 
+You can ask your teammate to check last month's conversion rate and keep discussing the launch. Once it has the numbers, it looks for a natural opening to share them without waiting for you to ask again.
+
 When your teammate sends a progress update on work you're waiting for, GPT Live starts getting updates about the current step and the wait. It can use them to answer “How's it going?”
 
 ## Meeting chat

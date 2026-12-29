@@ -65,9 +65,14 @@ function peopleContext(names: string[]) {
   return `In the call now, besides you: ${JSON.stringify(shown)}${more ? ` and ${more} more` : ""}.`;
 }
 function audienceContext(mode: ZoomAudience) {
-  return mode === "one-on-one"
-    ? "This is currently a one-on-one conversation. Answer straightforward questions directly. Share your thinking, ask questions and take initiative as the conversation calls for it."
-    : "There may be several people in the room. Unless invited to take a more active role, stay silent while others talk to each other, including during pauses. Keep thinking along privately. Join in when addressed and follow the exchange naturally. Speak up if something important would otherwise be missed.";
+  if (mode === "one-on-one") {
+    return "This is currently a one-on-one conversation. Answer straightforward questions directly. Share your thinking, ask questions and take initiative as the conversation calls for it.";
+  }
+  return [
+    "There may be several people in the room. Unless invited to take a more active role, stay silent while others talk to each other, including during pauses. Keep thinking along privately.",
+    "Join in when addressed and follow the exchange naturally. Speak up if something important would otherwise be missed.",
+    "When you take on work for the group, a brief acknowledgment can help people move on. Bring the confirmed result back at a natural opening, even if nobody asks again.",
+  ].join(" ");
 }
 function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "role" | "meeting" | "audience">) {
   const { name, role } = promptIdentity(options);
