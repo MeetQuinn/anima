@@ -4,7 +4,7 @@ import { agentAvatarUrl } from '../../shared/agent-transports.js';
 import type { ApiKeys, ApiKeysRequest } from '../../shared/api-keys.js';
 import type { LiveQuery, LiveTranscript, MeetingUpdate, TranscriptFragment, ZoomActivity } from '../../shared/meeting.js';
 import { defaultZoomVoice } from '../../shared/zoom-voices.js';
-import type { MeetingOptions, ZoomMeetingState, ZoomSettingsRequest, ZoomStatus, ZoomVoice } from '../../shared/zoom.js';
+import { ZoomVoice, type MeetingOptions, type ZoomMeetingState, type ZoomSettingsRequest, type ZoomStatus, type ZoomVoiceId } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
 import { MeetingCapture, newMeetingId } from '../meetings/meeting.service.js';
 import { defaultServerSettingsService } from '../settings/settings.service.js';
@@ -12,6 +12,7 @@ import { zoomHomeStore } from '../storage/schema/zoom.store.js';
 import { MeetingSession, notifyMeetingOutcome, withdrawMeetingNotices } from './meeting-session.js';
 import { meetingLink, ZoomError } from './invite.js';
 import { openLive } from './live.js';
+import { fetchOwnVoice } from './own-voice.js';
 import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience, type ZoomChatMessage } from './media.js';
 import type { ChatCommand } from './chat-command.js';
 import { MeetingPresentation } from './presentation.js';
@@ -62,7 +63,7 @@ async function checkRoute(pageUrl: string, signal: AbortSignal) {
 type BridgeFactory = (zoom: ZoomService) => Promise<() => Promise<void>>;
 
 const defaults = {
-  createRecall, openLive, checkRoute,
+  createRecall, openLive, checkRoute, fetchOwnVoice,
   pollMs: 2_000,
 };
 
@@ -98,7 +99,7 @@ export class ZoomService {
     ]);
     const meeting = this.meetings.get(agentId);
     return {
-      enabled: agent.zoom?.enabled ?? false, voice: agent.zoom?.voice ?? defaultZoomVoice,
+      enabled: agent.zoom?.enabled ?? false, voice: agent.zoom?.voice ?? defaultZoomVoice, ownVoice: agent.zoom?.ownVoice,
       receiveScreen: agent.zoom?.receiveScreen ?? false,
       receiveCamera: !!agent.zoom?.receiveScreen && !!agent.zoom.receiveCamera,
       localPresentation: agent.zoom?.localPresentation ?? 'off',
@@ -158,7 +159,9 @@ export class ZoomService {
         const receiveScreen = input.enabled && (input.receiveScreen ?? agent.zoom?.receiveScreen ?? false);
         return {
           ...agent, zoom: {
-            enabled: input.enabled, voice: input.voice ?? agent.zoom?.voice ?? defaultZoomVoice, receiveScreen,
+            enabled: input.enabled, voice: input.voice ?? agent.zoom?.voice ?? defaultZoomVoice,
+            ownVoice: input.voice ? undefined : agent.zoom?.ownVoice,
+            receiveScreen,
             receiveCamera: receiveScreen && (input.receiveCamera ?? agent.zoom?.receiveCamera ?? false),
             localPresentation: input.enabled ? (input.localPresentation ?? agent.zoom?.localPresentation ?? 'off') : 'off',
           },
@@ -173,15 +176,22 @@ export class ZoomService {
 
   // A join snapshots its voice before calling Recall. A change during a call
   // only affects the next invitation, even if we're still in the lobby.
-  async setVoice(agentId: string, voice: ZoomVoice): Promise<void> {
+  async setVoice(agentId: string, id: ZoomVoiceId): Promise<void> {
+    const builtIn = ZoomVoice.safeParse(id);
+    const chosen = builtIn.success ? { voice: builtIn.data, ownVoice: undefined } : { ownVoice: await this.findOwnVoice(id) };
     if (this.saving || this.closing) throw new ZoomError('Zoom setup is changing. Try again shortly.', 409);
     await new AgentService(agentId).updateConfig((agent) => {
       if (!agent.enabled || !agent.zoom?.enabled) {
         throw new ZoomError('Enable this agent and Zoom under Profile → Connections → Zoom first.', 409);
       }
-      if (agent.zoom.voice === voice) return agent;
-      return { ...agent, zoom: { ...agent.zoom, voice } };
+      return { ...agent, zoom: { ...agent.zoom, ...chosen } };
     });
+  }
+
+  private async findOwnVoice(id: string) {
+    const { openAIKey } = await zoomHomeStore.read();
+    if (!openAIKey) throw new ZoomError('Set the OpenAI API key first.');
+    return this.api.fetchOwnVoice(openAIKey, id);
   }
 
   async join(agentId: string, link: string, options: MeetingOptions = {}): Promise<ZoomStatus> {
@@ -269,7 +279,7 @@ export class ZoomService {
           const initialAudience = audience;
           const voiceStart = performance.now();
           voice = await this.api.openLive({
-            apiKey: openAIKey, offer, displayName, role, voice: settings.voice, signal, log: onEvent,
+            apiKey: openAIKey, offer, displayName, role, voice: settings.voice, ownVoice: settings.ownVoice, signal, log: onEvent,
             meeting: options, audience: initialAudience,
             onTranscript: (fragment) => {
               if (!run.authorized || signal.aborted) return;

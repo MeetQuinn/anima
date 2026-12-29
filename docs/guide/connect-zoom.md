@@ -27,10 +27,12 @@ Both services charge for calls.
 
 1. Open your teammate in the dashboard and select **Profile**. Under **Connections**, select **Zoom**.
 2. The first time, enter your Recall key, its region, and your OpenAI key. Every teammate uses the same keys, so you only do this once. You can change them later in **Settings > Server**, under **API keys**.
-3. Choose a voice. Select the play button beside a name to hear it, then select the name to use it. The two voices OpenAI recommends come first.
+3. Choose a voice. Select the play button beside a name to hear it, then select the name to use it.
 4. Select **Enable Zoom**.
 
 You can also ask your teammate to choose its own voice. Try “Pick a British voice for your next call.” It keeps that voice until you or your teammate change it.
+
+Want one that's only theirs? [Create a voice from a description](https://platform.openai.com/audio/voices/edit) with OpenAI. Then ask your teammate to use it: “Your Zoom voice is `voice_…`.” [How that works](../reference/zoom.md#a-voice-of-its-own).
 
 ## Invite it to a call
 

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { Command } from 'commander';
 import { zoomVoices } from '../../shared/zoom-voices.js';
-import type { ZoomVoice } from '../../shared/zoom.js';
+import { ZoomVoice, type OwnVoice } from '../../shared/zoom.js';
 
 import {
   requestMeetingContext,
@@ -139,7 +139,7 @@ test('an agent sends public Zoom chat and replies through the request that chose
   }
 });
 
-test('an agent can inspect built-in Zoom voices and select one for its next meeting', async (t) => {
+test('an agent can inspect built-in Zoom voices and select one, or the one made for it, for its next meeting', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-voice-cli-'));
   const previousHome = process.env.ANIMA_HOME;
   const previousAgent = process.env.ANIMA_AGENT_ID;
@@ -148,12 +148,16 @@ test('an agent can inspect built-in Zoom voices and select one for its next meet
   try {
     process.env.ANIMA_HOME = home;
     process.env.ANIMA_AGENT_ID = agentId;
-    let selected: ZoomVoice = 'bailin';
+    const felix = { id: 'voice_felix1', name: 'Felix' };
+    let selected: { voice: ZoomVoice; ownVoice?: OwnVoice } = { voice: 'bailin' };
     const stop = await startZoomBridge({
       join: async () => undefined,
-      status: async () => ({ enabled: true, voice: selected, meeting: null }),
-      setVoice: async (id, voice) => { assert.equal(id, agentId); selected = voice; },
-      leave: async () => ({ enabled: true, voice: selected, meeting: null }),
+      status: async () => ({ enabled: true, ...selected, meeting: null }),
+      setVoice: async (id, voice) => {
+        assert.equal(id, agentId);
+        selected = voice === felix.id ? { ...selected, ownVoice: felix } : { voice: ZoomVoice.parse(voice) };
+      },
+      leave: async () => ({ enabled: true, ...selected, meeting: null }),
       context: async () => undefined,
       transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
       chat: async () => undefined,
@@ -171,8 +175,12 @@ test('an agent can inspect built-in Zoom voices and select one for its next meet
       assert.equal(output.filter(line => /^\w+\t/.test(line)).length, zoomVoices.length);
       assert.ok(output.some(line => line.startsWith('luciernaga\tLuciérnaga')));
       await run('set', 'tanyang');
-      assert.equal(selected, 'tanyang');
+      assert.deepEqual(selected, { voice: 'tanyang' });
       assert.match(output.at(-1)!, /tanyang.*Tanyang.*next meeting/);
+      await run('set', felix.id);
+      assert.match(output.at(-1)!, /voice_felix1 · Felix.*next meeting/);
+      await run();
+      assert.match(output.at(-1)!, /voice_felix1 · Felix/);
       await assert.rejects(() => run('set', 'unknown'), /Unknown Zoom voice/);
       await assert.rejects(() => run('list', 'tanyang'), /does not take a voice ID/);
     } finally {

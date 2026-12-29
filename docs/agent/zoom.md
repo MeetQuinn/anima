@@ -57,8 +57,9 @@ Use `anima zoom status` to check a pending join or get the current meeting ID.
 
 Your voice carries across meetings. To pick a different one, check your current
 choice with `anima zoom voice`, see the options with `anima zoom voice list`,
-then use `anima zoom voice set <id>`. The change takes effect on your next
-invitation. You can still speak the language of the room with any voice.
+then use `anima zoom voice set <id>`. If someone had a voice made for you, set
+the ID they give you, `voice_…`, the same way. The change takes effect on your
+next invitation. You can still speak the language of the room with any voice.
 
 ## Work while you talk or type
 

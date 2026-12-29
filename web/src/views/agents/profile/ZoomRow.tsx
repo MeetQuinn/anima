@@ -1,7 +1,7 @@
 import { useCallback, useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown, MonitorUp, Square, Video } from 'lucide-react';
-import type { ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
+import type { OwnVoice, ScreenStatus, ZoomStatus, ZoomVoice } from '@shared/zoom';
 import { MissingKeysForm, type KeyService } from '@/components/ApiKeySettings';
 import { PublicAddressStep } from '@/components/PublicUrlSettings';
 import { Button, Pressable } from '@/components/ui/button';
@@ -194,7 +194,7 @@ function ZoomMeetingPresence({ agentId, agentName, data, busy, error, setError, 
 }
 
 function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy, setError }: ZoomPanelProps) {
-  const [voice, setVoice] = useState<ZoomVoice>(data.voice);
+  const [voice, setVoice] = useState(data.ownVoice ? undefined : data.voice);
 
   async function enable(event: FormEvent) {
     event.preventDefault();
@@ -219,7 +219,7 @@ function ZoomEnable({ agentId, agentName, data, busy, error, onChanged, setBusy,
     <form className="space-y-5" onSubmit={(event) => void enable(event)}>
       <ConnectionHeader logo={zoomLogo} logoFills title={`Enable Zoom for ${agentName}`} />
       <Settings disabled={busy}>
-        <VoiceSetting voice={voice} onVoice={setVoice} />
+        <VoiceSetting voice={voice ?? data.voice} own={voice ? undefined : data.ownVoice} onVoice={setVoice} />
       </Settings>
       {/* The one thing the people in the meeting need to hear from whoever enables this. */}
       <p className="type-ui text-text-muted">
@@ -272,7 +272,11 @@ function ZoomManage({ agentId, agentName, data, busy, error, onLeave, onChanged,
       <ConnectionHeader logo={zoomLogo} logoFills title={`Zoom is ready for ${agentName}`} />
       {data.lastError && data.lastError !== error && <Notice>{data.lastError}</Notice>}
       <Settings disabled={busy}>
-        <VoiceSetting voice={pendingVoice ?? data.voice} onVoice={(next) => void savePreferences({ voice: next })} />
+        <VoiceSetting
+          voice={pendingVoice ?? data.voice}
+          own={pendingVoice ? undefined : data.ownVoice}
+          onVoice={(next) => void savePreferences({ voice: next })}
+        />
         <Row label="Meeting video" labelFor={`${id}-video`} field>
           <NativeSelect
             id={`${id}-video`}
@@ -317,8 +321,16 @@ function Settings({ disabled, children }: { disabled: boolean; children: ReactNo
   );
 }
 
-function VoiceSetting({ voice, onVoice }: { voice: ZoomVoice; onVoice: (voice: ZoomVoice) => void }) {
+/** A voice made for this agent stands alone: it is nobody else's to choose, so no list has it. */
+function VoiceSetting({ voice, own, onVoice }: { voice: ZoomVoice; own?: OwnVoice; onVoice: (voice: ZoomVoice) => void }) {
   const id = useId();
+  if (own) {
+    return (
+      <Row label="Voice" action={<Button variant="outline" size="row" onClick={() => onVoice(voice)}>Use a built-in voice</Button>}>
+        {own.name}
+      </Row>
+    );
+  }
   return (
     <Row label="Voice" labelFor={id} field>
       <VoiceField id={id} voice={voice} onVoice={onVoice} />

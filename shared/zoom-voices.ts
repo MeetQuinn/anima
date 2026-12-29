@@ -58,9 +58,5 @@ export const zoomVoices = [
   voice('orkun', 'Orkun', 'Turkish', 'masculine'),
 ] as const;
 
-// OpenAI recommends these two for best quality in
-// https://developers.openai.com/api/docs/guides/realtime-conversations#voice-options; its GPT-Live guide ranks none.
-export const recommendedZoomVoices = ['marin', 'cedar'] as const satisfies readonly (typeof zoomVoices)[number]['id'][];
-
 /** What an agent speaks with until someone chooses. It is GPT-Live's own default too. */
-export const defaultZoomVoice = recommendedZoomVoices[0];
+export const defaultZoomVoice = 'marin';

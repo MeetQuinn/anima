@@ -1,7 +1,7 @@
 import { once } from "node:events";
 import WebSocket from "ws";
 import { MeetingUpdateText, type MeetingUpdate, type TranscriptFragment } from "../../shared/meeting.js";
-import type { MeetingOptions, ZoomVoice } from "../../shared/zoom.js";
+import type { MeetingOptions, OwnVoice, ZoomVoice } from "../../shared/zoom.js";
 import { promptIdentity } from "../runtime/standing-prompt.js";
 
 import { ZoomError } from "./invite.js";
@@ -13,6 +13,7 @@ interface LiveOptions {
   displayName: string;
   role: string;
   voice: ZoomVoice;
+  ownVoice?: OwnVoice;
   offer: string;
   meeting?: MeetingOptions;
   audience?: ZoomAudience;
@@ -74,9 +75,9 @@ function audienceContext(mode: ZoomAudience) {
     "When you take on work for the group, bring the confirmed result back at a natural opening, even if nobody asks again.",
   ].join(" ");
 }
-function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "role" | "meeting" | "audience">) {
+function sessionConfig(options: Pick<LiveOptions, "voice" | "ownVoice" | "displayName" | "role" | "meeting" | "audience">) {
   const { name, role } = promptIdentity(options);
-  const { voice, meeting, audience = "team" } = options;
+  const { voice, ownVoice, meeting, audience = "team" } = options;
   const background = meeting?.context || meeting?.title ? JSON.stringify({ title: meeting.title, background: meeting.context }) : "";
   return {
     model: MODEL,
@@ -87,6 +88,7 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "",
       "This meeting is part of your ongoing work together. Bring your perspective and commitments. Let the invitation guide how you participate. Speak naturally in the room's language. Share what you think and why. Leave room for a reply.",
       "",
+      ...(ownVoice?.prompt ? [`How you sound: ${ownVoice.prompt}`, ""] : []),
       "Backchannel policy:",
       "In groups, listen in silence. No need to announce you're listening or thinking.",
       "",
@@ -110,23 +112,26 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       background,
     ].filter(Boolean).join("\n") }] }],
     delegation: { type: "client", acknowledgement_delay_ms: HELD_BACK_MS },
-    audio: { output: { voice } },
+    audio: { output: { voice: ownVoice ? { id: ownVoice.id } : voice } },
   };
 }
 
 /** Opens one GPT-Live WebRTC session. */
 export async function openLive({
-  apiKey, log, signal, voice, displayName, role, meeting, audience, onDelegate, onTranscript,
+  apiKey, log, signal, voice, ownVoice, displayName, role, meeting, audience, onDelegate, onTranscript,
   offer, fetchImpl = fetch, WebSocketImpl,
 }: LiveOptions) {
   const started = performance.now();
   if (signal.aborted) throw abortError();
-  const response = await fetchImpl(LIVE_URL, {
+  const create = (own?: OwnVoice) => fetchImpl(LIVE_URL, {
     redirect: "error", method: "POST",
     headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ session: sessionConfig({ voice, displayName, role, meeting, audience }), transport: { type: "webrtc", sdp: offer } }),
+    body: JSON.stringify({ session: sessionConfig({ voice, ownVoice: own, displayName, role, meeting, audience }), transport: { type: "webrtc", sdp: offer } }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
   });
+  let response = await create(ownVoice);
+  // GPT-Live refuses a voice that was deleted, or made in another account than the key's. The call matters more.
+  if (response.status === 400 && ownVoice) response = await create();
   if (!response.ok) fail(`creation failed with HTTP ${response.status}`);
   const created = await response.json();
   const sessionId = created?.session?.id;
