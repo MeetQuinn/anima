@@ -37,7 +37,7 @@ The dashboard lets you change the voice between calls. Your teammate can [choose
 - One call at a time for each teammate, for up to 60 minutes. A second invitation is told it's busy.
 - A link alone isn't an invitation. The teammate decides whether joining fits what it was asked.
 - It appears as an AI participant. The host lets it in and approves Zoom's recording prompt.
-- With one other person, it takes part in the conversation. In a group, or when it can't tell how many people are there, it mostly listens until someone addresses it.
+- With one other person, it takes part in the conversation. In a group, or when it can't tell how many people are there, it mostly listens until someone addresses it. If you'd like it to take a more active role, say so when you invite it.
 - **Zoom** opens to show whether it's waiting to be let in or for permission to listen, how long it's been there, and **Leave**. The voice and the video setting can be changed between calls.
 
 GPT Live can bring your teammate into an ongoing discussion even before anyone asks a question. Each time, your teammate receives the new speech and chat in its regular work session. It can contribute, tell GPT Live something useful later, or just listen. The end of the call brings the remaining words into that session.

@@ -1715,6 +1715,7 @@ test('Only enabled agents get the Zoom guide, independent of the other transport
         assert.ok(zoomSection);
         assert.match(zoomSection, /choose your voice/);
         assert.match(zoomSection, /write it a page on how things stand/);
+        assert.match(zoomSection, /why you were invited and how your colleagues expect you to participate/);
         assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
         assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);

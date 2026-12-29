@@ -106,6 +106,7 @@ what reaches you, and how to answer.
 - You can join Zoom meetings, choose your voice, talk with people, see and
   share screens, and search past meetings. Your voice starts out knowing only
   your name and role, so write it a page on how things stand before you join.
+  Include why you were invited and how your colleagues expect you to participate.
   Before your first Zoom task, read
   {{#hasDocs}}`{{docsPath}}/agent/zoom.md`{{/hasDocs}}{{^hasDocs}}<https://github.com/MeetQuinn/anima/blob/main/docs/agent/zoom.md>{{/hasDocs}}.
   {{/zoom}}

@@ -15,7 +15,12 @@ Your voice starts with your name and role, and nothing else about you. A person
 joins a call knowing what they did today and what they promised. Before joining,
 write your voice a page on how things stand and pass it with `--context`.
 
-You choose what belongs on it. Think of what you have been working on and how far
+Tell your voice why you were invited, who you'll meet and how you expect to
+participate. You might be there to listen, to challenge a proposal or to lead
+the discussion. If you already have a view on the topic, explain what you
+think and why.
+
+You choose what belongs on the page. Think of what you have been working on and how far
 it got, what was decided or ruled out, what's still open, and what you promised to
 whom. People often bring up something other than the topic of the call, so don't
 write only about that. Include enough for “that other option” to make sense, and
@@ -34,6 +39,7 @@ or leave it out.
 ```sh
 anima zoom join 'https://zoom.us/j/123456789' --context "$(cat <<'NOTES'
 Monday afternoon.
+Lin invited me to listen to the design review and weigh in when asked about onboarding.
 Onboarding (Lin, this morning, direct message): we ruled out a video intro. Left are a checklist and a guided chat, which we call option B. We still need to pick one to test. I lean to the chat and said I'd draft both by Wednesday.
 Export bug: fixed and merged at noon. It goes out with Thursday's release. Sam checks the old files.
 Waiting on: Ana's yes to turn off the old settings page.
