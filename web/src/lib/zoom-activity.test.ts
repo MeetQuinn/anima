@@ -46,6 +46,15 @@ it('gives a request to whoever asked, with the talk before it, and says nothing 
   ]);
 });
 
+it('shows a noted discussion without inventing an answer or reporting a missed reply', () => {
+  const meeting = { ...ended, requests: [{ id: asked, createdAt, state: 'result' as const,
+    heard: [{ speaker: 'room' as const, text: 'We could try a pilot.', startMs: 0, endMs: 1 }],
+  }] };
+  expect(read({ active: null, meetings: [meeting] }, [], 'nora')).toEqual([
+    'Joined Design review', 'We could try a pilot.', 'Left Design review',
+  ]);
+});
+
 it('keeps pasted chat messages distinct from the same person’s speech', () => {
   const said = (medium: 'chat' | undefined, text: string) => ({ speaker: 'room' as const, speakerName: 'Alice', medium, text, startMs: 0, endMs: 1 });
   const items = zoomTimelineItems({ active: null, meetings: [{ ...ended, requests: [{

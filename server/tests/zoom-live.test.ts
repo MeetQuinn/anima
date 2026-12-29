@@ -44,9 +44,6 @@ function liveOptions(WebSocketImpl: typeof WebSocket, overrides: Record<string, 
   } as Parameters<typeof openLive>[0];
 }
 
-const NOTE = "Your backend has this now and it takes a moment. If it was for you: they only hear you, and until you say something, they don't know whether you heard them. If it was for someone else, they're waiting for them, not for you.";
-const HANDOVER = /^Your backend has this now/;
-
 test('GPT Live starts with the standing identity and delegates to the same agent’s work session', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let instructions = '';
@@ -55,36 +52,39 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     const live = await openLive(liveOptions(WebSocketImpl, {
       role: 'Designer.',
       voice: 'meridian',
-      meeting: { title: 'Design review', context: 'We ruled out video. Option B is a guided chat.' },
+      meeting: { title: 'Design review', context: 'Lin invited you to lead. We ruled out video. Option B is a guided chat.' },
       fetchImpl: async (_url: unknown, init: RequestInit) => {
         const { session } = JSON.parse(String(init.body));
         assert.deepEqual(session.delegation, { type: 'client', acknowledgement_delay_ms: 800 });
         assert.equal(session.speech_eagerness, 'low');
         assert.equal(session.audio.output.voice, 'meridian');
-        assert.match(session.input[0].content[0].text, /We ruled out video\. Option B is a guided chat\./);
+        assert.match(session.input[0].content[0].text, /Lin invited you to lead\. We ruled out video\. Option B is a guided chat\./);
         instructions = session.instructions;
         startup = JSON.stringify(session);
         return Response.json({ session: { id: 'live-brief' }, transport: { sdp: 'answer' } });
       },
     }));
     assert.equal(live.answer, 'answer');
-    assert.deepEqual(instructions.split('\n\n').slice(0, 2), [
-      'You are Ada, Designer.',
-      "You're in a Zoom meeting. Talk the way you do with colleagues, in the language of the room.",
-    ]);
-    // Short on purpose: facts it can't know by itself. How to talk is up to the voice.
-    assert.ok(instructions.split(/\s+/).length < 200);
-    assert.match(instructions, /Anything beyond it you haven't checked\. Your backend can\./);
-    assert.match(instructions, /your own Anima session\. It's you as well/);
+    assert.match(instructions, /^You are Ada, Designer\. You're an AI teammate joining colleagues on Zoom\./);
+    assert.match(instructions, /Let the invitation guide how you participate/);
+    assert.match(instructions, /Backchannel policy:\n.*silence/);
+    assert.match(instructions, /Interruption policy:\n.*yield and listen/);
+    assert.match(instructions, /Delegation policy:\n.*ongoing Anima session.*reason more deeply/);
+    assert.match(instructions, /Share what you think and why/);
     assert.match(instructions, /Ask it before you say you can't do something/);
-    assert.match(instructions, /They can't see that you're on it/);
-    assert.match(instructions, /done only when it says so/);
-    assert.match(instructions, /You judge what's for you/);
+    assert.match(instructions, /even when you can answer or nobody asked a question/);
+    assert.match(instructions, /including your words, but no video/);
+    assert.match(instructions, /Delegating is private.*people only hear you.*doesn't give you the floor/);
+    assert.match(instructions, /Leave room for a reply/);
+    assert.match(instructions, /Wait for confirmation before reporting results/);
     assert.match(startup, /gpt-live-1\.2/);
     assert.match(startup, /Design review/);
-    assert.doesNotMatch(instructions, /Design review|guided chat/);
+    assert.doesNotMatch(instructions, /Design review|guided chat|invited you to lead/);
     assert.match(startup, /may be several people/);
-    assert.match(startup, /A greeting is optional/);
+    assert.match(startup, /Unless invited to take a more active role, stay silent/);
+    assert.match(startup, /Join in when addressed/);
+    assert.match(startup, /work for the group.*confirmed result back at a natural opening, even if nobody asks again/);
+    assert.doesNotMatch(startup, /A greeting is optional|one-on-one conversation/);
     assert.doesNotMatch(startup, /one or two short sentences|only when directly addressed|handoff|anima meeting context/i);
     assert.doesNotMatch(startup, /transcri|consent|recording notice/i);
     assert.doesNotMatch(startup, /你好|Chinese|Claude Code|Nora|test-private/);
@@ -105,6 +105,9 @@ test('A one-on-one call uses the standing role fallback and leaves the greeting 
     }));
     assert.match(startup, /You are Ada, general-purpose Anima agent\./);
     assert.match(startup, /one-on-one conversation/);
+    assert.match(startup, /people only hear you/);
+    assert.match(startup, /take initiative/);
+    assert.doesNotMatch(startup, /stay silent while others talk|work for the group/);
     assert.match(startup, /A greeting is optional/);
     assert.doesNotMatch(startup, /Introduce yourself briefly|Immediately say|transcri|consent|recording notice/i);
     const [peer] = await connected as [WebSocket];
@@ -207,11 +210,12 @@ test('A request that comes before its words still gets them, and the name of who
       ]]);
       const asked = performance.now();
       ask('silent', 9000);
-      for (let attempt = 0; attempt < 150 && !sent.some(event => event.delegation_id === 'silent' && !HANDOVER.test(event.content)); attempt++) await wait(10);
+      const notice = () => sent.find(event => event.delegation_id === 'silent' && event.content);
+      for (let attempt = 0; attempt < 150 && !notice(); attempt++) await wait(10);
       assert.ok(performance.now() - asked < 1_200, 'without words there is nothing to wait for');
-      const lost = sent.find(event => event.delegation_id === 'silent' && !HANDOVER.test(event.content))!;
+      const lost = notice()!;
       assert.equal(lost.type, 'session.thinking.append', 'the voice decides whether to say it');
-      assert.match(lost.content, /still working on the last request/);
+      assert.match(lost.content, /already has those words/);
       const closed = once(peer, 'close'); live.close(); await closed;
       await session.close();
     }));
@@ -235,7 +239,7 @@ test('Public chat in silence reaches Live as context and a client delegation car
       peer.on('message', raw => {
         const event = JSON.parse(raw.toString());
         if (event.type === 'session.close') return;
-        if (event.content && !HANDOVER.test(event.content)) events.push(event);
+        if (event.content) events.push(event);
         peer.send(JSON.stringify({ type: 'session.thinking.appended', client_event_id: event.event_id }));
       });
       const queue = new WakeQueueService('nora');
@@ -335,7 +339,7 @@ test('The voice learns when its screen is shared, and whether it sees it too', {
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('Each time it delegates, the voice hears that nobody can tell yet, or that this one stays quiet', { timeout: 5000 }, () =>
+test('Delegation suppresses automatic acknowledgments in both audiences and keeps the private chat reminder', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: string[] = [];
     const connected = once(server, 'connection');
@@ -367,8 +371,12 @@ test('Each time it delegates, the voice hears that nobody can tell yet, or that 
     await wait(20);
     const thinking = (delegation_id: string, content: string) => ({ type: 'session.thinking.append', delegation_id, content });
     const quiet = 'Your backend has this now and answers it where it was asked.';
-    assert.deepEqual(sent, [thinking('spoken', NOTE), thinking('private', quiet), thinking('private-again', quiet),
-      { type: 'session.instructions.append', delegation_id: null, content: 'There may be several people in the room.' }, thinking('in-company', NOTE)]);
+    assert.deepEqual(sent.slice(0, 3), [thinking('spoken', ''), thinking('private', quiet), thinking('private-again', quiet)]);
+    assert.equal(sent[3]?.type, 'session.instructions.append');
+    assert.equal(sent[3]?.delegation_id, null);
+    assert.match(String(sent[3]?.content), /several people.*stay silent.*Keep thinking along/);
+    assert.match(String(sent[3]?.content), /confirmed result back at a natural opening/);
+    assert.deepEqual(sent.slice(4), [thinking('in-company', '')]);
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
@@ -416,7 +424,7 @@ test('GPT Live confirms typed updates, rejects provider errors, and updates audi
     await until(() => received.some((event) => event.type === 'session.instructions.append'));
     const audience = received.find(event => event.type === 'session.instructions.append');
     assert.equal(audience?.delegation_id, null);
-    assert.equal(audience?.content, 'This is currently a one-on-one conversation.');
+    assert.match(String(audience?.content), /one-on-one conversation.*take initiative/);
     // A result is context too. Commentary would ask the voice to say it.
     assert.deepEqual(received.filter((event) => event.type === 'session.thinking.append').map((event) => [event.type, event.content]),
       ['fact', 'Progress: halfway', 'Cancelled: superseded', 'Result: done', 'Result: nope', 'Result: ' + boundary].map(content => ['session.thinking.append', content]));

@@ -37,10 +37,14 @@ The dashboard lets you change the voice between calls. Your teammate can [choose
 - One call at a time for each teammate, for up to 60 minutes. A second invitation is told it's busy.
 - A link alone isn't an invitation. The teammate decides whether joining fits what it was asked.
 - It appears as an AI participant. The host lets it in and approves Zoom's recording prompt.
-- With one other person, it takes part in the conversation. In a group, or when it can't tell how many people are there, it mostly listens until someone addresses it.
+- With one other person, it takes part in the conversation. In a group, or when it can't tell how many people are there, it mostly listens until someone addresses it. If you'd like it to take a more active role, say so when you invite it.
 - **Zoom** opens to show whether it's waiting to be let in or for permission to listen, how long it's been there, and **Leave**. The voice and the video setting can be changed between calls.
 
-GPT Live keeps the conversation going while the teammate works on questions that need its tools. Each question brings everything said since the one before into its regular history, and the end of the call brings the rest. Meanwhile GPT Live quietly learns which step the teammate is on and how long people have been waiting, so it can answer when someone asks how it’s going.
+GPT Live can bring your teammate into an ongoing discussion even before anyone asks a question. Each time, your teammate receives the new speech and chat in its regular work session. It can contribute, tell GPT Live something useful later, or just listen. The end of the call brings the remaining words into that session.
+
+You can ask your teammate to check last month's conversion rate and keep discussing the launch. Once it has the numbers, it looks for a natural opening to share them without waiting for you to ask again.
+
+When your teammate sends a progress update on work you're waiting for, GPT Live starts getting updates about the current step and the wait. It can use them to answer “How's it going?”
 
 ## Meeting chat
 

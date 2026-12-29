@@ -232,8 +232,8 @@ export class MeetingSession {
 
   private finish(requestId: string) {
     this.pending.delete(requestId);
-    // A reply may not settle a private message, and the voice can come back to it at the next
-    // pause. Once a request came only from the room, the voice may say again that it checks.
+    // The voice can revisit a private message at the next pause, even after a reply.
+    // Keep the privacy reminder until a request only about the room has finished.
     if (this.privateRequests.delete(requestId) || this.privateRequests.size || this.unheard.some(isPrivateMessage)) return;
     this.voice?.setQuiet(false);
   }
@@ -311,7 +311,7 @@ export class MeetingSession {
       if (this.closed) return;
       // Without new words, asking again fails the same way. Give the voice the whole fact, or it keeps retrying aloud.
       this.reportUnanswered(heard ? 'This request did not reach your backend.'
-        : this.pending.size ? 'Your backend is still working on the last request. Nothing new has been said since.'
+        : this.pending.size ? 'Your backend already has those words. Nothing new has been said since.'
           : "This request was not sent. Your backend can't take it again until someone says or types something new.", delegationId);
     }).finally(() => {
       // The next request or the end of the call takes these words along instead.
@@ -320,7 +320,7 @@ export class MeetingSession {
   }
 
   // The queue retains the item through steering, retries and restarts. Only
-  // after it settles can we tell that a turn ended without a result or cancel.
+  // after it settles can we tell that a turn ended without closing the request.
   async checkUnanswered() {
     const candidates = this.requests;
     if (!candidates.length || this.closed) return;
@@ -344,14 +344,15 @@ export class MeetingSession {
     await this.tellStep();
   }
 
-  // People wait for an answer, and someone may ask how it's going. Without this the voice
-  // hears nothing while the agent is busy, and has nothing to tell them. They have waited
-  // since the oldest open request: "Does it take this long?" doesn't start the clock again.
+  // Only an explicit progress update tells us that someone is waiting for work.
+  // A new discussion shouldn't start a clock or reset one that's already running.
   private async tellStep() {
-    const [[id, request] = []] = this.pending;
+    const work = [...this.pending].find(([id]) => this.activities.get(id)?.state === 'progress');
+    if (!work) return;
+    const [id, request] = work;
     // What it does about a private message stays out of the room. An answer on its way ends the work.
-    const canTell = () => id && this.pending.has(id) && !request?.sending && !this.privateItems.size && !this.closed;
-    if (!request || !canTell() || Date.now() - this.toldStep.at < stepEveryMs) return;
+    const canTell = () => this.pending.has(id) && !request.sending && !this.privateItems.size && !this.closed;
+    if (!canTell() || Date.now() - this.toldStep.at < stepEveryMs) return;
     const step = await currentStep(this.agentId);
     if (!canTell()) return;
     const begun = step && step.startedAt >= request.createdAt;
@@ -374,19 +375,28 @@ export class MeetingSession {
       .catch(() => { console.warn('Could not tell Zoom voice that a request went unanswered.'); });
   }
 
-  async context({ kind, text, requestId }: MeetingUpdate) {
+  async context(update: MeetingUpdate) {
     if (this.closed || !this.voice) throw new ZoomError('Voice is not connected.', 409);
-    if (kind === 'inform') return this.voice.update(kind, text);
+    const { kind, requestId } = update;
+    if (kind === 'inform') return this.voice.update(kind, update.text);
     const request = requestId && this.pending.get(requestId);
     if (!request || !requestId) throw new ZoomError('This meeting request is no longer pending.', 409);
     if (request.sending) throw new ZoomError('An update is in progress for this request.', 409);
+    const activity = this.activities.get(requestId);
+    if (kind === 'noted') {
+      if (activity?.state === 'progress') throw new ZoomError('Work is in progress. Finish it with a result, chat reply or cancel.', 409);
+      // Older versions reject the entire meeting index on an unknown state.
+      // The tool audit records 'noted'. The meeting has a result without a reply.
+      if (activity) activity.state = 'result';
+      this.finish(requestId);
+      return;
+    }
     request.sending = true;
     try {
-      await this.voice.update(kind, text, request.delegationId);
-      const activity = this.activities.get(requestId);
+      await this.voice.update(kind, update.text, request.delegationId);
       if (activity) {
         activity.state = kind;
-        if (kind === 'result') Object.assign(activity, { reply: text.trim(), repliedAt: new Date().toISOString() });
+        if (kind === 'result') Object.assign(activity, { reply: update.text.trim(), repliedAt: new Date().toISOString() });
       }
       if (kind !== 'progress') this.finish(requestId);
     } finally {

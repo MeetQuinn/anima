@@ -719,7 +719,9 @@ test('Live questions steer a Slack turn and the voice learns which ones it left 
       assert.ok(request.includes('"people":["Alice","Bob"]'));
       assert.deepEqual((await zoom.status('nora')).meeting?.people, ['Alice', 'Bob']);
       assert.ok(request.includes('anima meeting transcript --meeting ' + meetingId));
-      assert.match(request, /--kind progress for background context/);
+      assert.match(request, /even when nobody has a question/);
+      assert.ok(request.includes('anima meeting context --meeting ' + meetingId + ' --request ' + requestId + ' --kind noted'));
+      assert.match(request, /--kind progress .*automatic progress updates/);
       assert.match(request, /--kind cancel .*does not stop the underlying work/);
       assert.equal(zoom.transcript('nora', { meetingId }).segments[0]?.text, '请查一下');
       assert.equal(updates.length, 0);
@@ -745,6 +747,98 @@ test('Live questions steer a Slack turn and the voice learns which ones it left 
       await draining;
       await worker.close();
     }
+  }));
+
+test('A discussion can end silently while a later request makes progress in the same session', t =>
+  fixture(async ({ zoom, media, sessions, updates, control, calls }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const live = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    const consults = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+    live.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'We might switch to a pilot.' });
+    live.onDelegate('discussion', 10);
+    await until(async () => (await consults()).length === 1);
+    await activityServiceForAgent('nora').record({ type: 'tool.call.started', payload: { target: 'Read earlier notes' } });
+    t.mock.timers.tick(30_000);
+    await wait(60);
+    assert.deepEqual(updates, [], 'no tool report or wait reminder for listening');
+
+    live.onTranscript({ speaker: 'agent', startMs: 12, endMs: 17, text: 'That sounds familiar.' });
+    live.onTranscript({ speaker: 'room', startMs: 20, endMs: 30, text: 'Can you check the dates?' });
+    live.onDelegate('dates', 30);
+    await until(async () => (await consults()).length === 2);
+    const [discussion, dates] = await consults();
+    assert.ok(discussion && dates);
+    assert.deepEqual(dates.segments.map(turn => turn.text), ['That sounds familiar.', 'Can you check the dates?']);
+    const meetingId = discussion.meeting.id;
+    await zoom.context('nora', { meetingId, requestId: dates.requestId, kind: 'progress', text: 'Checking dates.' });
+    t.mock.timers.tick(16_000);
+    await until(() => updates.length === 2);
+    assert.equal(updates[1]![2], 'dates', 'skip the older discussion when reporting progress');
+    const noted = { meetingId, requestId: discussion.requestId, kind: 'noted' as const };
+    await zoom.context('nora', noted);
+    await assert.rejects(zoom.context('nora', noted), /no longer pending/);
+    await queue.complete(discussion.id);
+    await wait(60);
+    assert.equal(updates.length, 2);
+    assert.deepEqual(calls.chat, []);
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [dates.requestId]);
+    await zoom.context('nora', { meetingId, requestId: dates.requestId, kind: 'result', text: 'Friday.' });
+    await queue.complete(dates.id);
+    await zoom.context('nora', { meetingId, kind: 'inform', text: 'We tried a pilot last summer.' });
+    assert.deepEqual(updates.slice(2), [['result', 'Friday.', 'dates'], ['inform', 'We tried a pilot last summer.', undefined]]);
+    await zoom.leave('nora', meetingId);
+    const [saved] = await new MeetingStore('nora').list();
+    assert.deepEqual(saved?.requests?.map(r => [r.state, r.reply]), [['result', undefined], ['result', 'Friday.']]);
+    assert.equal(saved?.requests?.[0]?.repliedAt, undefined);
+  }));
+
+test('A lookup returns to the original delegation after the group moves on', () =>
+  fixture(async ({ zoom, media, sessions, updates, control, calls }) => {
+    await zoom.configure('nora', enabled);
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    const stream = media.published[0]!;
+    await until(() => stream.canSend());
+    await stream.connect('offer');
+    stream.onEvent('peer-ready');
+    const live = sessions[0]!;
+    const queue = new WakeQueueService('nora');
+    const consults = async () => (await queue.list()).filter(item => item.kind === 'zoom_consult');
+
+    live.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'Nora, can you check last month’s conversion rate?' });
+    live.onDelegate('lookup', 10);
+    await until(async () => (await consults()).length === 1);
+    const [lookup] = await consults();
+    assert.ok(lookup);
+    assert.match(buildCodeAgentDeliveryPrompt(lookup), /follow through on the original request even if the conversation moves on/);
+    const meetingId = lookup.meeting.id;
+    await zoom.context('nora', { meetingId, requestId: lookup.requestId, kind: 'progress', text: 'Checking the report.' });
+
+    live.onTranscript({ speaker: 'room', startMs: 20, endMs: 30, text: 'Lin, let’s schedule the design review for Wednesday.' });
+    live.onDelegate('schedule', 30);
+    await until(async () => (await consults()).length === 2);
+    const discussion = (await consults()).find(item => item.id !== lookup.id);
+    assert.ok(discussion);
+    await zoom.context('nora', { meetingId, requestId: discussion.requestId, kind: 'noted' });
+    await queue.complete(discussion.id);
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [lookup.requestId]);
+
+    const result = { meetingId, requestId: lookup.requestId, kind: 'result' as const, text: 'Last month’s conversion rate was 5%.' };
+    await zoom.context('nora', result);
+    await queue.complete(lookup.id);
+    await assert.rejects(zoom.context('nora', result), /no longer pending/);
+    assert.deepEqual(updates, [['progress', 'Checking the report.', 'lookup'], ['result', result.text, 'lookup']]);
+    assert.deepEqual(calls.chat, []);
+    assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
+    await zoom.leave('nora', meetingId);
   }));
 
 test('The voice learns once that a settled question has no result, including failed turns', () =>
@@ -814,6 +908,8 @@ for (const handedOver of [true, false]) test(`The voice quietly learns the curre
     sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Did the build pass?' });
     sessions[0]!.onDelegate('build', 20);
     await until(() => Boolean(zoom.activity('nora')?.requests.length));
+    const build = zoom.activity('nora')!;
+    await zoom.context('nora', { meetingId: build.id, requestId: build.requests[0]!.id, kind: 'progress', text: 'Checking the build.' });
     await step({ target: 'Look into what Alex wrote' });
     await wait(60);
     assert.deepEqual(steps(), []);
@@ -834,7 +930,7 @@ for (const handedOver of [true, false]) test(`The voice quietly learns the curre
     await step({ target: 'Run the test again' });
     await wait(60);
     assert.equal(steps().length, 1, 'not every step');
-    assert.equal(zoom.activity('nora')?.requests[0]?.state, 'pending');
+    assert.equal(zoom.activity('nora')?.requests[0]?.state, 'progress');
   }));
 
 test('While people wait, the voice hears for how long and what the agent is still busy with', t =>
@@ -861,6 +957,10 @@ test('While people wait, the voice hears for how long and what the agent is stil
     sessions[0]!.onTranscript({ speaker: 'room', startMs: 10, endMs: 20, text: 'Can you share the page?' });
     sessions[0]!.onDelegate('share', 20);
     await until(() => Boolean(zoom.activity('nora')?.requests.length));
+    const share = zoom.activity('nora')!;
+    const request = { meetingId: share.id, requestId: share.requests[0]!.id };
+    await zoom.context('nora', { ...request, kind: 'progress', text: 'Getting the page ready.' });
+    await assert.rejects(zoom.context('nora', { ...request, kind: 'noted' }), /Work is in progress/);
     assert.deepEqual(await told(10), []);
     sessions[0]!.onTranscript({ speaker: 'room', startMs: 8_000, endMs: 9_000, text: 'Does it take this long?' });
     sessions[0]!.onDelegate('long', 9_000);
@@ -890,16 +990,18 @@ test('The voice never hears "no result yet" once the result is on its way', () =
     const find = async () => (await queue.list()).find(item => item.kind === 'zoom_consult');
     await until(async () => Boolean(await find()));
     const { meeting, requestId } = (await find())!;
+    await zoom.context('nora', { meetingId: meeting.id, requestId, kind: 'progress', text: 'Checking.' });
     let acknowledge!: () => void;
     control.acknowledged = new Promise(resolve => { acknowledge = resolve; });
     const result = zoom.context('nora', { meetingId: meeting.id, requestId, kind: 'result', text: 'It passed.' });
-    await until(() => updates.length === 1);
+    await until(() => updates.length === 2);
+    await assert.rejects(zoom.context('nora', { meetingId: meeting.id, requestId, kind: 'noted' }), /update is in progress/);
     await activityServiceForAgent('nora').record({ type: 'tool.call.started', payload: { target: 'Send the result' } });
     await wait(60);
     acknowledge();
     await result;
     await wait(60);
-    assert.deepEqual(updates, [['result', 'It passed.', 'build']]);
+    assert.deepEqual(updates, [['progress', 'Checking.', 'build'], ['result', 'It passed.', 'build']]);
   }));
 
 test('Words waiting in the inbox reach the agent with the end of the call, also when leaving takes two tries', t =>
@@ -1160,7 +1262,7 @@ test('Zoom public chat joins speech in order and only Live decides when to deleg
     await assert.rejects(zoom.chat('nora', { kind: 'send', text: 'oops' }), /Join a Zoom meeting/);
   }));
 
-test('A request that brings nothing new tells the voice whether its backend is still working', t =>
+test('Delegating twice without new words leaves the first request open without implying a task', t =>
   fixture(async ({ zoom, media, sessions, updates, control }) => {
     await zoom.configure('nora', enabled);
     control.status = 'in_call_recording';
@@ -1182,7 +1284,7 @@ test('A request that brings nothing new tells the voice whether its backend is s
     voice.onDelegate('build', 0);
     await until(async () => (await questions()).length === 1);
     voice.onDelegate('again', 0);
-    assert.equal(await told('again'), 'Your backend is still working on the last request. Nothing new has been said since.');
+    assert.equal(await told('again'), 'Your backend already has those words. Nothing new has been said since.');
     const [request] = await questions();
     assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, [request!.requestId], 'the first request goes on');
 
@@ -1290,6 +1392,7 @@ test('A private Zoom message goes through the voice and is answered only by its 
     assert.match(prompt, /Keep this private/);
     assert.ok(prompt.includes(replyId));
     assert.ok(!prompt.includes('zoom chat reply ' + first.requestId), 'no public route is offered for it');
+    assert.doesNotMatch(prompt, /work for the group/);
     const meetingId = first.meeting.id;
 
     control.refused = true;
@@ -1313,7 +1416,7 @@ test('A private Zoom message goes through the voice and is answered only by its 
     voice.onDelegate('later', 3000);
     await until(async () => (await requests()).length === 2);
     assert.equal(quiet(), 'true');
-    await zoom.context('nora', { kind: 'cancel', requestId: (await requests())[1]!.requestId, text: 'Nothing was asked.', meetingId });
+    await zoom.context('nora', { kind: 'noted', requestId: (await requests())[1]!.requestId, meetingId });
     assert.equal(quiet(), 'false', 'the room has moved on');
 
     // Its own request ID stays private as well, and never falls back to everyone.
@@ -1340,6 +1443,17 @@ test('A private Zoom message goes through the voice and is answered only by its 
     assert.deepEqual(calls.chat.at(-1), ['bot-1', 'Got it', '43']);
     await zoom.context('nora', { kind: 'result', requestId: third.requestId, text: 'Yes, I answered there.', meetingId });
     assert.equal(quiet(), 'true', 'the voice could still name the message');
+
+    dm('45');
+    voice.onDelegate('private-fyi', 6000);
+    await until(async () => (await requests()).length === 5);
+    const privateNote = (await requests())[4]!;
+    const before = updates.length;
+    await zoom.context('nora', { kind: 'noted', requestId: privateNote.requestId, meetingId });
+    assert.equal(updates.length, before);
+    assert.equal(quiet(), 'true');
+    assert.equal(calls.chat.length, 2);
+    assert.ok(!zoom.activity('nora')!.requests.some(request => request.id === privateNote.requestId));
 
     // The room's records and the dashboard show only what the room heard.
     const shown = JSON.stringify([zoom.activity('nora'), zoom.liveConversation('nora', meetingId)]);
@@ -1488,6 +1602,17 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
       const answer = '产品周会'.repeat(120);
       await assert.rejects(cli(reply, answer + '。'), /481 characters.*480 characters and retry/);
       await cli(reply, answer);
+      sessions[0]!.onTranscript({ speaker: 'room', startMs: 45, endMs: 50, text: '下周再讨论。' });
+      sessions[0]!.onDelegate('live-2', 50);
+      await until(async () => (await zoom.status('nora')).meeting?.pendingRequests?.length === 1);
+      const discussionId = (await zoom.status('nora')).meeting!.pendingRequests![0]!;
+      const note = ['meeting', 'context', '--meeting', id, '--kind', 'noted'];
+      await assert.rejects(cli(note), /noted updates require --request/);
+      const noted = [...note, '--request', discussionId];
+      await assert.rejects(cli([...noted, 'oops']), /without text/);
+      await assert.rejects(cli([...noted, '--stdin'], 'oops'), /without text/);
+      assert.match(await cli(noted), /Nothing sent/);
+      assert.deepEqual((await zoom.status('nora')).meeting?.pendingRequests, []);
       assert.deepEqual(updates, [['inform', '首版目标', undefined], ['result', answer, 'live-1']]);
       await cli(['leave', '--meeting', id]);
       assert.match(await cli(['status']), /no active meeting/);
@@ -1632,6 +1757,7 @@ test('Only enabled agents get the Zoom guide, independent of the other transport
         assert.ok(zoomSection);
         assert.match(zoomSection, /choose your voice/);
         assert.match(zoomSection, /write it a page on how things stand/);
+        assert.match(zoomSection, /why you were invited and how your colleagues expect you to participate/);
         assert.ok(zoomSection.includes('`/opt/Anima Docs/agent/zoom.md`'));
         assert.doesNotMatch(zoomSection, /transcri|consent|recording notice|anima zoom |anima meeting |--context|--title|GPT-Live tokens/i);
         assert.equal(enabled.includes('### Linear'), linear);

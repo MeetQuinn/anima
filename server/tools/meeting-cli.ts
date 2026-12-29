@@ -136,21 +136,23 @@ export function registerMeetingCommands(program: Command) {
         throw error;
       }
     });
-  meeting.command('context [text]').description('Send a bounded update to the agent attending a live Zoom meeting.')
+  meeting.command('context [text]').description('Update your Zoom voice or mark a discussion as noted without sending anything.')
     .requiredOption('--meeting <id>', 'the live meeting ID from anima zoom status')
-    .option('--request <id>', 'the pending deep-question request ID')
-    .option('--kind <kind>', 'inform, progress, result, or cancel')
+    .option('--request <id>', 'the pending request ID from anima zoom status')
+    .option('--kind <kind>', 'inform, progress, result, noted (no text), or cancel')
     .option('--stdin', 'read the update text from stdin')
     .action(async (text: string | undefined, options: { meeting: string; request?: string; kind?: string; stdin?: boolean }) => {
       try {
         const kind = options.kind ?? (options.request ? 'result' : 'inform');
         if (kind === 'cancel' && !options.stdin) text ||= 'No longer needed.';
-        if (Boolean(text) === Boolean(options.stdin)) throw new ZoomError('Provide update text either as an argument or with --stdin.');
+        if (kind === 'noted') {
+          if (text !== undefined || options.stdin) throw new ZoomError('Use --kind noted without text or --stdin.');
+        } else if (Boolean(text) === Boolean(options.stdin)) throw new ZoomError('Provide update text either as an argument or with --stdin.');
         if (kind === 'inform' && options.request) throw new ZoomError('Inform updates cannot include a request ID.');
         if (kind !== 'inform' && !options.request) throw new ZoomError(`${kind} updates require --request.`);
-        const update = MeetingUpdate.safeParse({
-          meetingId: options.meeting, kind, ...(options.request ? { requestId: options.request } : {}),
-          text: options.stdin ? await readStdin() : text,
+        const request = { meetingId: options.meeting, kind, requestId: options.request };
+        const update = MeetingUpdate.safeParse(kind === 'noted' ? request : {
+          ...request, text: options.stdin ? await readStdin() : text,
         });
         if (!update.success) throw new ZoomError(update.error.issues[0]!.message);
         const agentId = liveAgentId();
@@ -162,7 +164,7 @@ export function registerMeetingCommands(program: Command) {
             return { result: undefined };
           },
         });
-        console.log('Meeting context delivered.');
+        console.log(kind === 'noted' ? 'Noted. Nothing sent to the meeting.' : 'Meeting context delivered.');
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.meeting', hint: error.message, retryable: false });
         throw error;

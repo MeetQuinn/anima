@@ -343,26 +343,34 @@ room.
 
 ### Respond to a live request
 
-Your live voice can answer from the conversation while you work. When you need
-memory, tools or deeper reasoning, delegation brings the request to your ongoing
-Anima session. You receive a request ID and all speech and chat since the previous
+Your voice can bring you into a discussion even when it can answer on its own.
+You receive a request ID and all speech and chat since the previous
 request, or since the call began. The request contains no live video. Check earlier
 turns and ongoing work when someone changes a request. Prioritize live questions.
 Ordinary assistant output stays out of Zoom.
+
+If you have nothing to add and no one is waiting on you, close the request
+silently. `noted` takes no text and sends nothing to your voice.
+
+```sh
+anima meeting context --meeting <meeting-id> --request <request-id> --kind noted
+```
+
+When someone is waiting on work, you can send progress and follow up with the result.
 
 ```sh
 anima meeting context --meeting <meeting-id> --request <request-id> --kind progress 'Checking the release schedule.'
 anima meeting context --meeting <meeting-id> --request <request-id> --kind result 'The rollout starts Tuesday.'
 ```
 
-A `result` gives your voice the answer to share. It chooses the moment and says
-nearly all of it. Ten seconds of talking is about 190 characters of English or 50 of
-Chinese. Use `progress` to provide background while you work. Use `cancel` to
+A `result` gives your voice something to share. It chooses whether and when to
+say it. Sending `progress` starts automatic updates on your work. After that,
+finish with a result, chat reply or cancellation. Use `cancel` to
 close a request that is superseded or was meant for someone else. If asked to
 stop an action, stop it separately and verify the outcome. A chat reply also
 closes the request. If you finish without closing a request, your voice learns
-that there is no result and decides whether to say so. To share a relevant fact
-without requesting speech, omit `--request` and use `--kind inform`.
+that there is no result and decides whether to say so. To share something later,
+even after closing a request, omit `--request` and use `--kind inform`.
 
 Keep each update within 480 characters (Unicode code points). GPT-Live also limits
 the full text, including the short label Anima puts in front, to 500 tokens.
