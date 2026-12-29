@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, Play, Square } from 'lucide-react';
-import { recommendedZoomVoices, zoomVoices } from '@shared/zoom-voices';
+import { zoomVoices } from '@shared/zoom-voices';
 import type { ZoomVoice } from '@shared/zoom';
 import { IconButton, Pressable } from '@/components/ui/button';
 import { PopoverField } from '@/components/ui/popover';
@@ -12,12 +12,8 @@ type Voice = (typeof zoomVoices)[number];
 const clips = import.meta.glob<string>('@/assets/voices/*.mp3', { eager: true, query: '?url', import: 'default' });
 const clipOf = (id: ZoomVoice) => clips[`/src/assets/voices/${id}.mp3`];
 
-const recommended = recommendedZoomVoices.map((id) => zoomVoices.find((voice) => voice.id === id)!);
-const others = zoomVoices.filter((voice) => !recommended.includes(voice));
-const groups: { name: string; voices: readonly Voice[] }[] = [
-  { name: 'Recommended', voices: recommended },
-  ...[...new Set(others.map((voice) => voice.language))].map((name) => ({ name, voices: others.filter((voice) => voice.language === name) })),
-];
+const groups: { name: string; voices: readonly Voice[] }[] = [...new Set(zoomVoices.map((voice) => voice.language))]
+  .map((name) => ({ name, voices: zoomVoices.filter((voice) => voice.language === name) }));
 
 function about(...facts: (string | undefined)[]) {
   const text = facts.filter(Boolean).join(', ');

@@ -20,7 +20,7 @@ If your proxy uses a strict list of paths, these are under `/webhooks/zoom/<toke
 
 ## Accounts and keys
 
-One Recall API key, its region, and one OpenAI project key with access to GPT Live apply to every teammate in this Anima home. They're in **Settings > Server**, under **API keys**. Replacing a key changes it for everyone, and has to wait until no teammate is in a call. A key for another Recall region needs that region selected with it. Turning Zoom off for one teammate keeps the keys.
+One Recall API key, its region, and one OpenAI project key with access to GPT Live apply to every teammate in this Anima home. They're in **Settings > Server**, under **API keys**. Replacing a key changes it for everyone, and has to wait until no teammate is in a call. A key for another Recall region needs that region selected with it. If you restrict the OpenAI key, allow **Live** and **Responses**, plus **Voices** (read) for [a voice of its own](#a-voice-of-its-own). Turning Zoom off for one teammate keeps the keys.
 
 A call can incur both Recall and OpenAI charges. Listening to the voices in the dashboard is free.
 
@@ -28,9 +28,15 @@ Both Anima services must keep running during a call.
 
 ## Voice
 
-A teammate starts with Marin until someone chooses. In the list, each voice plays a short recording in its listed language, or in English for **Recommended** and **General**. Your teammate can speak other languages with the same voice.
+A teammate starts with Marin until someone chooses. In the list, each voice plays a short recording in its listed language, or in English for **General**. Your teammate can speak other languages with the same voice.
 
 The dashboard lets you change the voice between calls. Your teammate can [choose a voice](../agent/zoom.md#choose-your-voice) at any time. The choice applies to its next invitation. A call already in progress keeps its original voice, even if your teammate is still in the waiting room.
+
+### A voice of its own
+
+You can [create a voice from a description](https://developers.openai.com/api/docs/guides/custom-voices) in the OpenAI organization your key belongs to. Give its ID, `voice_…`, to the teammate it's for, and ask it to use that voice. Its Zoom settings then show the voice by name. No other teammate sees it, and **Use a built-in voice** brings the list back.
+
+Anima passes the description on to GPT Live with the voice, as OpenAI suggests. If OpenAI no longer has the voice, or you switch to a key from another organization, your teammate speaks with the built-in voice it had before.
 
 ## Joining
 

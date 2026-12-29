@@ -113,7 +113,7 @@ it('keeps Zoom management focused on settings and directs invitations to the age
   expect(screen.queryByRole('button', { name: /Invite Nora/ })).toBeNull();
 });
 
-it('lists every voice under its language, best first, and saves the one that is pressed', async () => {
+it('lists every voice under its language, and saves the one that is pressed', async () => {
   api.status.mockResolvedValue(enabled);
   mount();
   fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
@@ -122,7 +122,7 @@ it('lists every voice under its language, best first, and saves the one that is 
   const list = await screen.findByRole('dialog', { name: 'Voices' });
   expect(within(list).getAllByRole('button', { name: /^Play / })).toHaveLength(48);
   expect(within(list).getAllByRole('region').map((group) => group.getAttribute('aria-label')).slice(0, 3))
-    .toEqual(['Recommended', 'General', 'English']);
+    .toEqual(['General', 'English', 'Arabic']);
   expect(within(list).getByRole('button', { name: /^Bailin ?Feminine$/ }).getAttribute('aria-pressed')).toBe('true');
   expect(within(list).getByRole('button', { name: /^Pearl ?Australian, feminine$/ })).toBeTruthy();
 
@@ -130,6 +130,29 @@ it('lists every voice under its language, best first, and saves the one that is 
   fireEvent.click(within(list).getByRole('button', { name: /^Sandeul ?Masculine$/ }));
   await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, voice: 'sandeul' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Voices' })).toBeNull());
+});
+
+it('names the voice made for this agent, with no list to pick from until someone wants a built-in one', async () => {
+  api.status.mockResolvedValue({ ...enabled, ownVoice: { id: 'voice_nora1', name: 'Nora’s own' } });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Manage Zoom' }));
+  expect(screen.getByText('Nora’s own')).toBeTruthy();
+  expect(screen.queryByLabelText('Voice')).toBeNull();
+
+  api.status.mockResolvedValue(enabled);
+  fireEvent.click(screen.getByRole('button', { name: 'Use a built-in voice' }));
+  await waitFor(() => expect(api.save).toHaveBeenCalledWith('nora', { enabled: true, voice: 'bailin' }));
+  expect((await screen.findByLabelText('Voice')).textContent).toContain('Bailin');
+});
+
+it('enables Zoom again with the voice made for this agent', async () => {
+  api.status.mockResolvedValue({ ...enabled, enabled: false, ownVoice: { id: 'voice_nora1', name: 'Nora’s own' } });
+  mount();
+  fireEvent.click(await screen.findByRole('button', { name: 'Enable Zoom' }));
+  expect(screen.getByText('Nora’s own')).toBeTruthy();
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Enable Zoom' }));
+  await waitFor(() => expect(api.save).toHaveBeenCalled());
+  expect(api.save.mock.calls[0]![1].voice).toBeUndefined();
 });
 
 it('leaves Tab to the voice list, so the keyboard can reach its play buttons', async () => {

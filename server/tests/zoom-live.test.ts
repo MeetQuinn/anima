@@ -92,6 +92,27 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
+test('An own voice speaks by its ID with its description, and a built-in one takes over when OpenAI has lost it', { timeout: 5000 }, () =>
+  localSocket(async (WebSocketImpl) => {
+    const ownVoice = { id: 'voice_felix1', name: 'Felix', prompt: 'Clear and friendly.' };
+    const asked: { voice: unknown; described: boolean }[] = [];
+    let lost = false;
+    const start = () => openLive(liveOptions(WebSocketImpl, {
+      ownVoice,
+      fetchImpl: async (_url: unknown, init: RequestInit) => {
+        const { session } = JSON.parse(String(init.body));
+        asked.push({ voice: session.audio.output.voice, described: session.instructions.includes('How you sound: Clear and friendly.') });
+        if (lost && asked.length === 1) return Response.json({ error: { message: 'No voice found.' } }, { status: 400 });
+        return Response.json({ session: { id: 'live-own' }, transport: { sdp: 'answer' } });
+      },
+    }));
+    (await start()).close();
+    assert.deepEqual(asked.splice(0), [{ voice: { id: 'voice_felix1' }, described: true }]);
+    lost = true;
+    (await start()).close();
+    assert.deepEqual(asked, [{ voice: { id: 'voice_felix1' }, described: true }, { voice: 'bailin', described: false }]);
+  }));
+
 test('A one-on-one call uses the standing role fallback and leaves the greeting optional', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     let startup = '';

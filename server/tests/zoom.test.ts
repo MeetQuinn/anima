@@ -20,6 +20,7 @@ import { zoomHomeStore } from '../storage/schema/zoom.store.js';
 import { buildWebApp } from '../web/app.js';
 import { meetingLink } from '../zoom/invite.js';
 import { ZoomMedia } from '../zoom/media.js';
+import { fetchOwnVoice } from '../zoom/own-voice.js';
 import { ZoomService } from '../zoom/zoom.service.js';
 import { makeSlackEvent } from './helpers/slack.js';
 import { withAnimaHome } from './anima-home.js';
@@ -27,6 +28,7 @@ import { fakeChrome } from './helpers/chrome.js';
 
 const link = 'https://work.zoom.us/j/12345678901?pwd=private';
 const enabled = { enabled: true, voice: 'bailin' } as const;
+const felix = { id: 'voice_felix1', name: 'Felix', prompt: 'Clear and friendly.' };
 const keys = { recall: { key: 'recall-private', region: 'us-east-1' }, openAI: { key: 'openai-private' } } as const;
 
 class Media extends ZoomMedia {
@@ -118,6 +120,7 @@ function mocks() {
         },
       };
     },
+    fetchOwnVoice: async (apiKey, id) => { assert.deepEqual([apiKey, id], ['openai-private', felix.id]); return felix; },
     pollMs: 5,
   });
   return { zoom, media, control, calls, sessions, updates, audiences, people };
@@ -170,6 +173,41 @@ test('Selecting a voice only edits this enabled agent and leaves shared credenti
     assert.equal(await readFile(join(home, 'zoom.json'), 'utf8'), secrets);
     assert.equal(calls.joins, 0);
   }));
+
+test('An own voice speaks on the next call, keeps a built-in one to fall back on, and gives way to a built-in choice', () =>
+  fixture(async ({ zoom, media, control, sessions }) => {
+    await zoom.configure('nora', enabled);
+    await zoom.setVoice('nora', felix.id);
+    const chosen = await zoom.status('nora');
+    assert.deepEqual([chosen.voice, chosen.ownVoice], ['bailin', felix]);
+    assert.deepEqual((await zoom.configure('nora', { enabled: true, receiveScreen: true })).ownVoice, felix);
+
+    control.status = 'in_call_recording';
+    await zoom.join('nora', link);
+    await until(() => media.published[0]!.canSend());
+    await media.published[0]!.connect('offer');
+    assert.deepEqual([sessions[0]!.voice, sessions[0]!.ownVoice], ['bailin', felix]);
+
+    await zoom.setVoice('nora', 'meridian');
+    const status = await zoom.status('nora');
+    assert.deepEqual([status.voice, status.ownVoice], ['meridian', undefined]);
+    await zoom.setVoice('nora', felix.id);
+    await zoom.leave('nora');
+    const configured = await zoom.configure('nora', { enabled: true, voice: 'bailin' });
+    assert.deepEqual([configured.voice, configured.ownVoice], ['bailin', undefined]);
+  }));
+
+test('An own voice is looked up in the OpenAI account of the key, and a refusal says what to do', async () => {
+  const lookUp = (response: Response) => fetchOwnVoice('openai-private', felix.id, async (url, init) => {
+    assert.equal(url, 'https://api.openai.com/v1/audio/voices/voice_felix1');
+    assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer openai-private');
+    return response;
+  });
+  assert.deepEqual(await lookUp(Response.json({ ...felix, object: 'audio.voice', type: 'prompt' })), felix);
+  await assert.rejects(lookUp(new Response('', { status: 404 })), /not in the OpenAI account/);
+  await assert.rejects(lookUp(new Response('', { status: 403 })), /Allow Voices/);
+  await assert.rejects(lookUp(new Response('', { status: 500 })), /Try again/);
+});
 
 test('Zoom dashboard setup is per agent, home secrets are shared and private', () =>
   fixture(async ({ zoom, home, calls }) => {

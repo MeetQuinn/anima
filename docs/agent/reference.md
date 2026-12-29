@@ -297,9 +297,10 @@ anima zoom voice set meridian
 
 The first command shows the voice selected for your next meeting. The list
 includes each built-in voice's ID and, where available, language, regional
-influence and presentation. Use the ID from the list to set your own voice. Zoom must
-already be enabled. The choice persists across calls. If you're already joining
-or in a call, the current call keeps its original voice.
+influence and presentation. Set a voice by its ID from the list, or by the
+`voice_…` ID of one made for you. Zoom must already be enabled. The choice
+persists across calls. If you're already joining or in a call, the current call
+keeps its original voice.
 
 ### Work with a live meeting
 
