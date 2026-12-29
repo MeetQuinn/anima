@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { Activity } from '@shared/activity';
 import type { AgentMessageRecord } from '@shared/messages';
 import type { ProviderBackgroundTask } from '@shared/snapshot';
-import { backgroundTaskActivities, backgroundTaskElapsed, backgroundTaskMessage } from './background-tasks';
+import { backgroundTaskActivities, backgroundTaskElapsed, backgroundTaskMessage, runningTaskTree } from './background-tasks';
 
 const row = (activityId: string, createdAt: string, payload: Record<string, unknown>): Activity => ({
   activityId,
@@ -67,5 +67,21 @@ describe('backgroundTaskElapsed', () => {
     expect(backgroundTaskElapsed({ ...subagent, endedAt: '2026-12-10T19:00:45.000Z' }, now)).toBe('45s');
     expect(backgroundTaskElapsed({ ...subagent, startedAt: '2026-12-08T18:00:00.000Z' }, now)).toBe('2d 2h');
     expect(backgroundTaskElapsed({ ...subagent, startedAt: undefined }, now)).toBeUndefined();
+  });
+});
+
+describe('runningTaskTree', () => {
+  const shell: ProviderBackgroundTask = { ...subagent, id: 'shell-1', kind: 'shell', toolCallId: 'toolu_shell' };
+  const call = row('call', '2026-12-10T19:01:00.000Z', { providerToolId: 'toolu_shell', subRunId: 'agent-1' });
+  const shape = (tasks: ProviderBackgroundTask[], activities: Activity[]) =>
+    runningTaskTree(tasks, activities).map(({ children, task }) => [task.id, children.map((child) => child.task.id)]);
+
+  it('puts a command under the running subagent that started it', () => {
+    expect(shape([shell, subagent], [call])).toEqual([['agent-1', ['shell-1']]]);
+  });
+
+  it('never loses a running command: it stands alone when its starter ended or is not known', () => {
+    expect(shape([{ ...subagent, status: 'completed' }, shell], [call])).toEqual([['shell-1', []]]);
+    expect(shape([subagent, shell], [])).toEqual([['agent-1', []], ['shell-1', []]]);
   });
 });
