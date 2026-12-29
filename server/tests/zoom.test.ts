@@ -659,6 +659,53 @@ test('Meeting links are validated independently of how an agent found them', () 
   }
 });
 
+test('Zoom wakes an idle agent after joining and again after a silent response', () =>
+  fixture(async ({ home, zoom, media, sessions, control, updates }) => {
+    const { AgentRuntimeWorker } = await import('../runtime/runtime-worker.js');
+    const { ControlledRuntime } = await import('./helpers/runtime-worker.js');
+    const agentRuntime = new ControlledRuntime();
+    const queue = new WakeQueueService('nora');
+    const worker = new AgentRuntimeWorker({ agentId: 'nora', homePath: home, stateDir: home, queue, agentRuntime, pollIntervalMs: 60_000 });
+    worker.start();
+    try {
+      await zoom.configure('nora', enabled);
+      control.status = 'in_call_recording';
+      await zoom.join('nora', link);
+      const stream = media.published[0]!;
+      await until(() => stream.canSend());
+      await stream.connect('offer');
+      stream.onEvent('peer-ready');
+      await until(() => agentRuntime.calls.length === 1);
+      assert.match(agentRuntime.calls[0]!.prompt, /voice stays in the meeting when you end your turn/);
+      agentRuntime.finishNext();
+      await until(() => !worker.isActive());
+
+      const live = sessions[0]!;
+      live.onTranscript({ speaker: 'room', startMs: 0, endMs: 10, text: 'We are discussing launch dates.' });
+      live.onDelegate('discussion', 10);
+      await until(() => agentRuntime.calls.length === 2);
+      const discussion = await queue.find(agentRuntime.calls[1]!.itemId);
+      assert.ok(discussion?.kind === 'zoom_consult');
+      assert.match(agentRuntime.calls[1]!.prompt, /next delegation arrives automatically/);
+      const meetingId = discussion.meeting.id;
+      await zoom.context('nora', { meetingId, requestId: discussion.requestId, kind: 'noted' });
+      agentRuntime.finishNext();
+      await until(() => !worker.isActive());
+
+      live.onTranscript({ speaker: 'room', startMs: 20, endMs: 30, text: 'Nora, which day did we agree on?' });
+      live.onDelegate('date', 30);
+      await until(() => agentRuntime.calls.length === 3);
+      const question = await queue.find(agentRuntime.calls[2]!.itemId);
+      assert.ok(question?.kind === 'zoom_consult');
+      await zoom.context('nora', { meetingId, requestId: question.requestId, kind: 'result', text: 'Friday.' });
+      agentRuntime.finishNext();
+      await until(() => !worker.isActive());
+      assert.deepEqual(updates, [['result', 'Friday.', 'date']]);
+    } finally {
+      await worker.close();
+    }
+  }));
+
 test('Live questions steer a Slack turn and the voice learns which ones it left without a result', () =>
   fixture(async ({ home, zoom, media, sessions, control, updates, audiences }) => {
     const { AgentRuntimeWorker } = await import('../runtime/runtime-worker.js');
