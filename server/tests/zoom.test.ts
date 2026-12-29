@@ -676,7 +676,7 @@ test('Zoom wakes an idle agent after joining and again after a silent response',
       await stream.connect('offer');
       stream.onEvent('peer-ready');
       await until(() => agentRuntime.calls.length === 1);
-      assert.match(agentRuntime.calls[0]!.prompt, /voice stays in the meeting when you end your turn/);
+      assert.match(agentRuntime.calls[0]!.prompt, /voice stays in the meeting/);
       agentRuntime.finishNext();
       await until(() => !worker.isActive());
 
@@ -686,7 +686,6 @@ test('Zoom wakes an idle agent after joining and again after a silent response',
       await until(() => agentRuntime.calls.length === 2);
       const discussion = await queue.find(agentRuntime.calls[1]!.itemId);
       assert.ok(discussion?.kind === 'zoom_consult');
-      assert.match(agentRuntime.calls[1]!.prompt, /next delegation arrives automatically/);
       const meetingId = discussion.meeting.id;
       await zoom.context('nora', { meetingId, requestId: discussion.requestId, kind: 'noted' });
       agentRuntime.finishNext();

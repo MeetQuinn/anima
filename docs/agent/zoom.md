@@ -50,13 +50,8 @@ NOTES
 
 For a private link, pass the URL on standard input with `anima zoom join --stdin`.
 You can attend one meeting at a time. The host may need to admit you and approve
-live audio. You can end your turn after asking to join. Anima tells you when
-your voice connects or the join fails.
-
-Your voice stays in the meeting between turns. Each delegation comes to you
-automatically, and Anima tells you when the call ends. Sleeping or polling for
-the next request can delay your response. Use `anima zoom status` when you
-need to check a pending join or get the current meeting ID.
+live audio. Anima sends you a notice when your voice connects or the join fails.
+Use `anima zoom status` to check a pending join or get the current meeting ID.
 
 ## Choose your voice
 

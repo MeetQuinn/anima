@@ -107,7 +107,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
   if (event.kind === 'meeting_joined') {
     return [
       'You joined a Zoom meeting. No separate chat message is needed.',
-      'Your voice stays in the meeting when you end your turn. Anima notifies you whenever your voice delegates and when the call ends. No need to wait or poll.',
+      'Your voice stays in the meeting and sends you new requests automatically, even after your turn ends.',
       'Prioritize live requests alongside ongoing work. Keep private messages and unrelated tool output out of the room.',
       'As the discussion calls for it, share context safe for everyone with anima meeting context --meeting ' + event.meeting.id + ' --stdin.',
       JSON.stringify(event.meeting),
@@ -150,8 +150,7 @@ export function buildCodeAgentDeliveryPrompt(event: InboxItem, context: CodeAgen
       `If you have nothing to add and nobody is waiting on you, ${reply} --kind noted closes this silently. You can still send anything useful later with anima meeting context --meeting ${meeting.id} --stdin.`,
       'When someone is waiting for work, --kind progress tells your voice what you are doing and starts automatic progress updates. Finish with a result, chat reply or --kind cancel if superseded. This does not stop the underlying work.',
       'Keep each voice update within 480 characters and 500 GPT-Live tokens. If too long, shorten it and retry with the same request ID.',
-      'Close each request once. If replying late, check anima zoom status first. Ask for clarification if needed.',
-      'Once you’ve handled all open requests, you can end your turn. The next delegation arrives automatically. Sleeping or polling can delay your response.',
+      'Close each request once. If delayed, check anima zoom status first. Ask for clarification if needed.',
       `For earlier parts of the call use anima meeting transcript --meeting ${meeting.id} --last 5m or anima meeting search <keywords...> --live --meeting ${meeting.id}.`,
       JSON.stringify({ meeting, requestId, people, segments }),
     ].join('\n');
