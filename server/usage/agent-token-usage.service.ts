@@ -151,9 +151,12 @@ function usageSinceLastTotals(
     model,
     ...mapTotals((field) => total[field] - (previous?.[model]?.[field] ?? 0)),
   }));
-  // Every model call moves the totals: with none, this result was recorded before.
   const used = moved.filter((part) => MODEL_TOTAL_FIELDS.some((field) => part[field] !== 0));
-  if (used.length === 0) return [];
+  if (used.length === 0) {
+    // Every model call moves the totals, so a run with counts of its own was
+    // recorded before. One without failed before its first call: still a run.
+    return MODEL_TOTAL_FIELDS.some((field) => usage[field]) ? [] : [usage];
+  }
   const fellBack = MODEL_TOTAL_FIELDS.some((field) =>
     used.some((part) => part[field] < 0)
     || used.reduce((sum, part) => sum + part[field], 0) < (usage[field] ?? 0));

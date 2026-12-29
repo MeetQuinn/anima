@@ -174,16 +174,19 @@ test('a run counts everything its session used, per model: subagents, compaction
       { own: [4, 20_321, 14, 3], session: { haiku: [18, 75_187, 19_758, 448], opus: [4, 12_864, 13_512, 91] } },
       // A compaction: nothing in the result's own usage.
       { own: [0, 0, 0, 0], session: { haiku: [1_913, 94_424, 19_872, 1_423], opus: [4, 12_864, 13_512, 91] } },
+      // It failed before any model call.
+      { own: [0, 0, 0, 0], session: { haiku: [1_913, 94_424, 19_872, 1_423], opus: [4, 12_864, 13_512, 91] } },
     ]);
     assert.deepEqual(added, [
       sum([[2, 0, 18_488, 3]]),
       sum([[6, 37_042, 535, 195], [4, 12_864, 13_512, 91]]),
       sum([[10, 38_145, 735, 250]]),
       sum([[1_895, 19_237, 114, 975]]),
+      0,
     ]);
     assert.equal(report.totalTokens, sum([[1_913, 94_424, 19_872, 1_423], [4, 12_864, 13_512, 91]]));
-    // Two models in one run are still one run.
-    assert.equal(report.reportedRuns, 4);
+    // Two models in one run are still one run, and so is a run without tokens.
+    assert.equal(report.reportedRuns, 5);
   });
 });
 
