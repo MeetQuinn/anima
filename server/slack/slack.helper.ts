@@ -87,6 +87,14 @@ export function replaceSlackUserMentions(text: string, labels: Map<string, strin
   });
 }
 
+/** Writes a name into each bare `<@U…>`, in the form Slack uses: `<@U…|name>`. Code stays as written. */
+export function labelSlackUserMentions(text: string, nameOf: (userId: string) => string | undefined): string {
+  return replaceOutsideMarkdownCode(text, (segment) => segment.replace(SLACK_USER_MENTION_PATTERN, (raw, userId: string, label: string | undefined) => {
+    const name = label ? undefined : nameOf(userId)?.replace(/[<>|]/g, '');
+    return name ? `<@${userId}|${name}>` : raw;
+  }));
+}
+
 export function extractSlackChannelMentionIds(text: string): string[] {
   const ids = new Set<string>();
   for (const match of text.matchAll(SLACK_CHANNEL_MENTION_PATTERN)) {

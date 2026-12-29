@@ -5,7 +5,7 @@ import { LinearWebhook, linearEventSender } from '../linear/webhook.js';
 import { LINEAR_USER_DIRECTORY_LIMIT, linearUserProfiles, rememberLinearUser } from '../linear/user-directory.js';
 import { linearUserDirectoryStore } from '../storage/schema/cache.js';
 import { messageFromInboxItem } from '../messages/message.projection.js';
-import { enrichInboundAvatars } from '../web/message-profiles.js';
+import { enrichMessageProfiles } from '../web/message-profiles.js';
 import type { LinearInboxItem } from '../../shared/inbox.js';
 import { withTempAnimaHome } from './helpers/harness.js';
 import { created, install, prompted } from './helpers/linear.js';
@@ -83,9 +83,9 @@ test('Linear history shows the sender\'s current name and avatar from the direct
   assert.equal(message.actorAvatarUrl, undefined, 'The ledger record carries no avatar');
 
   const page = { entries: [message, { ...message, direction: 'out' as const, messageId: 'out' }], nextCursor: null };
-  assert.equal(await enrichInboundAvatars('scout', page), page, 'Nothing known yet leaves the page as is');
+  assert.equal(await enrichMessageProfiles('scout', page), page, 'Nothing known yet leaves the page as is');
   await rememberLinearUser({ id: sender, name: 'Current name', avatarUrl: avatar });
-  const [inbound, outbound] = (await enrichInboundAvatars('scout', page)).entries;
+  const [inbound, outbound] = (await enrichMessageProfiles('scout', page)).entries;
   assert.equal(inbound!.actorDisplayName, 'Current name');
   assert.equal(inbound!.actorAvatarUrl, avatar);
   assert.equal(outbound!.actorAvatarUrl, undefined);
