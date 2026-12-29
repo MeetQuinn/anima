@@ -3,6 +3,7 @@ import test from 'node:test';
 import Fastify from 'fastify';
 import { DateTime } from 'luxon';
 
+import type { ProviderUsageInput } from '../../shared/agent-token-usage.js';
 import { providerUsageFromStats } from '../providers/provider-usage.js';
 import { agentTokenUsageReport, agentTokenUsageServiceForAgent } from '../usage/agent-token-usage.service.js';
 import { localDateReader } from '../usage/local-date.js';
@@ -122,6 +123,90 @@ test('a late provider usage payload upgrades the same unknown run', async () => 
     assert.equal(report.totalTokens, 42);
     assert.equal(report.reportedRuns, 1);
     assert.equal(report.unknownRuns, 0);
+  });
+});
+
+type Counts = [input: number, cacheRead: number, cacheCreation: number, output: number];
+
+function counts([inputTokens, cacheReadInputTokens, cacheCreationInputTokens, outputTokens]: Counts) {
+  return { inputTokens, cacheReadInputTokens, cacheCreationInputTokens, outputTokens };
+}
+
+const sum = (parts: Counts[]) => parts.flat().reduce((total, value) => total + value, 0);
+
+/** Records the runs of one Claude Code session, one second apart, and reads back the usage. */
+async function recordSession(
+  runs: Array<{ own: Counts; session: Record<string, Counts>; resumed?: boolean }>,
+) {
+  await writeAgentConfigs(process.env['ANIMA_HOME']!);
+  const usage = agentTokenUsageServiceForAgent('anima');
+  const read = () => agentTokenUsageReport({ from: '2026-08-04', through: '2026-08-04', timezone: 'UTC' });
+  const added: number[] = [];
+  for (const [index, run] of runs.entries()) {
+    const before = (await read()).totalTokens;
+    const input: ProviderUsageInput = {
+      ...counts(run.own),
+      model: 'claude-haiku-5-5',
+      occurredAt: `2026-08-04T00:00:0${index}.000Z`,
+      sessionTotals: {
+        models: Object.fromEntries(Object.entries(run.session).map(([model, total]) => [model, counts(total)])),
+        resumed: run.resumed ?? true,
+        sessionId: 'session-1',
+      },
+      sourceId: `result-${index}`,
+    };
+    await usage.record(`item-${index}`, 'claude-code', input);
+    // The same result again adds nothing.
+    await usage.record(`item-${index}`, 'claude-code', input);
+    added.push((await read()).totalTokens - before);
+  }
+  return { added, report: await read() };
+}
+
+// The numbers are from a real session: `own` is a result's `usage`, `session` its `modelUsage`.
+test('a run counts everything its session used, per model: subagents, compaction and a run cut short', async () => {
+  await withTempAnimaHome(async () => {
+    const { added, report } = await recordSession([
+      { own: [2, 0, 18_488, 3], session: { haiku: [2, 0, 18_488, 3] }, resumed: false },
+      // One subagent, on another model.
+      { own: [6, 37_042, 535, 195], session: { haiku: [8, 37_042, 19_023, 198], opus: [4, 12_864, 13_512, 91] } },
+      // The run before was cut short and left no result; its usage is in the totals.
+      { own: [4, 20_321, 14, 3], session: { haiku: [18, 75_187, 19_758, 448], opus: [4, 12_864, 13_512, 91] } },
+      // A compaction: nothing in the result's own usage.
+      { own: [0, 0, 0, 0], session: { haiku: [1_913, 94_424, 19_872, 1_423], opus: [4, 12_864, 13_512, 91] } },
+    ]);
+    assert.deepEqual(added, [
+      sum([[2, 0, 18_488, 3]]),
+      sum([[6, 37_042, 535, 195], [4, 12_864, 13_512, 91]]),
+      sum([[10, 38_145, 735, 250]]),
+      sum([[1_895, 19_237, 114, 975]]),
+    ]);
+    assert.equal(report.totalTokens, sum([[1_913, 94_424, 19_872, 1_423], [4, 12_864, 13_512, 91]]));
+    // Two models in one run are still one run.
+    assert.equal(report.reportedRuns, 4);
+  });
+});
+
+test("a run counts its own usage when the session's totals can't say what is new", async () => {
+  await withTempAnimaHome(async () => {
+    const { added } = await recordSession([
+      // The ledger has not seen this session, and earlier runs are in its totals.
+      { own: [6, 700, 50, 20], session: { haiku: [900, 90_000, 9_000, 4_000], opus: [40, 80_000, 7_000, 900] } },
+      { own: [2, 100, 10, 5], session: { haiku: [902, 90_100, 9_010, 4_005], opus: [44, 80_500, 7_100, 950] } },
+      // Claude Code was killed and came back with older totals: lower than before,
+      { own: [2, 200, 10, 5], session: { haiku: [802, 80_200, 8_010, 3_005], opus: [40, 80_000, 7_000, 900] } },
+      // or higher again by less than the run used.
+      { own: [2, 20_000, 10, 5], session: { haiku: [812, 90_200, 8_110, 3_105], opus: [40, 80_000, 7_000, 900] } },
+      // From there on the totals count again.
+      { own: [1, 10, 1, 1], session: { haiku: [813, 90_210, 8_111, 3_106], opus: [41, 80_010, 7_001, 901] } },
+    ]);
+    assert.deepEqual(added, [
+      776,
+      sum([[2, 100, 10, 5], [4, 500, 100, 50]]),
+      217,
+      20_017,
+      sum([[1, 10, 1, 1], [1, 10, 1, 1]]),
+    ]);
   });
 });
 

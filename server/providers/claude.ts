@@ -57,6 +57,7 @@ export class ClaudeCodeAgentRuntime extends ControllerAgentRuntime<ClaudeStreamJ
   async run(input: AgentRuntimeInput): Promise<AgentRuntimeResult> {
     const jsonlMapper = createClaudeJsonlActivityMapper(input.effects, this.kind, {
       ...(this.config.model ? { model: this.config.model } : {}),
+      ...(input.providerSession ? { resumedSessionId: input.providerSession.id } : {}),
     });
     return this.runTurnLifecycle(input, {
       failurePayload: async (error) => {

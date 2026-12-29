@@ -78,7 +78,7 @@ An owner is a contact, not a permission. If a saved team no longer exists, you c
 
 ## Token usage
 
-Days use your browser's time zone, and all agents share one color scale. Counts are what the provider reports for work the agent started, including retries, failed work, and subagents where the provider reports them. Reasoning is part of output and isn't added twice.
+Days use your browser's time zone, and all agents share one color scale. Counts are what the provider reports for work the agent started, including retries, failed work, and subagents where the provider reports them. Reasoning is part of output and isn't added twice. A run is counted when it ends.
 
 A run without a report shows as unknown, not zero. Days before Anima began counting are marked and aren't estimated. These are tokens processed. They aren't your plan's limit, or a bill.
 
