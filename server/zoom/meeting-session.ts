@@ -385,7 +385,9 @@ export class MeetingSession {
     const activity = this.activities.get(requestId);
     if (kind === 'noted') {
       if (activity?.state === 'progress') throw new ZoomError('Work is in progress. Finish it with a result, chat reply or cancel.', 409);
-      if (activity) activity.state = 'noted';
+      // Older versions reject the entire meeting index on an unknown state.
+      // The tool audit records 'noted'. The meeting has a result without a reply.
+      if (activity) activity.state = 'result';
       this.finish(requestId);
       return;
     }

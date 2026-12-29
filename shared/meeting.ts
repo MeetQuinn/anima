@@ -44,7 +44,7 @@ export function privateRequest(excerpt: TranscriptFragment[]) {
 export const MeetingActivityRequest = z.object({
   id: MeetingRequestId,
   createdAt: z.iso.datetime(),
-  state: z.enum(['pending', 'progress', 'result', 'noted', 'cancel', 'unanswered']),
+  state: z.enum(['pending', 'progress', 'result', 'cancel', 'unanswered']),
   // What the room had said when it was handed over. Older meetings kept only
   // the end of it, without names.
   heard: z.array(TranscriptFragment).optional(),

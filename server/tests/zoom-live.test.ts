@@ -71,13 +71,14 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     ]);
     // Short on purpose: facts it can't know by itself. How to talk is up to the voice.
     assert.ok(instructions.split(/\s+/).length < 200);
-    assert.match(instructions, /Share your own views/);
+    assert.match(instructions, /Share what you think and why/);
     assert.match(instructions, /Anything beyond it you haven't checked\. Your backend can\./);
     assert.match(instructions, /your own Anima session\. It's you as well/);
     assert.match(instructions, /Ask it before you say you can't do something/);
     assert.match(instructions, /even when you can answer or nobody asked a question/);
     assert.match(instructions, /including your words, but no video/);
-    assert.match(instructions, /Delegation is silent/);
+    assert.match(instructions, /Delegating is private\. It doesn't give you the floor or mean you need to wait/);
+    assert.match(instructions, /Leave room for a reply/);
     assert.match(instructions, /done only when it says so/);
     assert.match(instructions, /You judge what's for you/);
     assert.match(startup, /gpt-live-1\.2/);

@@ -796,8 +796,8 @@ test('A discussion can end silently while a later request makes progress in the 
     assert.deepEqual(updates.slice(2), [['result', 'Friday.', 'dates'], ['inform', 'We tried a pilot last summer.', undefined]]);
     await zoom.leave('nora', meetingId);
     const [saved] = await new MeetingStore('nora').list();
-    assert.deepEqual(saved?.requests?.map(r => r.state), ['noted', 'result']);
-    assert.equal(saved?.requests?.[0]?.reply, undefined);
+    assert.deepEqual(saved?.requests?.map(r => [r.state, r.reply]), [['result', undefined], ['result', 'Friday.']]);
+    assert.equal(saved?.requests?.[0]?.repliedAt, undefined);
   }));
 
 test('The voice learns once that a settled question has no result, including failed turns', () =>
