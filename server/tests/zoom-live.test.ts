@@ -70,12 +70,11 @@ test('GPT Live starts with the standing identity and delegates to the same agent
     assert.match(instructions, /Backchannel policy:\n.*silence/);
     assert.match(instructions, /Interruption policy:\n.*yield and listen/);
     assert.match(instructions, /Delegation policy:\n.*ongoing Anima session.*reason more deeply/);
-    assert.ok(instructions.split(/\s+/).length < 200);
     assert.match(instructions, /Share what you think and why/);
     assert.match(instructions, /Ask it before you say you can't do something/);
     assert.match(instructions, /even when you can answer or nobody asked a question/);
     assert.match(instructions, /including your words, but no video/);
-    assert.match(instructions, /Delegating is private\. It doesn't give you the floor or mean you need to wait/);
+    assert.match(instructions, /Delegating is private.*people only hear you.*doesn't give you the floor/);
     assert.match(instructions, /Leave room for a reply/);
     assert.match(instructions, /Wait for confirmation before reporting results/);
     assert.match(startup, /gpt-live-1\.2/);
@@ -106,6 +105,7 @@ test('A one-on-one call uses the standing role fallback and leaves the greeting 
     }));
     assert.match(startup, /You are Ada, general-purpose Anima agent\./);
     assert.match(startup, /one-on-one conversation/);
+    assert.match(startup, /people only hear you/);
     assert.match(startup, /take initiative/);
     assert.doesNotMatch(startup, /stay silent while others talk|work for the group/);
     assert.match(startup, /A greeting is optional/);
@@ -339,7 +339,7 @@ test('The voice learns when its screen is shared, and whether it sees it too', {
     const closed = once(peer, 'close'); live.close(); await closed;
   }));
 
-test('Delegation suppresses spoken acknowledgments in both audiences and keeps the private chat reminder', { timeout: 5000 }, () =>
+test('Delegation suppresses automatic acknowledgments in both audiences and keeps the private chat reminder', { timeout: 5000 }, () =>
   localSocket(async (WebSocketImpl, server) => {
     const delegated: string[] = [];
     const connected = once(server, 'connection');

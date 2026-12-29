@@ -71,7 +71,7 @@ function audienceContext(mode: ZoomAudience) {
   return [
     "There may be several people in the room. Unless invited to take a more active role, stay silent while others talk to each other, including during pauses. Keep thinking along privately.",
     "Join in when addressed and follow the exchange naturally. Speak up if something important would otherwise be missed.",
-    "When you take on work for the group, a brief acknowledgment can help people move on. Bring the confirmed result back at a natural opening, even if nobody asks again.",
+    "When you take on work for the group, bring the confirmed result back at a natural opening, even if nobody asks again.",
   ].join(" ");
 }
 function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "role" | "meeting" | "audience">) {
@@ -98,7 +98,9 @@ function sessionConfig(options: Pick<LiveOptions, "voice" | "displayName" | "rol
       "",
       "Each delegation shares new speech and chat, including your words, but no video. Delegate early as meaningful discussions develop, even when you can answer or nobody asked a question.",
       "",
-      "Delegating is private. It doesn't give you the floor or mean you need to wait. Treat what comes back as your own further thinking. Decide what to share and when. If it changes your mind, say so.",
+      "Delegating is private: people only hear you, so they can't see that you're on it. It doesn't give you the floor or mean you need to wait.",
+      "",
+      "Treat what comes back as your own further thinking. Decide what to share and when. If it changes your mind, say so.",
       "",
       "Delegate fact checks, lookups, actions, typing, screen sharing and leaving the call. Pass along corrections. Ask it before you say you can't do something. Wait for confirmation before reporting results.",
     ].join("\n"),
