@@ -72,7 +72,7 @@ async function meeting(t: TestContext) {
       const place = /^scrollTo\(0,(\d+)\)/.exec(expression)?.[1];
       if (place) change(now => { now.tabs.find(({ targetId: id }) => id === targetId)!.scroll = Number(place); });
       return { result: { value: expression.startsWith('scrollX') ? `0,${tab.scroll}`
-        : { title: 'A page', url: tab.url, status: broken.has(tab.url) ? 500 : tab.url.includes('missing') ? 404 : 200, below: tab.url.includes('long') ? 300 : 0 } } };
+        : { title: 'A page', url: tab.url.includes('dead-end') ? 'chrome-error://chromewebdata/' : tab.url, status: broken.has(tab.url) ? 500 : tab.url.includes('missing') ? 404 : 200, below: tab.url.includes('long') ? 300 : 0 } } };
     }
     return {};
   });
@@ -151,12 +151,13 @@ test('Markdown becomes a board on show, and new text changes it in the same plac
 
 test('Tags in Markdown are shown as text, because they could blank the board or send the room to another website', async (t) => {
   const { onShow, page, write } = await meeting(t);
-  write('# Mail\n\n<!-- only for me -->\n\nHello <meta http-equiv="refresh" content="0;url=https://other.example"> there\n\n<style>body { display: none }</style>\n\n<script>alert(1)</script>\n');
+  write('# Mail\n\n<!-- only for me -->\n\nHello <meta http-equiv="refresh" content="0;url=https://other.example"> there\n\n<style>body { display: none }</style>\n\n<script>alert(1)</script>\n\npress <kbd><meta/http-equiv=refresh content="0;url=https:&#47;&#47;other.example">R &amp; D</kbd>\n');
   await page('markdown');
   const board = await readFile(fileURLToPath(onShow().url), 'utf8');
   const body = board.slice(board.indexOf('</style>'));
   assert.match(body, /Hello &#60;meta http-equiv=&#34;refresh&#34;/);
   assert.match(body, /&#60;style&#62;body/);
+  assert.match(body, /press &#60;kbd&#62;&lt;meta\/http-equiv=refresh .*R &amp; D/);
   assert.doesNotMatch(body, /<meta|<style|only for me/);
   // Only the board's own script may run.
   const nonce = /script-src 'nonce-([\w-]+)'/.exec(board)?.[1];
@@ -197,6 +198,8 @@ test('The room never gets a wrong page: nothing is shared, or it keeps the page 
   await assert.rejects(page('url', 'https://example.com/missing'), /answers with error 404/);
   kept();
   await assert.rejects(page('url', 'https://nowhere.example'), /ERR_NAME_NOT_RESOLVED/);
+  kept();
+  await assert.rejects(page('url', 'https://example.com/dead-end'), /leads to a page that did not open/);
   kept();
   broken.add('https://example.com/good');
   await assert.rejects(page('url', 'https://example.com/good'), /answers with error 500/);

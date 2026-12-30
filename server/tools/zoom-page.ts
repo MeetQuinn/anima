@@ -100,6 +100,7 @@ export async function openPage(agentId: string, address: string, page: Page, pat
       for (const end = Date.now() + patience.load; !loaded && Date.now() < end;) await wait(20);
       const shown = Shown.parse(await evaluate(`({ title: document.title, url: location.href,
         status: performance.getEntriesByType('navigation')[0]?.responseStatus, below: document.documentElement.scrollHeight - innerHeight })`, tab));
+      if (shown.url.startsWith('chrome-error:')) throw new ZoomError(`${url} leads to a page that did not open.`);
       if (shown.status && shown.status >= 400) throw new ZoomError(`${url} answers with error ${shown.status}.`);
       if (before?.url === shown.url) {
         // The same page again: people keep the place they are looking at.
@@ -158,6 +159,8 @@ const layout = new Marked({
     // A comment isn't meant for readers. A line break is what a table needs.
     html: ({ text }) => escape(text.replace(/<!--[^]*?-->/g, '')).replace(/&#60;br ?\/?&#62;/gi, '<br>'),
   },
+  // After a <kbd> or <code>, marked takes text as escaped already. A browser can still find a tag in it.
+  walkTokens(token) { if (token.type === 'text') token.escaped = false; },
 });
 
 /** Markdown as a board for a call: large type that shrinks until everything fits on the screen. */
