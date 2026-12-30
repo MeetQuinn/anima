@@ -1649,7 +1649,8 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
     const stop = await startZoomBridge(zoom);
     const cli = (args: string[], stdin?: string) => new Promise<string>((resolve, reject) => {
       const child = execFile(process.execPath, ['dist/server/cli/anima.js', ...args[0] === 'meeting' ? args : ['zoom', ...args]], {
-        env: { ...process.env, ANIMA_HOME: home, ANIMA_AGENT_ID: 'nora', ANIMA_INBOX_ITEM_ID: '' },
+        // No agent-browser here: join would start a real browser, and one that an agent of this name may be using.
+        env: { ...process.env, PATH: home, ANIMA_HOME: home, ANIMA_AGENT_ID: 'nora', ANIMA_INBOX_ITEM_ID: '' },
         timeout: 8000,
       }, (error, stdout, stderr) => error ? reject(new Error(stderr)) : resolve(stdout));
       child.stdin!.end(stdin);
