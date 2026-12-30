@@ -13,7 +13,7 @@ Invite your AI teammate to a call. It listens, answers when it's asked, and know
 
 ## Before you start
 
-- **Anima 0.1.40 or later.** [How to update](./updating-anima.md).
+- **Anima 0.1.41 or later.** [How to update](./updating-anima.md).
 - **A public web address for Anima.** [How to get one](./remote-access.md#give-anima-a-public-address).
 - **A [Recall](https://www.recall.ai/) account and API key.** Recall connects your teammate to the call.
 - **An OpenAI API key** with access to GPT Live, which gives your teammate its voice.
@@ -71,14 +71,16 @@ Anima doesn't save video or sound.
 
 ## Let it share its screen
 
-It can open a browser of its own and show a web page, a document, or something it made, without any setup. Ask: "Show us your draft and walk us through it." You see the page while it scrolls and clicks. It can't see or show your own browser this way.
+Ask your teammate to show you what it's talking about. The host has to allow it to share. To stop, ask it, or select **Stop sharing** in the dashboard.
+
+It can open a browser of its own and show a web page, a document, or something it made. There's no setting to turn on. Ask: "Show us your draft and walk us through it." You see the page while it scrolls and clicks. It can't see or show your own browser this way.
 
 To let it show windows from the computer that runs Anima, turn on **Present from this Mac**.
 
 - **Windows only** lets it show one window at a time, and see the names of the others.
 - **Windows and displays** also lets it show a whole screen, including your notifications.
 
-Then ask: "Share the Figma window." Someone in the call has to allow it to share. To stop, ask it, or select **Stop sharing** in the dashboard.
+Then ask: "Share the Figma window."
 
 ## After the call
 

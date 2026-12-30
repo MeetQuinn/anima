@@ -45,7 +45,7 @@ describe('public site', () => {
     expect(setup.querySelector('a[href="./guide/connect-feishu"]')).toBeTruthy()
     expect(
       setup.querySelector('a[href="./guide/connect-zoom"]')?.parentElement?.textContent,
-    ).toContain('Anima 0.1.40')
+    ).toContain('Anima 0.1.41')
   })
 
   it('carries the customer request and completed Linear work into the Zoom call', () => {
