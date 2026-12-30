@@ -122,26 +122,54 @@ later, even after marking a request as noted, you can still use
 
 Show only what the user intends for everyone in the room.
 
-### Your own browser
+### A page or a board
 
-To show something you made, a document or a website, use a headless browser of your
-own. The room sees the tab you're using while you scroll, click and open pages. This
-works on Linux and on a locked Mac. Pass the browser's debugging address, for example:
+Use this for almost everything: notes, a plan, a comparison, a chart, a website. It
+works on Linux and on a locked Mac, and needs
+[agent-browser](https://github.com/vercel-labs/agent-browser) on the computer.
 
 ```sh
-agent-browser --session zoom-demo open file:///tmp/plan.html
-anima zoom share-screen browser "$(agent-browser --session zoom-demo get cdp-url)"
-agent-browser --session zoom-demo scroll down 600
+anima zoom share-screen markdown <<'PAGE'
+# Launch plan
+| Step | Who | When |
+|---|---|---|
+| Final copy | Ana | Tuesday |
+PAGE
+anima zoom share-screen html <<'PAGE'
+<h1>One big number</h1>
+PAGE
+anima zoom share-screen url https://example.com/pricing
 ```
 
-Any Chrome started with `--headless --remote-debugging-port=0` prints such an address.
-Use a session no other agent uses. Everything you open there is shown to the room, so
-look things up in another one. A popup window stays on show until you close it. In
-Playwright's headless shell, so does the newest tab.
+**Something you make while people wait:** write it straight into the command. Markdown is
+the quickest, and comes out in large type that fits the screen. Use HTML when the look
+matters, for example for a chart or a mock-up. A file works too: name it instead.
 
-Your voice sees what you share, unless meeting video is off, and can talk people
-through it. It sees only what's on show, so tell it what comes next and what isn't on
-the page with `anima meeting context --meeting <id> --kind inform`.
+**To change it:** run the command again with the new text. The room sees the change
+without a new share, so you can keep notes on show and add to them as people talk.
+
+**To use the page:** the command prints the browser session it uses. Click, type and
+scroll there with `agent-browser --session <session>`, and the room watches.
+
+**A page you still have to find:** share the nearest page you know first, then find the
+right one on screen. People would rather follow you than wait.
+
+Everything in this browser is shown to the room, so look up anything private in
+another one. It isn't signed in to anything.
+
+### Your own browser
+
+To show a browser you already have, for example one that's signed in, share it by its
+debugging address. The room sees the tab you're using while you scroll, click and open
+pages:
+
+```sh
+anima zoom share-screen browser "$(agent-browser --session <session> get cdp-url)"
+```
+
+It has to be headless. Any Chrome started with `--headless --remote-debugging-port=0`
+prints such an address. Use a session no other agent uses. A popup window stays on show
+until you close it. In Playwright's headless shell, so does the newest tab.
 
 ### A window on this Mac
 
@@ -153,6 +181,10 @@ it open and not minimised, and share it with `anima zoom share-screen window <id
 The command returns once the picture is on its way, or tells you what went wrong. Then
 ask whether the room sees it, because Zoom doesn't say. If nobody does, see
 [Common problems](#common-problems). Run `anima zoom share-screen stop` when done.
+
+Your voice sees what you share, unless meeting video is off, and can talk people
+through it. It sees only what's on show, so tell it what comes next and what isn't on
+the page with `anima meeting context --meeting <id> --kind inform`.
 
 ## Common problems
 

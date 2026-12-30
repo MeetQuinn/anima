@@ -163,6 +163,7 @@ export const groups = {
     'zoom.test.js',
     'zoom-activity.test.js',
     'zoom-media.test.js',
+    'zoom-page.test.js',
     'zoom-presentation.test.js',
     'raw-file-routes.test.js',
     'web-network.test.js',

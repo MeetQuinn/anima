@@ -142,6 +142,9 @@ test('An agent shows its own browser with Mac access off, and a still page keeps
     assert.deepEqual(await start, { state: 'sharing', source: 'browser' });
     assert.deepEqual(sharing, [true]);
     assert.equal(String(first), 'newer');
+    // A new page in the browser on show is no new share. Another browser is.
+    assert.deepEqual(await presentation.run(browser), { state: 'sharing', source: 'browser' });
+    await assert.rejects(presentation.run({ ...browser, address: browser.address + '2' }), /Stop the current/);
     const last = new Promise<void>(resolve => {
       socket.on('message', (data, binary) => { if (binary && String(data) === 'frame 50') resolve(); });
     });

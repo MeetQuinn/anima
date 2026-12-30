@@ -9,7 +9,8 @@ import { requestZoomChat, requestZoomJoin, requestZoomLeave, requestZoomShareScr
 import { ChatCommand } from '../zoom/chat-command.js';
 import { ScreenCommand, type ScreenResult } from '../zoom/screen-command.js';
 import { meetingLink, ZoomError } from '../zoom/invite.js';
-import { readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
+import { readOptionalStdin, readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
+import { closePage, openPage, pageSession, type Page } from './zoom-page.js';
 import { cliError } from '../cli/cli-errors.js';
 
 const PrivateInvite = MeetingOptions.extend({
@@ -153,13 +154,16 @@ export function registerZoomCommands(program: Command): void {
     .action(async (requestId: string, text: string | undefined, options: { stdin?: boolean }) => {
       await runZoomChat({ kind: 'reply', requestId, text }, options);
     });
-  zoom.command('share-screen [source] [value]').description('Share a browser, window, or display in the current Zoom meeting.')
+  zoom.command('share-screen [source] [value]').description('Share a page, browser, window, or display in the current Zoom meeting.')
     .addHelpText('after', [
       '', 'Sources and controls:',
+      '  markdown [file]    Show the Markdown you write on stdin, or a file, in large type. Run it again to change it.',
+      '  html [file]        Show the HTML you write on stdin, or a file.',
+      '  url <address>      Show a website.',
       '  browser <address>  Show a headless browser of your own while you use it.',
       '  list               List allowed Mac windows and displays (default).',
       '  window <id>        Show one window from the list.',
-      '  display <id>       Show a whole display, including other apps.',
+      '  display [id]       Show a whole display, including other apps. With several, choose one from the list.',
       '  status             Check presentation status.',
       '  stop               End the presentation and stay in the meeting.',
     ].join('\n'))
@@ -167,8 +171,14 @@ export function registerZoomCommands(program: Command): void {
       try {
         const agentId = resolveToolAgentId({});
         if (!agentId || !PATH_SAFE_ID.test(agentId)) throw new ZoomError('Zoom requires an agent identity from ANIMA_AGENT_ID.');
-        const command = parseScreenCommand(source, value);
+        if (source === 'markdown' || source === 'html' || source === 'url') {
+          await sharePage(agentId, source === 'url' ? { kind: source, address: value ?? '' }
+            : { kind: source, ...(value === undefined ? { text: await readOptionalStdin() } : { file: value }) });
+          return;
+        }
+        const command = parseScreenCommand(source, value ?? (source === 'display' ? await onlyDisplay(agentId) : undefined));
         const result = await runShareScreen(agentId, command);
+        if (command.kind === 'stop') await closePage(agentId);
         printScreenResult(result);
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
@@ -226,7 +236,7 @@ function parseScreenCommand(source: string | undefined, value: string | undefine
     if (!command.success) throw new ZoomError('Use browser followed by its debugging address on this computer, like ws://127.0.0.1:9222/devtools/browser/<id>.');
     return command.data;
   }
-  throw new ZoomError('Use share-screen browser <address>, list, window <id>, display <id>, status, or stop.');
+  throw new ZoomError('Use share-screen markdown, html, url <address>, browser <address>, list, window <id>, display <id>, status, or stop.');
 }
 
 async function runShareScreen(agentId: string, command: ScreenCommand): Promise<ScreenResult> {
@@ -238,6 +248,30 @@ async function runShareScreen(agentId: string, command: ScreenCommand): Promise<
     basePayload: { tool: 'anima.zoom.share-screen', platform: 'zoom', source: command.kind },
     op: async () => ({ result: await requestZoomShareScreen(agentId, command), completedPayload: { source: command.kind } }),
   });
+}
+
+/** With one display there is nothing to choose. */
+async function onlyDisplay(agentId: string): Promise<string> {
+  const { displays = [] } = await requestZoomShareScreen(agentId, { kind: 'list' });
+  if (displays.length > 1) throw new ZoomError('This Mac has several displays. Choose one from anima zoom share-screen list.');
+  // An empty list means that displays are not allowed here. Asking for one says so.
+  return String(displays[0]?.id ?? 1);
+}
+
+async function sharePage(agentId: string, source: Page): Promise<void> {
+  // This also fails when there is no meeting to share in, before a browser starts.
+  const sharing = (await requestZoomShareScreen(agentId, { kind: 'status' })).state === 'sharing';
+  try {
+    const page = await openPage(agentId, source);
+    const result = await runShareScreen(agentId, { kind: 'browser', address: page.address });
+    if (sharing) console.log('The room sees the new page.');
+    else printScreenResult(result);
+    console.log(`On show: ${JSON.stringify(page.title)} ${page.url}${page.cutOff ? ' (longer than the screen, so the room sees only a part)' : ''}`);
+    console.log(`Use it with agent-browser --session ${pageSession(agentId)}, for example: agent-browser --session ${pageSession(agentId)} scroll down 600`);
+  } catch (error) {
+    if (!sharing) await closePage(agentId);
+    throw error;
+  }
 }
 
 function printScreenResult(result: ScreenResult): void {
