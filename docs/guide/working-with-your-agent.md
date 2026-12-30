@@ -17,7 +17,7 @@ For everyone on the team. There's nothing to install and no commands to learn. I
 - **In a direct message,** just write.
 - **In a thread,** keep replying. You don't need to mention it again.
 
-If your team has connected Linear, you can also assign it an issue. With the Zoom preview, you can send it a meeting link and ask it to join.
+If your team has connected Linear, you can also assign it an issue. If it's connected to Zoom, you can send it a meeting link and ask it to join.
 
 It has one memory across all these places, so what you say in one can come up in another. If something is confidential, say so.
 

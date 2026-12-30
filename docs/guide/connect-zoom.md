@@ -1,5 +1,5 @@
 ---
-title: Connect Zoom (preview)
+title: Connect Zoom
 description: Invite an AI teammate to a Zoom call, choose what it can see, and find what was said afterwards.
 ---
 
@@ -11,12 +11,9 @@ Invite your AI teammate to a call. It listens, answers when it's asked, and know
 
 </Meet>
 
-::: info Preview
-Zoom is new and may change. It needs Anima 0.1.40 or later. [How to update](./updating-anima.md).
-:::
-
 ## Before you start
 
+- **Anima 0.1.40 or later.** [How to update](./updating-anima.md).
 - **A public web address for Anima.** [How to get one](./remote-access.md#give-anima-a-public-address).
 - **A [Recall](https://www.recall.ai/) account and API key.** Recall connects your teammate to the call.
 - **An OpenAI API key** with access to GPT Live, which gives your teammate its voice.

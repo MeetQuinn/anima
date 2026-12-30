@@ -40,7 +40,7 @@ Anima turns Claude Code or Codex into an AI teammate. One person sets it up. Eve
   <a href="/guide/connect-slack"><strong>Slack</strong><span>Message it in a channel or a DM.</span></a>
   <a href="/guide/connect-feishu"><strong>Feishu</strong><span>Message it in a group or a direct chat.</span></a>
   <a href="/guide/connect-linear"><strong>Linear</strong><span>Assign it an issue or mention it in a comment.</span></a>
-  <a href="/guide/connect-zoom"><strong>Zoom (preview)</strong><span>Invite it to a call.</span></a>
+  <a href="/guide/connect-zoom"><strong>Zoom</strong><span>Invite it to a call.</span></a>
 </div>
 
 ## Keep it running

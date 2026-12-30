@@ -40,10 +40,7 @@ describe('public site', () => {
     }
   })
 
-  it('shows Zoom as a preview and keeps the setup choices clear', () => {
-    const zoom = document.querySelector('.platforms a[href="./guide/connect-zoom"]')
-    expect(zoom?.textContent).toContain('Preview')
-    expect(document.querySelector('.zoom-scene')?.getAttribute('aria-label')).toMatch(/preview/i)
+  it('keeps the setup choices clear, with the version Zoom needs', () => {
     const setup = document.querySelector('#setup details')!
     expect(setup.querySelector('a[href="./guide/connect-feishu"]')).toBeTruthy()
     expect(
@@ -51,7 +48,7 @@ describe('public site', () => {
     ).toContain('Anima 0.1.40')
   })
 
-  it('carries the customer request and completed Linear work into the Zoom preview', () => {
+  it('carries the customer request and completed Linear work into the Zoom call', () => {
     const example = document.querySelector('#continuity [role="group"]')!
     const details = (selector: string) =>
       Array.from(example.querySelectorAll(selector), (mark) => mark.textContent)
@@ -63,7 +60,6 @@ describe('public site', () => {
     expect(example.querySelector('.shipped .mem-bar span')?.textContent).toBe('VID-218')
     expect(example.querySelector('.ownership')?.textContent).toContain('Done')
     expect(example.querySelector('.ownership')?.textContent).toContain('Sam')
-    expect(example.querySelector('.mem-result .preview-label')?.textContent).toBe('Preview')
   })
 
   it('shows one AI engineer helping sales, customer success and engineering', () => {

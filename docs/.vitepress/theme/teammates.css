@@ -306,17 +306,6 @@ body:has(.teammates-home) {
     height: 1.35em;
   }
 
-  & .preview-label {
-    padding: 0.23em 0.48em;
-    border-radius: 0.5em;
-    font-size: max(11px, 0.73em);
-    font-weight: 560;
-    line-height: 1.15;
-    letter-spacing: 0;
-    background: #fae9ca;
-    color: #834114;
-  }
-
   /* Keep each teammate recognizable across Slack and Linear. */
   & .avatar {
     flex: none;

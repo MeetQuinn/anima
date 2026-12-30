@@ -4,7 +4,7 @@
 
 You set up the agent once. Your teammates can message it in Slack or assign it an issue in Linear. They don’t need to install anything.
 
-With the [Zoom preview](https://anima.meetquinn.ai/guide/connect-zoom), you can invite the same teammate to a call.
+You can also [invite the same teammate to a Zoom call](https://anima.meetquinn.ai/guide/connect-zoom).
 
 Anima runs on your machine with your existing AI provider account.
 

@@ -133,7 +133,7 @@ export default defineConfig({
           { text: "Slack", link: "/guide/connect-slack" },
           { text: "Feishu", link: "/guide/connect-feishu" },
           { text: "Linear", link: "/guide/connect-linear" },
-          { text: "Zoom (preview)", link: "/guide/connect-zoom" },
+          { text: "Zoom", link: "/guide/connect-zoom" },
           { text: "Claude Code, Codex & more", link: "/guide/providers" },
         ],
       },
