@@ -122,10 +122,16 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
             <h3>Chat in a channel.</h3>
           </article>
           <article>
-            <div class="stage zoom-scene" role="img" aria-label="On a Zoom call, Jamie asks Nora how many demos are booked this week. Eight are booked, including three tomorrow.">
+            <div class="stage zoom-scene" role="img" aria-label="On a Zoom call, Jamie asks Nora how many demos are booked this week. Nora shares her screen: eight are booked, including three tomorrow.">
               <div class="mock">
-                <div class="windowbar"><img src="/home/zoom.svg" width="22" height="22" alt=""><b>Zoom</b></div>
+                <div class="windowbar"><img src="/home/zoom.svg" width="22" height="22" alt=""><b>Zoom</b><span class="sharing">Nora is sharing</span></div>
                 <div class="call">
+                  <div class="shared-page">
+                    <b>Demos this week</b>
+                    <div class="days"><i style="--n:2">2</i><i style="--n:1">1</i><i style="--n:1">1</i><i style="--n:3" class="picked">3</i><i style="--n:1">1</i></div>
+                    <div class="days-names"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>
+                    <svg class="pointer" viewBox="0 0 24 28" aria-hidden="true"><path d="M3 2v20l5-4.600 3.400 7.600 3.600-1.600-3.400-7.400H19z" fill="#24241f" stroke="#fffefa" stroke-width="1.800" stroke-linejoin="round"/></svg>
+                  </div>
                   <div class="tile-jamie"></div>
                   <div class="speaker tile-nora">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true">

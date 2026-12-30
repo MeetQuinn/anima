@@ -543,6 +543,15 @@ body:has(.teammates-home) {
     padding-block: 1.9cqw;
     border: 0;
   }
+  & .windowbar .sharing {
+    margin-left: auto;
+    padding: 0.7cqw 2cqw 0.8cqw;
+    border-radius: 1.4cqw;
+    background: #156844;
+    color: #fff;
+    font-size: max(11px, 3.1cqw);
+    letter-spacing: -0.01em;
+  }
   & .call {
     display: flex;
     gap: 1.35cqw;
@@ -579,6 +588,64 @@ body:has(.teammates-home) {
     color: white;
     border-radius: 50%;
     padding: 0.9cqw;
+  }
+  /* Nora's page takes most of the window, with the two of them beside it. */
+  & .zoom-scene .call {
+    display: grid;
+    grid-template-columns: 1fr 24cqw;
+    grid-template-rows: repeat(2, 23cqw);
+  }
+  & .zoom-scene .call > div {
+    height: auto;
+  }
+  & .zoom-scene .call .shared-page {
+    grid-row: span 2;
+    display: flex;
+    flex-direction: column;
+    border: 1.2px solid #34332f;
+    padding: 1.9cqw 2.8cqw 1.5cqw;
+    background: #fff6e4;
+    font-size: 3.6cqw;
+  }
+  & .shared-page b {
+    font-weight: 660;
+  }
+  & .days,
+  & .days-names {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 1.7cqw;
+    text-align: center;
+  }
+  & .days {
+    flex: 1;
+    align-items: end;
+    border-bottom: 1.2px solid #34332f;
+  }
+  & .days i {
+    height: calc(var(--n) * 9.2cqw);
+    padding-top: 0.6cqw;
+    border: 1.2px solid #34332f;
+    border-bottom: 0;
+    border-radius: 0.9cqw 0.9cqw 0 0;
+    background: #9cc8f5;
+    font-style: normal;
+    font-weight: 640;
+  }
+  & .days .picked {
+    background: #ff8a52;
+  }
+  & .days-names {
+    margin-top: 0.7cqw;
+    font-size: max(10px, 2.8cqw);
+    color: #575750;
+  }
+  & .pointer {
+    position: absolute;
+    left: 74%;
+    top: 48%;
+    width: 5.6cqw;
+    filter: drop-shadow(0 0.4cqw 0.3cqw #0003);
   }
   & .captions {
     padding: 1.9cqw 3.25cqw 2.6cqw;
