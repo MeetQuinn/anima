@@ -1,63 +1,126 @@
 import { execFile } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import { z } from 'zod';
 
+import { requestZoomShareScreen } from '../zoom/bridge.js';
+import { closeBrowser, connectBrowser } from '../zoom/devtools.js';
 import { ZoomError } from '../zoom/invite.js';
 
 // Recall shows the shared page at this size, so nothing is scaled.
 const PICTURE = ['1280', '720'];
-// A page can stay up for a whole meeting without anybody touching it.
-const IDLE_TIMEOUT_MS = 2 * 60 * 60_000;
+// The browser closes with the call, which lasts an hour at most. This is for when nobody is left to close it.
+const IDLE_TIMEOUT_MS = 65 * 60_000;
+const ANSWER_TIMEOUT_MS = 5_000;
+// How long a site may take to answer, and then to finish loading. Something on a page may never finish: what there is can be shown.
+const PATIENCE = { site: 20_000, load: 8_000 };
 const NO_BROWSER = 'Showing a page needs agent-browser on this computer: npm install -g agent-browser, then agent-browser install. With any other headless browser, use share-screen browser <address>.';
 
 const Answer = z.object({ success: z.boolean(), error: z.string().nullish(), data: z.record(z.string(), z.unknown()).nullish() });
+const Tabs = z.array(z.object({ active: z.boolean(), targetId: z.string(), url: z.string() }));
 const Shown = z.object({ title: z.string(), url: z.string(), status: z.number().nullish(), below: z.number() });
 
 /** A page to show: a web address, or text to lay out, from a file or straight from the agent. */
 export type Page = { kind: 'url'; address: string } | { kind: 'markdown' | 'html'; file?: string; text?: string };
 
-/** The browser an agent shows its pages in. It uses the same one until the share stops, so a page can be changed in place. */
-export const pageSession = (agentId: string) => `zoom-${agentId.replace(/[^\w-]/g, '-')}`;
+/** The browser an agent shows its pages in. It uses the same one for a whole call. */
+export function pageSession(agentId: string): string {
+  const name = agentId.replace(/[^\w-]/g, '-');
+  // Two agents never share a browser, even when only such a character tells them apart.
+  return name === agentId ? `zoom-${name}` : `zoom-${name}-${createHash('sha256').update(agentId).digest('hex').slice(0, 6)}`;
+}
 
 /**
- * Open a page to share. The browser starts here, on the agent's side, and not in the Anima service:
- * it can then open only what the agent could open itself.
+ * The browser for a call's pages, started unless it runs already. It starts here, on the agent's
+ * side, and not in the Anima service: it can then open only what the agent could open itself.
+ * The service closes it when the call ends.
  */
-export async function openPage(agentId: string, page: Page) {
+export async function meetingBrowser(agentId: string): Promise<string> {
+  const session = pageSession(agentId);
+  // This starts it, and also starts it again when its settings have changed. Only then is its address the right one.
+  const { lifecycle } = await browser(session, 'tab', 'list');
+  if ((lifecycle as { launched?: boolean } | undefined)?.launched) await browser(session, 'set', 'viewport', ...PICTURE);
+  const address = String((await browser(session, 'get', 'cdp-url')).cdpUrl);
+  try {
+    await requestZoomShareScreen(agentId, { kind: 'ready', address });
+  } catch (error) {
+    await closeBrowser(address);
+    throw error;
+  }
+  return address;
+}
+
+/** Take the page away when a share stops, and keep the browser for the next one. */
+export async function clearPage(agentId: string): Promise<void> {
+  const session = pageSession(agentId);
+  await browser(session, 'get', 'cdp-url').then(() => browser(session, 'open', 'about:blank')).catch(() => undefined);
+}
+
+/**
+ * Open a page in the browser at `address`. It loads in a tab behind the one people are looking at,
+ * and comes to the front once it's good. After any error they still see the page they had.
+ */
+export async function openPage(agentId: string, address: string, page: Page, patience = PATIENCE) {
   const session = pageSession(agentId);
   const url = await pageUrl(session, page);
-  const before = await browser(session, 'get', 'url');
-  await browser(session, 'set', 'viewport', ...PICTURE);
+  const before = Tabs.parse((await browser(session, 'tab', 'list')).tabs).find(tab => tab.active);
+  let targetId = '';
+  let blank: unknown;
+  let loaded = false;
+  const { call, close, closed } = await connectBrowser(address, new AbortController().signal, ({ method, params, sessionId }) => {
+    loaded ||= method === 'Page.lifecycleEvent' && params?.name === 'load' && params.frameId === targetId && params.loaderId !== blank;
+    // A page that opens with a message box waits for somebody to close it.
+    if (method === 'Page.javascriptDialogOpening') void call('Page.handleJavaScriptDialog', { accept: false }, sessionId);
+  });
+  const ask = async (method: string, params: object = {}, tab?: string, timeout = ANSWER_TIMEOUT_MS) => {
+    const answer = await Promise.race([call(method, params, tab), closed, wait(timeout, undefined, { ref: false })]);
+    if (!answer?.result) throw new ZoomError(`${url} did not open: ${answer?.error?.message ?? (method === 'Page.navigate' ? 'the site does not answer' : 'the browser does not answer')}.`);
+    return answer.result;
+  };
+  const attach = async (id: string) => String((await ask('Target.attachToTarget', { targetId: id, flatten: true })).sessionId);
+  const closeTab = (id: string) => ask('Target.closeTarget', { targetId: id }).catch(() => undefined);
+  const evaluate = async (expression: string, tab: string) => {
+    const { result } = await ask('Runtime.evaluate', { expression, returnByValue: true }, tab);
+    return (result as { value?: unknown }).value;
+  };
   try {
-    // Reloading keeps the place people are looking at.
-    await (before.url === url ? browser(session, 'reload') : browser(session, 'open', url)).catch(error => {
-      // Something on the page never finishes loading. What there is can be shown.
-      if (!String(error).includes('waiting for load')) throw error;
-    });
-    const { result } = await browser(session, 'eval',
-      '({ title: document.title, url: location.href, status: performance.getEntriesByType("navigation")[0]?.responseStatus, below: document.documentElement.scrollHeight - innerHeight })');
-    const shown = Shown.parse(result);
-    if (shown.status && shown.status >= 400) throw new ZoomError(`${url} answers with error ${shown.status}.`);
-    const { cdpUrl } = await browser(session, 'get', 'cdp-url');
-    return { title: shown.title, url: shown.url, address: String(cdpUrl), cutOff: page.kind !== 'url' && shown.below > 0 };
-  } catch (error) {
-    // The room may be watching. Give it back the page it had.
-    const now = await browser(session, 'get', 'url').catch(() => before);
-    if (now.url !== before.url) await browser(session, 'back').catch(() => undefined);
-    throw error;
+    targetId = String((await ask('Target.createTarget', { url: 'about:blank', background: true })).targetId);
+    try {
+      const tab = await attach(targetId);
+      await ask('Page.enable', {}, tab);
+      blank = ((await ask('Page.getFrameTree', {}, tab)).frameTree as { frame?: { loaderId?: string } }).frame?.loaderId;
+      await ask('Page.setLifecycleEventsEnabled', { enabled: true }, tab);
+      const { errorText } = await ask('Page.navigate', { url }, tab, patience.site);
+      if (errorText) throw new ZoomError(`${url} did not open: ${String(errorText)}.`);
+      for (const end = Date.now() + patience.load; !loaded && Date.now() < end;) await wait(20);
+      const shown = Shown.parse(await evaluate(`({ title: document.title, url: location.href,
+        status: performance.getEntriesByType('navigation')[0]?.responseStatus, below: document.documentElement.scrollHeight - innerHeight })`, tab));
+      if (shown.status && shown.status >= 400) throw new ZoomError(`${url} answers with error ${shown.status}.`);
+      if (before?.url === shown.url) {
+        // The same page again: people keep the place they are looking at.
+        await attach(before.targetId).then(old => evaluate('scrollX + "," + scrollY', old))
+          .then(place => evaluate(`scrollTo(${String(place)})`, tab)).catch(() => undefined);
+      }
+      await browser(session, 'tab', targetId);
+      if (before) await closeTab(before.targetId);
+      return { title: shown.title, url: shown.url, cutOff: page.kind !== 'url' && shown.below > 0 };
+    } catch (error) {
+      await closeTab(targetId);
+      throw error;
+    }
+  } finally {
+    close();
   }
 }
 
-export const closePage = (agentId: string) => browser(pageSession(agentId), 'close').catch(() => undefined);
-
 async function browser(session: string, ...command: string[]): Promise<Record<string, unknown>> {
   const { error, stdout } = await new Promise<{ error: Error | null; stdout: string }>(done => {
-    execFile('agent-browser', ['--session', session, '--json', '--headed', 'false', ...command], {
+    execFile('agent-browser', ['--session', session, '--json', '--headed', 'false', '--auto-connect', 'false', ...command], {
       env: { ...process.env, AGENT_BROWSER_IDLE_TIMEOUT_MS: String(IDLE_TIMEOUT_MS) },
     }, (failure, text) => done({ error: failure, stdout: text })).stdin?.end();
   });
@@ -87,11 +150,20 @@ async function pageUrl(session: string, page: Page): Promise<string> {
   return pathToFileURL(file).href;
 }
 
+const escape = (text: string) => text.replace(/[&<>"]/g, character => `&#${character.charCodeAt(0)};`);
+
+const layout = new Marked({
+  renderer: {
+    // Text can come from anywhere. Tags in it could restyle the board, or send the room to another website.
+    // A comment isn't meant for readers. A line break is what a table needs.
+    html: ({ text }) => escape(text.replace(/<!--[^]*?-->/g, '')).replace(/&#60;br ?\/?&#62;/gi, '<br>'),
+  },
+});
+
 /** Markdown as a board for a call: large type that shrinks until everything fits on the screen. */
 function board(markdown: string, folder: string): string {
   const title = /^#{1,6}\s+(.+)$/m.exec(markdown)?.[1] ?? 'Notes';
   const nonce = randomUUID();
-  const escape = (text: string) => text.replace(/[&<>"]/g, character => `&#${character.charCodeAt(0)};`);
   return `<!doctype html>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data: file:; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'">
@@ -117,10 +189,10 @@ function board(markdown: string, folder: string): string {
   pre { background: #f2f2f4; border-radius: .4em; padding: .7em .9em; overflow: hidden; }
   pre code { background: none; padding: 0; }
   blockquote { border-left: .2em solid #d2d2d7; padding-left: .8em; color: #515154; }
-  img, svg { max-width: 100%; max-height: 75vh; }
+  img { max-width: 100%; max-height: 75vh; }
   a { color: #0066cc; }
 </style>
-${marked.parse(markdown, { async: false })}
+${layout.parse(markdown, { async: false })}
 <script nonce="${nonce}">
   const page = document.documentElement;
   const fit = () => {

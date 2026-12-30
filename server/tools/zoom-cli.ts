@@ -10,7 +10,7 @@ import { ChatCommand } from '../zoom/chat-command.js';
 import { ScreenCommand, type ScreenResult } from '../zoom/screen-command.js';
 import { meetingLink, ZoomError } from '../zoom/invite.js';
 import { readOptionalStdin, readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
-import { closePage, openPage, pageSession, type Page } from './zoom-page.js';
+import type { Page } from './zoom-page.js';
 import { cliError } from '../cli/cli-errors.js';
 
 const PrivateInvite = MeetingOptions.extend({
@@ -52,6 +52,8 @@ export function registerZoomCommands(program: Command): void {
           },
         });
         console.log('Zoom is joining the meeting.');
+        // Ready before anybody asks to see something. Without agent-browser, the first share says what's missing.
+        await (await pages()).meetingBrowser(agentId).catch(() => undefined);
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
         throw error;
@@ -178,7 +180,7 @@ export function registerZoomCommands(program: Command): void {
         }
         const command = parseScreenCommand(source, value ?? (source === 'display' ? await onlyDisplay(agentId) : undefined));
         const result = await runShareScreen(agentId, command);
-        if (command.kind === 'stop') await closePage(agentId);
+        if (command.kind === 'stop') await (await pages()).clearPage(agentId);
         printScreenResult(result);
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.zoom', hint: error.message, retryable: false });
@@ -258,20 +260,20 @@ async function onlyDisplay(agentId: string): Promise<string> {
   return String(displays[0]?.id ?? 1);
 }
 
+// Every anima command loads this file. The browser and the Markdown are only for showing a page.
+const pages = () => import('./zoom-page.js');
+
 async function sharePage(agentId: string, source: Page): Promise<void> {
   // This also fails when there is no meeting to share in, before a browser starts.
   const sharing = (await requestZoomShareScreen(agentId, { kind: 'status' })).state === 'sharing';
-  try {
-    const page = await openPage(agentId, source);
-    const result = await runShareScreen(agentId, { kind: 'browser', address: page.address });
-    if (sharing) console.log('The room sees the new page.');
-    else printScreenResult(result);
-    console.log(`On show: ${JSON.stringify(page.title)} ${page.url}${page.cutOff ? ' (longer than the screen, so the room sees only a part)' : ''}`);
-    console.log(`Use it with agent-browser --session ${pageSession(agentId)}, for example: agent-browser --session ${pageSession(agentId)} scroll down 600`);
-  } catch (error) {
-    if (!sharing) await closePage(agentId);
-    throw error;
-  }
+  const { meetingBrowser, openPage, pageSession } = await pages();
+  const address = await meetingBrowser(agentId);
+  const page = await openPage(agentId, address, source);
+  const result = await runShareScreen(agentId, { kind: 'browser', address });
+  if (sharing) console.log('The room sees the new page.');
+  else printScreenResult(result);
+  console.log(`On show: ${JSON.stringify(page.title)} ${page.url}${page.cutOff ? ' (longer than the screen, so the room sees only a part)' : ''}`);
+  console.log(`Use it with agent-browser --session ${pageSession(agentId)}, for example: agent-browser --session ${pageSession(agentId)} scroll down 600`);
 }
 
 function printScreenResult(result: ScreenResult): void {

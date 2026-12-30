@@ -154,8 +154,11 @@ scroll there with `agent-browser --session <session>`, and the room watches.
 **A page you still have to find:** share the nearest page you know first, then find the
 right one on screen. People would rather follow you than wait.
 
-Everything in this browser is shown to the room, so look up anything private in
-another one. It isn't signed in to anything.
+If a page fails to load, the room keeps the one it has, and the command tells you why.
+Tags in Markdown are shown as text, except `<br>`.
+
+This browser starts when you join and closes when the call ends. Everything you open in
+it is shown to the room, so look up anything private in another one.
 
 ### Your own browser
 

@@ -11,6 +11,8 @@ export const ScreenCommand = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('window'), id: sourceId }).strict(),
   z.object({ kind: z.literal('display'), id: sourceId }).strict(),
   z.object({ kind: z.literal('browser'), address: BrowserAddress }).strict(),
+  /** The browser for the pages of this call. It closes when the call ends. */
+  z.object({ kind: z.literal('ready'), address: BrowserAddress }).strict(),
 ]);
 export type ScreenCommand = z.infer<typeof ScreenCommand>;
 

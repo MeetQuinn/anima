@@ -15,6 +15,7 @@ import { openLive } from './live.js';
 import { fetchOwnVoice } from './own-voice.js';
 import { ZoomMedia, type MeetingSpeakerSignal, type ZoomAudience, type ZoomChatMessage } from './media.js';
 import type { ChatCommand } from './chat-command.js';
+import { closeBrowser } from './devtools.js';
 import { MeetingPresentation } from './presentation.js';
 import type { ScreenCommand, ScreenResult } from './screen-command.js';
 import { createRecall, joinFailureReason, leaveReason, zoomName } from './recall.js';
@@ -29,6 +30,8 @@ interface Meeting {
   title?: string;
   session?: MeetingSession;
   presentation?: MeetingPresentation;
+  /** The address of the browser the agent started for this call's pages. */
+  browser?: string;
   people?: string[];
   startedAt: string;
   state: ZoomMeetingState;
@@ -395,6 +398,11 @@ export class ZoomService {
 
   async shareScreen(agentId: string, command: ScreenCommand, meetingId?: string): Promise<ScreenResult> {
     const run = this.meetings.get(agentId);
+    if (command.kind === 'ready') {
+      if (!run || run.abort.signal.aborted) throw new ZoomError('This meeting has ended.', 409);
+      run.browser = command.address;
+      return run.presentation?.snapshot ?? { state: 'idle' };
+    }
     if (!run?.authorized || run.state !== 'speaking' || !run.presentation || (meetingId && meetingId !== run.meetingId)) {
       throw new ZoomError('Join a Zoom meeting and wait for voice to connect before sharing.', 409);
     }
@@ -467,6 +475,7 @@ export class ZoomService {
     const session = run.session;
     const closed = session?.close();
     run.abort.abort();
+    if (run.browser) void closeBrowser(run.browser);
     clearTimeout(run.deadline);
     clearTimeout(run.timeout);
     clearTimeout(run.poll);

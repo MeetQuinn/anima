@@ -45,7 +45,7 @@ export class MeetingPresentation {
 
   get snapshot() { return this.status; }
 
-  async run(command: ScreenCommand): Promise<ScreenResult> {
+  async run(command: Exclude<ScreenCommand, { kind: 'ready' }>): Promise<ScreenResult> {
     const { signal, localPresentation: access } = this.options;
     if (signal.aborted) throw new ZoomError('This meeting has ended.', 409);
     if (command.kind === 'status') return this.status;
