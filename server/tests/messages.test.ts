@@ -441,6 +441,37 @@ test("Slack visible message text restores complete rich text and tables from blo
   );
 });
 
+test("Slack visible message text numbers a list from where Slack starts it", () => {
+  assert.equal(
+    slackVisibleMessageText({
+      blocks: [{
+        elements: [slackList("ordered", ["Send the invite\nto everyone", "Book the room"], { offset: 9 })],
+        type: "rich_text",
+      }],
+    }),
+    "10. Send the invite\n    to everyone\n11. Book the room",
+  );
+});
+
+test("Slack visible message text keeps counting after nested points and paragraphs", () => {
+  assert.equal(
+    slackVisibleMessageText({
+      blocks: [{
+        elements: [
+          slackList("ordered", ["Name"], { offset: 0 }),
+          slackList("ordered", ["Short"], { indent: 1 }),
+          slackList("ordered", ["Owner"], { offset: 1 }),
+          slackList("bullet", ["Optional"], { indent: 1, offset: 4 }),
+          { elements: [{ text: "Then:\n", type: "text" }], type: "rich_text_section" },
+          slackList("ordered", ["Tools", "Access"], { offset: 2 }),
+        ],
+        type: "rich_text",
+      }],
+    }),
+    "1. Name\n  1. Short\n2. Owner\n  - Optional\nThen:\n3. Tools\n4. Access",
+  );
+});
+
 test("Slack visible message text keeps fallback text when blocks contain app controls", () => {
   assert.equal(
     slackVisibleMessageText({
@@ -563,6 +594,17 @@ function richTextCell(text: string): object {
       { elements: [{ text, type: "text" }], type: "rich_text_section" },
     ],
     type: "rich_text",
+  };
+}
+
+function slackList(style: "bullet" | "ordered", items: string[], extra: { indent?: number; offset?: number } = {}): object {
+  return {
+    border: 0,
+    elements: items.map((text) => ({ elements: [{ text, type: "text" }], type: "rich_text_section" })),
+    indent: 0,
+    ...extra,
+    style,
+    type: "rich_text_list",
   };
 }
 
