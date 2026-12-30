@@ -629,13 +629,6 @@ body:has(.teammates-home) {
     font-size: max(10px, 2.8cqw);
     color: #575750;
   }
-  & .pointer {
-    position: absolute;
-    left: 74%;
-    top: 48%;
-    width: 5.6cqw;
-    filter: drop-shadow(0 0.4cqw 0.3cqw #0003);
-  }
   & .captions {
     padding: 1.9cqw 3.25cqw 2.6cqw;
     line-height: 1.55;

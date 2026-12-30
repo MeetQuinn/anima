@@ -130,7 +130,6 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
                     <b>Demos this week</b>
                     <div class="days"><i style="--n:2">2</i><i style="--n:1">1</i><i style="--n:1">1</i><i style="--n:3" class="picked">3</i><i style="--n:1">1</i></div>
                     <div class="days-names"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span></div>
-                    <svg class="pointer" viewBox="0 0 24 28" aria-hidden="true"><path d="M3 2v20l5-4.600 3.400 7.600 3.600-1.600-3.400-7.400H19z" fill="#24241f" stroke="#fffefa" stroke-width="1.800" stroke-linejoin="round"/></svg>
                   </div>
                   <div class="tile-jamie"></div>
                   <div class="speaker tile-nora">
