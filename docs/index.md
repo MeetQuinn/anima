@@ -5,7 +5,7 @@ navbar: false
 markdownStyles: false
 title: Anima
 titleTemplate: AI teammates for your whole team
-description: Anima turns Claude Code and Codex into AI teammates. Message them in Slack, assign issues in Linear, or talk to them on Zoom (preview).
+description: Anima turns Claude Code and Codex into AI teammates. Message them in Slack, assign issues in Linear, or talk to them on Zoom.
 ---
 
 <div class="teammates" id="home">
@@ -53,7 +53,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
         <div class="platforms">
           <span>Works with</span>
           <a href="./guide/connect-slack"><img src="/home/slack.svg" alt="" width="21" height="21">Slack</a>
-          <a href="./guide/connect-zoom"><img src="/home/zoom.svg" alt="" width="22" height="22">Zoom <small class="preview-label">Preview</small></a>
+          <a href="./guide/connect-zoom"><img src="/home/zoom.svg" alt="" width="22" height="22">Zoom</a>
           <a href="./guide/connect-linear"><img src="/home/linear.svg" alt="" width="20" height="20">Linear</a>
         </div>
       </div>
@@ -122,9 +122,9 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
             <h3>Chat in a channel.</h3>
           </article>
           <article>
-            <div class="stage zoom-scene" role="img" aria-label="Zoom preview. On a call, Jamie asks Nora how many demos are booked this week. Eight are booked, including three tomorrow.">
+            <div class="stage zoom-scene" role="img" aria-label="On a Zoom call, Jamie asks Nora how many demos are booked this week. Eight are booked, including three tomorrow.">
               <div class="mock">
-                <div class="windowbar"><img src="/home/zoom.svg" width="22" height="22" alt=""><b>Zoom</b><small class="preview-label">Preview</small></div>
+                <div class="windowbar"><img src="/home/zoom.svg" width="22" height="22" alt=""><b>Zoom</b></div>
                 <div class="call">
                   <div class="tile-jamie"></div>
                   <div class="speaker tile-nora">
@@ -181,7 +181,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
             <path d="M395 0C395 42 341 27 310 44Q292 52 289 71"/>
           </svg>
           <div class="mem-paper mem-result">
-            <div class="mem-bar"><img src="/home/zoom.svg" width="20" height="20" alt="">Zoom <small class="preview-label">Preview</small><span>Team call</span></div>
+            <div class="mem-bar"><img src="/home/zoom.svg" width="20" height="20" alt="">Zoom<span>Team call</span></div>
             <div class="call" aria-hidden="true">
               <div class="tile-jamie"></div>
               <div class="tile-maya"></div>
@@ -384,7 +384,7 @@ description: Anima turns Claude Code and Codex into AI teammates. Message them i
               <li>A <a href="./guide/providers">supported coding agent</a>, installed and signed in.</li>
               <li>Permission to add an app to <a href="./guide/connect-slack">Slack</a> or <a href="./guide/connect-feishu">Feishu</a>.</li>
               <li>If you <a href="./guide/connect-linear">add Linear</a>, you’ll need a public HTTPS address and one OAuth app per connected AI teammate.</li>
-              <li>For the <a href="./guide/connect-zoom">Zoom preview</a>, you’ll need Anima 0.1.40 or later, a public HTTPS address, and API keys for Recall and OpenAI.</li>
+              <li>For <a href="./guide/connect-zoom">Zoom</a>, you’ll need Anima 0.1.40 or later, a public HTTPS address, and API keys for Recall and OpenAI.</li>
             </ul>
           </details>
         </div>
