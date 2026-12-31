@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { Command } from 'commander';
+import type { TalkResult } from '../../shared/meeting.js';
 import { zoomVoices } from '../../shared/zoom-voices.js';
 import { ZoomVoice, type OwnVoice } from '../../shared/zoom.js';
 
@@ -20,6 +21,7 @@ import {
   zoomBridgeSocketPath,
 } from '../zoom/bridge.js';
 import { ZoomError } from '../zoom/invite.js';
+import { registerMeetingCommands } from '../tools/meeting-cli.js';
 import { registerZoomCommands } from '../tools/zoom-cli.js';
 
 const agentId = 'nora';
@@ -41,6 +43,7 @@ test('share-screen defaults to listing sources and says that the room may not se
       setVoice: async () => undefined,
       leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
       context: async () => undefined,
+      say: async () => ({ state: 'said' as const, said: '', heard: '' }),
       transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
       chat: async () => undefined,
       shareScreen: async (_agentId, command) => {
@@ -119,6 +122,7 @@ test('an agent sends public Zoom chat and replies through the request that chose
       setVoice: async () => undefined,
       leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
       context: async () => undefined,
+      say: async () => ({ state: 'said' as const, said: '', heard: '' }),
       transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
       chat: async (_agentId, command) => { calls.push(command); },
       shareScreen: async () => ({ state: 'idle' }),
@@ -148,6 +152,51 @@ test('an agent sends public Zoom chat and replies through the request that chose
   }
 });
 
+test('meeting say reports a part as said, and fails when the talk is cut short so that a chain of parts ends', async (t) => {
+  const home = await mkdtemp(join(tmpdir(), 'anima-meeting-say-'));
+  const previous = { ANIMA_HOME: process.env.ANIMA_HOME, ANIMA_AGENT_ID: process.env.ANIMA_AGENT_ID };
+  const meetingId = 'mtg_0123456789abcdef0123456789abcdef';
+  const output: string[] = [];
+  t.mock.method(console, 'log', (line: string) => output.push(line));
+  let stop: (() => Promise<void>) | undefined;
+  try {
+    Object.assign(process.env, { ANIMA_HOME: home, ANIMA_AGENT_ID: agentId });
+    const given: unknown[] = [];
+    let result: TalkResult = { state: 'said', said: 'First', heard: '' };
+    const no = async () => { throw new Error('not in this test'); };
+    stop = await startZoomBridge({
+      join: no, status: no, setVoice: no, leave: no, context: no, chat: no, shareScreen: no,
+      transcript: () => { throw new Error('not in this test'); },
+      say: async (id, part) => { given.push({ id, part }); return result; },
+    });
+    const run = async (...args: string[]) => {
+      const cli = new Command();
+      registerMeetingCommands(cli);
+      process.exitCode = 0;
+      await cli.parseAsync(['node', 'anima', 'meeting', 'say', '--meeting', meetingId, ...args]);
+      const code = process.exitCode;
+      process.exitCode = 0;
+      return code;
+    };
+    assert.equal(await run('First, the plan.'), 0);
+    assert.deepEqual(given, [{ id: agentId, part: { meetingId, text: 'First, the plan.' } }]);
+    result = { state: 'interrupted', said: 'Then the', heard: 'Wait, which team?' };
+    assert.equal(await run('Then the price.'), 1);
+    assert.equal(output.at(-1), 'Someone spoke or typed: "Wait, which team?". Your voice got to: "Then the"');
+    result = { state: 'stopped', said: '', heard: '' };
+    assert.equal(await run('Then the price.'), 1);
+    assert.equal(output.at(-1), 'The talk stopped. Your voice said nothing.');
+    await assert.rejects(() => run('字'.repeat(301)), /301 characters\. Split it into parts of at most 300/);
+    assert.equal(given.length, 3);
+  } finally {
+    await stop?.();
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
+    await rm(home, { force: true, recursive: true });
+  }
+});
+
 test('an agent can inspect built-in Zoom voices and select one, or the one made for it, for its next meeting', async (t) => {
   const home = await mkdtemp(join(tmpdir(), 'anima-zoom-voice-cli-'));
   const previousHome = process.env.ANIMA_HOME;
@@ -168,6 +217,7 @@ test('an agent can inspect built-in Zoom voices and select one, or the one made 
       },
       leave: async () => ({ enabled: true, ...selected, meeting: null }),
       context: async () => undefined,
+      say: async () => ({ state: 'said' as const, said: '', heard: '' }),
       transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
       chat: async () => undefined,
       shareScreen: async () => ({ state: 'idle' }),
@@ -215,6 +265,7 @@ test('the local Zoom bridge is private, validates agent-provided links, and leav
         setVoice: async () => undefined,
         leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
         context: async () => undefined,
+        say: async () => ({ state: 'said' as const, said: '', heard: '' }),
         transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
         chat: async () => undefined,
         shareScreen: async () => ({ state: 'idle' }),
@@ -254,6 +305,7 @@ test('the local Zoom bridge sends no internal failure detail to the CLI', async 
         setVoice: async () => undefined,
         leave: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
         context: async () => undefined,
+        say: async () => ({ state: 'said' as const, said: '', heard: '' }),
         transcript: () => ({ meetingId: 'mtg_0123456789abcdef0123456789abcdef', segments: [], totalSegments: 0 }),
         chat: async () => undefined,
         shareScreen: async () => ({ state: 'idle' }),
@@ -291,6 +343,7 @@ test('the local Zoom bridge routes bounded live meeting controls only to the cur
         return { enabled: true, voice: 'bailin' as const, meeting: null };
       },
       context: async (id: string, update: unknown) => { calls.push({ action: 'context', agentId: id, value: update }); },
+      say: async () => ({ state: 'said' as const, said: '', heard: '' }),
       transcript: (id: string, query: unknown) => {
         calls.push({ action: 'transcript', agentId: id, value: query });
         return { meetingId, segments: [{ speaker: 'room', startMs: 0, endMs: 300, text: 'hello' }], totalSegments: 1 };

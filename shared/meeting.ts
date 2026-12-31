@@ -83,6 +83,25 @@ export const MeetingUpdateText = z.string().trim().min(1, 'Provide non-empty upd
     });
   }
 });
+// Leaves room for what Anima tells the voice about a talk.
+const maxPartCharacters = 300;
+export const TalkRequest = z.object({
+  meetingId: MeetingId,
+  text: z.string().trim().min(1, 'Provide the words of this part.').superRefine((text, ctx) => {
+    const length = Array.from(text).length;
+    if (length > maxPartCharacters) {
+      ctx.addIssue({ code: 'custom', message: `This part has ${length} characters. Split it into parts of at most ${maxPartCharacters} characters.` });
+    }
+  }),
+}).strict();
+export type TalkRequest = z.infer<typeof TalkRequest>;
+export const TalkResult = z.object({
+  state: z.enum(['said', 'interrupted', 'stopped']),
+  // What the voice said, in its own words, and what it heard from the room meanwhile.
+  said: z.string(),
+  heard: z.string(),
+});
+export type TalkResult = z.infer<typeof TalkResult>;
 const VoiceUpdate = z.object({
   meetingId: MeetingId,
   kind: z.enum(['inform', 'progress', 'result', 'cancel']),

@@ -387,6 +387,22 @@ anima meeting transcript --meeting <meeting-id> --last 5m
 anima meeting search <words...> --live --meeting <meeting-id>
 ```
 
+### Say one part of a talk
+
+`say` gives your voice up to 300 characters to say now. It returns shortly before the
+voice is done, so that you can change the screen and send the next part without a gap.
+
+```sh
+anima meeting say --meeting <meeting-id> 'This is the plan. The export bug comes first.'
+anima meeting say --meeting <meeting-id> --stdin <<'PART'
+Next, the start page. Ana has the final copy.
+PART
+```
+
+It exits with 1 when someone speaks up or types, or when your voice stops or doesn't
+start, and prints what was said. See
+[how to give a talk](zoom.md#walk-people-through-it) while you share your screen.
+
 ### Share your screen in a live meeting
 
 `anima zoom share-screen` always controls your current live meeting. Do not pass a

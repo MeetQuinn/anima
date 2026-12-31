@@ -189,6 +189,33 @@ Your voice sees what you share, unless meeting video is off, and can talk people
 through it. It sees only what's on show, so tell it what comes next and what isn't on
 the page with `anima meeting context --meeting <id> --kind inform`.
 
+### Walk people through it
+
+For a demo or a short talk, change the screen yourself and have your voice say one part
+at a time:
+
+```sh
+anima meeting say --meeting <id> 'This is the plan. The export bug comes first.' &&
+agent-browser --session <session> scroll down 800 &&
+anima meeting say --meeting <id> 'Next, the start page. Ana has the final copy.'
+```
+
+**Show it first, then say it.** Your voice sees the screen and waits if the words don't
+match it. For the same reason, don't announce the next screen in the part before.
+
+**Write it as you'd say it,** at most 300 characters a part. Your voice uses its own
+words and may shorten it. Leave questions to the end, because the next part follows at
+once.
+
+**When someone speaks up,** the command fails and tells you what they said and how far
+your voice got. With `&&` the talk ends there. Your voice may have answered already, so
+check what it said, then go on from that part. A "yes" or "okay" doesn't end the talk.
+Someone who types in the chat ends it after the current part. If a page took more than
+a few seconds to load, look at the transcript before you go on. A question from that time
+no longer ends the talk.
+
+If a request asked for the talk, close it with `--kind noted` before the first part.
+
 ## Common problems
 
 ### Nobody sees the screen you share
