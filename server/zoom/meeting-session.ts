@@ -9,7 +9,7 @@ import { currentStep } from './current-step.js';
 import type { ZoomChatMessage } from './media.js';
 import { ZoomError } from './invite.js';
 import type { openLive } from './live.js';
-import { PART_INTRO, speechMs, TalkPart } from './talk-part.js';
+import { PART_INTRO, PAUSE_MS, speechMs, TalkPart } from './talk-part.js';
 
 type Voice = Awaited<ReturnType<typeof openLive>>;
 // With `replyId`, the request was about a private message, and so is its chat reply.
@@ -84,8 +84,9 @@ export class MeetingSession {
   private unheard: TranscriptFragment[] = [];
   private toldStep = { text: '', at: 0 };
   private talk?: TalkPart;
-  // How much of the last part the voice still has to say.
+  // How much of the last part the voice may still say, and when it last spoke.
   private talkLeft = 0;
+  private voiceEndMs = 0;
   // Where the last part ended in the archive, if the talk can go on from there.
   private talkedUntil = Infinity;
   // Steps up to here may have been about a private message.
@@ -140,8 +141,12 @@ export class MeetingSession {
       this.archive.push(fragment);
     }
     this.unheard.push(fragment);
-    if (this.talk) this.talk.hear(fragment);
-    else if (fragment.speaker === 'agent' && !fragment.medium) this.talkLeft = Math.max(0, this.talkLeft - speechMs(fragment.text));
+    this.talk?.hear(fragment);
+    if (fragment.speaker === 'agent' && !fragment.medium) {
+      const silent = fragment.startMs - this.voiceEndMs > PAUSE_MS;
+      if (!this.talk) this.talkLeft = silent ? 0 : Math.max(0, this.talkLeft - speechMs(fragment.text));
+      this.voiceEndMs = fragment.endMs;
+    }
   }
 
   receiveChat(message: ZoomChatMessage) {
@@ -419,13 +424,15 @@ export class MeetingSession {
     if (this.closed || !this.voice) throw new ZoomError('Voice is not connected.', 409);
     this.talk?.finish('stopped');
     let talkedUntil = Infinity;
-    // Someone may have spoken up while the screen changed.
+    const part = this.talk = new TalkPart(text, this.talkLeft, this.voiceEndMs);
+    // Someone may have spoken up or typed while the screen changed.
     const now = performance.now() - this.started;
-    const lately = this.archive.slice(this.talkedUntil)
-      .filter(({ speaker, medium, endMs }) => speaker === 'room' && !medium && endMs > now - betweenPartsMs);
-    const part = this.talk = new TalkPart(text, this.talkLeft, lately.map(words => words.text).join(''));
+    for (const words of this.archive.slice(this.talkedUntil)) {
+      if (words.speaker === 'room' && words.endMs > now - betweenPartsMs) part.hear(words);
+    }
     try {
-      if (!part.interrupted) await this.voice.update('inform', PART_INTRO + text);
+      if (part.asked && !part.interrupted) part.finish('interrupted');
+      if (!part.asked && !part.interrupted) await this.voice.update('inform', PART_INTRO + text);
       const result = await part.done;
       if (this.closed) throw new ZoomError('The call has ended.', 409);
       talkedUntil = result.state === 'said' ? this.archive.length : Infinity;

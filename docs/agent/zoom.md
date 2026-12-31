@@ -210,7 +210,9 @@ once.
 **When someone speaks up,** the command fails and tells you what they said and how far
 your voice got. With `&&` the talk ends there. Your voice may have answered already, so
 check what it said, then go on from that part. A "yes" or "okay" doesn't end the talk.
-Someone who types in the chat ends it after the current part.
+Someone who types in the chat ends it after the current part. If a page took more than
+a few seconds to load, look at the transcript before you go on. A question from that time
+no longer ends the talk.
 
 If a request asked for the talk, close it with `--kind noted` before the first part.
 

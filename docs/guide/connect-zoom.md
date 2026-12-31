@@ -77,7 +77,7 @@ It can show a web page, or put up a board with notes, a plan or a chart, and cha
 
 It can also walk you through something from start to end. Ask: "Take me through our homepage." It talks while the page moves. Speak up at any time, and it stops to listen.
 
-Boards and web pages need Anima 0.1.42 or later, and [agent-browser](https://github.com/vercel-labs/agent-browser) on the computer that runs Anima. If it's missing, your teammate can install it.
+All of this needs Anima 0.1.42 or later, and [agent-browser](https://github.com/vercel-labs/agent-browser) on the computer that runs Anima. If it's missing, your teammate can install it.
 
 To let it show windows from the computer that runs Anima, turn on **Present from this Mac**.
 

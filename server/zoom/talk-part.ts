@@ -8,13 +8,13 @@ const START_MS = 7_000;
 // The next part has to arrive while the voice still talks, or the room hears a gap.
 const NEARLY_SAID_MS = 1_500;
 // The voice uses its own words, often fewer. In the middle of a part it pauses for less than this.
-const PAUSE_MS = 1_200;
+export const PAUSE_MS = 1_200;
 const STOPPED_MS = 3_000;
 const MOST = 0.6;
 // Someone who speaks up gets to finish the sentence.
 const SENTENCE_END_MS = 1_000;
 
-const NOD = /^(嗯|哦|噢|喔|啊|好|好的|对|对的|是|是的|行|可以|可以的|明白|懂了|ok|okay|yeah|yes|yep|right|sure|gotit|isee|nice|great|cool|mhm|uhhuh|mm|hm|はい|うん|ええ|네|응|sí|si|vale|oui|ja|genau)*$/;
+const NOD = /^(嗯|哦|噢|喔|啊|好|好的|对|对的|是|是的|行|可以|可以的|明白|懂了|没问题|谢谢|ok|okay|yeah|yes|yep|yup|right|alright|sure|gotit|isee|nice|great|cool|thanks|thankyou|uhhuh|m|hm|はい|うん|ええ|네|응|sí|si|vale|oui|ja|genau)*$/;
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, '').toLowerCase();
 
 /** About how long the voice takes to say this. A Chinese character is a syllable, a letter is not. */
@@ -32,13 +32,13 @@ export class TalkPart {
   private resolve!: (result: TalkResult) => void;
   private timer?: ReturnType<typeof setTimeout>;
   private said = '';
+  private heard = '';
   private typed = '';
 
-  /** `before` is what the voice still has to say of the last part, `heard` what the room said since. */
-  constructor(private readonly text: string, private readonly before = 0, private heard = '') {
+  /** `before` is what the voice may still say of the last part, and `voiceEndMs` when it last spoke. */
+  constructor(private readonly text: string, private before = 0, private voiceEndMs = 0) {
     this.done = new Promise(resolve => { this.resolve = resolve; });
-    if (this.interrupted) this.finishAfter(SENTENCE_END_MS, 'interrupted');
-    else this.finishAfter(START_MS, 'stopped');
+    this.finishAfter(START_MS, 'stopped');
   }
 
   /** Someone said more than "yes" or "okay". */
@@ -46,7 +46,12 @@ export class TalkPart {
     return !NOD.test(letters(this.heard));
   }
 
-  hear({ speaker, medium, text, private: isPrivate }: TranscriptFragment) {
+  /** The same in the chat. */
+  get asked() {
+    return !NOD.test(letters(this.typed));
+  }
+
+  hear({ speaker, medium, text, startMs, endMs, private: isPrivate }: TranscriptFragment) {
     if (isPrivate) return;
     if (speaker === 'room') {
       // The voice doesn't stop for a chat message, so let it finish the part.
@@ -56,9 +61,12 @@ export class TalkPart {
       return;
     }
     if (medium === 'chat') return;
+    const wanted = speechMs(this.text);
+    // After a silence nothing is left of the last part, even if it came out shorter.
+    if (speechMs(this.said) <= this.before && startMs - this.voiceEndMs > PAUSE_MS) this.before = speechMs(this.said);
+    this.voiceEndMs = endMs;
     this.said += text;
     if (this.interrupted) return;
-    const wanted = speechMs(this.text);
     const spoken = speechMs(this.said) - this.before;
     const most = spoken >= wanted * MOST;
     const ended = most && letters(this.said).endsWith(letters(this.text).slice(-6));
@@ -71,8 +79,7 @@ export class TalkPart {
 
   finish(state: TalkResult['state']) {
     clearTimeout(this.timer);
-    const asked = !NOD.test(letters(this.typed));
-    this.resolve({ state: state === 'said' && asked ? 'interrupted' : state, said: this.said.trim(), heard: (this.heard + (asked ? ' ' + this.typed : '')).trim() });
+    this.resolve({ state: state === 'said' && this.asked ? 'interrupted' : state, said: this.said.trim(), heard: (this.heard + (this.asked ? ' ' + this.typed : '')).trim() });
   }
 
   private finishAfter(ms: number, state: TalkResult['state']) {

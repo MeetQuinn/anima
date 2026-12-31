@@ -42,7 +42,13 @@ async function open(t: TestContext) {
       await settle();
       return () => outcome;
     },
-    voice: async (text: string) => { session.hear({ speaker: 'agent', text, ...at }); await settle(); },
+    /** The voice goes on without a pause, or after a silence of `afterMs`. */
+    voice: async (text: string, afterMs = 0) => {
+      at.startMs = at.endMs + afterMs;
+      at.endMs = at.startMs + 200;
+      session.hear({ speaker: 'agent', text, ...at });
+      await settle();
+    },
     room: async (text: string, more = {}) => { session.hear({ speaker: 'room', text, ...at, ...more }); await settle(); },
     pass: async (ms: number) => { t.mock.timers.tick(ms); await settle(); },
   };
@@ -61,6 +67,36 @@ test('A part ends shortly before its last words, and the next one counts them to
   await voice('做好的东西拿回来。不同的人、不同的地方，同一个大脑。在 Slack 里');
   assert.equal(part(), undefined, 'the rest of the first part is not the second');
   await voice('说过的事，会上');
+  assert.equal(state(part()), 'said');
+}));
+
+test('After a silence nothing is left of the last part, whether the next one came before or after it', t => talk(t, async ({ begin, voice }) => {
+  const long = 'The export bug is fixed. It goes out with the release on Thursday, and Sam checks the old files after that, by hand.';
+  const short = 'And this is the start page. Ana wrote it.';
+  for (const silentMs of [6_000, 1_500]) {
+    let part = await begin(long);
+    await voice('The export bug is fixed. It goes out with the release on Thursday, and Sam checks the old files');
+    assert.equal(state(part()), 'said');
+    part = await begin(short);
+    await voice(short, silentMs);
+    assert.equal(state(part()), 'said');
+  }
+
+  // Without a silence, the voice may still be on the last part.
+  let part = await begin(long);
+  await voice('The export bug is fixed. It goes out with the release on Thursday, and Sam checks the old files');
+  part = await begin(short);
+  await voice('after that, by hand. And this is');
+  assert.equal(part(), undefined);
+  await voice(' the start page.');
+  assert.equal(state(part()), 'said');
+
+  // The voice says something else before the next part.
+  part = await begin(long);
+  await voice('The export bug is fixed. It goes out with the release on Thursday, and Sam checks the old files');
+  await voice('So,', 2_000);
+  part = await begin(short);
+  await voice(short);
   assert.equal(state(part()), 'said');
 }));
 
@@ -127,7 +163,23 @@ test('Someone who speaks up ends the talk when their sentence is over, and a nod
   assert.deepEqual(given, []);
 }));
 
-test('A chat message waits for the end of the part, and a private one stays out of it', t => talk(t, async ({ begin, voice, room, pass }) => {
+test('A nod comes in many forms, and one with a question behind it is not a nod', t => talk(t, async ({ begin, voice, room, pass }) => {
+  for (const nod of ['Mm-hmm.', 'Mhmm', 'Hmm.', 'mm-hm', 'Uh-huh', 'Yup, got it.', 'Alright, thanks!', 'Thank you.', '没问题，谢谢。']) {
+    const part = await begin(first);
+    await room(nod);
+    await pass(1_000);
+    await voice(first);
+    assert.equal(state(part()), 'said', nod);
+  }
+  for (const words of ['Hmm, no.', 'Okay, wait.', '好像不对。']) {
+    const part = await begin(first);
+    await room(words);
+    await pass(1_000);
+    assert.equal(state(part()), 'interrupted', words);
+  }
+}));
+
+test('A chat message waits for the end of the part, and a private one stays out of it', t => talk(t, async ({ given, begin, voice, room, pass }) => {
   let part = await begin(first);
   await room('Which team?', { medium: 'chat' });
   await pass(2_000);
@@ -139,6 +191,13 @@ test('A chat message waits for the end of the part, and a private one stays out 
   await room('Is Tom leaving?', { medium: 'chat', private: true });
   await voice(second);
   assert.deepEqual(part(), { state: 'said', said: second, heard: '' });
+
+  // Between two parts, the next one isn't said at all.
+  given.length = 0;
+  await room('Wait, which team?', { medium: 'chat' });
+  part = await begin(first);
+  assert.deepEqual(part(), { state: 'interrupted', said: '', heard: 'Wait, which team?' });
+  assert.deepEqual(given, []);
 }));
 
 test('The longest part still fits into one update for the voice', () => {
