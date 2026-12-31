@@ -34,6 +34,7 @@ test('share-screen defaults to listing sources and says that the room may not se
     process.env.ANIMA_HOME = home;
     process.env.ANIMA_AGENT_ID = agentId;
     const calls: unknown[] = [];
+    const displays: { id: number; width: number; height: number }[] = [];
     const stop = await startZoomBridge({
       join: async () => undefined,
       status: async () => ({ enabled: true, voice: 'bailin' as const, meeting: null }),
@@ -45,7 +46,7 @@ test('share-screen defaults to listing sources and says that the room may not se
       shareScreen: async (_agentId, command) => {
         calls.push(command);
         if (command.kind === 'list') return {
-          state: 'idle', displays: [],
+          state: 'idle', displays,
           windows: [{ id: 42, app: 'Chrome', title: 'Anima dashboard', onScreen: true }, { id: 43, app: 'Notes', title: 'Plan', onScreen: false }],
         };
         if (command.kind === 'status') return { state: 'sharing', source: 'browser' };
@@ -82,8 +83,16 @@ test('share-screen defaults to listing sources and says that the room may not se
       calls.pop();
 
       await assert.rejects(() => run('window', 'nope'), /numeric ID/);
-      await assert.rejects(() => run('url', 'https://example.com'), /Use share-screen browser <address>/);
+      await assert.rejects(() => run('tab', '3'), /Use share-screen markdown, html, url <address>, browser <address>/);
       assert.equal(calls.length, 3);
+
+      displays.push({ id: 7, width: 1920, height: 1080 });
+      await run('display');
+      assert.deepEqual(calls.at(-1), { kind: 'display', id: 7 });
+      displays.push({ id: 8, width: 1920, height: 1080 });
+      await assert.rejects(() => run('display'), /several displays/);
+      await run('display', '8');
+      assert.deepEqual(calls.at(-1), { kind: 'display', id: 8 });
     } finally {
       await stop();
     }

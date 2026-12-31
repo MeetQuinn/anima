@@ -1649,7 +1649,8 @@ test('The real agent CLI can join with a discovered link and observes dashboard 
     const stop = await startZoomBridge(zoom);
     const cli = (args: string[], stdin?: string) => new Promise<string>((resolve, reject) => {
       const child = execFile(process.execPath, ['dist/server/cli/anima.js', ...args[0] === 'meeting' ? args : ['zoom', ...args]], {
-        env: { ...process.env, ANIMA_HOME: home, ANIMA_AGENT_ID: 'nora', ANIMA_INBOX_ITEM_ID: '' },
+        // No agent-browser here: join would start a real browser, and one that an agent of this name may be using.
+        env: { ...process.env, PATH: home, ANIMA_HOME: home, ANIMA_AGENT_ID: 'nora', ANIMA_INBOX_ITEM_ID: '' },
         timeout: 8000,
       }, (error, stdout, stderr) => error ? reject(new Error(stderr)) : resolve(stdout));
       child.stdin!.end(stdin);
@@ -1873,6 +1874,8 @@ test('Zoom screen access is off until configured and presentation controls never
     const app = buildWebApp(undefined, zoom);
     const shown = await fakeChrome(t);
     const page = { kind: 'browser', address: shown.address } as const;
+    const ready = { kind: 'ready', address: shown.address } as const;
+    const closed = () => shown.requests.filter(({ method }) => method === 'Browser.close').length;
     const share = async (tabs: number) => {
       const started = zoom.shareScreen('nora', page);
       await until(() => shown.watched().length === tabs);
@@ -1885,6 +1888,7 @@ test('Zoom screen access is off until configured and presentation controls never
       assert.equal(status.receiveCamera, false);
       assert.equal(status.localPresentation, 'off');
       await assert.rejects(zoom.shareScreen('nora', page), /Join a Zoom/);
+      await assert.rejects(zoom.shareScreen('nora', ready), /has ended/);
       await zoom.join('nora', link);
       const stream = media.published[0]!;
       assert.equal(stream.receiveScreen, false);
@@ -1930,7 +1934,11 @@ test('Zoom screen access is off until configured and presentation controls never
       assert.equal((await zoom.configure('nora', enabled)).receiveCamera, true);
       await zoom.join('nora', link);
       assert.equal(media.published[2]!.receiveCamera, true);
+      assert.equal(closed(), 0, 'a browser that was only shared belongs to the agent');
+      // Anima started this one for the call, while it was still waiting to be let in.
+      await zoom.shareScreen('nora', ready);
       await zoom.leave('nora');
+      await until(() => closed() === 1);
       assert.equal((await zoom.configure('nora', { ...enabled, receiveScreen: false })).receiveCamera, false);
       assert.equal((await zoom.configure('nora', { ...enabled, receiveScreen: true })).receiveCamera, false);
       await zoom.configure('nora', { ...enabled, enabled: false });

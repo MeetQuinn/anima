@@ -3,10 +3,11 @@ import type { AddressInfo } from 'node:net';
 import type { TestContext } from 'node:test';
 import { WebSocketServer, type WebSocket } from 'ws';
 
-type Request = { id: number; method: string; params: Record<string, unknown>; sessionId?: string };
+export type Request = { id: number; method: string; params: Record<string, unknown>; sessionId?: string };
 
-/** As much of Chrome's debugging protocol as a share needs, with tab `a` open. */
-export async function fakeChrome(t: Pick<TestContext, 'after'>, commandLine = '/opt/chrome --headless=new --remote-debugging-port=0') {
+/** As much of Chrome's debugging protocol as a share needs, with tab `a` open. `answer` can add to it. */
+export async function fakeChrome(t: Pick<TestContext, 'after'>, commandLine = '/opt/chrome --headless=new --remote-debugging-port=0',
+  answer: (request: Request, emit: (method: string, params: object, sessionId?: string) => void) => object | undefined = () => ({})) {
   const server = new WebSocketServer({ host: '127.0.0.1', port: 0 });
   await once(server, 'listening');
   t.after(() => { for (const socket of server.clients) socket.terminate(); server.close(); });
@@ -21,7 +22,9 @@ export async function fakeChrome(t: Pick<TestContext, 'after'>, commandLine = '/
       const request = JSON.parse(String(data)) as Request;
       requests.push(request);
       const result = request.method === 'SystemInfo.getInfo' ? { commandLine }
-        : request.method === 'Target.attachToTarget' ? { sessionId: 'session-' + String(request.params.targetId) } : {};
+        : request.method === 'Target.attachToTarget' ? { sessionId: 'session-' + String(request.params.targetId) } : answer(request, emit);
+      // Chrome is still waiting for something.
+      if (!result) return;
       connected.send(JSON.stringify({ id: request.id, result }));
       if (request.method === 'Page.startScreencast') front(request.sessionId!.slice('session-'.length), true);
       if (request.method === 'Target.setDiscoverTargets') {

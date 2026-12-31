@@ -20,6 +20,7 @@ interface PresentationOptions {
 
 type Source = Extract<ScreenCommand, { kind: 'window' | 'display' | 'browser' }>;
 type Share = {
+  source: Source;
   cancel: AbortController;
   /** The picture is on its way to Zoom, or sharing has ended. */
   settled: Promise<void>;
@@ -44,7 +45,7 @@ export class MeetingPresentation {
 
   get snapshot() { return this.status; }
 
-  async run(command: ScreenCommand): Promise<ScreenResult> {
+  async run(command: Exclude<ScreenCommand, { kind: 'ready' }>): Promise<ScreenResult> {
     const { signal, localPresentation: access } = this.options;
     if (signal.aborted) throw new ZoomError('This meeting has ended.', 409);
     if (command.kind === 'status') return this.status;
@@ -68,10 +69,12 @@ export class MeetingPresentation {
     }
     // A share that just failed may still be taking its page back from Zoom.
     await this.current?.stopping;
+    if (command.kind === 'browser' && this.status.state === 'sharing' && this.current?.source.kind === 'browser'
+      && this.current.source.address === command.address) return this.status;
     if (this.current) throw new ZoomError('Stop the current presentation before starting another.', 409);
     let settle!: () => void;
     const settled = new Promise<void>(resolve => { settle = resolve; });
-    const share: Share = { cancel: new AbortController(), settled, settle };
+    const share: Share = { source: command, cancel: new AbortController(), settled, settle };
     this.current = share;
     this.status = { state: 'starting', source: command.kind };
     if ('id' in command) this.status.id = command.id;

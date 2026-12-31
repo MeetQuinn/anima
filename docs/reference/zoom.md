@@ -74,7 +74,7 @@ Recall sends the video to Anima. Anima forwards only the selected view and disca
 
 ## Sharing a screen
 
-A teammate can show a headless browser of its own, from Anima's computer. The call sees the tab it's using, up to ten pictures a second, including any page it's signed in to there. With a popup or a second window, it sees the last one that came to the front. This needs no setting, works on Linux, and works while a Mac is locked. The computer needs a Chrome that can run headless, which Anima doesn't install. Anima reads the picture from the browser's debugging address on the same computer. It refuses a browser with a window, because that can be somebody's own.
+A teammate can show a headless browser of its own, from Anima's computer. For a web page or a board, it starts one with [agent-browser](https://github.com/vercel-labs/agent-browser), which Anima doesn't install. That browser starts when the teammate joins, so a page shows up faster, and closes when the call ends. The call sees the tab it's using, up to ten pictures a second, including any page it's signed in to there. With a popup or a second window, it sees the last one that came to the front. This needs no setting, works on Linux, and works while a Mac is locked. Anima reads the picture from the browser's debugging address on the same computer. It refuses a browser with a window, because that can be somebody's own.
 
 If **Meeting video** isn't off, its voice sees what it shares too, about two pictures a second. This also counts as video for the AI provider.
 
