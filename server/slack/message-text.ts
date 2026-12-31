@@ -325,11 +325,16 @@ function renderList(element: Record<string, unknown>): string {
   const indent = typeof element['indent'] === 'number' && Number.isFinite(element['indent'])
     ? Math.max(0, Math.floor(element['indent']))
     : 0;
+  // Slack splits one numbered list around nested points and paragraphs; `offset`
+  // is how many numbers came before this part, or the typed start minus one.
+  const offset = typeof element['offset'] === 'number' && Number.isInteger(element['offset'])
+    ? element['offset']
+    : 0;
   const prefixIndent = '  '.repeat(indent);
   const lines: string[] = [];
   for (let index = 0; index < entries.length; index += 1) {
     const entry = renderRichTextElement(entries[index]);
-    const marker = ordered ? `${index + 1}. ` : '- ';
+    const marker = ordered ? `${offset + index + 1}. ` : '- ';
     const continuationIndent = `${prefixIndent}${' '.repeat(marker.length)}`;
     const [first = '', ...rest] = entry.split('\n');
     lines.push(`${prefixIndent}${marker}${first}`);
