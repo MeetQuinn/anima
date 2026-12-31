@@ -88,7 +88,7 @@ async function meeting(t: TestContext) {
   const no = async () => { throw new Error('not in this test'); };
   const stop = await startZoomBridge({
     join: async () => ({ enabled: true, voice: 'bailin', localPresentation: 'off', meeting: null }) as never,
-    status: no, setVoice: no, leave: no, context: no, chat: no, transcript: () => { throw new Error('not in this test'); },
+    status: no, setVoice: no, leave: no, context: no, say: no, chat: no, transcript: () => { throw new Error('not in this test'); },
     shareScreen: async (_agentId, command) => {
       if (command.kind === 'ready') {
         if (call.over) throw new ZoomError('This meeting has ended.', 409);

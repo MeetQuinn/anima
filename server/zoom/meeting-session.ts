@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 
-import { privateRequest, type LiveQuery, type LiveTranscript, type MeetingActivityRequest, type MeetingStart, type MeetingSummary, type MeetingUpdate, type TranscriptFragment } from '../../shared/meeting.js';
+import { privateRequest, type LiveQuery, type LiveTranscript, type MeetingActivityRequest, type MeetingStart, type MeetingSummary, type MeetingUpdate, type TalkResult, type TranscriptFragment } from '../../shared/meeting.js';
 import { wakeQueueServiceForAgent } from '../inbox/wake-queue.service.js';
 import { segments, type MeetingCapture } from '../meetings/meeting.service.js';
 import type { ChatCommand } from './chat-command.js';
@@ -9,6 +9,7 @@ import { currentStep } from './current-step.js';
 import type { ZoomChatMessage } from './media.js';
 import { ZoomError } from './invite.js';
 import type { openLive } from './live.js';
+import { PART_INTRO, speechMs, TalkPart } from './talk-part.js';
 
 type Voice = Awaited<ReturnType<typeof openLive>>;
 // With `replyId`, the request was about a private message, and so is its chat reply.
@@ -19,6 +20,7 @@ const stepEveryMs = 8_000;
 // With no new step to tell, people still wait.
 const waitEveryMs = 15_000;
 const maxStepChars = 200;
+const betweenPartsMs = 5_000;
 const isPrivateMessage = (part: TranscriptFragment) => Boolean(part.private) && part.speaker === 'room';
 
 function newRequestId() {
@@ -81,6 +83,11 @@ export class MeetingSession {
   // What the agent hasn't been given yet. Each request takes all of it, and the end of the call the rest.
   private unheard: TranscriptFragment[] = [];
   private toldStep = { text: '', at: 0 };
+  private talk?: TalkPart;
+  // How much of the last part the voice still has to say.
+  private talkLeft = 0;
+  // Where the last part ended in the archive, if the talk can go on from there.
+  private talkedUntil = Infinity;
   // Steps up to here may have been about a private message.
   private privateUntil = '';
   private closed = false;
@@ -133,6 +140,8 @@ export class MeetingSession {
       this.archive.push(fragment);
     }
     this.unheard.push(fragment);
+    if (this.talk) this.talk.hear(fragment);
+    else if (fragment.speaker === 'agent' && !fragment.medium) this.talkLeft = Math.max(0, this.talkLeft - speechMs(fragment.text));
   }
 
   receiveChat(message: ZoomChatMessage) {
@@ -348,7 +357,8 @@ export class MeetingSession {
   // A new discussion shouldn't start a clock or reset one that's already running.
   private async tellStep() {
     const work = [...this.pending].find(([id]) => this.activities.get(id)?.state === 'progress');
-    if (!work) return;
+    // In a talk the voice would say it aloud.
+    if (!work || this.talk) return;
     const [id, request] = work;
     // What it does about a private message stays out of the room. An answer on its way ends the work.
     const canTell = () => this.pending.has(id) && !request.sending && !this.privateItems.size && !this.closed;
@@ -404,6 +414,30 @@ export class MeetingSession {
     }
   }
 
+  /** Gives the voice one part of a talk. Resolves when the next part can follow, or when the talk was cut short. */
+  async say(text: string): Promise<TalkResult> {
+    if (this.closed || !this.voice) throw new ZoomError('Voice is not connected.', 409);
+    this.talk?.finish('stopped');
+    let talkedUntil = Infinity;
+    // Someone may have spoken up while the screen changed.
+    const now = performance.now() - this.started;
+    const lately = this.archive.slice(this.talkedUntil)
+      .filter(({ speaker, medium, endMs }) => speaker === 'room' && !medium && endMs > now - betweenPartsMs);
+    const part = this.talk = new TalkPart(text, this.talkLeft, lately.map(words => words.text).join(''));
+    try {
+      if (!part.interrupted) await this.voice.update('inform', PART_INTRO + text);
+      const result = await part.done;
+      if (this.closed) throw new ZoomError('The call has ended.', 409);
+      talkedUntil = result.state === 'said' ? this.archive.length : Infinity;
+      return result;
+    } finally {
+      part.finish('stopped');
+      if (this.talk === part) this.talk = undefined;
+      this.talkLeft = part.left;
+      this.talkedUntil = talkedUntil;
+    }
+  }
+
   transcript({ meetingId, lastMs, keywords = [], offset = 0, limit = 40 }: LiveQuery): LiveTranscript {
     const now = Math.max(performance.now() - this.started, this.archive.at(-1)?.endMs ?? 0);
     const from = lastMs === undefined ? 0 : now - lastMs;
@@ -426,6 +460,7 @@ export class MeetingSession {
   /** Resolves to what the agent has not been given yet. */
   async close() {
     this.closed = true;
+    this.talk?.finish('stopped');
     this.voice = undefined;
     this.archive.length = 0;
     await this.writing;

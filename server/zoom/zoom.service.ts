@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 
 import { agentAvatarUrl } from '../../shared/agent-transports.js';
 import type { ApiKeys, ApiKeysRequest } from '../../shared/api-keys.js';
-import type { LiveQuery, LiveTranscript, MeetingUpdate, TranscriptFragment, ZoomActivity } from '../../shared/meeting.js';
+import type { LiveQuery, LiveTranscript, MeetingUpdate, TalkRequest, TalkResult, TranscriptFragment, ZoomActivity } from '../../shared/meeting.js';
 import { defaultZoomVoice } from '../../shared/zoom-voices.js';
 import { ZoomVoice, type MeetingOptions, type ZoomMeetingState, type ZoomSettingsRequest, type ZoomStatus, type ZoomVoiceId } from '../../shared/zoom.js';
 import { AgentService } from '../agents/agent.service.js';
@@ -426,6 +426,10 @@ export class ZoomService {
 
   async context(agentId: string, update: MeetingUpdate): Promise<void> {
     await this.activeSession(agentId, update.meetingId).context(update);
+  }
+
+  say(agentId: string, { meetingId, text }: TalkRequest): Promise<TalkResult> {
+    return this.activeSession(agentId, meetingId).say(text);
   }
 
   activity(agentId: string): ZoomActivity | null {

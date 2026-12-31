@@ -75,6 +75,8 @@ Ask your teammate to show you what it's talking about. The host has to allow it 
 
 It can show a web page, or put up a board with notes, a plan or a chart, and change it while you talk. There's no setting to turn on. Ask: "Put what we agreed on the screen." You see the page while it scrolls and clicks. It uses a browser of its own, so it can't see or show yours this way.
 
+It can also walk you through something from start to end. Ask: "Take me through our homepage." It talks while the page moves. Speak up at any time, and it stops to listen.
+
 Boards and web pages need Anima 0.1.42 or later, and [agent-browser](https://github.com/vercel-labs/agent-browser) on the computer that runs Anima. If it's missing, your teammate can install it.
 
 To let it show windows from the computer that runs Anima, turn on **Present from this Mac**.

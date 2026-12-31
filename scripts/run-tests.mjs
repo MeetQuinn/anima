@@ -165,6 +165,7 @@ export const groups = {
     'zoom-media.test.js',
     'zoom-page.test.js',
     'zoom-presentation.test.js',
+    'zoom-talk.test.js',
     'raw-file-routes.test.js',
     'web-network.test.js',
     'client-error-routes.test.js',

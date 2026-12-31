@@ -1,11 +1,11 @@
 import type { Command } from 'commander';
 import { z } from 'zod';
 
-import { LiveQuery, MeetingId, MeetingUpdate } from '../../shared/meeting.js';
+import { LiveQuery, MeetingId, MeetingUpdate, TalkRequest } from '../../shared/meeting.js';
 import { PATH_SAFE_ID } from '../../shared/path-ids.js';
 import { cliError } from '../cli/cli-errors.js';
 import { MeetingHistory } from '../meetings/meeting.service.js';
-import { requestMeetingContext, requestMeetingTranscript } from '../zoom/bridge.js';
+import { requestMeetingContext, requestMeetingSay, requestMeetingTranscript } from '../zoom/bridge.js';
 import { ZoomError } from '../zoom/invite.js';
 import { readStdin, resolveToolAgentId, withToolActivity } from './tool-context.js';
 
@@ -165,6 +165,33 @@ export function registerMeetingCommands(program: Command) {
           },
         });
         console.log(kind === 'noted' ? 'Noted. Nothing sent to the meeting.' : 'Meeting context delivered.');
+      } catch (error) {
+        if (error instanceof ZoomError) throw cliError({ code: 'anima.meeting', hint: error.message, retryable: false });
+        throw error;
+      }
+    });
+  meeting.command('say [text]').description('Have your voice say one part of a talk. Returns when the next part can follow, and fails if the talk was cut short.')
+    .requiredOption('--meeting <id>', 'the live meeting ID from anima zoom status')
+    .option('--stdin', 'read the words from stdin')
+    .action(async (text: string | undefined, options: { meeting: string; stdin?: boolean }) => {
+      try {
+        if (Boolean(text) === Boolean(options.stdin)) throw new ZoomError('Provide the words either as an argument or with --stdin.');
+        const part = TalkRequest.safeParse({ meetingId: options.meeting, text: options.stdin ? await readStdin() : text });
+        if (!part.success) throw new ZoomError(part.error.issues[0]!.message);
+        const agentId = liveAgentId();
+        const { state, said, heard } = await withToolActivity({
+          audit: { agentId }, effectType: 'meeting.say',
+          basePayload: { tool: 'anima.meeting.say', platform: 'zoom' },
+          op: async () => ({ result: await requestMeetingSay(agentId, part.data) }),
+        });
+        if (state === 'said') {
+          console.log('Said. The next part can follow.');
+          return;
+        }
+        const place = said ? `Your voice got to: ${JSON.stringify(said.slice(-60))}` : 'Your voice said nothing.';
+        console.log(state === 'interrupted' ? `Someone spoke or typed: ${JSON.stringify(heard)}. ${place}` : `The talk stopped. ${place}`);
+        // Ends a chain of parts and screen changes.
+        process.exitCode = 1;
       } catch (error) {
         if (error instanceof ZoomError) throw cliError({ code: 'anima.meeting', hint: error.message, retryable: false });
         throw error;
