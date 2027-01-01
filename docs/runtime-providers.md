@@ -138,7 +138,7 @@ For a claimed item:
 5. `runProviderWithCrashRetries` in `server/runtime/provider-runner.ts` calls `agentRuntime.run(providerInput)`, and calls it again after a failure that is worth a retry.
 6. On success, the item and its follow-ups are completed.
 7. On an error, a user stop, or a timeout, the item fails. When Anima itself stops, the item goes back to the queue and continues after the next start. At a rate limit it goes back until the limit resets, up to six times.
-8. `onItemSettled` runs on every path; the agent service uses it to remove processing reactions from the active item and any appended follow-up items.
+8. `onItemSettled` runs for the active item however the run ended, and for the follow-ups that ended with it; the agent service uses it to remove their processing reactions. It doesn't run for a follow-up that went back to the queue, or when the item's context could not be built.
 
 The agent service adds and removes processing reactions in the background, so neither the provider nor the next item waits on Slack or Feishu. Removes happen one at a time, newest first, and each waits for its add. After a long run with hundreds of appended messages, Slack's rate limit can keep 👀 on old messages for some minutes while the agent is already on new work. When the agent service stops, reactions still waiting for the rate limit stay on.
 
@@ -151,9 +151,9 @@ Active-run follow-up append is Anima's way to preserve the "one teammate, one pr
 When messages arrive during an active item:
 
 1. ingestion creates a normal queued item for each message;
-2. the follow-up loop checks the queue ten times a second, and `takeFollowupBatch` claims up to 16 waiting items for the same worker;
-3. Slack messages from the same channel or DM are merged into one prompt;
-4. `AgentRuntimeBridge` builds one provider-facing follow-up input with `batchId`, `activeItemId`, `itemIds`, and `prompt`. Items that would take the prompt past 64 KiB go back to the queue for the next batch;
+2. in the follow-up loop, `takeFollowupBatch` claims up to 16 waiting items for the same worker. After a batch goes in, the loop looks for the next one at once; when there is nothing to take, it looks again after 100 ms;
+3. the batch goes to the provider as one input. Within it, each item has its own envelope, except that Slack messages from the same channel or DM share one when they were prepared from the conversation's read position (the default; `cursorDelivery.enabled: false` turns it off);
+4. `AgentRuntimeBridge` builds one provider-facing follow-up input with `batchId`, `activeItemId`, `itemIds`, and `prompt`. The first item or merged group always goes in, whatever its size. The first later one that would take the prompt past 64 KiB goes back to the queue for the next batch, with everything after it;
 5. the loop calls `agentRuntime.appendToActiveRun`;
 6. if accepted, the items stay `running`, are marked as appended to the active item, and the batch gets one `runtime.followup_appended` activity;
 7. if rejected, the items are requeued. The loop tries again when the adapter says the rejection is `retryable`; otherwise they run after the active item.
