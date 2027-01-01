@@ -1,5 +1,5 @@
 /**
- * Shared mid-turn follow-up policy for ACP adapters (Grok, Kimi, OpenCode).
+ * Shared mid-turn follow-up policy for ACP adapters (Grok, Kimi, OpenCode, Antigravity).
  *
  * Compatible follow-ups land on the same ACP session. If a `session/prompt` is
  * already in flight, Anima cancels it first so the follow-up starts immediately

@@ -14,12 +14,12 @@ This document is the server map. It should explain the major components and owne
 - Agent-facing tools exposed through the `anima` CLI, such as Slack messages, files, reactions, reminders, and subscriptions.
 - Web HTTP API, static web serving, and daemon supervision.
 
-It does not own provider internals. Codex, Claude, Kimi, and Grok adapters speak provider protocols; they do not decide Slack routing, queue policy, visible output, or web UI shape.
+It does not own provider internals. Provider adapters speak provider protocols; they do not decide Slack routing, queue policy, visible output, or web UI shape.
 
 ## Composition Roots
 
 - `runtime/host.ts` starts the foreground runtime: subscribers, inbox queues, workers, and provider adapters.
-- `web/host.ts` starts the local web API and static web server.
+- `web/host.ts` starts the local web API and static web server, and owns live Zoom calls.
 - `services/supervisor.ts` owns daemon process control; `cli/animactl.ts` exposes it.
 - `cli/anima.ts` is the agent-facing CLI used inside provider runtimes for audited side effects.
 - `runtime-management/` owns the npm-installed runtime, release-track checks, and system-update apply worker.

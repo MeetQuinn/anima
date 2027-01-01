@@ -201,11 +201,6 @@ export class RuntimeSessionService {
     return updated;
   }
 
-  async readLifetimeTokens(): Promise<number | undefined> {
-    const usage = await this.readUsage();
-    return validTokenCount(usage.totalTokens);
-  }
-
   async recordLifetimeTokenUsageForItem(item: InboxItem): Promise<number | undefined> {
     const activities = await activitiesTaggedToItem(this.agentId, item);
     if (!activities.some((activity) => activity.type === 'runtime.completed')) return undefined;
