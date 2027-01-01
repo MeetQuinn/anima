@@ -11,11 +11,11 @@ Anima has one durable primary session per agent. Provider sessions are lower-lev
 The runtime worker owns Anima inbox item execution:
 
 1. claim a queued item;
-2. build the current `RuntimeContext`;
+2. build its `RuntimeItemContext`;
 3. use `AgentRuntimeBridge` to turn Anima context into provider-facing input;
 4. call the configured provider adapter through `AgentRuntime.run`;
 5. append same-session follow-up messages through `AgentRuntime.appendToActiveRun`;
-6. mark items completed or failed;
+6. complete, fail, or requeue the items;
 7. close provider resources when the worker shuts down.
 
 Provider adapters own only the protocol to the underlying CLI process. They do not receive inbox items, Slack or Feishu conversation objects, or agent state. They do not decide chat eligibility, queue priority, reaction policy, prompt construction, or whether visible output should be posted. Visible chat output still has to go through Anima tools from inside the spawned provider process.
@@ -36,11 +36,14 @@ export interface AgentRuntime {
   readonly kind: string;
   close?(options?: AgentRuntimeCloseOptions): Promise<void>;
   health?(): AgentRuntimeHealth;
+  isProviderQuiescent?(): boolean | undefined;
+  reportsItemsRead?(): boolean;
   run(input: AgentRuntimeInput): Promise<AgentRuntimeResult>;
   appendToActiveRun(
     input: AgentRuntimeFollowupInput,
   ): Promise<AgentRuntimeFollowupResult>;
   requestDrain?(input: AgentRuntimeDrainInput): Promise<void>;
+  waitForProviderQuiescent?(signal?: AbortSignal): Promise<void>;
 }
 ```
 
@@ -61,6 +64,10 @@ Controller-style adapters (Codex app-server, Claude stream-json, Kimi ACP, Grok 
 `health` is optional. It returns a snapshot of the adapter's child-process state (whether a child is expected, how the live one looks, and any provider-native background work) for the runtime health service. `providerWork` distinguishes a main turn that also has background work (`working` plus a count) from a completed main turn whose background work remains (`background` plus a count).
 
 `requestDrain` is optional. It asks the adapter to bring the active item to a clean stop; the graceful service restart path uses it so in-flight work finishes or saves its place instead of being dropped.
+
+`isProviderQuiescent` and `waitForProviderQuiescent` are optional. They tell the service host whether the provider still has background work of its own, so that a config reload waits for it. `undefined` means the adapter doesn't know, and only the active item holds a reload back.
+
+`reportsItemsRead` is optional. It says whether the active run reports which items the provider has given to the model (`recordItemsRead` below).
 
 ### Runtime Input
 
@@ -109,6 +116,7 @@ When a user stop, an agent restart, or a timeout aborts an item, follow-ups hand
 - `recordEvent`: provider lifecycle events such as compact or session stats;
 - `recordItemsRead`: optional, the items the provider has given to the model. An adapter that calls it says so in `reportsItemsRead()`;
 - `recordToolStarted` / `recordToolFailed`: provider-side tool activity;
+- `recordUsage`: the tokens a turn used;
 - `persistProviderSession`: provider-native session id updates.
 
 The sink is Anima-aware; the adapter is not. `AgentRuntimeBridge` binds the sink to the current agent id, state dir, session, and runtime kind before calling the adapter.
@@ -123,14 +131,14 @@ The sink is Anima-aware; the adapter is not. `AgentRuntimeBridge` binds the sink
 
 For a claimed item:
 
-1. `claimNextInboxItem` marks the first queued item as `running` and writes the worker id.
+1. `takeNextRunnable` marks the oldest item that can run as `running` and writes the worker id.
 2. `runtimeContextForItemId` rebuilds the full runtime context.
-3. `AgentRuntimeBridge` in `server/runtime/runtime-bridge.ts` builds provider-facing `prompt`, `env`, `providerSession`, and `effects`.
-4. The worker starts a parallel follow-up loop while the active item is running.
-5. The worker calls `agentRuntime.run(providerInput)`.
-6. On success, the worker records completion and marks the item `completed`.
-7. On error or abort, the worker records failure and marks the item `failed`.
-8. `onItemSettled` runs after either path; the agent service uses it to remove processing reactions from the active item and any appended follow-up items.
+3. The worker starts a parallel follow-up loop (`server/runtime/followup-appender.ts`). When the prompt is built from a conversation's read position, the loop waits until the run has started and that position is saved.
+4. `AgentRuntimeBridge` in `server/runtime/runtime-bridge.ts` builds provider-facing `prompt`, `env`, `providerSession`, and `effects`.
+5. `runProviderWithCrashRetries` in `server/runtime/provider-runner.ts` calls `agentRuntime.run(providerInput)`, and calls it again after a failure that is worth a retry.
+6. On success, the item and its follow-ups are completed.
+7. On an error, a user stop, or a timeout, the item fails. When Anima itself stops, the item goes back to the queue and continues after the next start. At a rate limit it goes back until the limit resets, up to six times.
+8. `onItemSettled` runs on every path; the agent service uses it to remove processing reactions from the active item and any appended follow-up items.
 
 The agent service adds and removes processing reactions in the background, so neither the provider nor the next item waits on Slack or Feishu. Removes happen one at a time, newest first, and each waits for its add. After a long run with hundreds of appended messages, Slack's rate limit can keep 👀 on old messages for some minutes while the agent is already on new work. When the agent service stops, reactions still waiting for the rate limit stay on.
 
@@ -140,15 +148,17 @@ Only one normal item can be `running` for an agent at a time. Follow-up items ar
 
 Active-run follow-up append is Anima's way to preserve the "one teammate, one primary session" behavior while a provider is busy.
 
-When a same-session message arrives during an active item:
+When messages arrive during an active item:
 
-1. ingestion creates a normal queued item for that message;
-2. the active worker loop notices the queued item;
-3. `claimNextFollowup` claims it for the same worker;
-4. `AgentRuntimeBridge` builds a provider-facing follow-up input with `activeItemId`, follow-up `itemId`, and `prompt`;
-5. the worker calls `agentRuntime.appendToActiveRun`;
-6. if accepted, the follow-up item stays `running`, is marked as appended to the active item, and gets a `runtime.followup_appended` activity;
-7. if rejected, the item is requeued and will execute after the active item.
+1. ingestion creates a normal queued item for each message;
+2. the follow-up loop checks the queue ten times a second, and `takeFollowupBatch` claims up to 16 waiting items for the same worker;
+3. Slack messages from the same channel or DM are merged into one prompt;
+4. `AgentRuntimeBridge` builds one provider-facing follow-up input with `batchId`, `activeItemId`, `itemIds`, and `prompt`. Items that would take the prompt past 64 KiB go back to the queue for the next batch;
+5. the loop calls `agentRuntime.appendToActiveRun`;
+6. if accepted, the items stay `running`, are marked as appended to the active item, and the batch gets one `runtime.followup_appended` activity;
+7. if rejected, the items are requeued. The loop tries again when the adapter says the rejection is `retryable`; otherwise they run after the active item.
+
+A Dreaming item never joins a run this way. It waits for its own.
 
 Accepted follow-up append means the provider adapter has taken responsibility for injecting that message into the active provider context. The follow-up item does not get its own independent provider execution. Settlement depends on the parent outcome:
 
@@ -596,7 +606,6 @@ Active-run follow-up:
   prompt's natural `end_turn`). Cancelled-prompt assistant chunks are rolled back so they do not
   join the final reply. Operator stop still cancels and drops any not-yet-run follow-ups.
   Shared policy: `server/providers/acp-midturn-followup.ts`.
-- `kimi.steer.consumed` records when the session actually takes a follow-up.
 
 ## Grok Build Adapter
 
